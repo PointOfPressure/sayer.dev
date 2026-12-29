@@ -1,0 +1,189 @@
+<!--
+title: Triangle Solver · sayer
+desc: Solve a triangle from three values, drawn to scale, including ambiguous cases.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/maths/kit.js"></script><link rel="stylesheet" href="/assets/js/vendor/katex/katex.min.css"><script src="/assets/js/vendor/katex/katex.min.js"></script><script src="/assets/js/maths/tex.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Triangle Solver</h1>
+        <p>Fill in any three and leave the rest blank.</p>
+        <p>Typesetting: <a href="https://github.com/KaTeX/KaTeX" target="_blank" rel="noopener">KaTeX</a> by Khan Academy and contributors, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .tr-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+      .tr-line { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap;
+                 font-size: 13.5px; line-height: 1.8; }
+      .tr-line b { flex: none; min-width: 92px; color: var(--text-3); font-weight: 500;
+                   font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+      .tr-line code { font-variant-numeric: tabular-nums; }
+      .tr-sol + .tr-sol { margin-top: 22px; padding-top: 20px;
+                          border-top: 1px solid transparent; }
+      .tr-tag { font-size: 11px; letter-spacing: .13em; text-transform: uppercase;
+                color: #e8a33d; margin-bottom: 10px; }
+      .tr-work { margin-top: 12px; font-size: 15px; line-height: 2.2; overflow-x: auto; overflow-y: hidden; }
+      .tr-work > div { display: flex; flex-wrap: wrap; column-gap: 40px; }
+      .tr-work span { white-space: nowrap; }
+      canvas.tr-canvas { width: 100%; display: block; border-radius: 14px; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label">Sides</label>
+        <div class="tr-grid">
+          <div><label class="t-label" for="a">a</label><input class="t-field t-mono" id="a" value="7"></div>
+          <div><label class="t-label" for="b">b</label><input class="t-field t-mono" id="b" value="10"></div>
+          <div><label class="t-label" for="c">c</label><input class="t-field t-mono" id="c" value=""></div>
+        </div>
+        <label class="t-label" style="margin-top:16px">Angles, in degrees</label>
+        <div class="tr-grid">
+          <div><label class="t-label" for="A">A</label><input class="t-field t-mono" id="A" value="40"></div>
+          <div><label class="t-label" for="B">B</label><input class="t-field t-mono" id="B" value=""></div>
+          <div><label class="t-label" for="C">C</label><input class="t-field t-mono" id="C" value=""></div>
+        </div>
+        <p class="t-note" style="margin-top:12px">
+          Side a is opposite angle A. Three angles alone do not fix the size.
+        </p>
+      </div>
+
+      <div class="t-panel">
+        <div id="out"></div>
+      </div>
+
+      <div class="t-panel" style="padding:0; overflow:hidden">
+        <canvas class="tr-canvas" id="draw"></canvas>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var T = MathsKit.Triangle, K = MathsKit;
+  var IDS = ["a", "b", "c", "A", "B", "C"];
+  var out = document.getElementById("out");
+  var cv = document.getElementById("draw");
+  var ctx = cv.getContext("2d");
+
+  function val(id) {
+    var raw = document.getElementById(id).value.trim();
+    if (!raw) { return null; }
+    var v = parseFloat(raw);
+    return isFinite(v) && v > 0 ? v : null;
+  }
+  function f(v) { return K.round(v, 4); }
+  function line(label, body) { return '<div class="tr-line"><b>' + label + "</b><code>" + body + "</code></div>"; }
+
+  /* the working for whichever case the measurements make, in the same order
+     Triangle.solve takes them */
+  function working(g, s) {
+    var t = [], d = function (v) { return f(v) + "^\\circ"; };
+    if (g.a && g.b && g.c) {
+      t.push("\\cos A = \\frac{b^2 + c^2 - a^2}{2bc} = \\frac{" + f(s.b * s.b + s.c * s.c - s.a * s.a) + "}{" + f(2 * s.b * s.c) + "} \\Rightarrow A = " + d(s.A));
+      t.push("\\cos B = \\frac{a^2 + c^2 - b^2}{2ac} = \\frac{" + f(s.a * s.a + s.c * s.c - s.b * s.b) + "}{" + f(2 * s.a * s.c) + "} \\Rightarrow B = " + d(s.B));
+      t.push("C = 180^\\circ - A - B = " + d(s.C));
+    } else if (g.a && g.b && g.C) {
+      t.push("c^2 = a^2 + b^2 - 2ab\\cos C = " + f(s.c * s.c) + " \\Rightarrow c = " + f(s.c));
+      t.push("\\cos A = \\frac{b^2 + c^2 - a^2}{2bc} \\Rightarrow A = " + d(s.A));
+      t.push("B = 180^\\circ - A - C = " + d(s.B));
+    } else if (g.A && g.B) {
+      t.push("C = 180^\\circ - A - B = " + d(s.C));
+      t.push("\\frac{a}{\\sin A} = \\frac{b}{\\sin B} = \\frac{c}{\\sin C} = " + f(s.a / Math.sin(s.A * Math.PI / 180)));
+    } else if (g.a && g.b && g.A) {
+      var sinB = s.b * Math.sin(s.A * Math.PI / 180) / s.a;
+      /* the obtuse answer is the supplement of the calculator's one */
+      t.push("\\sin B = \\frac{b \\sin A}{a} = " + f(sinB) + " \\Rightarrow B = " +
+        (s.B > 90 ? "180^\\circ - " + d(Math.asin(Math.min(1, sinB)) * 180 / Math.PI) + " = " : "") + d(s.B));
+      t.push("C = 180^\\circ - A - B = " + d(s.C) + "\\qquad c = \\frac{a \\sin C}{\\sin A} = " + f(s.c));
+    }
+    t.push("\\text{area} = \\tfrac{1}{2}ab\\sin C = " + f(s.area));
+    return '<div class="tr-work">' + t.map(function (x) {
+      return "<div>" + x.split(/\\qquad|(?=\\Rightarrow)/).map(function (p) { return "<span>" + Tex.html("\\displaystyle " + p) + "</span>"; }).join("") + "</div>";
+    }).join("") + "</div>";
+  }
+
+  function draw(sols) {
+    var r = cv.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var W = Math.max(320, Math.round(r.width)), H = 300;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    if (!sols.length) { return; }
+
+    var colours = ["#f5f5f7", "#e8a33d"];
+    /* place each triangle with side c along the bottom, then scale them all
+       by the same factor so the two answers are comparable */
+    var shapes = sols.map(function (s) {
+      var A = s.A * Math.PI / 180;
+      return [{ x: 0, y: 0 }, { x: s.c, y: 0 }, { x: s.b * Math.cos(A), y: s.b * Math.sin(A) }];
+    });
+    var maxX = 0, maxY = 0, minX = 0;
+    shapes.forEach(function (p) {
+      p.forEach(function (v) {
+        maxX = Math.max(maxX, v.x); minX = Math.min(minX, v.x); maxY = Math.max(maxY, v.y);
+      });
+    });
+    var pad = 40;
+    var scale = Math.min((W - pad * 2) / Math.max(1e-6, maxX - minX), (H - pad * 2) / Math.max(1e-6, maxY));
+    var ox = pad - minX * scale, oy = H - pad;
+
+    shapes.forEach(function (p, i) {
+      ctx.strokeStyle = colours[i] || "#0a84ff";
+      ctx.fillStyle = (colours[i] || "#0a84ff") + "18";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      p.forEach(function (v, j) {
+        var x = ox + v.x * scale, y = oy - v.y * scale;
+        if (j === 0) { ctx.moveTo(x, y); } else { ctx.lineTo(x, y); }
+      });
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = colours[i] || "#0a84ff";
+      ctx.font = "12px -apple-system, sans-serif";
+      ["A", "B", "C"].forEach(function (name, j) {
+        var v = p[j];
+        ctx.fillText(name, ox + v.x * scale + (j === 1 ? 7 : -14), oy - v.y * scale + (j === 2 ? -8 : 16));
+      });
+    });
+  }
+
+  function update() {
+    var given = {};
+    IDS.forEach(function (id) { var v = val(id); if (v !== null) { given[id] = v; } });
+    var count = Object.keys(given).length;
+    if (count < 3) {
+      out.innerHTML = '<p class="t-note" style="margin:0">Three measurements needed, ' +
+        count + " so far.</p>";
+      draw([]); return;
+    }
+    var res = T.solve(given);
+    if (res.error) {
+      out.innerHTML = '<p class="t-err" style="margin:0">' + res.error + ".</p>";
+      draw([]); return;
+    }
+    var html = "";
+    if (res.ambiguous) {
+      html += '<div class="tr-tag">Ambiguous: two triangles fit these measurements</div>';
+    }
+    res.solutions.forEach(function (s, i) {
+      html += '<div class="tr-sol">';
+      if (res.solutions.length > 1) {
+        html += '<div class="tr-tag" style="color:' + (i ? "#e8a33d" : "#f5f5f7") + '">Triangle ' + (i + 1) + "</div>";
+      }
+      html += line("side a", f(s.a)) + line("side b", f(s.b)) + line("side c", f(s.c)) +
+        line("angle A", f(s.A) + "&deg;") + line("angle B", f(s.B) + "&deg;") + line("angle C", f(s.C) + "&deg;") +
+        line("area", f(s.area)) + line("perimeter", f(s.perimeter)) + working(given, s);
+      html += "</div>";
+    });
+    out.innerHTML = html;
+    draw(res.solutions);
+  }
+
+  IDS.forEach(function (id) {
+    document.getElementById(id).addEventListener("input", Tool.debounce(update, 130));
+  });
+  window.addEventListener("resize", Tool.debounce(update, 160));
+  update();
+})();
+</script>

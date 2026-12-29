@@ -1,0 +1,2338 @@
+<!--
+title: Murmuration · sayer
+desc: A 3D flocking simulation with a hawk, wind and obstacles.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Murmuration</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" tabindex="0" aria-label="A flock of birds. Drag to orbit the camera."></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="playBtn" type="button">Pause</button>
+      <button class="btn" id="resetBtn" type="button">Restart</button>
+      <button class="btn" id="strikeBtn" type="button">Send the hawk</button>
+      <button class="btn" id="pngBtn" type="button">Save image</button>
+
+      <label class="fk-sel">Sky
+        <select id="palette">
+          <option value="0">Starling dusk</option>
+          <option value="1">Ember</option>
+          <option value="2">Ink on paper</option>
+        </select>
+      </label>
+      <label class="fk-sel">Hawk
+        <select id="pred">
+          <option value="off">Nowhere</option>
+          <option value="ptr">Follows the pointer</option>
+          <option value="hunt">Hunts on its own</option>
+        </select>
+      </label>
+
+      <div class="fk-row" id="presets"></div>
+
+      <div class="fk-panel">
+        <span class="fk-h">The three rules</span>
+        <div class="fk-panel-in">
+          <div class="fk-grid" id="rules"></div>
+          <div class="fk-side">
+            <div id="readout"></div>
+          </div>
+        </div>
+      </div>
+
+      <details class="fk-more" id="more">
+        <summary>Flight, weather and the roost<span class="fk-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="fk-more-in">
+          <div class="fk-sec">
+            <span class="fk-h">How they fly</span>
+            <div class="fk-grid" id="knobs"></div>
+          </div>
+          <div class="fk-sec">
+            <span class="fk-h">The sky around them</span>
+            <div class="fk-row">
+              <label class="fk-chk"><input type="checkbox" id="obst"> Two towers</label>
+              <label class="fk-chk"><input type="checkbox" id="drift" checked> Camera drift</label>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <p class="fk-note" id="note" hidden></p>
+    </div>
+    <div class="g-keys">Drag to orbit &middot; scroll or pinch to zoom &middot; with a mouse the hawk follows the pointer &middot; <kbd>F</kbd> fullscreen</div>
+
+<style>
+  /* A flock read small is a smudge, so .g-bleed gives the sky the whole frame,
+     in a shape closer to a photograph than to a game board. On a phone it goes
+     taller than it is wide, because the interesting thing about a murmuration
+     is how much sky it moves through. */
+  .g-stage canvas { aspect-ratio: 16 / 10;
+                    touch-action: none; cursor: grab; }
+  .g-stage canvas:active { cursor: grabbing; }
+  .g-stage { box-shadow: inset 0 1px 0 var(--mat-lip); }
+  @media (max-width: 600px) { .g-stage canvas { aspect-ratio: 4 / 5; } }
+
+  .fk-sel { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); }
+  .fk-sel select { padding: 10px 34px 10px 13px; font-size: 13.5px; border-radius: var(--r-sm); }
+  .fk-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; }
+  .fk-grid { width: 100%; display: grid; gap: 12px 24px; min-width: 0;
+             grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); }
+  .fk-s { display: grid; gap: 1px; min-width: 0; }
+  .fk-l { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+          font-size: 12px; color: var(--text-2); }
+  .fk-v { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .btn.fk-mini { padding: 9px 16px; font-size: 13px; }
+  .btn.fk-on { background-color: #f5f5f7; color: #000; border-color: transparent; box-shadow: none; }
+  .btn.fk-on:hover { background-color: #ffffff; border-color: transparent; }
+  .fk-note { width: 100%; margin: 4px 0 0; font-size: 13px; color: var(--text-3); line-height: 1.6; }
+
+  .fk-panel { width: 100%; min-width: 0; border-radius: var(--r-lg); padding: 18px;
+              background-color: var(--mat); border: 1px solid var(--mat-edge);
+              box-shadow: inset 0 1px 0 var(--mat-lip);
+              display: grid; gap: 12px; }
+  .fk-h { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .fk-cap { margin: 0; font-size: 12.5px; color: var(--text-3); line-height: 1.6; max-width: 66ch; }
+  .fk-cap b { color: var(--text-2); font-weight: 600; }
+  /* Six sliders next to two paragraphs. Under 820px they stack, because six
+     controls squeezed into half of a 390px screen is three characters of label
+     each. */
+  .fk-panel-in { display: grid; gap: 16px; min-width: 0; align-items: start; }
+  @media (min-width: 820px) {
+    .fk-panel-in { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 26px; }
+  }
+  .fk-side { display: grid; gap: 11px; min-width: 0; align-content: start; }
+  #readout .t-out { font-size: 12.5px; padding: 11px 13px; }
+
+  .fk-chk { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2);
+            cursor: pointer; padding: 6px 2px; }
+  .fk-chk input { width: 16px; height: 16px; accent-color: #f5f5f7; cursor: pointer; }
+
+  .fk-more { width: 100%; margin-top: 2px; min-width: 0; }
+  .fk-more summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+                     list-style: none; padding: 10px 2px; font-size: 13px; color: var(--text-2);
+                     transition: color .22s var(--ease); }
+  .fk-more summary::-webkit-details-marker { display: none; }
+  .fk-more summary:hover { color: var(--text); }
+  .fk-chev { font-size: 10px; transition: transform .22s var(--ease); }
+  .fk-more[open] .fk-chev { transform: rotate(180deg); }
+  .fk-more-in { display: grid; gap: 20px; padding: 4px 0 6px; min-width: 0; }
+  .fk-sec { display: grid; gap: 9px; min-width: 0; }
+
+  /* [hidden] is one attribute selector and loses to any author rule that sets
+     display, which .btn and .fk-sec both do. */
+  .btn[hidden], .fk-sel[hidden], .fk-sec[hidden], .fk-row[hidden],
+  .fk-s[hidden], .fk-chk[hidden] { display: none; }
+</style>
+
+<script>
+/* A murmuration, from three sums per bird.
+
+   Each bird looks at the birds inside a small sphere around it and works out
+   three directions: away from the ones that are too close, along the average
+   heading of the ones nearby, and towards the average position of the ones it
+   can see. It adds them with three weights, turns towards the answer no faster
+   than a bird can turn, and flies on at roughly the speed it was already going.
+   That is the whole model. There is no leader, no target, no plan, and nothing
+   anywhere that mentions the shape the flock ends up with.
+
+   Two things make this page rather than a demonstration of the rules.
+
+   The first is the neighbour search, which is the entire engineering problem.
+   Every bird asking every other bird how far away it is costs N squared, and
+   at sixteen thousand birds that is a quarter of a billion distance tests per
+   frame. Instead the birds are binned into a uniform grid whose cells are one
+   perception radius across, so a bird only ever reads its own cell and the
+   twenty six touching it, and the cost becomes N times the local density.
+   Binning on the graphics card is awkward because WebGL has no atomics, so
+   there is nowhere to keep a per cell counter. This page uses the stencil
+   buffer as that counter: one pixel per cell, sixteen passes, and in pass k the
+   stencil test only lets a fragment through where the stencil equals k, which
+   it then increments. Fragments hitting the same pixel are processed in the
+   order the points were sent, so pass k claims exactly one bird per cell and
+   slot k of the cell's list is filled with it. Sixteen draw calls, no sort, no
+   readback, and the lists come out packed from slot zero with no gaps.
+
+   The second is that a flock which is evenly spread is not a murmuration. The
+   dark rolling bands in the footage are two separate things. Density: real
+   flocks have a thick core and a ragged skin, and thin sheets that fold back on
+   themselves. Reflectance: a bird banking hard turns its whole underside
+   towards you and a bird flying level shows you an edge, so a turn travelling
+   through the flock reads as a wave of darkening travelling with it. Both are
+   here. The banking is computed from how hard each bird is actually turning,
+   and the bird is drawn as a small triangle in the plane of its wings, so the
+   foreshortening happens by itself when it is projected.
+
+   Both claims are measured rather than admired. Matching is how well the
+   average bird agrees with the birds it can see, and alignment is the length of
+   the mean unit heading over the whole flock, which is one for a rigid block and
+   zero for a gas. Clumping is the spread in how many neighbours each bird has,
+   divided by the spread the same number of birds thrown down at random would
+   give, so one is chance and three is three times as uneven as chance. All three
+   are on screen and all three are in window.__flockDebug. */
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("c");
+  var statsHost = document.getElementById("stats");
+  var noteEl = document.getElementById("note");
+  var setBirdStat = Shell.stat(statsHost, "Birds");
+  var setFpsStat = Shell.stat(statsHost, "FPS");
+  var setAlignStat = Shell.stat(statsHost, "Alignment");
+  var setLocalStat = Shell.stat(statsHost, "Matching");
+  var setClumpStat = Shell.stat(statsHost, "Clumping");
+
+  /* ---------------- the world ----------------
+     A box of sky with a roost under the middle of it. Nothing wraps: a flock
+     that leaves one side and reappears on the other has no outside, and the
+     outside is where half the interesting structure lives. */
+  var W = { hx: 40, hy: 20, hz: 40, roostY: -10 };
+  /* Cells live in one texture of a fixed width; the height is sized to the
+     finest grid the current bird count can ask for, so a phone running two
+     thousand birds allocates a fraction of what a desktop running sixty five
+     thousand does rather than paying the desktop's bill for nothing. */
+  var CELLW = 512, cellH = 512, MAXCELLS = CELLW * cellH;
+  var GXMAX = 80, GYMAX = 40, GZMAX = 80;
+
+  /* Radii and bird size are quoted for a flock of this many; both scale with
+     the cube root of the count so that thinning the flock out for a slower
+     machine leaves every bird with the same number of neighbours rather than
+     quietly turning the model into a different one. */
+  var REF_N = 16384;
+  var BASE = { sepR: 1.11, aliR: 1.28, cohR: 1.58, cruise: 8.4, turn: 2.06, len: 0.39, span: 0.215 };
+
+  var P = {
+    sep: 1.85, sepR: 1.00,
+    ali: 1.30, aliR: 1.00,
+    coh: 1.20, cohR: 1.00,
+    speed: 1.00, turn: 1.00,
+    roost: 0.30, wind: 0.22, wander: 0.34, trail: 0.00
+  };
+
+  var RULES = [
+    { key: "sep",  label: "Move apart",         min: 0, max: 3, step: 0.01 },
+    { key: "sepR", label: "Personal space",     min: 0.3, max: 1.8, step: 0.01, ratio: true },
+    { key: "ali",  label: "Match headings",     min: 0, max: 3, step: 0.01 },
+    { key: "aliR", label: "Matching range",     min: 0.4, max: 1.9, step: 0.01, ratio: true },
+    { key: "coh",  label: "Move to the middle", min: 0, max: 3, step: 0.01 },
+    { key: "cohR", label: "Grouping range",     min: 0.5, max: 1.7, step: 0.01, ratio: true }
+  ];
+  var KNOBS = [
+    { key: "speed",  label: "Speed",      min: 0.3, max: 2.0, step: 0.01, ratio: true },
+    { key: "turn",   label: "Turn rate",  min: 0.3, max: 2.5, step: 0.01, ratio: true },
+    { key: "roost",  label: "Roost pull", min: 0, max: 1.6, step: 0.01 },
+    { key: "wind",   label: "Wind",       min: 0, max: 1, step: 0.01, pct: true },
+    { key: "wander", label: "Restlessness", min: 0, max: 1, step: 0.01, pct: true },
+    { key: "trail",  label: "Trails",     min: 0, max: 1, step: 0.01, pct: true }
+  ];
+
+  /* Six settings that are arguments rather than decoration. The two at the end
+     are the ones worth pressing: with matching switched off the alignment
+     number falls to nearly nothing and the birds become a gas that happens to
+     hold together, and with it turned all the way up they become one rigid
+     sheet with alignment pinned at one and no structure inside it at all. The
+     murmuration is the narrow band between those two. */
+  var PRESETS = [
+    { name: "Murmuration", v: { sep: 1.85, sepR: 1.00, ali: 1.30, aliR: 1.00, coh: 1.20, cohR: 1.00, speed: 1.00, turn: 1.00, roost: 0.30, wander: 0.34 } },
+    { name: "Loose swarm", v: { sep: 2.40, sepR: 1.35, ali: 0.55, aliR: 0.90, coh: 0.60, cohR: 1.30, speed: 0.71, turn: 1.60, roost: 0.25, wander: 0.60 } },
+    { name: "Tight ball",  v: { sep: 1.60, sepR: 0.90, ali: 0.90, aliR: 0.95, coh: 2.60, cohR: 1.45, speed: 0.71, turn: 1.87, roost: 0.20, wander: 0.18 } },
+    { name: "Ribbon",      v: { sep: 2.10, sepR: 1.15, ali: 2.40, aliR: 1.50, coh: 0.55, cohR: 1.15, speed: 1.35, turn: 0.72, roost: 0.60, wander: 0.12 } },
+    { name: "No matching", v: { sep: 1.85, sepR: 1.00, ali: 0.00, aliR: 1.00, coh: 1.40, cohR: 1.20, speed: 0.83, turn: 2.14, roost: 0.35, wander: 0.45 } },
+    { name: "Locked step", v: { sep: 0.55, sepR: 0.70, ali: 3.00, aliR: 1.80, coh: 1.30, cohR: 1.20, speed: 0.92, turn: 0.50, roost: 0.45, wander: 0.02 } }
+  ];
+
+  /* ---------------- the ladder ----------------
+     Bird count is the only thing that moves automatically. Every rung is a
+     power of two so the state fits a rectangular texture with nothing left
+     over. */
+  var LEVELS = [65536, 32768, 16384, 8192, 4096, 2048];
+  function texDims(n) {
+    var w = 1; while (w * w < n) { w *= 2; }
+    return { w: w, h: n / w };
+  }
+
+  /* ---------------- context ---------------- */
+  var gl = null;
+  try {
+    gl = cv.getContext("webgl2", { alpha: false, antialias: false, depth: false,
+                                   stencil: false, preserveDrawingBuffer: false,
+                                   powerPreference: "high-performance" });
+  } catch (e) { gl = null; }
+
+  /* Positions carry three decimal places of meaning across a hundred unit box
+     and are integrated every frame, so eight bit or half float state is not a
+     coarser flock, it is a flock that jitters. Full float render targets are
+     what this extension buys, and without it the graphics path is off rather
+     than subtly wrong. */
+  var canFloat = !!(gl && gl.getExtension("EXT_color_buffer_float"));
+
+  var dbgExt = gl && gl.getExtension("WEBGL_debug_renderer_info");
+  var rendName = String((gl && dbgExt && gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL)) ||
+                        (gl && gl.getParameter(gl.RENDERER)) || "");
+  var softGl = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(rendName);
+  var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  var devMem = navigator.deviceMemory || 0, devCpu = navigator.hardwareConcurrency || 0;
+  var tiny = (devMem > 0 && devMem <= 2) || (devCpu > 0 && devCpu <= 2);
+
+  var level = softGl ? 5 : tiny ? 4 : coarse ? 3 : 2;
+  var bestLevel = 0;
+  var dprCap = Math.min(window.devicePixelRatio || 1, softGl ? 1 : 1.75);
+
+  /* How many birds one cell can hold: sixteen, as four texels of four indices
+     each. It is the same number on every machine on purpose. Lowering it on
+     phones was tempting and wrong, because the cap is not an implementation
+     detail, it is part of the model: a bird in a thick patch reads the first
+     sixteen birds in its cell rather than the thirty that are there, so a
+     smaller cap would quietly be a different flock reporting different numbers.
+     A cap is also the more lifelike rule. Starlings track a fixed handful of
+     nearest neighbours whatever the crowd is doing, which is why real flocks
+     hold together at any density, and a bird here that stops counting past
+     sixteen is doing something much closer to that than one that dutifully
+     averages over ninety. */
+  var SLOTS = 16;
+  var GROUPS = SLOTS / 4;
+
+  /* ---------------- shaders ---------------- */
+  var VS_QUAD = `#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+  /* One description of the sky, shared by the pass that paints it and by every
+     bird that fades into it. Two copies would drift apart and the flock would
+     stop sitting in its own background. */
+  var SKY = `
+uniform vec3 uSkyTop, uSkyBot, uGlowC;
+uniform vec2 uGlowP;
+uniform float uGlowK, uAspect;
+vec3 skyCol(vec2 uv) {
+  vec3 c = mix(uSkyBot, uSkyTop, pow(clamp(uv.y, 0.0, 1.0), 0.80));
+  float g = exp(-length((uv - uGlowP) * vec2(uAspect, 1.0)) * uGlowK);
+  return c + uGlowC * g;
+}`;
+
+  /* Two towers, traced rather than built. A cylinder is four lines of algebra
+     and no vertex buffer, and tracing it in the pass that already covers the
+     screen means the only new state is a depth write, which is what stops the
+     birds behind one showing through it. */
+  var FS_SKY = `#version 300 es
+precision highp float;
+` + SKY + `
+uniform vec2 uRes;
+uniform float uFade;
+uniform int uMode;          /* 0 paints the sky, 1 traces the towers */
+uniform vec3 uCamP, uCamR, uCamU, uCamF;
+uniform float uTanH;
+uniform vec4 uTowerA, uTowerB;   /* xz centre, radius, unused */
+uniform vec3 uTowerY;            /* base, top, on/off */
+uniform mat4 uVP;
+uniform float uFogK;
+out vec4 outC;
+
+float hitTower(vec3 ro, vec3 rd, vec2 c, float r, out vec3 nrm) {
+  vec2 oc = ro.xz - c;
+  float a = dot(rd.xz, rd.xz);
+  if (a < 1e-6) { return -1.0; }
+  float b = dot(oc, rd.xz), q = dot(oc, oc) - r * r;
+  float h = b * b - a * q;
+  if (h < 0.0) { return -1.0; }
+  h = sqrt(h);
+  float t = (-b - h) / a;
+  if (t < 0.0) { t = (-b + h) / a; }
+  if (t < 0.0) { return -1.0; }
+  float y = ro.y + t * rd.y;
+  if (y < uTowerY.x || y > uTowerY.y) { return -1.0; }
+  vec2 n2 = (ro.xz + t * rd.xz - c) / r;
+  nrm = vec3(n2.x, 0.0, n2.y);
+  return t;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  if (uMode == 0) {
+    outC = vec4(skyCol(uv), uFade);
+    return;
+  }
+  vec2 ndc = uv * 2.0 - 1.0;
+  vec3 rd = normalize(uCamF + uCamR * (ndc.x * uAspect * uTanH) + uCamU * (ndc.y * uTanH));
+  vec3 nA, nB, nrm;
+  float tA = hitTower(uCamP, rd, uTowerA.xy, uTowerA.z, nA);
+  float tB = hitTower(uCamP, rd, uTowerB.xy, uTowerB.z, nB);
+  float t = -1.0;
+  if (tA > 0.0 && (tB < 0.0 || tA < tB)) { t = tA; nrm = nA; }
+  else if (tB > 0.0) { t = tB; nrm = nB; }
+  if (t <= 0.0) { discard; }
+  vec3 hit = uCamP + rd * t;
+  /* one light from above and behind the glow, so the towers read as solid
+     rather than as holes cut in the sky */
+  float lam = 0.32 + 0.68 * clamp(dot(nrm, normalize(vec3(-0.45, 0.6, 0.35))), 0.0, 1.0);
+  vec3 col = mix(skyCol(uv) * 0.10, skyCol(uv) * 0.42, lam);
+  float fog = 1.0 - exp(-max(0.0, t - 12.0) * uFogK);
+  col = mix(col, skyCol(uv), fog * 0.85);
+  vec4 clip = uVP * vec4(hit, 1.0);
+  gl_FragDepth = clamp(clip.z / clip.w, -1.0, 1.0) * 0.5 + 0.5;
+  outC = vec4(col, 1.0);
+}`;
+
+  /* ---------------- binning ----------------
+     One point per bird, landing on the single pixel that stands for its cell.
+     The fragment carries nothing but the bird's own index; which of the sixteen
+     slots it lands in is decided entirely by the stencil buffer outside this
+     shader. */
+  var VS_BIN = `#version 300 es
+precision highp float;
+uniform sampler2D uPos;
+uniform ivec2 uTexN;
+uniform vec3 uWorldMin, uCell;
+uniform ivec3 uGridN;
+uniform vec2 uCellRes;
+flat out float vIdx;
+void main() {
+  int i = gl_VertexID;
+  ivec2 t = ivec2(i % uTexN.x, i / uTexN.x);
+  vec3 p = texelFetch(uPos, t, 0).xyz;
+  ivec3 c = clamp(ivec3(floor((p - uWorldMin) / uCell)), ivec3(0), uGridN - ivec3(1));
+  int ci = c.x + uGridN.x * (c.y + uGridN.y * c.z);
+  vec2 uv = (vec2(float(ci % ` + CELLW + `), float(ci / ` + CELLW + `)) + 0.5) / uCellRes;
+  gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+  gl_PointSize = 1.0;
+  vIdx = float(i);
+}`;
+
+  var FS_BIN = `#version 300 es
+precision highp float;
+flat in float vIdx;
+out vec4 outC;
+void main() { outC = vec4(vIdx); }`;
+
+  /* ---------------- the three sums ----------------
+     Everything the model is. The three accumulations are averages and not
+     totals, which matters more than it looks: a total makes the pull towards
+     the middle grow with how crowded it already is there, and a flock built
+     that way irons itself flat because every dense patch is punished in
+     proportion to its density. Averaging is the cheap stand in for what real
+     starlings do, which is to watch a fixed number of neighbours however far
+     away they happen to be, and it is why the density variation this page
+     measures survives instead of being smoothed out. */
+  var FS_SIM = `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+uniform sampler2D uPos, uVel;
+uniform sampler2DArray uCells;
+uniform ivec2 uTexN;
+uniform ivec3 uGridN;
+uniform vec3 uWorldMin, uCell, uWorldH;
+uniform float uSepR, uAliR, uCohR;
+uniform float uWSep, uWAli, uWCoh;
+uniform float uCruise, uTurn, uDt, uTime, uWander;
+uniform float uRoostW, uWindW, uBoundW;
+uniform vec3 uRoost, uWind;
+uniform vec4 uPred;          /* xyz position, w radius; radius 0 is no hawk */
+uniform float uPredW;
+uniform vec4 uTowerA, uTowerB;
+uniform vec3 uTowerY;
+layout(location = 0) out vec4 outPos;
+layout(location = 1) out vec4 outVel;
+/* One more number per bird, written for the meters rather than for the model:
+   how closely this bird's own heading matches the average of the birds it can
+   see. The whole flock's alignment is a different question from whether the
+   rules are working, because a flock wheeling round a roost has birds pointing
+   every way at once while every single one of them is matching its neighbours
+   perfectly. */
+layout(location = 2) out vec4 outAux;
+
+/* a cheap decorrelated hash, used only for the restless wander */
+vec3 hash3(float n) {
+  vec3 p = fract(vec3(n * 0.1031, n * 0.1030, n * 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.xxy + p.yzz) * p.zyx) * 2.0 - 1.0;
+}
+
+void main() {
+  ivec2 t = ivec2(gl_FragCoord.xy);
+  int self = t.y * uTexN.x + t.x;
+  vec4 pd = texelFetch(uPos, t, 0);
+  vec4 vd = texelFetch(uVel, t, 0);
+  vec3 p = pd.xyz, v = vd.xyz;
+  float speed = max(length(v), 0.0001);
+  vec3 dir = v / speed;
+
+  float cohR2 = uCohR * uCohR, aliR2 = uAliR * uAliR, sepR2 = uSepR * uSepR;
+  vec3 sepSum = vec3(0.0), aliSum = vec3(0.0), cohSum = vec3(0.0);
+  float sn = 0.0, an = 0.0, cn = 0.0;
+
+  ivec3 base = clamp(ivec3(floor((p - uWorldMin) / uCell)), ivec3(0), uGridN - ivec3(1));
+
+  /* Twenty seven cells, and inside each one the slot list is read until the
+     first empty slot. The lists are packed from zero with no holes, which is
+     what makes that break legal, and it is the difference between paying for
+     the cell's real occupancy and paying for its capacity every time. */
+  for (int dz = -1; dz <= 1; dz++) {
+    for (int dy = -1; dy <= 1; dy++) {
+      for (int dx = -1; dx <= 1; dx++) {
+        ivec3 c = base + ivec3(dx, dy, dz);
+        if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, uGridN))) { continue; }
+        int ci = c.x + uGridN.x * (c.y + uGridN.y * c.z);
+        ivec2 ct = ivec2(ci % ` + CELLW + `, ci / ` + CELLW + `);
+        bool stop = false;
+        for (int g = 0; g < ` + GROUPS + `; g++) {
+          vec4 s = texelFetch(uCells, ivec3(ct, g), 0);
+          for (int k = 0; k < 4; k++) {
+            float fi = s[k];
+            if (fi < 0.0) { stop = true; break; }
+            int j = int(fi);
+            if (j == self) { continue; }
+            ivec2 jt = ivec2(j % uTexN.x, j / uTexN.x);
+            vec3 q = texelFetch(uPos, jt, 0).xyz - p;
+            float r2 = dot(q, q);
+            if (r2 > cohR2 || r2 < 1e-9) { continue; }
+            cohSum += q; cn += 1.0;
+            if (r2 < aliR2) {
+              vec3 vj = texelFetch(uVel, jt, 0).xyz;
+              aliSum += vj / max(length(vj), 1e-4);
+              an += 1.0;
+            }
+            if (r2 < sepR2) {
+              float r = sqrt(r2);
+              /* This one is a total and not an average, and the difference is
+                 the whole shape of the flock. Averaging it turns crowding into
+                 something a bird stops noticing once it is surrounded, because
+                 the pushes from all sides cancel and the average of nothing is
+                 nothing; the flock then falls in on itself until it is a solid
+                 ball. Summing makes it a pressure that grows with how many
+                 birds are actually in the way, which is what holds the flock
+                 open at a spacing rather than a size. Going as one over the gap
+                 keeps it gentle at arm's length and unignorable at nothing. */
+              sepSum -= (q / r) * (uSepR / r - 1.0);
+              sn += 1.0;
+            }
+          }
+          if (stop) { break; }
+        }
+      }
+    }
+  }
+
+  vec3 want = vec3(0.0);
+  /* about what a bird has inside its own personal space once the flock has
+     settled, so dividing by it leaves the weight reading as roughly one and
+     still lets the term double when a bird is caught in a knot */
+  if (sn > 0.0) { want += (sepSum / 4.2) * uWSep; }
+  if (an > 0.0) { want += normalize(aliSum / an + 1e-6 * dir) * uWAli; }
+  if (cn > 0.0) {
+    vec3 toMid = cohSum / cn;
+    float m = length(toMid);
+    if (m > 1e-4) { want += (toMid / m) * uWCoh; }
+  }
+
+  /* The roost is horizontal, which is how it is written in the ornithology and
+     also the only version that looks right: a pull towards a point in the air
+     drags the flock into a ball, and a pull towards a point on the ground lets
+     it stay a sheet and circle. */
+  vec3 rd = uRoost - p;
+  float hr = length(rd.xz);
+  if (hr > 1e-4) {
+    vec2 rn = rd.xz / hr;
+    want += vec3(rn.x, 0.0, rn.y) * uRoostW * smoothstep(9.0, 24.0, hr);
+    /* The part that makes it a murmuration rather than a ball. Pulling towards
+       the roost and nothing else gives a lump that sits still and slowly
+       breathes; adding a push around it gives the flock somewhere to be going,
+       and a flock going somewhere folds over itself, throws off sheets and
+       pulls them back in. It is the same one number: fly at the roost, and
+       round it. */
+    want += vec3(-rn.y, 0.0, rn.x) * uRoostW * 0.34 * smoothstep(10.0, 26.0, hr);
+  }
+  want += vec3(0.0, sign(rd.y) * smoothstep(5.0, 15.0, abs(rd.y)), 0.0) * uRoostW * 0.55;
+
+  want += uWind * uWindW;
+
+  /* soft walls: nothing bounces, they simply start wanting to be elsewhere */
+  vec3 q3 = (p - vec3(0.0, 0.0, 0.0)) / uWorldH;
+  want -= sign(q3) * smoothstep(vec3(0.55), vec3(1.0), abs(q3)) * uBoundW;
+
+  if (uTowerY.z > 0.5 && p.y < uTowerY.y) {
+    vec2 ta = p.xz - uTowerA.xy;
+    float da = length(ta);
+    if (da < uTowerA.z + 3.5) { want += vec3(ta.x, 0.0, ta.y) / max(da, 1e-4) * (3.4 * (1.0 - (da - uTowerA.z) / 3.5)); }
+    vec2 tb = p.xz - uTowerB.xy;
+    float db = length(tb);
+    if (db < uTowerB.z + 3.5) { want += vec3(tb.x, 0.0, tb.y) / max(db, 1e-4) * (3.4 * (1.0 - (db - uTowerB.z) / 3.5)); }
+  }
+
+  /* The hawk. Straight away from it plus a slice sideways, because a bird that
+     only ever flees along the line of attack makes a cone and not a hole; the
+     sideways component is what curls the edge of the gap over and closes it
+     again behind the bird once the hawk is past. */
+  float scare = 0.0;
+  if (uPred.w > 0.0) {
+    vec3 aw = p - uPred.xyz;
+    float d = length(aw);
+    if (d < uPred.w) {
+      scare = 1.0 - d / uPred.w;
+      vec3 away = aw / max(d, 1e-4);
+      vec3 side = normalize(cross(away, dir) + 1e-5);
+      want += (away * 1.0 + side * 0.55) * uPredW * (scare * scare + 0.25 * scare);
+    }
+  }
+
+  want += hash3(float(self) * 1.7 + floor(uTime * 3.0) * 91.7) * uWander;
+
+  float wl = length(want);
+  vec3 aim = wl > 1e-5 ? want / wl : dir;
+
+  /* Turning, capped. This is the single line that separates a flock from a
+     particle system: birds cannot change their minds faster than they can bank,
+     so a decision has to travel across the flock rather than arrive
+     everywhere at once, and that lag is what the rolling waves are made of. */
+  float cosA = clamp(dot(dir, aim), -1.0, 1.0);
+  float ang = acos(cosA);
+  float maxA = uTurn * uDt * (1.0 + scare * 0.9);
+  float step = min(ang, maxA);
+  vec3 ndir = dir;
+  if (ang > 1e-5) {
+    vec3 perp = aim - dir * cosA;
+    float pl = length(perp);
+    if (pl > 1e-6) { ndir = normalize(dir * cos(step) + (perp / pl) * sin(step)); }
+  }
+
+  /* Birds slow into a hard turn and pick up again coming out of it, and they
+     run when something is chasing them. */
+  float target = uCruise * (1.0 - 0.30 * clamp(step / max(maxA, 1e-5), 0.0, 1.0)) * (1.0 + 0.55 * scare);
+  float ns = speed + clamp(target - speed, -uCruise * 2.5 * uDt, uCruise * 2.5 * uDt);
+  ns = clamp(ns, uCruise * 0.45, uCruise * 1.9);
+
+  vec3 nv = ndir * ns;
+  vec3 np = p + nv * uDt;
+
+  /* Last resort. The grid has no cells outside the box, so a bird that somehow
+     leaves it would be binned into an edge cell and quietly corrupt everyone
+     who lives there. */
+  np = clamp(np, -uWorldH, uWorldH);
+
+  /* Roll, from the turn the bird has just made rather than from anything drawn.
+     The sign comes from which side of the heading it turned towards, and it is
+     smoothed because a wing has mass. */
+  vec3 up0 = abs(dir.y) > 0.985 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+  vec3 rightv = normalize(cross(dir, up0));
+  float lat = dot(ndir - dir, rightv) / max(uDt, 1e-4);
+  float wantBank = clamp(atan(lat * 0.55), -1.25, 1.25);
+  float bank = mix(vd.w, wantBank, 1.0 - exp(-uDt * 9.0));
+
+  outPos = vec4(np, cn);
+  outVel = vec4(nv, bank);
+  outAux = vec4(an > 0.0 ? dot(ndir, normalize(aliSum / an + 1e-6 * ndir)) : 1.0, 0.0, 0.0, 0.0);
+}`;
+
+  /* ---------------- drawing a bird ----------------
+     Three vertices, laid out in the plane the wings are in and then projected,
+     so the foreshortening is the projection's doing and not a fudge. A bird
+     banked hard shows its whole underside and covers several pixels; the same
+     bird a moment later, level and edge on, collapses to a line. That is what
+     the dark waves rolling through real footage are, and it comes out of the
+     geometry rather than being painted on.
+
+     Sub pixel triangles would sparkle and drop out, so anything smaller than
+     about two pixels is grown to two and given back the same fraction of its
+     opacity. The ink is conserved, which is what lets ten thousand distant
+     birds still read as a dark smear rather than as static. */
+  var VS_BIRD = `#version 300 es
+precision highp float;
+uniform sampler2D uPos, uVel;
+uniform ivec2 uTexN;
+uniform mat4 uVP;
+uniform vec2 uHalfRes;
+uniform vec3 uCamP;
+uniform float uLen, uSpan, uMinLen, uMinWing, uFogK, uFogNear, uBeat, uTime;
+out float vFade;
+out float vInk;
+out vec2 vUV;
+void main() {
+  ivec2 t = ivec2(gl_InstanceID % uTexN.x, gl_InstanceID / uTexN.x);
+  vec4 pd = texelFetch(uPos, t, 0);
+  vec4 vd = texelFetch(uVel, t, 0);
+  vec3 p = pd.xyz;
+  vec3 dir = normalize(vd.xyz + vec3(1e-5, 0.0, 0.0));
+  vec3 up0 = abs(dir.y) > 0.985 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+  vec3 rightv = normalize(cross(dir, up0));
+  vec3 upv = cross(rightv, dir);
+  /* the wingbeat, small on purpose: it is the shimmer over the top of the
+     banking, not a substitute for it */
+  float b = vd.w + uBeat * sin(uTime * 41.0 + float(gl_InstanceID) * 2.399);
+  vec3 wing = rightv * cos(b) + upv * sin(b);
+
+  vec4 cc = uVP * vec4(p, 1.0);
+  if (cc.w <= 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vFade = 0.0; vInk = 0.0; vUV = vec2(0.0); return; }
+  vec4 cn = uVP * vec4(p + dir * uLen, 1.0);
+  vec4 cw = uVP * vec4(p + wing * uSpan, 1.0);
+  vec2 sc = cc.xy / cc.w * uHalfRes;
+  vec2 fv = (cn.w > 0.02 ? cn.xy / cn.w * uHalfRes : sc) - sc;
+  vec2 wv = (cw.w > 0.02 ? cw.xy / cw.w * uHalfRes : sc) - sc;
+
+  float fl = length(fv), wl = length(wv);
+  vec2 fdir = fl > 1e-3 ? fv / fl : vec2(0.0, 1.0);
+  vec2 wdir = wl > 1e-3 ? wv / wl : vec2(fdir.y, -fdir.x);
+  float fl2 = max(fl, uMinLen), wl2 = max(wl, uMinWing);
+  vInk = clamp((fl * wl) / (fl2 * wl2), 0.30, 1.0);
+
+  vec2 off;
+  if (gl_VertexID == 0) { off = fdir * fl2 * 0.62; }
+  else if (gl_VertexID == 1) { off = -fdir * fl2 * 0.38 + wdir * wl2; }
+  else { off = -fdir * fl2 * 0.38 - wdir * wl2; }
+
+  vec2 s = sc + off;
+  gl_Position = vec4(s / uHalfRes * cc.w, cc.z, cc.w);
+  vUV = (s / uHalfRes) * 0.5 + 0.5;
+  vFade = 1.0 - exp(-max(0.0, distance(uCamP, p) - uFogNear) * uFogK);
+}`;
+
+  var FS_BIRD = `#version 300 es
+precision highp float;
+` + SKY + `
+uniform vec3 uBird;
+uniform float uAlpha;
+in float vFade;
+in float vInk;
+in vec2 vUV;
+out vec4 outC;
+void main() {
+  vec3 sky = skyCol(vUV);
+  outC = vec4(mix(uBird, sky, vFade * 0.92), uAlpha * vInk * (1.0 - vFade * 0.45));
+}`;
+
+  /* The hawk is the same idea with a bigger silhouette and no texture behind
+     it: nine vertices making a body and two swept wings, in the plane it is
+     banking through. It shares the birds' fragment shader, so it takes the same
+     haze and sits in the same air. */
+  var VS_HAWK = `#version 300 es
+precision highp float;
+uniform mat4 uVP;
+uniform vec2 uHalfRes;
+uniform vec3 uCamP, uP, uV;
+uniform float uLen, uSpan, uFogK, uFogNear;
+out float vFade;
+out float vInk;
+out vec2 vUV;
+const vec2 SHAPE[9] = vec2[9](
+  vec2(0.75, 0.0), vec2(-0.15, 0.30), vec2(-0.15, -0.30),
+  vec2(-0.15, 0.30), vec2(-0.55, 1.00), vec2(-0.78, 0.26),
+  vec2(-0.15, -0.30), vec2(-0.78, -0.26), vec2(-0.55, -1.00));
+void main() {
+  vec3 dir = normalize(uV + vec3(1e-4, 0.0, 0.0));
+  vec3 up0 = abs(dir.y) > 0.985 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+  vec3 rightv = normalize(cross(dir, up0));
+  vec2 sh = SHAPE[gl_VertexID];
+  vec3 wp = uP + dir * (sh.x * uLen) + rightv * (sh.y * uSpan);
+  vec4 cc = uVP * vec4(wp, 1.0);
+  if (cc.w <= 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vFade = 0.0; vInk = 0.0; vUV = vec2(0.0); return; }
+  gl_Position = cc;
+  vInk = 1.0;
+  vUV = (cc.xy / cc.w) * 0.5 + 0.5;
+  vFade = 1.0 - exp(-max(0.0, distance(uCamP, uP) - uFogNear) * uFogK);
+}`;
+
+  /* ---------------- measuring ----------------
+     A thousand and twenty four partial sums, each over a strided slice of the
+     flock, and then a kilobyte comes back to the processor twelve times a
+     second to be finished off. The stride matters: neighbouring texels reading
+     neighbouring birds is what keeps this one short pass rather than a chain of
+     them. */
+  var FS_RED = `#version 300 es
+precision highp float;
+uniform sampler2D uPos, uVel, uAux;
+uniform ivec2 uTexN;
+uniform int uPer, uStride;
+layout(location = 0) out vec4 outA;
+layout(location = 1) out vec4 outB;
+layout(location = 2) out vec4 outC;
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy);
+  int base = g.y * 32 + g.x;
+  vec3 u = vec3(0.0), ps = vec3(0.0);
+  float sn = 0.0, sn2 = 0.0, sq = 0.0, lo = 0.0;
+  for (int k = 0; k < uPer; k++) {
+    int i = base + k * uStride;
+    ivec2 t = ivec2(i % uTexN.x, i / uTexN.x);
+    vec4 pd = texelFetch(uPos, t, 0);
+    vec3 v = texelFetch(uVel, t, 0).xyz;
+    u += v / max(length(v), 1e-5);
+    ps += pd.xyz;
+    sq += dot(pd.xyz, pd.xyz);
+    sn += pd.w;
+    sn2 += pd.w * pd.w;
+    lo += texelFetch(uAux, t, 0).x;
+  }
+  outA = vec4(u, sn);
+  outB = vec4(ps, sq);
+  outC = vec4(sn2, lo, 0.0, 0.0);
+}`;
+
+  var FS_PRESENT = `#version 300 es
+precision highp float;
+uniform sampler2D uScene;
+uniform vec2 uRes;
+uniform float uVig, uGrain, uSeed;
+out vec4 outC;
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec3 c = texture(uScene, uv).rgb;
+  vec2 d = uv * 2.0 - 1.0;
+  c *= 1.0 - uVig * dot(d, d) * 0.42;
+  /* a hair of grain, because a smooth sky over sixteen bits still bands on an
+     eight bit display and the flock is mostly smooth sky */
+  float n = fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453);
+  c += (n - 0.5) * uGrain;
+  outC = vec4(c, 1.0);
+}`;
+
+  var FS_COPY = `#version 300 es
+precision highp float;
+uniform sampler2D uScene;
+uniform vec2 uRes;
+out vec4 outC;
+void main() { outC = vec4(texture(uScene, gl_FragCoord.xy / uRes).rgb, 1.0); }`;
+
+  /* ---------------- small matrix maths ----------------
+     Column major, four by four, and only the two matrices this page actually
+     needs. Pulling in a library to write twenty lines of trigonometry would be
+     a bigger dependency than the whole rest of the file. */
+  function perspective(out, fovy, aspect, near, far) {
+    var f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+    out[0] = f / aspect; out[1] = 0; out[2] = 0; out[3] = 0;
+    out[4] = 0; out[5] = f; out[6] = 0; out[7] = 0;
+    out[8] = 0; out[9] = 0; out[10] = (far + near) * nf; out[11] = -1;
+    out[12] = 0; out[13] = 0; out[14] = 2 * far * near * nf; out[15] = 0;
+    return out;
+  }
+  function lookAt(out, eye, ctr, up) {
+    var zx = eye[0] - ctr[0], zy = eye[1] - ctr[1], zz = eye[2] - ctr[2];
+    var l = Math.hypot(zx, zy, zz) || 1; zx /= l; zy /= l; zz /= l;
+    var xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+    l = Math.hypot(xx, xy, xz) || 1; xx /= l; xy /= l; xz /= l;
+    var yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+    out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+    out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+    out[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
+    out[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
+    out[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
+    out[15] = 1;
+    return out;
+  }
+  function mul(out, a, b) {
+    for (var c = 0; c < 4; c++) {
+      var b0 = b[c * 4], b1 = b[c * 4 + 1], b2 = b[c * 4 + 2], b3 = b[c * 4 + 3];
+      out[c * 4]     = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3;
+      out[c * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3;
+      out[c * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
+      out[c * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
+    }
+    return out;
+  }
+
+  /* ---------------- the camera ----------------
+     Perspective and not orthographic, because half of what makes a flock read
+     as a volume is that the birds at the front are three times the size of the
+     ones at the back. It orbits a point that follows the flock's own centre,
+     so a murmuration that drifts downwind stays in frame without anyone having
+     to chase it. */
+  /* `dist` is not a setting, it is measured. The flock decides how big it is
+     going to be, and a page that framed it from a number typed in here would
+     show a speck under one set of weights and a wall of birds under another.
+     What the visitor controls is `zoom`, a multiple of whatever distance fits
+     the flock as it currently stands. */
+  var view = { yaw: 0.62, pitch: -0.06, dist: 41, zoom: 1, drift: true, tx: 0, ty: 2, tz: 0 };
+  var VP = new Float32Array(16), PROJ = new Float32Array(16), VIEW = new Float32Array(16);
+  var camP = [0, 0, 0], camF = [0, 0, 0], camR = [0, 0, 0], camU = [0, 0, 0];
+  var FOV = 50 * Math.PI / 180;
+
+  function buildCamera(aspect) {
+    var cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
+    var cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);
+    /* The field of view is quoted vertically, so a tall phone canvas sees a
+       much narrower slice of sky than a wide one and the same distance puts
+       the flock through both edges of it. Backing off by the shortfall is what
+       makes one default frame the flock on a laptop and on a phone. */
+    var dist = view.dist * Math.max(1, 1.05 / Math.max(0.35, aspect));
+    camP[0] = view.tx + dist * cp * sy;
+    camP[1] = view.ty + dist * sp;
+    camP[2] = view.tz + dist * cp * cy;
+    perspective(PROJ, FOV, aspect, 0.35, 300);
+    lookAt(VIEW, camP, [view.tx, view.ty, view.tz], [0, 1, 0]);
+    mul(VP, PROJ, VIEW);
+    camF[0] = view.tx - camP[0]; camF[1] = view.ty - camP[1]; camF[2] = view.tz - camP[2];
+    var l = Math.hypot(camF[0], camF[1], camF[2]) || 1;
+    camF[0] /= l; camF[1] /= l; camF[2] /= l;
+    camR[0] = -camF[2]; camR[1] = 0; camR[2] = camF[0];
+    l = Math.hypot(camR[0], camR[1], camR[2]) || 1;
+    camR[0] /= l; camR[1] /= l; camR[2] /= l;
+    camU[0] = camR[1] * camF[2] - camR[2] * camF[1];
+    camU[1] = camR[2] * camF[0] - camR[0] * camF[2];
+    camU[2] = camR[0] * camF[1] - camR[1] * camF[0];
+  }
+
+  /* ---------------- palettes ----------------
+     One of them is the plain thing: birds so dark they are almost black, over
+     the flat blue grey a sky goes twenty minutes after sunset, with the last of
+     the light low down where the sun went. */
+  var PALS = [
+    { top: [0.115, 0.148, 0.212], bot: [0.545, 0.500, 0.470], glow: [0.42, 0.26, 0.13],
+      glowP: [0.62, -0.10], glowK: 2.4, bird: [0.035, 0.035, 0.045], alpha: 0.92,
+      vig: 0.55, grain: 0.010, fog: 0.0105 },
+    { top: [0.075, 0.062, 0.105], bot: [0.760, 0.330, 0.140], glow: [0.50, 0.22, 0.045],
+      glowP: [0.34, -0.06], glowK: 2.1, bird: [0.045, 0.028, 0.030], alpha: 0.94,
+      vig: 0.62, grain: 0.011, fog: 0.0115 },
+    { top: [0.905, 0.897, 0.875], bot: [0.965, 0.950, 0.925], glow: [0.03, 0.02, 0.00],
+      glowP: [0.50, 0.05], glowK: 3.0, bird: [0.045, 0.045, 0.055], alpha: 0.80,
+      vig: 0.34, grain: 0.006, fog: 0.0080 }
+  ];
+  var palette = 0;
+
+  /* ---------------- gl plumbing ---------------- */
+  var fboBin = null, fboSim = [null, null], fboRed = null, fboScene = null, fboOne = null;
+  var posTex = [null, null], velTex = [null, null], cur = 0;
+  var cellTex = null, binRb = null, auxTex = null;
+  var redA = null, redB = null, redC = null;
+  var sceneTex = null, sceneRb = null;
+  var N = 0, TW = 0, TH = 0, outW = 0, outH = 0;
+  var progs = null;
+
+  function shader(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s)); return null;
+    }
+    return s;
+  }
+  function program(vsrc, fsrc) {
+    var v = shader(gl.VERTEX_SHADER, vsrc), f = shader(gl.FRAGMENT_SHADER, fsrc);
+    if (!v || !f) { return null; }
+    var p = gl.createProgram();
+    gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(p)); return null;
+    }
+    var u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (var i = 0; i < n; i++) {
+      var nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
+      u[nm] = gl.getUniformLocation(p, nm);
+    }
+    return { p: p, u: u };
+  }
+
+  function tex2d(w, h, internal, format, type, filter) {
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  /* ---------------- state ---------------- */
+  function allocFlock(n) {
+    var d = texDims(n);
+    N = n; TW = d.w; TH = d.h;
+    if (auxTex) { gl.deleteTexture(auxTex); }
+    auxTex = tex2d(TW, TH, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+    for (var i = 0; i < 2; i++) {
+      if (posTex[i]) { gl.deleteTexture(posTex[i]); gl.deleteTexture(velTex[i]); }
+      posTex[i] = tex2d(TW, TH, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+      velTex[i] = tex2d(TW, TH, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+      if (!fboSim[i]) { fboSim[i] = gl.createFramebuffer(); }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fboSim[i]);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, posTex[i], 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, velTex[i], 0);
+      /* The measuring channel needs no history: it is rewritten every frame and
+         read once, so both halves of the ping pong write into the same one. */
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, auxTex, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    cur = 0;
+    if (cellTex) { allocCells(); }
+    setBirdStat(n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : n);
+  }
+
+  /* Sizes are quoted against sixteen thousand birds and scaled by the cube root
+     of the ratio, so the number of neighbours a bird has, and how big it looks
+     next to the gap to the next one, stay put as the ladder moves. Without this
+     a machine that could only manage four thousand would get the same radii
+     over four times the spacing, every bird would find nobody, and the flock
+     would come apart into a fine mist. */
+  function nscale() { return Math.pow(REF_N / Math.max(1, N), 1 / 3); }
+
+  var seedBuf = null;
+  function seedFlock() {
+    var n = N * 4;
+    if (!seedBuf || seedBuf.length !== n) { seedBuf = new Float32Array(n); }
+    var s = nscale();
+    var rx = 9, ry = 3.2, rz = 9;
+    var a0 = Math.random() * Math.PI * 2;
+    for (var i = 0; i < N; i++) {
+      var o = i * 4;
+      /* a flattened blob, because a flock leaving a roost is a sheet and not a
+         ball, and a ball takes twenty seconds to flatten itself out */
+      var u = Math.random(), v = Math.random() * Math.PI * 2, w = Math.acos(2 * Math.random() - 1);
+      var r = Math.cbrt(u);
+      seedBuf[o] = Math.sin(w) * Math.cos(v) * r * rx;
+      seedBuf[o + 1] = Math.cos(w) * r * ry + 2;
+      seedBuf[o + 2] = Math.sin(w) * Math.sin(v) * r * rz;
+      seedBuf[o + 3] = 0;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, posTex[0]);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TW, TH, gl.RGBA, gl.FLOAT, seedBuf);
+    var cruise = BASE.cruise * P.speed;
+    for (i = 0; i < N; i++) {
+      var oo = i * 4;
+      /* one heading for everyone plus a wobble: starting from random headings
+         works, but the first four seconds are a puff of smoke sorting itself
+         out and that is not what the page is about */
+      var a = a0 + (Math.random() - 0.5) * 1.5, e = (Math.random() - 0.5) * 0.5;
+      seedBuf[oo] = Math.cos(a) * Math.cos(e) * cruise;
+      seedBuf[oo + 1] = Math.sin(e) * cruise;
+      seedBuf[oo + 2] = Math.sin(a) * Math.cos(e) * cruise;
+      seedBuf[oo + 3] = 0;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, velTex[0]);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TW, TH, gl.RGBA, gl.FLOAT, seedBuf);
+    cur = 0;
+  }
+
+  /* Cells are one perception radius across so that the twenty six neighbours of
+     a bird's own cell are guaranteed to hold everything within reach of it.
+     Floor rather than ceiling on the division: rounding the other way makes the
+     cells a hair smaller than the radius, and a hair is enough for a bird at
+     the far corner of the search box to be missed. */
+  var grid = { x: 1, y: 1, z: 1, cx: 1, cy: 1, cz: 1 };
+  function fitGrid() {
+    var r = Math.max(BASE.sepR * P.sepR, BASE.aliR * P.aliR, BASE.cohR * P.cohR) * nscale();
+    grid.x = Math.max(1, Math.min(GXMAX, Math.floor(W.hx * 2 / r)));
+    grid.y = Math.max(1, Math.min(GYMAX, Math.floor(W.hy * 2 / r)));
+    grid.z = Math.max(1, Math.min(GZMAX, Math.floor(W.hz * 2 / r)));
+    while (grid.x * grid.y * grid.z > MAXCELLS) {
+      if (grid.x >= grid.z && grid.x >= grid.y) { grid.x--; }
+      else if (grid.z >= grid.y) { grid.z--; }
+      else { grid.y--; }
+    }
+    grid.cx = W.hx * 2 / grid.x;
+    grid.cy = W.hy * 2 / grid.y;
+    grid.cz = W.hz * 2 / grid.z;
+    return r;
+  }
+
+  /* The finest grid this bird count can be asked for is the one at the smallest
+     radius the sliders allow, so that is what the texture has to hold. Anything
+     coarser simply uses a prefix of it. */
+  function cellsNeeded() {
+    var r = BASE.cohR * 0.5 * nscale();
+    var x = Math.max(1, Math.min(GXMAX, Math.floor(W.hx * 2 / r)));
+    var y = Math.max(1, Math.min(GYMAX, Math.floor(W.hy * 2 / r)));
+    var z = Math.max(1, Math.min(GZMAX, Math.floor(W.hz * 2 / r)));
+    return x * y * z;
+  }
+  function allocCells() {
+    var want = 64;
+    while (CELLW * want < cellsNeeded() && want < 512) { want *= 2; }
+    if (cellTex && want === cellH) { return; }
+    cellH = want;
+    MAXCELLS = CELLW * cellH;
+    if (cellTex) { gl.deleteTexture(cellTex); gl.deleteRenderbuffer(binRb); }
+    cellTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, cellTex);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA32F, CELLW, cellH, GROUPS, 0, gl.RGBA, gl.FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    binRb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, binRb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, CELLW, cellH);
+    if (!fboBin) { fboBin = gl.createFramebuffer(); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboBin);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, binRb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  function allocScene(w, h) {
+    if (sceneTex) { gl.deleteTexture(sceneTex); }
+    if (sceneRb) { gl.deleteRenderbuffer(sceneRb); }
+    sceneTex = tex2d(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    sceneRb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, sceneRb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+    if (!fboScene) { fboScene = gl.createFramebuffer(); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboScene);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, sceneRb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /* ---------------- the hawk ----------------
+     Three ways for it to exist. Nowhere, which is the flock left alone; under
+     the pointer, which is the one worth having on a mouse because the flock
+     answers a hand rather than a script; and hunting, which is a stoop from
+     outside, a pass through the middle, a climb, and round again. */
+  /* The hawk's radius is in plain world units and is deliberately not scaled
+     with the bird count. Everything else that has a size here scales with the
+     spacing between birds, but the flock's own width does not change with the
+     count, so a scare bubble that did would be a third of a thin flock and
+     larger than the whole of a dense one. */
+  var pred = { mode: "off", x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 1, r: 10.5, t: 0, phase: 0, aimed: 0, on: 0 };
+  var pointerNdc = null, pointerLive = false;
+
+  function stepPred(dt, t) {
+    var live = pred.mode !== "off";
+    pred.on += ((live ? 1 : 0) - pred.on) * Math.min(1, dt * 3.5);
+    if (!live) { return; }
+    var tx, ty, tz, speed = BASE.cruise * 1.55 * P.speed;
+    if (pred.mode === "ptr" && pointerNdc && pointerLive) {
+      /* the pointer is a place on the glass, so it has to be pushed back out
+         into the sky: down the ray it names, as far as the plane through the
+         flock's own centre facing the camera */
+      var tan = Math.tan(FOV / 2);
+      var ax = pointerNdc[0] * (outW / Math.max(1, outH)) * tan, ay = pointerNdc[1] * tan;
+      var dx = camF[0] + camR[0] * ax + camU[0] * ay;
+      var dy = camF[1] + camR[1] * ax + camU[1] * ay;
+      var dz = camF[2] + camR[2] * ax + camU[2] * ay;
+      var l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+      var ox = view.tx - camP[0], oy = view.ty - camP[1], oz = view.tz - camP[2];
+      var denom = dx * camF[0] + dy * camF[1] + dz * camF[2];
+      var k = denom > 1e-4 ? (ox * camF[0] + oy * camF[1] + oz * camF[2]) / denom : view.dist;
+      tx = camP[0] + dx * k; ty = camP[1] + dy * k; tz = camP[2] + dz * k;
+      speed *= 1.35;
+    } else {
+      pred.t += dt;
+      var cycle = 7.2;
+      var ph = (pred.t % cycle) / cycle;
+      if (ph < 0.06) { pred.phase = Math.random() * Math.PI * 2; }
+      if (pred.aimed > 0) { pred.aimed -= dt; }
+      if (ph < 0.42 || pred.aimed > 0) {
+        /* the stoop: straight through the middle and out the other side */
+        var over = pred.aimed > 0 ? 1 : ph / 0.42;
+        var a = pred.phase;
+        var rad = (1 - over) * 27 - over * 11;
+        tx = view.tx + Math.cos(a) * rad;
+        ty = view.ty + (1 - over) * 11 - over * 3;
+        tz = view.tz + Math.sin(a) * rad;
+        speed *= 1.5;
+      } else {
+        var b = pred.phase + (ph - 0.42) * 5.0;
+        tx = view.tx + Math.cos(b) * 25;
+        ty = view.ty + 9;
+        tz = view.tz + Math.sin(b) * 25;
+      }
+    }
+    var wx = tx - pred.x, wy = ty - pred.y, wz = tz - pred.z;
+    var wl = Math.hypot(wx, wy, wz);
+    if (wl > 1e-4) {
+      var f = Math.min(1, dt * 3.2);
+      pred.vx += (wx / wl * speed - pred.vx) * f;
+      pred.vy += (wy / wl * speed - pred.vy) * f;
+      pred.vz += (wz / wl * speed - pred.vz) * f;
+    }
+    pred.x = Math.max(-W.hx, Math.min(W.hx, pred.x + pred.vx * dt));
+    pred.y = Math.max(-W.hy, Math.min(W.hy, pred.y + pred.vy * dt));
+    pred.z = Math.max(-W.hz, Math.min(W.hz, pred.z + pred.vz * dt));
+  }
+
+  /* ---------------- the passes ---------------- */
+  var stats = { polar: 0, local: 0, meanN: 0, cv: 0, clump: 0, cx: 0, cy: 0, cz: 0, rms: 9 };
+  var redPx = null;
+
+  function bindSky(pr, w, h) {
+    var pal = PALS[palette];
+    gl.uniform3fv(pr.u.uSkyTop, pal.top);
+    gl.uniform3fv(pr.u.uSkyBot, pal.bot);
+    gl.uniform3fv(pr.u.uGlowC, pal.glow);
+    gl.uniform2fv(pr.u.uGlowP, pal.glowP);
+    gl.uniform1f(pr.u.uGlowK, pal.glowK);
+    gl.uniform1f(pr.u.uAspect, w / Math.max(1, h));
+  }
+
+  function bin() {
+    var pr = progs.bin;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboBin);
+    gl.viewport(0, 0, CELLW, cellH);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.colorMask(true, true, true, true);
+    gl.disable(gl.STENCIL_TEST);
+    gl.clearColor(-1, -1, -1, -1);
+    for (var g = 0; g < GROUPS; g++) {
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, cellTex, 0, g);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.clearStencil(0);
+    gl.clear(gl.STENCIL_BUFFER_BIT);
+
+    gl.useProgram(pr.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, posTex[cur]);
+    gl.uniform1i(pr.u.uPos, 0);
+    gl.uniform2i(pr.u.uTexN, TW, TH);
+    gl.uniform3f(pr.u.uWorldMin, -W.hx, -W.hy, -W.hz);
+    gl.uniform3f(pr.u.uCell, grid.cx, grid.cy, grid.cz);
+    gl.uniform3i(pr.u.uGridN, grid.x, grid.y, grid.z);
+    gl.uniform2f(pr.u.uCellRes, CELLW, cellH);
+
+    /* The stencil is the per cell counter WebGL will not give any other way.
+       Pass k only lets through fragments where it reads exactly k, and bumps it
+       on the way past; fragments landing on one pixel are handled in the order
+       the points were sent, so the first bird in that cell takes the slot and
+       everyone behind it fails the test. Sixteen passes, sixteen slots, packed
+       from zero, and not one readback. */
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+    var lastG = -1;
+    for (var k = 0; k < SLOTS; k++) {
+      var gi = k >> 2, ch = k & 3;
+      if (gi !== lastG) {
+        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, cellTex, 0, gi);
+        lastG = gi;
+      }
+      gl.colorMask(ch === 0, ch === 1, ch === 2, ch === 3);
+      gl.stencilFunc(gl.EQUAL, k, 0xFF);
+      gl.drawArrays(gl.POINTS, 0, N);
+    }
+    gl.disable(gl.STENCIL_TEST);
+    gl.colorMask(true, true, true, true);
+  }
+
+  function simulate(dt, t) {
+    var pr = progs.sim, s = nscale();
+    var nxt = 1 - cur;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboSim[nxt]);
+    gl.viewport(0, 0, TW, TH);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(pr.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, posTex[cur]);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, velTex[cur]);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, cellTex);
+    gl.uniform1i(pr.u.uPos, 0); gl.uniform1i(pr.u.uVel, 1); gl.uniform1i(pr.u.uCells, 2);
+    gl.uniform2i(pr.u.uTexN, TW, TH);
+    gl.uniform3i(pr.u.uGridN, grid.x, grid.y, grid.z);
+    gl.uniform3f(pr.u.uWorldMin, -W.hx, -W.hy, -W.hz);
+    gl.uniform3f(pr.u.uCell, grid.cx, grid.cy, grid.cz);
+    gl.uniform3f(pr.u.uWorldH, W.hx, W.hy, W.hz);
+    gl.uniform1f(pr.u.uSepR, BASE.sepR * P.sepR * s);
+    gl.uniform1f(pr.u.uAliR, BASE.aliR * P.aliR * s);
+    gl.uniform1f(pr.u.uCohR, Math.max(BASE.sepR * P.sepR, BASE.aliR * P.aliR, BASE.cohR * P.cohR) * s);
+    gl.uniform1f(pr.u.uWSep, P.sep);
+    gl.uniform1f(pr.u.uWAli, P.ali);
+    gl.uniform1f(pr.u.uWCoh, P.coh);
+    gl.uniform1f(pr.u.uCruise, BASE.cruise * P.speed);
+    gl.uniform1f(pr.u.uTurn, BASE.turn * P.turn);
+    gl.uniform1f(pr.u.uDt, dt);
+    gl.uniform1f(pr.u.uTime, t);
+    gl.uniform1f(pr.u.uWander, P.wander * 0.55);
+    gl.uniform1f(pr.u.uRoostW, P.roost);
+    gl.uniform1f(pr.u.uWindW, P.wind * 0.9);
+    gl.uniform1f(pr.u.uBoundW, 1.5);
+    gl.uniform3f(pr.u.uRoost, 0, W.roostY, 0);
+    gl.uniform3f(pr.u.uWind, Math.cos(t * 0.055), 0.05 * Math.sin(t * 0.09), Math.sin(t * 0.055));
+    gl.uniform4f(pr.u.uPred, pred.x, pred.y, pred.z, pred.mode === "off" ? 0 : pred.r);
+    gl.uniform1f(pr.u.uPredW, 11.0);
+    gl.uniform4f(pr.u.uTowerA, TOWERS[0], TOWERS[1], TOWERS[2], 0);
+    gl.uniform4f(pr.u.uTowerB, TOWERS[3], TOWERS[4], TOWERS[5], 0);
+    gl.uniform3f(pr.u.uTowerY, -W.hy * 3.0, W.hy * 0.55, towersOn ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    cur = nxt;
+  }
+
+  function reduce() {
+    var pr = progs.red;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboRed);
+    gl.viewport(0, 0, 32, 32);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(pr.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, posTex[cur]);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, velTex[cur]);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, auxTex);
+    gl.uniform1i(pr.u.uPos, 0); gl.uniform1i(pr.u.uVel, 1); gl.uniform1i(pr.u.uAux, 2);
+    gl.uniform2i(pr.u.uTexN, TW, TH);
+    gl.uniform1i(pr.u.uPer, Math.max(1, N / 1024));
+    gl.uniform1i(pr.u.uStride, Math.min(1024, N));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    if (!redPx) { redPx = new Float32Array(32 * 32 * 4); }
+    var ux = 0, uy = 0, uz = 0, sn = 0, sn2 = 0, sq = 0, lo = 0, px = 0, py = 0, pz = 0, i;
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.readPixels(0, 0, 32, 32, gl.RGBA, gl.FLOAT, redPx);
+    for (i = 0; i < 4096; i += 4) { ux += redPx[i]; uy += redPx[i + 1]; uz += redPx[i + 2]; sn += redPx[i + 3]; }
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.readPixels(0, 0, 32, 32, gl.RGBA, gl.FLOAT, redPx);
+    for (i = 0; i < 4096; i += 4) { px += redPx[i]; py += redPx[i + 1]; pz += redPx[i + 2]; sq += redPx[i + 3]; }
+    gl.readBuffer(gl.COLOR_ATTACHMENT2);
+    gl.readPixels(0, 0, 32, 32, gl.RGBA, gl.FLOAT, redPx);
+    for (i = 0; i < 4096; i += 4) { sn2 += redPx[i]; lo += redPx[i + 1]; }
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    var n = N;
+    stats.polar = Math.hypot(ux, uy, uz) / n;
+    stats.local = lo / n;
+    stats.meanN = sn / n;
+    var varN = Math.max(0, sn2 / n - stats.meanN * stats.meanN);
+    stats.cv = stats.meanN > 0.02 ? Math.sqrt(varN) / stats.meanN : 0;
+    /* Birds thrown down at random with the same average neighbour count would
+       have a spread of one over the square root of that count, so dividing by
+       it says how much unevenness is the flock's own doing. One is chance. */
+    stats.clump = stats.meanN > 0.5 ? stats.cv * Math.sqrt(stats.meanN) : 0;
+    stats.cx = px / n; stats.cy = py / n; stats.cz = pz / n;
+    var v2 = Math.max(0, sq / n - (stats.cx * stats.cx + stats.cy * stats.cy + stats.cz * stats.cz));
+    stats.rms = Math.sqrt(v2);
+  }
+
+  /* `fade` is how much of this frame's sky is painted over whatever is already
+     in the buffer. One is an ordinary clear, a small number leaves trails, and
+     zero paints no sky at all, which is what the export uses after it has
+     carried the visible trails up to the larger size. */
+  function drawScene(w, h, fbo, fade) {
+    var pal = PALS[palette], s = nscale();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, w, h);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+
+    /* Trails are the sky being repainted at less than full strength, so what is
+       already there decays towards it over a few frames instead of being wiped
+       away. At full strength it is an ordinary clear and costs nothing extra. */
+    var pr = progs.sky;
+    gl.useProgram(pr.p);
+    bindSky(pr, w, h);
+    gl.uniform2f(pr.u.uRes, w, h);
+    gl.uniform1i(pr.u.uMode, 0);
+    gl.uniform1f(pr.u.uFade, fade);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    if (fade >= 0.999) { gl.disable(gl.BLEND); }
+    else {
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    if (towersOn) {
+      gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.uniform1i(pr.u.uMode, 1);
+      gl.uniform1f(pr.u.uFade, 1);
+      gl.uniform3fv(pr.u.uCamP, camP);
+      gl.uniform3fv(pr.u.uCamR, camR);
+      gl.uniform3fv(pr.u.uCamU, camU);
+      gl.uniform3fv(pr.u.uCamF, camF);
+      gl.uniform1f(pr.u.uTanH, Math.tan(FOV / 2));
+      gl.uniform1f(pr.u.uFogK, pal.fog);
+      gl.uniformMatrix4fv(pr.u.uVP, false, VP);
+      gl.uniform4f(pr.u.uTowerA, TOWERS[0], TOWERS[1], TOWERS[2], 0);
+      gl.uniform4f(pr.u.uTowerB, TOWERS[3], TOWERS[4], TOWERS[5], 0);
+      gl.uniform3f(pr.u.uTowerY, -W.hy * 3.0, W.hy * 0.55, 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    /* Birds test against the towers but never against each other, and they do
+       not write depth. Sorting sixteen thousand transparent triangles back to
+       front every frame would cost more than the whole simulation, and it buys
+       nothing here: after the haze has taken them they are all very nearly the
+       same colour, so which of two overlapping birds went down first is not
+       something the picture can tell you. */
+    var px2 = h / Math.max(1, outH);
+    pr = progs.bird;
+    gl.useProgram(pr.p);
+    bindSky(pr, w, h);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, posTex[cur]);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, velTex[cur]);
+    gl.uniform1i(pr.u.uPos, 0); gl.uniform1i(pr.u.uVel, 1);
+    gl.uniform2i(pr.u.uTexN, TW, TH);
+    gl.uniformMatrix4fv(pr.u.uVP, false, VP);
+    gl.uniform2f(pr.u.uHalfRes, w / 2, h / 2);
+    gl.uniform3fv(pr.u.uCamP, camP);
+    gl.uniform1f(pr.u.uLen, BASE.len * s);
+    gl.uniform1f(pr.u.uSpan, BASE.span * s);
+    gl.uniform1f(pr.u.uMinLen, 2.35 * px2);
+    gl.uniform1f(pr.u.uMinWing, 1.02 * px2);
+    gl.uniform1f(pr.u.uFogK, pal.fog);
+    gl.uniform1f(pr.u.uFogNear, 10);
+    gl.uniform1f(pr.u.uBeat, 0.055);
+    gl.uniform1f(pr.u.uTime, clock);
+    gl.uniform3fv(pr.u.uBird, pal.bird);
+    gl.uniform1f(pr.u.uAlpha, pal.alpha);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, N);
+
+    if (pred.on > 0.01) {
+      pr = progs.hawk;
+      gl.useProgram(pr.p);
+      bindSky(pr, w, h);
+      gl.uniformMatrix4fv(pr.u.uVP, false, VP);
+      gl.uniform2f(pr.u.uHalfRes, w / 2, h / 2);
+      gl.uniform3fv(pr.u.uCamP, camP);
+      gl.uniform3f(pr.u.uP, pred.x, pred.y, pred.z);
+      gl.uniform3f(pr.u.uV, pred.vx, pred.vy, pred.vz);
+      gl.uniform1f(pr.u.uLen, 2.1 * s);
+      gl.uniform1f(pr.u.uSpan, 1.35 * s);
+      gl.uniform1f(pr.u.uFogK, pal.fog);
+      gl.uniform1f(pr.u.uFogNear, 10);
+      gl.uniform3fv(pr.u.uBird, pal.bird);
+      gl.uniform1f(pr.u.uAlpha, pal.alpha * pred.on);
+      gl.drawArrays(gl.TRIANGLES, 0, 9);
+    }
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+  }
+
+  function present(w, h, fbo) {
+    var pal = PALS[palette], pr = progs.present;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, w, h);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(pr.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+    gl.uniform1i(pr.u.uScene, 0);
+    gl.uniform2f(pr.u.uRes, w, h);
+    gl.uniform1f(pr.u.uVig, pal.vig);
+    gl.uniform1f(pr.u.uGrain, pal.grain);
+    gl.uniform1f(pr.u.uSeed, (clock * 60) % 1000);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /* ---------------- the meter ----------------
+     Same shape as the reaction page and the slime page, and for the same
+     reason: a machine cannot be asked how fast it is, only measured, and the
+     one that guesses too high is exactly the one that cannot spare the frames
+     to find out. The best frame ever seen stands in for the display's own rate,
+     so a browser parked at thirty hertz is not mistaken for a slow card and
+     stripped of ten thousand birds for nothing. */
+  var seen = 0, accT = 0, samples = 0, minDt = 1, good = 0;
+  var fpsAcc = 0, fpsN = 0, fpsAt = 0, fpsNow = 0;
+  var PROBE_N = 12, probeMin = 1e9, probing = true;
+  function resetMeter() { seen = 0; accT = 0; samples = 0; minDt = 1; good = 0; }
+
+  /* A frame is one binning pass and one gather per bird, and both are linear in
+     the count, so the count is the cost. */
+  function costOf(i) { return LEVELS[i]; }
+  function fitLevel(t, lock) {
+    var unit = t / costOf(level), i = level;
+    while (i > bestLevel && unit * costOf(i - 1) < 1 / 68) { i--; }
+    while (i < LEVELS.length - 1 && unit * costOf(i) > 1 / 44) { i++; }
+    if (i > level && lock) { bestLevel = Math.max(bestLevel, level + 1); }
+    return setLevel(i);
+  }
+  function setLevel(i) {
+    i = Math.max(bestLevel, Math.min(LEVELS.length - 1, i));
+    if (i === level && posTex[0]) { return false; }
+    level = i;
+    allocFlock(LEVELS[level]);
+    seedFlock();
+    fitGrid();
+    resetMeter();
+    return true;
+  }
+  function meter(dt) {
+    if (document.hidden) { return; }
+    var n = seen++;
+    if (n < 4) { return; }
+    if (probing) {
+      if (dt > 0.0015 && dt < probeMin) { probeMin = dt; }
+      if (n < PROBE_N) { return; }
+      probing = false;
+      fitLevel(probeMin, false);
+      return;
+    }
+    if (dt > 0.25) { accT = 0; samples = 0; good = 0; return; }
+    if (dt < minDt && dt > 0.0015) { minDt = dt; }
+    accT += dt; samples++;
+    if (accT < 0.8 && samples < 70) { return; }
+    var avg = accT / samples;
+    accT = 0; samples = 0;
+    var refresh = Math.min(minDt, 0.034);
+    if (avg > Math.max(1 / 44, refresh * 1.3)) { good = 0; fitLevel(avg, true); }
+    else if (avg <= minDt * 1.14 && minDt <= 0.020 && level > bestLevel) {
+      if (++good >= 2) { good = 0; setLevel(level - 1); }
+    } else { good = 0; }
+  }
+
+  /* ---------------- the loop ---------------- */
+  var TOWERS = [-13, 7, 3.4, 14, -8, 2.9];
+  var towersOn = false, paused = false, clock = 0;
+  var raf = 0, prevT = 0, needFit = true, redAt = 0, dragging = false, dragEase = 0;
+
+  function fitCanvas() {
+    var r = cv.getBoundingClientRect();
+    var cw = Math.max(64, r.width || 900), ch = Math.max(64, r.height || 560);
+    var bw = Math.round(cw * dprCap), bh = Math.round(ch * dprCap);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    if (bw !== outW || bh !== outH) { outW = bw; outH = bh; allocScene(bw, bh); }
+  }
+
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    var dt = prevT ? (t - prevT) / 1000 : 0.016;
+    prevT = t;
+    if (document.hidden) { return; }
+    if (needFit) { needFit = false; fitCanvas(); }
+
+    var sdt = Math.max(1 / 240, Math.min(1 / 30, dt));
+    if (!paused) { clock += sdt; }
+
+    /* The camera follows where the flock actually is rather than where it was
+       put, which is what lets the wind blow it across the sky without anyone
+       having to pan. */
+    var f = Math.min(1, sdt * 0.9);
+    view.tx += (stats.cx - view.tx) * f;
+    view.ty += (stats.cy + 1 - view.ty) * f;
+    view.tz += (stats.cz - view.tz) * f;
+    frameFlock(sdt);
+    if (dragEase > 0) { dragEase -= sdt; }
+    if (view.drift && !dragging && dragEase <= 0 && !paused) { view.yaw += sdt * 0.026; }
+    buildCamera(outW / Math.max(1, outH));
+
+    if (!paused) {
+      stepPred(sdt, clock);
+      bin();
+      simulate(sdt, clock);
+    }
+    if (t - redAt > 90) { redAt = t; reduce(); }
+
+    drawScene(outW, outH, fboScene,
+              (P.trail > 0.001 && !paused) ? Math.max(0.035, 1 - P.trail * 0.985) : 1);
+    present(outW, outH, null);
+
+    fpsAcc += dt; fpsN++;
+    if (t - fpsAt > 400) {
+      fpsAt = t;
+      fpsNow = Math.round(fpsN / Math.max(1e-4, fpsAcc));
+      setFpsStat(fpsNow);
+      setAlignStat(stats.polar.toFixed(2));
+      setLocalStat(stats.local.toFixed(2));
+      setClumpStat(stats.clump.toFixed(2));
+      showReadout();
+      fpsAcc = 0; fpsN = 0;
+    }
+    if (!paused) { meter(dt); }
+  }
+
+  /* ---------------- keeping one ----------------
+     Drawn again at twice the size rather than read back off the canvas, because
+     the canvas is not asked to keep its buffer and reading one that has already
+     been composited hands back an empty rectangle. At twice the width the birds
+     are real triangles rather than the two pixel minimum, so the picture gains
+     detail instead of being an upscale. */
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function stamp() {
+    var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" +
+           p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function savePng() {
+    if (!ready) {
+      if (cpu) { cpu.save(); }
+      else { cv.toBlob(function (b) { if (b) { download(b, "murmuration-" + stamp() + ".png"); } }); }
+      return;
+    }
+    var W2 = outW * 2, H2 = outH * 2;
+    var keep = sceneTex, keepRb = sceneRb, keepFbo = fboScene;
+    sceneTex = null; sceneRb = null; fboScene = null;
+    allocScene(W2, H2);
+    /* whatever is on screen carries over, trails and all, and then this frame's
+       birds are drawn over it at the larger size */
+    if (P.trail > 0.001) {
+      var pc = progs.copy;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fboScene);
+      gl.viewport(0, 0, W2, H2);
+      gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(pc.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, keep);
+      gl.uniform1i(pc.u.uScene, 0);
+      gl.uniform2f(pc.u.uRes, W2, H2);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      drawScene(W2, H2, fboScene, 0);
+    } else {
+      drawScene(W2, H2, fboScene, 1);
+    }
+    var outTex = tex2d(W2, H2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
+    if (!fboOne) { fboOne = gl.createFramebuffer(); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboOne);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, outTex, 0);
+    present(W2, H2, fboOne);
+    var px = new Uint8Array(W2 * H2 * 4);
+    gl.readPixels(0, 0, W2, H2, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.deleteTexture(outTex);
+    gl.deleteTexture(sceneTex); gl.deleteRenderbuffer(sceneRb); gl.deleteFramebuffer(fboScene);
+    sceneTex = keep; sceneRb = keepRb; fboScene = keepFbo;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    var oc = document.createElement("canvas");
+    oc.width = W2; oc.height = H2;
+    var octx = oc.getContext("2d");
+    var img = octx.createImageData(W2, H2);
+    for (var y = 0; y < H2; y++) {
+      img.data.set(px.subarray((H2 - 1 - y) * W2 * 4, (H2 - y) * W2 * 4), y * W2 * 4);
+    }
+    octx.putImageData(img, 0, 0);
+    oc.toBlob(function (b) { if (b) { download(b, "murmuration-" + stamp() + ".png"); } });
+    resetMeter();
+  }
+  document.getElementById("pngBtn").addEventListener("click", savePng);
+
+  /* ---------------- controls ---------------- */
+  function fmt(v) {
+    if (v >= 100) { return String(Math.round(v)); }
+    if (v >= 10) { return v.toFixed(1); }
+    return v.toFixed(2);
+  }
+  var slid = {};
+  function buildSliders(host, defs) {
+    for (var i = 0; i < defs.length; i++) {
+      (function (d) {
+        var wrap = document.createElement("div");
+        wrap.className = "fk-s";
+        var lab = document.createElement("label");
+        lab.className = "fk-l";
+        var nm = document.createElement("span"); nm.textContent = d.label;
+        var val = document.createElement("span"); val.className = "fk-v";
+        lab.appendChild(nm); lab.appendChild(val);
+        var inp = document.createElement("input");
+        inp.type = "range";
+        inp.min = d.min; inp.max = d.max; inp.step = d.step;
+        lab.htmlFor = inp.id = "fk-" + d.key;
+        wrap.appendChild(lab); wrap.appendChild(inp);
+        host.appendChild(wrap);
+        slid[d.key] = { input: inp, out: val, def: d };
+        /* Nothing here restarts anything. Every one of these is a uniform read
+           afresh next frame, so the flock answers the drag while you are still
+           holding it, which is the only way to feel what a weight does. */
+        inp.addEventListener("input", function () {
+          P[d.key] = parseFloat(inp.value);
+          showSlider(d.key);
+          markPreset(-1);
+          if (d.ratio && /R$/.test(d.key)) { fitGrid(); }
+          if (d.key === "trail") { if (P.trail <= 0.001) { bestLevel = 0; } resetMeter(); }
+        });
+      })(defs[i]);
+    }
+  }
+  function showSlider(k) {
+    var s = slid[k];
+    if (!s) { return; }
+    s.out.textContent = s.def.pct ? Math.round(P[k] / s.def.max * 100) + "%"
+                                  : s.def.ratio ? Math.round(P[k] * 100) + "%"
+                                  : fmt(P[k]);
+  }
+  function syncSliders() { for (var k in slid) { slid[k].input.value = P[k]; showSlider(k); } }
+  buildSliders(document.getElementById("rules"), RULES);
+  buildSliders(document.getElementById("knobs"), KNOBS);
+  syncSliders();
+
+  var presetBtns = [], activePreset = 0;
+  (function buildPresets() {
+    var host = document.getElementById("presets");
+    for (var i = 0; i < PRESETS.length; i++) {
+      (function (pr, n) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "btn fk-mini"; b.textContent = pr.name;
+        host.appendChild(b); presetBtns.push(b);
+        b.addEventListener("click", function () { applyPreset(n); });
+      })(PRESETS[i], i);
+    }
+  })();
+  function markPreset(n) {
+    activePreset = n;
+    for (var i = 0; i < presetBtns.length; i++) {
+      presetBtns[i].classList.toggle("fk-on", i === n);
+    }
+  }
+  function applyPreset(n) {
+    var v = PRESETS[n].v;
+    for (var k in v) { P[k] = v[k]; }
+    syncSliders(); markPreset(n); fitGrid();
+  }
+  markPreset(0);
+
+  var setReadout = Tool.out(document.getElementById("readout"));
+  function showReadout() {
+    setReadout(N + " birds  alignment " + stats.polar.toFixed(3) +
+               "  matching " + stats.local.toFixed(3) +
+               "  clumping " + stats.clump.toFixed(2) +
+               "  neighbours " + stats.meanN.toFixed(1) +
+               "  " + fpsNow + " fps");
+  }
+
+  document.getElementById("palette").addEventListener("change", function () {
+    palette = parseInt(this.value, 10) || 0;
+  });
+  var predSel = document.getElementById("pred");
+  predSel.value = coarse ? "hunt" : "ptr";
+  pred.mode = predSel.value;
+  predSel.addEventListener("change", function () {
+    pred.mode = this.value;
+    if (pred.mode !== "off" && pred.x === 0 && pred.z === 0) {
+      pred.x = view.tx + 26; pred.y = view.ty + 9; pred.z = view.tz;
+    }
+  });
+  document.getElementById("obst").addEventListener("change", function () {
+    towersOn = this.checked;
+    if (!towersOn) { bestLevel = 0; }
+    resetMeter();
+  });
+  document.getElementById("drift").addEventListener("change", function () { view.drift = this.checked; });
+
+  var playBtn = document.getElementById("playBtn");
+  playBtn.addEventListener("click", function () {
+    paused = !paused;
+    playBtn.textContent = paused ? "Resume" : "Pause";
+  });
+  document.getElementById("strikeBtn").addEventListener("click", function () { strike(); });
+  function strike() {
+    /* The button says send the hawk, so it sends the hawk. Asking for a stoop
+       while the hawk is switched off, or while it is sitting under the pointer,
+       means you want the stoop, so it takes the hunting mode with it rather
+       than quietly doing nothing. */
+    if (pred.mode !== "hunt") { predSel.value = "hunt"; pred.mode = "hunt"; }
+    pred.t = 0; pred.phase = Math.random() * Math.PI * 2; pred.aimed = 0;
+    /* start it outside the flock so the stoop is a stoop and not an appearance
+       in the middle of everybody */
+    var a = pred.phase;
+    pred.x = view.tx + Math.cos(a) * 29;
+    pred.y = view.ty + 11;
+    pred.z = view.tz + Math.sin(a) * 29;
+    pred.vx = -Math.cos(a) * 24; pred.vy = -9; pred.vz = -Math.sin(a) * 24;
+  }
+
+  /* ---------------- pointer ----------------
+     One finger orbits and two pinch. touch-action is none on the canvas alone,
+     so a drag on the sky turns the camera and a drag anywhere else on the page
+     still scrolls it, which is the whole of what a thumb needs. A mouse gets
+     something a finger cannot have: with no button held, the pointer is where
+     the hawk is, so the flock answers a hand moving over the glass. */
+  (function bindPointer() {
+    var pts = Object.create(null), count = 0, lx = 0, ly = 0, lastPinch = 0;
+    function centre() {
+      var x = 0, y = 0, n = 0;
+      for (var k in pts) { x += pts[k].x; y += pts[k].y; n++; }
+      return n ? { x: x / n, y: y / n, n: n } : null;
+    }
+    function spread() {
+      var a = null, b = null;
+      for (var k in pts) { if (!a) { a = pts[k]; } else if (!b) { b = pts[k]; } }
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    }
+    function setNdc(e) {
+      var r = cv.getBoundingClientRect();
+      pointerNdc = [(e.clientX - r.left) / Math.max(1, r.width) * 2 - 1,
+                    1 - (e.clientY - r.top) / Math.max(1, r.height) * 2];
+    }
+    cv.addEventListener("pointerdown", function (e) {
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      count++;
+      var c = centre(); lx = c.x; ly = c.y; lastPinch = spread();
+      dragging = true;
+      try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+      try { cv.focus(); } catch (err2) {}
+    });
+    cv.addEventListener("pointermove", function (e) {
+      if (!pts[e.pointerId]) {
+        /* hover, which only mice have */
+        if (e.pointerType !== "touch") { setNdc(e); pointerLive = true; }
+        return;
+      }
+      pts[e.pointerId].x = e.clientX; pts[e.pointerId].y = e.clientY;
+      var c = centre();
+      var r = cv.getBoundingClientRect();
+      var dx = (c.x - lx) / Math.max(1, r.width), dy = (c.y - ly) / Math.max(1, r.height);
+      lx = c.x; ly = c.y;
+      if (c.n >= 2) {
+        var sp = spread();
+        if (lastPinch > 4 && sp > 4) { zoomBy(lastPinch / sp); }
+        lastPinch = sp;
+      } else {
+        view.yaw -= dx * 3.4;
+        view.pitch = Math.max(-1.25, Math.min(1.25, view.pitch + dy * 2.6));
+        dragEase = 2.5;
+      }
+      e.preventDefault();
+    });
+    function up(e) {
+      if (pts[e.pointerId]) { delete pts[e.pointerId]; count = Math.max(0, count - 1); }
+      if (count === 0) { dragging = false; }
+      var c = centre();
+      if (c) { lx = c.x; ly = c.y; lastPinch = spread(); }
+    }
+    cv.addEventListener("pointerup", up);
+    cv.addEventListener("pointercancel", up);
+    cv.addEventListener("pointerleave", function (e) {
+      if (e.pointerType !== "touch") { pointerLive = false; }
+    });
+    cv.addEventListener("wheel", function (e) {
+      e.preventDefault();
+      zoomBy(Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0018)));
+    }, { passive: false });
+    cv.addEventListener("keydown", function (e) {
+      if (e.metaKey || e.ctrlKey || e.altKey) { return; }
+      var big = e.shiftKey ? 4 : 1, hit = true;
+      if (e.key === "ArrowLeft") { view.yaw -= 0.06 * big; }
+      else if (e.key === "ArrowRight") { view.yaw += 0.06 * big; }
+      else if (e.key === "ArrowUp") { view.pitch = Math.min(1.25, view.pitch + 0.05 * big); }
+      else if (e.key === "ArrowDown") { view.pitch = Math.max(-1.25, view.pitch - 0.05 * big); }
+      else if (e.key === "+" || e.key === "=") { zoomBy(1 / (1.1 * big)); }
+      else if (e.key === "-" || e.key === "_") { zoomBy(1.1 * big); }
+      else { hit = false; }
+      if (hit) { e.preventDefault(); dragEase = 2.5; }
+    });
+  })();
+  function zoomBy(f) {
+    view.zoom = Math.max(0.22, Math.min(3.2, view.zoom * f));
+    /* Flying in close is expensive, because near birds are large triangles and
+       the cost is suddenly fill rate rather than neighbours. The meter should
+       answer that by thinning the flock, but it should not hold the thinning
+       against the machine for ever: pulling back out has to offer every rung
+       again, or one curious zoom costs you half the birds for the session. */
+    if (f > 1) { bestLevel = 0; }
+    resetMeter();
+  }
+  /* Just under four times the root mean square spread puts roughly two standard
+     deviations of birds across the frame with air round them, and the move is
+     slow enough that a flock briefly stretching does not lurch the camera. */
+  function frameFlock(dt) {
+    var want = Math.max(13, Math.min(130, stats.rms * 3.7)) * view.zoom;
+    view.dist += (want - view.dist) * Math.min(1, dt * 0.55);
+  }
+
+  /* ---------------- start ---------------- */
+  var ready = false;
+  if (gl && canFloat) {
+    progs = {
+      sky: program(VS_QUAD, FS_SKY),
+      bin: program(VS_BIN, FS_BIN),
+      sim: program(VS_QUAD, FS_SIM),
+      bird: program(VS_BIRD, FS_BIRD),
+      hawk: program(VS_HAWK, FS_BIRD),
+      red: program(VS_QUAD, FS_RED),
+      present: program(VS_QUAD, FS_PRESENT),
+      copy: program(VS_QUAD, FS_COPY)
+    };
+    for (var pk in progs) { if (!progs[pk]) { progs = null; break; } }
+    ready = !!progs;
+  }
+
+  if (ready) {
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    fitCanvas();
+    allocFlock(LEVELS[level]);
+    allocCells();
+    seedFlock();
+    fitGrid();
+
+    redA = tex2d(32, 32, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+    redB = tex2d(32, 32, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+    redC = tex2d(32, 32, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+    fboRed = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboRed);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, redA, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, redB, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, redC, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    pred.x = 29; pred.y = 11; pred.z = 0;
+    pred.vx = -22; pred.vy = -7; pred.vz = 0;
+
+    document.getElementById("resetBtn").addEventListener("click", function () {
+      seedFlock();
+      view.tx = 0; view.ty = 2; view.tz = 0;
+      resetMeter();
+    });
+
+    if (window.ResizeObserver) { new ResizeObserver(function () { needFit = true; }).observe(cv); }
+    else { window.addEventListener("resize", function () { needFit = true; }); }
+    document.addEventListener("fullscreenchange", function () {
+      needFit = true;
+      requestAnimationFrame(function () { needFit = true; });
+    });
+    cv.addEventListener("webglcontextlost", function (e) {
+      e.preventDefault();
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      noteEl.hidden = false;
+      noteEl.textContent = "The browser took the graphics context back, which usually means another tab wanted it. Reload to start again.";
+    });
+
+    Shell.fullscreen(stage);
+    raf = requestAnimationFrame(frame);
+  }
+
+  /* ---------------- the fallback ----------------
+     No WebGL2, or no float render targets, which for this model come to the
+     same thing. The same three rules run on the processor over a much smaller
+     flock, with the neighbour search done the same way: a uniform grid, birds
+     counting sorted into it once a frame, and each bird reading the twenty six
+     cells round its own. Every control still does what it says. It is the same
+     model with two thousand birds instead of sixteen, and two thousand birds is
+     still a flock. */
+  var cpu = null;
+  if (!ready) { startCpu(); }
+
+  function startCpu() {
+    if (gl) {
+      var fresh = cv.cloneNode(false);
+      cv.parentNode.replaceChild(fresh, cv);
+      cv = fresh;
+    }
+    var ctx = cv.getContext("2d");
+    if (!ctx) {
+      noteEl.hidden = false;
+      noteEl.textContent = "This browser gives neither WebGL2 with float render targets nor a 2D canvas, so there is nothing to fly the birds on.";
+      return;
+    }
+    var CN = (softGl || tiny) ? 1100 : coarse ? 1800 : 3000;
+    noteEl.hidden = false;
+    noteEl.textContent = (gl ? "This browser has WebGL2 but not float render targets, "
+                             : "This browser has no WebGL2, ") +
+      "so the flock is running on the processor: " + CN + " birds rather than " +
+      "thousands on the graphics card. Same three rules, same grid, fewer birds. " +
+      "The towers and the trails need the graphics card and are switched off here.";
+    document.getElementById("obst").parentNode.hidden = true;
+    slid.trail.input.parentNode.hidden = true;
+
+    N = CN;
+    setBirdStat(N);
+    var px = new Float32Array(N), py = new Float32Array(N), pz = new Float32Array(N);
+    var vx = new Float32Array(N), vy = new Float32Array(N), vz = new Float32Array(N);
+    var bank = new Float32Array(N), nb = new Float32Array(N);
+    var ord = new Int32Array(N), depth = new Float32Array(N);
+    var cellOf = new Int32Array(N), cstart = null, clist = new Int32Array(N);
+
+    function seed() {
+      var a0 = Math.random() * Math.PI * 2, cr = BASE.cruise * P.speed;
+      for (var i = 0; i < N; i++) {
+        var u = Math.cbrt(Math.random()), v = Math.random() * Math.PI * 2;
+        var w = Math.acos(2 * Math.random() - 1);
+        px[i] = Math.sin(w) * Math.cos(v) * u * 9;
+        py[i] = Math.cos(w) * u * 3.2 + 2;
+        pz[i] = Math.sin(w) * Math.sin(v) * u * 9;
+        var a = a0 + (Math.random() - 0.5) * 1.5, e = (Math.random() - 0.5) * 0.5;
+        vx[i] = Math.cos(a) * Math.cos(e) * cr;
+        vy[i] = Math.sin(e) * cr;
+        vz[i] = Math.sin(a) * Math.cos(e) * cr;
+        bank[i] = 0; nb[i] = 0;
+      }
+    }
+    seed();
+    document.getElementById("resetBtn").addEventListener("click", function () {
+      seed(); view.tx = 0; view.ty = 2; view.tz = 0;
+    });
+
+    /* A counting sort into the grid: one pass to count, one to run the totals
+       up, one to place. Linear, allocation free after the first frame, and it
+       leaves every cell's birds contiguous, which is what makes the twenty
+       seven cell scan below a walk rather than a chase. */
+    function build() {
+      var gx = grid.x, gy = grid.y, gz = grid.z, nc = gx * gy * gz;
+      if (!cstart || cstart.length !== nc + 1) { cstart = new Int32Array(nc + 1); }
+      else { cstart.fill(0); }
+      var i, c;
+      for (i = 0; i < N; i++) {
+        var cx = Math.min(gx - 1, Math.max(0, (px[i] + W.hx) / grid.cx | 0));
+        var cy = Math.min(gy - 1, Math.max(0, (py[i] + W.hy) / grid.cy | 0));
+        var cz = Math.min(gz - 1, Math.max(0, (pz[i] + W.hz) / grid.cz | 0));
+        c = cx + gx * (cy + gy * cz);
+        cellOf[i] = c;
+        cstart[c + 1]++;
+      }
+      for (c = 0; c < nc; c++) { cstart[c + 1] += cstart[c]; }
+      var fill = new Int32Array(nc);
+      for (i = 0; i < N; i++) {
+        c = cellOf[i];
+        clist[cstart[c] + fill[c]++] = i;
+      }
+    }
+
+    function step(dt, t) {
+      var s = nscale();
+      var sepR = BASE.sepR * P.sepR * s, aliR = BASE.aliR * P.aliR * s;
+      var cohR = Math.max(BASE.sepR * P.sepR, BASE.aliR * P.aliR, BASE.cohR * P.cohR) * s;
+      var sepR2 = sepR * sepR, aliR2 = aliR * aliR, cohR2 = cohR * cohR;
+      var cruise = BASE.cruise * P.speed, turn = BASE.turn * P.turn;
+      var gx = grid.x, gy = grid.y, gz = grid.z;
+      var wxw = Math.cos(t * 0.055) * P.wind * 0.9, wzw = Math.sin(t * 0.055) * P.wind * 0.9;
+      var predOn = pred.mode !== "off", pr = pred.r;
+      build();
+      var sumU = 0, sumUx = 0, sumUy = 0, sumUz = 0, sumN = 0, sumN2 = 0, sumQ = 0, sumL = 0, cx0 = 0, cy0 = 0, cz0 = 0;
+      for (var i = 0; i < N; i++) {
+        var x = px[i], y = py[i], z = pz[i];
+        var sp = Math.hypot(vx[i], vy[i], vz[i]) || 1e-4;
+        var dx0 = vx[i] / sp, dy0 = vy[i] / sp, dz0 = vz[i] / sp;
+        var sx = 0, sy = 0, sz = 0, ax = 0, ay = 0, az = 0, hx = 0, hy = 0, hz = 0;
+        var sn = 0, an = 0, cn = 0;
+        var bx = Math.min(gx - 1, Math.max(0, (x + W.hx) / grid.cx | 0));
+        var by = Math.min(gy - 1, Math.max(0, (y + W.hy) / grid.cy | 0));
+        var bz = Math.min(gz - 1, Math.max(0, (z + W.hz) / grid.cz | 0));
+        for (var oz = -1; oz <= 1; oz++) {
+          var qz = bz + oz; if (qz < 0 || qz >= gz) { continue; }
+          for (var oy = -1; oy <= 1; oy++) {
+            var qy = by + oy; if (qy < 0 || qy >= gy) { continue; }
+            for (var ox = -1; ox <= 1; ox++) {
+              var qx = bx + ox; if (qx < 0 || qx >= gx) { continue; }
+              var c = qx + gx * (qy + gy * qz);
+              /* The same per cell cap the graphics path gets from its stencil.
+                 Without it this path would quietly be a different model: the
+                 counting sort leaves each cell's birds in index order, so
+                 stopping after SLOTS of them keeps exactly the birds the other
+                 path would have kept. */
+              var k0 = cstart[c], ke = Math.min(cstart[c + 1], k0 + SLOTS);
+              for (var k = k0; k < ke; k++) {
+                var j = clist[k]; if (j === i) { continue; }
+                var ddx = px[j] - x, ddy = py[j] - y, ddz = pz[j] - z;
+                var r2 = ddx * ddx + ddy * ddy + ddz * ddz;
+                if (r2 > cohR2 || r2 < 1e-9) { continue; }
+                hx += ddx; hy += ddy; hz += ddz; cn++;
+                if (r2 < aliR2) {
+                  var vl = Math.hypot(vx[j], vy[j], vz[j]) || 1e-4;
+                  ax += vx[j] / vl; ay += vy[j] / vl; az += vz[j] / vl; an++;
+                }
+                if (r2 < sepR2) {
+                  var r = Math.sqrt(r2), f2 = (sepR / r - 1) / r;
+                  sx -= ddx * f2; sy -= ddy * f2; sz -= ddz * f2; sn++;
+                }
+              }
+            }
+          }
+        }
+        var wx = 0, wy = 0, wz = 0, m;
+        if (sn > 0) { wx += sx / 4.2 * P.sep; wy += sy / 4.2 * P.sep; wz += sz / 4.2 * P.sep; }
+        var lox = 0, loy = 0, loz = 0;
+        if (an > 0) {
+          m = Math.hypot(ax, ay, az) || 1e-4;
+          lox = ax / m; loy = ay / m; loz = az / m;
+          wx += lox * P.ali; wy += loy * P.ali; wz += loz * P.ali;
+        }
+        if (cn > 0) {
+          m = Math.hypot(hx, hy, hz) || 1e-4;
+          wx += hx / m * P.coh; wy += hy / m * P.coh; wz += hz / m * P.coh;
+        }
+        var rx = -x, ry = W.roostY - y, rz = -z, hr = Math.hypot(rx, rz);
+        if (hr > 1e-4) {
+          var sm = Math.max(0, Math.min(1, (hr - 9) / 15));
+          sm = sm * sm * (3 - 2 * sm);
+          var rnx = rx / hr, rnz = rz / hr;
+          wx += rnx * P.roost * sm; wz += rnz * P.roost * sm;
+          var sm2 = Math.max(0, Math.min(1, (hr - 10) / 16));
+          sm2 = sm2 * sm2 * (3 - 2 * sm2) * P.roost * 0.34;
+          wx += -rnz * sm2; wz += rnx * sm2;
+        }
+        var vs = Math.max(0, Math.min(1, (Math.abs(ry) - 5) / 10));
+        wy += Math.sign(ry) * vs * vs * (3 - 2 * vs) * P.roost * 0.55;
+        wx += wxw; wz += wzw;
+        var qx2 = x / W.hx, qy2 = y / W.hy, qz2 = z / W.hz;
+        wx -= Math.sign(qx2) * bound(Math.abs(qx2)) * 1.5;
+        wy -= Math.sign(qy2) * bound(Math.abs(qy2)) * 1.5;
+        wz -= Math.sign(qz2) * bound(Math.abs(qz2)) * 1.5;
+        var scare = 0;
+        if (predOn) {
+          var pxd = x - pred.x, pyd = y - pred.y, pzd = z - pred.z;
+          var pd = Math.hypot(pxd, pyd, pzd);
+          if (pd < pr) {
+            scare = 1 - pd / pr;
+            var g2 = 11.0 * (scare * scare + 0.25 * scare) / Math.max(pd, 1e-4);
+            wx += pxd * g2; wy += pyd * g2; wz += pzd * g2;
+          }
+        }
+        /* Quantised in time, exactly as the graphics path does it. Drawing a
+           fresh random number every frame is not restlessness, it is white
+           noise, and white noise averages to nothing over the handful of frames
+           a bird takes to turn: the flock comes out visibly tidier than the
+           same settings on the graphics card. Holding each bird's nudge for a
+           third of a second is what makes the two paths the same model. */
+        var nz = P.wander * 0.55, tq = Math.floor(t * 3) * 91.7;
+        wx += wob(i * 1.7 + tq, 0) * nz;
+        wy += wob(i * 1.7 + tq, 1) * nz;
+        wz += wob(i * 1.7 + tq, 2) * nz;
+
+        var wl = Math.hypot(wx, wy, wz);
+        var aimx = dx0, aimy = dy0, aimz = dz0;
+        if (wl > 1e-5) { aimx = wx / wl; aimy = wy / wl; aimz = wz / wl; }
+        var cosA = Math.max(-1, Math.min(1, dx0 * aimx + dy0 * aimy + dz0 * aimz));
+        var angle = Math.acos(cosA), maxA = turn * dt * (1 + scare * 0.9);
+        var st = Math.min(angle, maxA);
+        var ndx = dx0, ndy = dy0, ndz = dz0;
+        if (angle > 1e-5) {
+          var ex = aimx - dx0 * cosA, ey = aimy - dy0 * cosA, ez = aimz - dz0 * cosA;
+          var el = Math.hypot(ex, ey, ez);
+          if (el > 1e-6) {
+            var cs = Math.cos(st), sn2 = Math.sin(st);
+            ndx = dx0 * cs + ex / el * sn2;
+            ndy = dy0 * cs + ey / el * sn2;
+            ndz = dz0 * cs + ez / el * sn2;
+          }
+        }
+        var target = cruise * (1 - 0.30 * Math.min(1, st / Math.max(maxA, 1e-5))) * (1 + 0.55 * scare);
+        var ns = sp + Math.max(-cruise * 2.5 * dt, Math.min(cruise * 2.5 * dt, target - sp));
+        ns = Math.max(cruise * 0.45, Math.min(cruise * 1.9, ns));
+        vx[i] = ndx * ns; vy[i] = ndy * ns; vz[i] = ndz * ns;
+        px[i] = Math.max(-W.hx, Math.min(W.hx, x + vx[i] * dt));
+        py[i] = Math.max(-W.hy, Math.min(W.hy, y + vy[i] * dt));
+        pz[i] = Math.max(-W.hz, Math.min(W.hz, z + vz[i] * dt));
+
+        var ux0 = Math.abs(dy0) > 0.985 ? 0 : 0, upy = Math.abs(dy0) > 0.985 ? 0 : 1;
+        var upz = Math.abs(dy0) > 0.985 ? 1 : 0;
+        var rgx = dy0 * upz - dz0 * upy, rgy = dz0 * ux0 - dx0 * upz, rgz = dx0 * upy - dy0 * ux0;
+        var rl = Math.hypot(rgx, rgy, rgz) || 1;
+        var lat = ((ndx - dx0) * rgx + (ndy - dy0) * rgy + (ndz - dz0) * rgz) / rl / Math.max(dt, 1e-4);
+        var wb = Math.max(-1.25, Math.min(1.25, Math.atan(lat * 0.55)));
+        bank[i] += (wb - bank[i]) * (1 - Math.exp(-dt * 9));
+        nb[i] = cn;
+
+        sumUx += dx0; sumUy += dy0; sumUz += dz0; sumU++;
+        sumN += cn; sumN2 += cn * cn;
+        cx0 += px[i]; cy0 += py[i]; cz0 += pz[i];
+        sumQ += px[i] * px[i] + py[i] * py[i] + pz[i] * pz[i];
+        sumL += an > 0 ? (ndx * lox + ndy * loy + ndz * loz) : 1;
+      }
+      stats.polar = Math.hypot(sumUx, sumUy, sumUz) / N;
+      stats.local = sumL / N;
+      stats.meanN = sumN / N;
+      var vN = Math.max(0, sumN2 / N - stats.meanN * stats.meanN);
+      stats.cv = stats.meanN > 0.02 ? Math.sqrt(vN) / stats.meanN : 0;
+      stats.clump = stats.meanN > 0.5 ? stats.cv * Math.sqrt(stats.meanN) : 0;
+      stats.cx = cx0 / N; stats.cy = cy0 / N; stats.cz = cz0 / N;
+      stats.rms = Math.sqrt(Math.max(0, sumQ / N -
+        (stats.cx * stats.cx + stats.cy * stats.cy + stats.cz * stats.cz)));
+    }
+    function bound(a) { var e = Math.max(0, Math.min(1, (a - 0.55) / 0.45)); return e * e * (3 - 2 * e); }
+    function wob(n, k) {
+      var v = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453;
+      return (v - Math.floor(v)) * 2 - 1;
+    }
+
+    function css(c, k) {
+      k = k === undefined ? 1 : k;
+      return "rgb(" + Math.round(Math.min(1, c[0] * k) * 255) + "," +
+                      Math.round(Math.min(1, c[1] * k) * 255) + "," +
+                      Math.round(Math.min(1, c[2] * k) * 255) + ")";
+    }
+    /* The export doubles the backing store, redraws once, and puts it back. On
+       this path a bird is a path fill rather than a pair of triangles, so the
+       larger canvas really does give a sharper bird and not an upscale of the
+       one on screen. */
+    var pxScale = dprCap;
+    function draw() {
+      var r = cv.getBoundingClientRect();
+      var bw = Math.max(1, Math.round(r.width * pxScale)), bh = Math.max(1, Math.round(r.height * pxScale));
+      if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+      outW = bw; outH = bh;
+      buildCamera(bw / bh);
+      var pal = PALS[palette];
+      var g = ctx.createLinearGradient(0, 0, 0, bh);
+      g.addColorStop(0, css(pal.top));
+      g.addColorStop(1, css([pal.bot[0] + pal.glow[0] * 0.5, pal.bot[1] + pal.glow[1] * 0.5, pal.bot[2] + pal.glow[2] * 0.5]));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, bw, bh);
+
+      var i, n = 0;
+      for (i = 0; i < N; i++) {
+        var dxc = px[i] - camP[0], dyc = py[i] - camP[1], dzc = pz[i] - camP[2];
+        depth[i] = dxc * camF[0] + dyc * camF[1] + dzc * camF[2];
+        if (depth[i] > 0.5) { ord[n++] = i; }
+      }
+      /* Painter's order: with only a couple of thousand birds a full back to
+         front sort is affordable, and on this path it is worth having, because
+         a 2D canvas has no depth buffer at all to lean on instead. */
+      var sub = ord.subarray(0, n);
+      sub.sort(function (a, b) { return depth[b] - depth[a]; });
+      var s = nscale();
+      var L = BASE.len * s, S = BASE.span * s;
+      ctx.fillStyle = css(pal.bird);
+      for (var q = 0; q < n; q++) {
+        i = sub[q];
+        var d = depth[i];
+        var fog = 1 - Math.exp(-Math.max(0, d - 10) * pal.fog);
+        var w = VP[3] * px[i] + VP[7] * py[i] + VP[11] * pz[i] + VP[15];
+        if (w < 0.05) { continue; }
+        var X = (VP[0] * px[i] + VP[4] * py[i] + VP[8] * pz[i] + VP[12]) / w;
+        var Y = (VP[1] * px[i] + VP[5] * py[i] + VP[9] * pz[i] + VP[13]) / w;
+        var sxp = (X * 0.5 + 0.5) * bw, syp = (1 - (Y * 0.5 + 0.5)) * bh;
+        var vl = Math.hypot(vx[i], vy[i], vz[i]) || 1;
+        var dx1 = vx[i] / vl, dy1 = vy[i] / vl, dz1 = vz[i] / vl;
+        var upy2 = Math.abs(dy1) > 0.985 ? 0 : 1, upz2 = Math.abs(dy1) > 0.985 ? 1 : 0;
+        var rgx = dy1 * upz2 - dz1 * upy2, rgy = -dx1 * upz2, rgz = dx1 * upy2;
+        var rl = Math.hypot(rgx, rgy, rgz) || 1;
+        rgx /= rl; rgy /= rl; rgz /= rl;
+        var uy = rgy * dz1 - rgz * dy1, uy2 = rgz * dx1 - rgx * dz1, uy3 = rgx * dy1 - rgy * dx1;
+        var cb = Math.cos(bank[i]), sb = Math.sin(bank[i]);
+        var wgx = rgx * cb + uy * sb, wgy = rgy * cb + uy2 * sb, wgz = rgz * cb + uy3 * sb;
+        var f1 = proj(px[i] + dx1 * L, py[i] + dy1 * L, pz[i] + dz1 * L, sxp, syp, bw, bh);
+        var w1 = proj(px[i] + wgx * S, py[i] + wgy * S, pz[i] + wgz * S, sxp, syp, bw, bh);
+        var fl = Math.hypot(f1[0], f1[1]) || 0.001, wl = Math.hypot(w1[0], w1[1]) || 0.001;
+        var fl2 = Math.max(fl, 2.4 * pxScale), wl2 = Math.max(wl, 1.05 * pxScale);
+        var ink = Math.max(0.3, Math.min(1, (fl * wl) / (fl2 * wl2)));
+        var fx = f1[0] / fl, fy = f1[1] / fl, wxx = w1[0] / wl, wyy = w1[1] / wl;
+        ctx.globalAlpha = pal.alpha * ink * (1 - fog * 0.85);
+        ctx.beginPath();
+        ctx.moveTo(sxp + fx * fl2 * 0.62, syp + fy * fl2 * 0.62);
+        ctx.lineTo(sxp - fx * fl2 * 0.38 + wxx * wl2, syp - fy * fl2 * 0.38 + wyy * wl2);
+        ctx.lineTo(sxp - fx * fl2 * 0.38 - wxx * wl2, syp - fy * fl2 * 0.38 - wyy * wl2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      if (pred.mode !== "off") {
+        var pw = VP[3] * pred.x + VP[7] * pred.y + VP[11] * pred.z + VP[15];
+        if (pw > 0.05) {
+          var PX = ((VP[0] * pred.x + VP[4] * pred.y + VP[8] * pred.z + VP[12]) / pw * 0.5 + 0.5) * bw;
+          var PY = (1 - ((VP[1] * pred.x + VP[5] * pred.y + VP[9] * pred.z + VP[13]) / pw * 0.5 + 0.5)) * bh;
+          var pl = Math.hypot(pred.vx, pred.vy, pred.vz) || 1;
+          var p1 = proj(pred.x + pred.vx / pl * 1.7 * s, pred.y + pred.vy / pl * 1.7 * s,
+                        pred.z + pred.vz / pl * 1.7 * s, PX, PY, bw, bh);
+          var rr = Math.max(4, Math.hypot(p1[0], p1[1]));
+          var fx2 = p1[0] / rr, fy2 = p1[1] / rr, nx2 = -fy2 * rr * 0.62, ny2 = fx2 * rr * 0.62;
+          ctx.fillStyle = css(pal.bird);
+          ctx.globalAlpha = pal.alpha;
+          ctx.beginPath();
+          ctx.moveTo(PX + fx2 * rr * 0.75, PY + fy2 * rr * 0.75);
+          ctx.lineTo(PX - fx2 * rr * 0.15 + nx2, PY - fy2 * rr * 0.15 + ny2);
+          ctx.lineTo(PX - fx2 * rr * 0.78 + nx2 * 0.3, PY - fy2 * rr * 0.78 + ny2 * 0.3);
+          ctx.lineTo(PX - fx2 * rr * 0.55, PY - fy2 * rr * 0.55);
+          ctx.lineTo(PX - fx2 * rr * 0.78 - nx2 * 0.3, PY - fy2 * rr * 0.78 - ny2 * 0.3);
+          ctx.lineTo(PX - fx2 * rr * 0.15 - nx2, PY - fy2 * rr * 0.15 - ny2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+    function proj(x, y, z, sx, sy, bw, bh) {
+      var w = VP[3] * x + VP[7] * y + VP[11] * z + VP[15];
+      if (w < 0.05) { return [0, 0]; }
+      var X = (VP[0] * x + VP[4] * y + VP[8] * z + VP[12]) / w;
+      var Y = (VP[1] * x + VP[5] * y + VP[9] * z + VP[13]) / w;
+      return [(X * 0.5 + 0.5) * bw - sx, (1 - (Y * 0.5 + 0.5)) * bh - sy];
+    }
+
+    cpu = {
+      save: function () {
+        pxScale = dprCap * 2;
+        draw();
+        cv.toBlob(function (b) {
+          if (b) { download(b, "murmuration-" + stamp() + ".png"); }
+          pxScale = dprCap;
+          draw();
+        });
+      }
+    };
+    fitGrid();
+
+    var cPrev = 0, cAcc = 0, cN = 0, cAt = 0, cSeen = 0, cWin = 0, cWinN = 0;
+    function loop(t) {
+      requestAnimationFrame(loop);
+      var dt = cPrev ? (t - cPrev) / 1000 : 0.016;
+      cPrev = t;
+      if (document.hidden) { return; }
+      var sdt = Math.max(1 / 240, Math.min(1 / 30, dt));
+      if (!paused) { clock += sdt; }
+      var f = Math.min(1, sdt * 0.9);
+      view.tx += (stats.cx - view.tx) * f;
+      view.ty += (stats.cy + 1 - view.ty) * f;
+      view.tz += (stats.cz - view.tz) * f;
+      frameFlock(sdt);
+      if (dragEase > 0) { dragEase -= sdt; }
+      if (view.drift && !dragging && dragEase <= 0 && !paused) { view.yaw += sdt * 0.026; }
+      if (!paused) { stepPred(sdt, clock); step(sdt, clock); }
+      draw();
+      cAcc += dt; cN++;
+      if (t - cAt > 400) {
+        cAt = t;
+        fpsNow = Math.round(cN / Math.max(1e-4, cAcc));
+        setFpsStat(fpsNow);
+        setAlignStat(stats.polar.toFixed(2));
+        setLocalStat(stats.local.toFixed(2));
+        setClumpStat(stats.clump.toFixed(2));
+        showReadout();
+        cAcc = 0; cN = 0;
+      }
+      /* the same idea as the graphics ladder, one rung wide: a second of frames
+         under twenty four a second costs a fifth of the flock */
+      if (cSeen++ < 25 || paused) { return; }
+      cWin += dt; cWinN++;
+      if (cWin < 1.2) { return; }
+      cWin = 0; cWinN = 0;
+      if (dt > 1 / 22 && N > 500) {
+        N = Math.max(500, Math.round(N * 0.8));
+        setBirdStat(N);
+      }
+    }
+    Shell.fullscreen(stage);
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------------- the hatch ----------------
+     Enough to drive the page from a test and enough to check that what is on
+     screen is what the numbers say. Alignment and clumping are the two that
+     decide whether this page works at all, so they are the two that are
+     hardest to look at and pretend about. */
+  window.__flockDebug = {
+    get birds() { return N; },
+    get fps() { return fpsNow; },
+    get neighbours() { return stats.meanN; },
+    get polarisation() { return stats.polar; },
+    get matching() { return stats.local; },
+    get densityVariation() { return stats.clump; },
+    get cv() { return stats.cv; },
+    get gpu() { return ready; },
+    get renderer() { return rendName; },
+    get slots() { return SLOTS; },
+    get grid() { return { x: grid.x, y: grid.y, z: grid.z, cell: grid.cx }; },
+    get level() { return level; },
+    get centroid() { return { x: stats.cx, y: stats.cy, z: stats.cz }; },
+    get spread() { return stats.rms; },
+    get camera() { return { yaw: view.yaw, pitch: view.pitch, dist: view.dist, zoom: view.zoom }; },
+    get predator() { return { mode: pred.mode, x: pred.x, y: pred.y, z: pred.z,
+                              d: Math.hypot(pred.x - stats.cx, pred.y - stats.cy, pred.z - stats.cz) }; },
+    get params() { var o = {}; for (var k in P) { o[k] = P[k]; } return o; },
+    set: function (k, v) {
+      if (!(k in P)) { return false; }
+      P[k] = v;
+      if (slid[k]) { slid[k].input.value = v; showSlider(k); }
+      markPreset(-1); fitGrid();
+      return true;
+    },
+    preset: function (n) { applyPreset(Math.max(0, Math.min(PRESETS.length - 1, n | 0))); },
+    presets: PRESETS.map(function (p) { return p.name; }),
+    hawk: function (mode) {
+      if (mode) { predSel.value = mode; pred.mode = mode; }
+      return pred.mode;
+    },
+    strike: strike,
+    birdsTo: function (n) { for (var i = 0; i < LEVELS.length; i++) { if (LEVELS[i] === n) { bestLevel = i; setLevel(i); return true; } } return false; },
+    view: view,
+    pause: function (v) { paused = !!v; playBtn.textContent = paused ? "Resume" : "Pause"; }
+  };
+})();
+</script>

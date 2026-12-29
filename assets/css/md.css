@@ -1,0 +1,73 @@
+/* Rendered Markdown, wherever the site shows it: the editor's preview pane
+   and the README at the root of a repository under /projects/. One
+   stylesheet, because the two were going to drift into two different ideas
+   of what a heading is. Loaded only by the pages that render Markdown. */
+
+.md-body { font-size: 14.5px; line-height: 1.65; color: var(--text-2); }
+.md-body > :first-child { margin-top: 0; }
+.md-body > :last-child { margin-bottom: 0; }
+
+.md-body h1, .md-body h2, .md-body h3,
+.md-body h4, .md-body h5, .md-body h6 {
+  margin: 26px 0 10px; font-weight: 600; letter-spacing: -0.02em; color: var(--text);
+}
+.md-body h1 { font-size: 1.5rem; }
+.md-body h2 { font-size: 1.22rem; }
+.md-body h3 { font-size: 1.05rem; }
+.md-body h4, .md-body h5, .md-body h6 { font-size: 0.96rem; }
+/* a README's own title repeats the page's, so the first rule under an h1 or
+   an h2 is what separates the document from the heading above it */
+.md-body h2 { padding-top: 20px; }
+.md-body h1 + h2, .md-body > h2:first-child { padding-top: 0; border-top: none; }
+
+.md-body p { margin: 11px 0; }
+.md-body a { color: var(--text); text-decoration: underline;
+             text-decoration-color: var(--mat-edge-hi); text-underline-offset: 2px; }
+.md-body a:hover { text-decoration-color: currentColor; }
+
+.md-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+  background-color: rgba(255, 255, 255, 0.07); padding: 1px 5px; border-radius: 5px;
+  color: var(--text);
+}
+.md-body pre {
+  background-color: rgba(255, 255, 255, 0.06); border: 0;
+  border-radius: 10px; padding: 12px 14px; overflow-x: auto; margin: 14px 0;
+}
+.md-body pre code { background: none; padding: 0; font-size: 12.5px; line-height: 1.55; }
+
+.md-body blockquote {
+  margin: 14px 0; padding: 10px 15px; border-radius: 10px; background-color: rgba(255, 255, 255, 0.04);
+  color: var(--text-3);
+}
+.md-body ul, .md-body ol { margin: 11px 0; padding-left: 22px; }
+.md-body li { margin: 4px 0; }
+.md-body li::marker { color: var(--text-3); }
+.md-body hr { border: none; margin: 22px 0; }
+.md-body img { max-width: 100%; border-radius: 8px; }
+
+/* a task list draws its own box, like every other control on this site */
+.md-body li.md-task { list-style: none; margin-left: -18px; }
+.md-body .md-box {
+  display: inline-block; width: 11px; height: 11px; margin-right: 9px;
+  border: 1px solid var(--mat-edge-hi); border-radius: 3px; vertical-align: baseline;
+}
+.md-body .md-box.on { background-color: var(--text-2); border-color: var(--text-2); }
+
+/* an image the page will not fetch: a badge pointing at somebody else's
+   server, or a screenshot at a path this site does not serve */
+.md-body .md-noimg {
+  font-size: 11.5px; color: var(--text-3); padding: 1px 7px; border-radius: var(--r-pill);
+  background-color: rgba(255, 255, 255, 0.07); white-space: nowrap;
+}
+
+/* tables carry most of what a README says, and they are the one thing that
+   will not fit a phone, so they scroll inside themselves */
+.md-table { overflow-x: auto; margin: 16px 0; }
+.md-body table { border-collapse: collapse; font-size: 13px; min-width: 100%; }
+.md-body th, .md-body td {
+  text-align: left; padding: 7px 14px 7px 0; border-bottom: 0;
+  vertical-align: top;
+}
+.md-body th { color: var(--text); font-weight: 550; white-space: nowrap; }
+.md-body tbody tr:last-child td { border-bottom: none; }

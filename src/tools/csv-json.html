@@ -1,0 +1,459 @@
+<!--
+title: CSV ↔ JSON · sayer
+desc: CSV to JSON and back, found delimiters and quoted fields included, and SQL over the data or any CSV, JSON or Parquet file.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/vendor/papaparse/papaparse.min.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>CSV ↔ JSON</h1>
+        <p>Values stay text unless "infer" is ticked. Short rows are padded and extra fields dropped. Objects and arrays go into a CSV cell as JSON text.</p>
+        <p>Parser: <a href="https://github.com/mholt/PapaParse" target="_blank" rel="noopener">Papa Parse</a> by Matt Holt, MIT licence.</p>
+        <p>SQL: <a href="https://github.com/duckdb/duckdb-wasm" target="_blank" rel="noopener">DuckDB-Wasm</a> by the DuckDB Foundation, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+  /* the copy button sits in the field's corner, not on a row of its own above it */
+  .cj-box { position: relative; }
+  /* each box is as tall as its own content, not its neighbour */
+  .t-wrap > .t-grid2 { align-items: start; }
+  .cj-box .t-copy { position: absolute; top: 10px; right: 10px; z-index: 1; }
+  .cj-box .cj-field { padding-right: 76px; }
+  /* the fields grow with what is in them: no scrollbar or grip inside a box */
+  .cj-box .cj-field { resize: none; overflow: hidden; }
+
+      .flag-lab { display: inline-flex; align-items: center; gap: 6px; font-size: 13px;
+                  color: var(--text-2); cursor: pointer; user-select: none; }
+      .cj-field { min-height: 260px; }
+      @media (max-width: 759px) { .cj-field { min-height: 200px; } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-grid2">
+        <div class="t-panel">
+          <label class="t-label" for="csv">CSV</label>
+          <div class="cj-box">
+            <textarea id="csv" class="t-field t-mono cj-field" spellcheck="false" aria-label="CSV"></textarea>
+            <button class="t-copy" id="copyCsv" type="button">Copy</button>
+          </div>
+          <div class="t-row" style="margin-top:12px">
+            <label class="flag-lab"><input type="checkbox" id="headers" checked> first row is headers</label>
+          </div>
+          <p class="t-err" id="csvErr" style="display:none; margin-top:10px"></p>
+          <p class="t-note" id="csvNote" style="margin-top:10px"></p>
+        </div>
+
+        <div class="t-panel">
+          <label class="t-label" for="json">JSON</label>
+          <div class="cj-box">
+            <textarea id="json" class="t-field t-mono cj-field" spellcheck="false" aria-label="JSON"></textarea>
+            <button class="t-copy" id="copyJson" type="button">Copy</button>
+          </div>
+          <div class="t-row" style="margin-top:12px">
+            <label class="flag-lab"><input type="checkbox" id="infer"> infer numbers/booleans</label>
+          </div>
+          <p class="t-err" id="jsonErr" style="display:none; margin-top:10px"></p>
+          <p class="t-note" id="jsonNote" style="margin-top:10px"></p>
+        </div>
+      </div>
+
+      <div class="t-panel" id="sqlPanel">
+        <label class="t-label" for="sql">SQL</label>
+        <input type="file" id="sqlFile" accept=".csv,.tsv,.txt,.json,.ndjson,.jsonl,.parquet" multiple hidden />
+        <textarea id="sql" class="t-field t-mono" spellcheck="false" rows="3">SELECT * FROM data LIMIT 100</textarea>
+        <div class="t-row" style="gap:8px; margin-top:12px">
+          <button class="btn btn-primary" id="sqlRun" type="button">Run</button>
+          <button class="btn" id="sqlOpen" type="button">Open a file</button>
+        </div>
+        <p class="t-note" id="sqlNote" style="margin-top:10px">The CSV box above is the table <b>data</b>. Opened files are queried by name. Ctrl Enter runs. The first run loads DuckDB, about 8 MB.</p>
+        <div class="sq-tables" id="sqlTables"></div>
+        <p class="t-err" id="sqlErr" style="display:none; margin-top:10px"></p>
+        <div id="sqlOut" hidden>
+          <div class="t-row" style="justify-content:space-between; margin:14px 0 10px">
+            <span id="sqlInfo"></span>
+            <div class="t-row" style="gap:8px">
+              <button class="t-copy" id="sqlCsv" type="button">Save CSV</button>
+              <button class="t-copy" id="sqlJson" type="button">Save JSON</button>
+              <button class="t-copy" id="sqlParquet" type="button">Save Parquet</button>
+            </div>
+          </div>
+          <div class="sq-wrap"><table class="sq-table" id="sqlTable"></table></div>
+        </div>
+      </div>
+
+    </div>
+
+<style>
+  .sq-tables { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sq-tables:not(:empty) { margin-top: 10px; }
+  .sq-tables button { border: 0; font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer;
+                      padding: 4px 11px; border-radius: 999px; background: rgba(255,255,255,.08);
+                      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .sq-tables button:hover { background: rgba(255,255,255,.14); }
+  .sq-wrap { max-height: 480px; overflow: auto; border-radius: 12px; background: rgba(255,255,255,.03); }
+  .sq-table { border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  .sq-table th, .sq-table td { padding: 6px 12px; text-align: left; white-space: nowrap; max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+  .sq-table th { position: sticky; top: 0; background: #1c1c1e; font-weight: 600; }
+  .sq-table th small { display: block; font-weight: 400; font-size: 11px; }
+  .sq-table tbody tr:nth-child(even) td { background: rgba(255,255,255,.03); }
+  .sq-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .sq-table td.nul { font-style: italic; }
+</style>
+
+<script type="module">
+/* SQL over the CSV box, and over files opened here, on DuckDB-Wasm
+   (assets/js/vendor/duckdb). It is 34 MB of WebAssembly, which is past what
+   one file on the host may be, so it ships in two parts and is put back
+   together in memory; it loads on the first Run, never with the page. */
+const V = "/assets/js/vendor/duckdb/";
+const $ = id => document.getElementById(id);
+const sqlEl = $("sql"), errEl = $("sqlErr"), noteEl = $("sqlNote"), runBtn = $("sqlRun");
+const csvEl = $("csv"), headersCk = $("headers");
+const SHOW = 1000;
+let duck = null, db = null, conn = null, booting = null, lastCsv = null, lastHeaders = null;
+const files = new Map();
+
+/* DuckDB follows its message with the query and a caret, twice; the message is enough */
+function fail(msg) { msg = String(msg || "").split("\n")[0]; errEl.textContent = msg; errEl.style.display = msg ? "" : "none"; }
+
+async function boot() {
+  if (conn) { return conn; }
+  if (booting) { return booting; }
+  booting = (async () => {
+    noteEl.dataset.was = noteEl.dataset.was || noteEl.innerHTML;
+    noteEl.textContent = "Loading DuckDB";
+    duck = await import(V + "duckdb.mjs");
+    const parts = await Promise.all(["duckdb-eh-part0.wasm", "duckdb-eh-part1.wasm"].map(n =>
+      fetch(V + n).then(r => { if (!r.ok) { throw new Error("DuckDB did not download."); } return r.blob(); })));
+    const wasm = URL.createObjectURL(new Blob(parts, { type: "application/wasm" }));
+    const worker = new Worker(V + "duckdb-browser-eh.worker.js");
+    db = new duck.AsyncDuckDB(new duck.VoidLogger(), worker);
+    await db.instantiate(wasm);
+    URL.revokeObjectURL(wasm);
+    conn = await db.connect();
+    noteEl.innerHTML = noteEl.dataset.was.replace(" The first run loads DuckDB, about 8 MB.", "");
+    return conn;
+  })();
+  try { return await booting; } catch (e) { booting = null; noteEl.innerHTML = noteEl.dataset.was; throw e; }
+}
+
+/* the CSV box becomes the table data again whenever it has changed */
+async function syncData() {
+  const text = csvEl.value, head = headersCk.checked;
+  if (text === lastCsv && head === lastHeaders) { return; }
+  await db.registerFileText("data.csv", text);
+  await conn.query("CREATE OR REPLACE TABLE data AS SELECT * FROM read_csv('data.csv', header = " + head + ", auto_detect = true)");
+  lastCsv = text; lastHeaders = head;
+}
+
+const plainSql = () => sqlEl.value.trim().replace(/;+\s*$/, "");
+
+function cell(v, type) {
+  if (v === null || v === undefined) { return ["null", "nul"]; }
+  const id = type && type.typeId;
+  if (typeof v === "bigint") { return [v.toString(), "num"]; }
+  if (typeof v === "number") {
+    if (id === 8) { return [new Date(v).toISOString().slice(0, 10), ""]; }            // date
+    if (id === 10) { return [new Date(v).toISOString().replace("T", " ").replace(/\.000Z$|Z$/, ""), ""]; } // timestamp
+    return [String(v), "num"];
+  }
+  if (typeof v === "boolean") { return [String(v), ""]; }
+  if (v instanceof Uint8Array) { return ["blob of " + v.length + " bytes", "nul"]; }
+  if (typeof v === "object") { try { return [JSON.stringify(v.toJSON ? v.toJSON() : v, (k, x) => typeof x === "bigint" ? x.toString() : x), ""]; } catch (e) { return [String(v), ""]; } }
+  return [String(v), ""];
+}
+
+async function run() {
+  fail("");
+  runBtn.disabled = true;
+  try {
+    await boot();
+    await syncData();
+    const t0 = performance.now();
+    const res = await conn.query(sqlEl.value);
+    const ms = Math.round(performance.now() - t0);
+    const fields = res.schema.fields;
+    const table = $("sqlTable");
+    table.textContent = "";
+    const thead = table.createTHead().insertRow();
+    fields.forEach(f => {
+      const th = document.createElement("th");
+      th.textContent = f.name;
+      const sm = document.createElement("small"); sm.textContent = String(f.type).toLowerCase(); th.appendChild(sm);
+      thead.appendChild(th);
+    });
+    const body = table.createTBody();
+    const n = res.numRows, cols = fields.map((f, i) => res.getChildAt(i));
+    for (let r = 0; r < Math.min(n, SHOW); r++) {
+      const tr = body.insertRow();
+      cols.forEach((col, i) => {
+        const td = tr.insertCell(), [txt, cls] = cell(col.get(r), fields[i].type);
+        td.textContent = txt; if (cls) { td.className = cls; }
+        td.title = txt.length > 40 ? txt : "";
+      });
+    }
+    $("sqlInfo").textContent = (n > SHOW ? "Showing " + SHOW.toLocaleString("en-GB") + " of " : "") +
+      n.toLocaleString("en-GB") + (n === 1 ? " row" : " rows") + ", " + fields.length + (fields.length === 1 ? " column" : " columns") + ", " + ms + " ms";
+    $("sqlOut").hidden = false;
+  } catch (e) {
+    $("sqlOut").hidden = true;
+    fail(String(e && e.message || e).replace(/^Error: /, ""));
+  } finally { runBtn.disabled = false; }
+}
+
+/* a result leaves through DuckDB's own writer, so a file is the whole result, not the shown rows */
+async function save(kind) {
+  fail("");
+  try {
+    await boot(); await syncData();
+    const out = "result." + kind;
+    const opts = kind === "csv" ? "(FORMAT csv, HEADER)" : kind === "json" ? "(FORMAT json, ARRAY true)" : "(FORMAT parquet)";
+    await conn.query("COPY (" + plainSql() + ") TO '" + out + "' " + opts);
+    const buf = await db.copyFileToBuffer(out);
+    await db.dropFile(out);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([buf], { type: kind === "csv" ? "text/csv" : kind === "json" ? "application/json" : "application/octet-stream" }));
+    a.download = out; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (e) { fail("Only a SELECT can be saved. " + String(e && e.message || e).replace(/^Error: /, "")); }
+}
+
+function tables() {
+  const host = $("sqlTables"); host.textContent = "";
+  ["data", ...files.keys()].forEach(name => {
+    const b = document.createElement("button"); b.type = "button";
+    b.textContent = name === "data" ? "data" : "'" + name + "'";
+    b.title = "Query this";
+    b.addEventListener("click", () => { sqlEl.value = "SELECT * FROM " + b.textContent + " LIMIT 100"; run(); });
+    host.appendChild(b);
+  });
+}
+
+$("sqlOpen").addEventListener("click", () => $("sqlFile").click());
+$("sqlFile").addEventListener("change", async e => {
+  const list = [...e.target.files]; e.target.value = "";
+  if (!list.length) { return; }
+  fail("");
+  try {
+    await boot();
+    for (const f of list) {
+      await db.registerFileHandle(f.name, f, duck.DuckDBDataProtocol.BROWSER_FILEREADER, true);
+      files.set(f.name, f);
+    }
+    tables();
+    sqlEl.value = "SELECT * FROM '" + list[0].name + "' LIMIT 100";
+    run();
+  } catch (err) { fail(String(err && err.message || err)); }
+});
+runBtn.addEventListener("click", run);
+sqlEl.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } });
+$("sqlCsv").addEventListener("click", () => save("csv"));
+$("sqlJson").addEventListener("click", () => save("json"));
+$("sqlParquet").addEventListener("click", () => save("parquet"));
+tables();
+</script>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- CSV: Papa Parse finds the delimiter and handles the quoting ----------
+  var DELIMS = { ",": "comma", "\t": "tab", ";": "semicolon", "|": "pipe" };
+  var lastDelim = ",";
+  function parseCsvRows(text) {
+    var res = Papa.parse(text, { delimitersToGuess: [",", "\t", ";", "|"], skipEmptyLines: "greedy" });
+    lastDelim = res.meta.delimiter || ",";
+    return res.data;
+  }
+
+  // Only used to give an unambiguous number/boolean a real type when the
+  // "infer" toggle is on. "007", "+1", "01" deliberately stay strings.
+  function inferValue(s) {
+    if (s === "") return "";
+    if (s === "true") return true;
+    if (s === "false") return false;
+    if (/^-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?$/.test(s)) return Number(s);
+    return s;
+  }
+
+  // csvText -> { value: [{...}], headers: [...], warnings: [...] }
+  // Never throws. The rules are in the (i).
+  function csvToJson(csvText, opts) {
+    opts = opts || {};
+    var useHeaders = opts.headers !== false;
+    var infer = !!opts.infer;
+    var rows = parseCsvRows(csvText || "");
+    var warnings = [];
+    if (rows.length === 0) return { value: [], headers: [], warnings: warnings };
+
+    var headers, dataRows;
+    if (useHeaders) {
+      headers = rows[0].slice();
+      dataRows = rows.slice(1);
+    } else {
+      var maxLen = 0;
+      for (var r = 0; r < rows.length; r++) { if (rows[r].length > maxLen) maxLen = rows[r].length; }
+      headers = [];
+      for (var h = 0; h < maxLen; h++) headers.push("col" + (h + 1));
+      dataRows = rows;
+    }
+
+    var seen = {}, dupes = false;
+    headers.forEach(function (name) { if (seen[name]) dupes = true; seen[name] = true; });
+    if (dupes) warnings.push("Duplicate column names: for those columns, the later one wins.");
+
+    var ragged = false;
+    var value = dataRows.map(function (r) {
+      if (r.length !== headers.length) ragged = true;
+      var obj = {};
+      headers.forEach(function (name, idx) {
+        var raw = idx < r.length ? r[idx] : "";
+        obj[name] = infer ? inferValue(raw) : raw;
+      });
+      return obj;
+    });
+    if (ragged) warnings.push("Some rows didn't match the header count.");
+
+    return { value: value, headers: headers, warnings: warnings };
+  }
+
+  // ---------- JSON -> CSV, the other direction ----------
+  function locate(text, pos) {
+    var line = 1, col = 1;
+    for (var i = 0; i < pos && i < text.length; i++) {
+      if (text[i] === "\n") { line++; col = 1; } else { col++; }
+    }
+    return { line: line, col: col };
+  }
+
+  function valueToCell(v) {
+    if (v === null || v === undefined) return "";
+    if (typeof v === "object") return JSON.stringify(v);
+    return String(v);
+  }
+
+  // input: JSON text (string) or an already-parsed value (array).
+  // -> { text: "csv...", warnings: [...] }. Throws Error on anything that
+  // isn't a JSON array of flat objects, with .loc set for a parse error.
+  function jsonToCsv(input) {
+    var value = input;
+    if (typeof input === "string") {
+      try { value = JSON.parse(input); }
+      catch (e) {
+        var m = /position (\d+)/.exec(e.message);
+        var err = new Error("Invalid JSON: " + e.message);
+        if (m) { err.loc = locate(input, parseInt(m[1], 10)); err.message += " (line " + err.loc.line + ", column " + err.loc.col + ")"; }
+        throw err;
+      }
+    }
+    if (!Array.isArray(value)) {
+      throw new Error("Expected a JSON array of objects, got " + (value === null ? "null" : typeof value) + ".");
+    }
+
+    var headers = [], seen = {};
+    value.forEach(function (item, i) {
+      if (item === null || typeof item !== "object" || Array.isArray(item)) {
+        throw new Error("Item " + i + " is " + (item === null ? "null" : Array.isArray(item) ? "an array" : typeof item) + ", not an object. Every array element must be a flat object.");
+      }
+      Object.keys(item).forEach(function (k) { if (!seen[k]) { seen[k] = true; headers.push(k); } });
+    });
+
+    if (value.length === 0) return { text: "", warnings: ["Empty array → empty CSV."] };
+
+    var warnings = [];
+    var nested = false;
+    var rows = value.map(function (item) {
+      return headers.map(function (h) {
+        var v = item[h];
+        if (v && typeof v === "object") nested = true;
+        return valueToCell(v);
+      });
+    });
+    if (nested) warnings.push("Nested objects and arrays went in as JSON text.");
+
+    return { text: Papa.unparse({ fields: headers, data: rows }, { newline: "\r\n" }), warnings: warnings, headers: headers };
+  }
+
+  // ---------- wiring ----------
+  var csvEl = document.getElementById("csv");
+  var jsonEl = document.getElementById("json");
+  var headersCk = document.getElementById("headers");
+  var inferCk = document.getElementById("infer");
+  var csvErr = document.getElementById("csvErr"), csvNote = document.getElementById("csvNote");
+  var jsonErr = document.getElementById("jsonErr"), jsonNote = document.getElementById("jsonNote");
+
+  var state = { value: null, csvError: null, jsonError: null };
+
+  function plural(n, s) { return n + " " + s + (n === 1 ? "" : "s"); }
+
+  function syncFromCsv() {
+    var res = csvToJson(csvEl.value, { headers: headersCk.checked, infer: inferCk.checked });
+    state.value = res.value;
+    state.csvError = null;
+    csvErr.style.display = "none";
+    csvNote.textContent = plural(res.value.length, "row") + ", " + plural(res.headers.length, "column") +
+      (lastDelim !== "," ? ", " + DELIMS[lastDelim] + "-separated" : "") +
+      (res.warnings.length ? ". " + res.warnings.join(" ") : "");
+    jsonEl.value = JSON.stringify(res.value, null, 2);
+    fit(jsonEl);
+    jsonErr.style.display = "none";
+    jsonNote.textContent = plural(res.value.length, "object");
+    state.jsonError = null;
+  }
+
+  function syncFromJson() {
+    try {
+      var res = jsonToCsv(jsonEl.value);
+      state.jsonError = null;
+      jsonErr.style.display = "none";
+      var parsed = JSON.parse(jsonEl.value);
+      state.value = parsed;
+      jsonNote.textContent = plural(parsed.length, "object") + (res.warnings.length ? ". " + res.warnings.join(" ") : "");
+      csvEl.value = res.text;
+      fit(csvEl);
+      csvErr.style.display = "none";
+      csvNote.textContent = plural(parsed.length, "row") + ", " + plural((res.headers || []).length, "column");
+      state.csvError = null;
+    } catch (e) {
+      state.jsonError = e.message;
+      jsonErr.style.display = "block";
+      jsonErr.textContent = e.message;
+      jsonNote.textContent = "";
+      // leave the CSV pane showing the last good conversion rather than wiping it
+    }
+  }
+
+  csvEl.addEventListener("input", Tool.debounce(syncFromCsv, 150));
+  jsonEl.addEventListener("input", Tool.debounce(syncFromJson, 150));
+  function fit(el) {
+    el.style.height = "auto";
+    el.style.height = (el.scrollHeight + 2) + "px";
+  }
+  function fitBoth() { fit(csvEl); fit(jsonEl); }
+  csvEl.addEventListener("input", function () { fit(csvEl); });
+  jsonEl.addEventListener("input", function () { fit(jsonEl); });
+  window.addEventListener("resize", Tool.debounce(fitBoth, 100));
+  headersCk.addEventListener("change", syncFromCsv);
+  inferCk.addEventListener("change", syncFromCsv);
+
+  Tool.copy(document.getElementById("copyCsv"), function () { return csvEl.value; });
+  Tool.copy(document.getElementById("copyJson"), function () { return jsonEl.value; });
+
+  csvEl.value = 'name,age,note\n' +
+    'Ada Lovelace,36,"Wrote the first algorithm"\n' +
+    '"Smith, John",41,"Says ""hi"" there"\n' +
+    '"Multi\nline",9,"Field with a real newline in it"';
+  syncFromCsv();
+  fitBoth();
+
+  window.__csvJsonDebug = {
+    get csv() { return csvEl.value; },
+    get json() { return jsonEl.value; },
+    get value() { return state.value; },
+    get csvError() { return state.csvError; },
+    get jsonError() { return state.jsonError; },
+    csvToJson: csvToJson,
+    jsonToCsv: jsonToCsv
+  };
+})();
+</script>

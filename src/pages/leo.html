@@ -1,0 +1,199 @@
+<!--
+title: Incident report LEO-2026-001 · sayer
+ogtitle: Leo pasted all of that
+desc: A postmortem of the evening LeoTheOne_ ran a stranger's shell commands and reported a five percent frame rate gain.
+-->
+    <header class="page-head">
+      <span class="eyebrow">incident report &middot; LEO-2026-001</span>
+      <h1>Leo pasted all of that.</h1>
+      <p class="lede">At 10:01pm he was handed nine lines of shell by someone he would, six minutes
+         later, accuse of being a Roblox horror game. At 10:03pm he reported the results. He had not
+         run any of it yet. This page exists because he said "take this ratio" and then went 2 to 2.</p>
+    </header>
+
+    <div class="stats">
+      <div class="stat glass"><span>FPS claimed</span><b>5%</b></div>
+      <div class="stat glass"><span>FPS measured</span><b>0%</b></div>
+      <div class="stat glass"><span>Ratio attempt</span><b>2-2</b></div>
+      <div class="stat glass"><span>Cache dir volunteered</span><b>1</b></div>
+    </div>
+
+    <section>
+      <div class="sec-head"><div><h2>Timeline</h2><p>8 August, all times local.</p></div></div>
+      <div class="leo-time">
+        <div class="leo-ev"><span class="leo-t">22:01</span><p>Nine lines of shell posted, unrequested. Zram sizing, a compression algorithm, an OOM daemon, a memory-capped Discord, and one deletion.</p></div>
+        <div class="leo-ev"><span class="leo-t">22:03</span><p><b>"pasted all of that"</b>. Two minutes. No questions. Not one line read out loud.</p></div>
+        <div class="leo-ev"><span class="leo-t">22:03</span><p><b>"now I'll get 5% more fps"</b>. Zram had not been regenerated. Earlyoom had not started. Nothing had been measured. The number was announced anyway.</p></div>
+        <div class="leo-ev"><span class="leo-t">22:04</span><p>Defends closing Discord entirely before opening any other application, on a machine he has just asked to be given more memory.</p></div>
+        <div class="leo-ev"><span class="leo-t">22:07</span><p><b>"pressure are you pressure from roblox"</b>. See below.</p></div>
+        <div class="leo-ev"><span class="leo-t">22:09</span><p><b>"take this ratio"</b>. Final score: two ticks, two crosses.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head">
+        <div><h2>The payload, annotated</h2><p>What he actually pasted, and what each line does.</p></div>
+        <span class="leo-verdict">0 of 9 affect frame rate</span>
+      </div>
+
+      <div class="leo-code">
+        <div class="leo-ln"><code>cat /sys/block/zram0/comp_algorithm</code><em>Prints a list. Changes nothing.</em></div>
+        <div class="leo-ln"><code>printf '[zram0]\nzram-size = ram * 2\ncompression-algorithm = zstd\n' | sudo tee /etc/systemd/zram-generator.conf</code><em>Writes a config that takes effect on the next boot, which had not happened.</em></div>
+        <div class="leo-ln"><code>sudo pacman -S --needed earlyoom &amp;&amp; sudo systemctl enable --now earlyoom</code><em>Kills things sooner when memory runs out. Prevents a freeze. Does not add frames.</em></div>
+        <div class="leo-ln"><code>systemd-run --user --scope -p MemoryHigh=450M -p MemoryMax=600M vesktop</code><em>Puts Discord in a box. Strictly fewer resources for Discord, not more for the game.</em></div>
+        <div class="leo-ln leo-bad"><code>rm -rf ~/.cache/*</code><em>Deletes his cache. Irreversible, harmless, and pasted with the same enthusiasm as the rest.</em></div>
+      </div>
+
+      <p class="leo-foot">To be clear about the actual engineering: doubling zram with zstd is a real improvement on a memory-starved machine, and earlyoom genuinely stops hard freezes. That is why it was offered. None of it is a frame rate patch, and all of it needed a reboot he did not perform before quoting a figure to two significant figures.</p>
+    </section>
+
+    <section>
+      <div class="sec-head"><div><h2>Paste all of that</h2><p>The reconstruction. Deletes nothing.</p></div></div>
+      <div class="leo-term glass">
+        <pre id="leoOut" aria-live="polite"></pre>
+        <div class="g-controls">
+          <button class="btn btn-primary" id="leoRun" type="button">Paste all of that</button>
+          <button class="btn" id="leoAsk" type="button">Read it first</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head"><div><h2>On the name</h2></div></div>
+      <div class="cards">
+        <div class="card3d glass" data-3d data-tilt="10">
+          <div class="card-top"><h3>The order of events</h3></div>
+          <p>The handle came first. The Roblox game came later. Asking the earlier thing whether it is
+             the later thing is the same move as asking a bloke called Alexa whether he is a speaker,
+             and it lands about as well the four hundredth time.</p>
+        </div>
+        <div class="card3d glass" data-3d data-tilt="10">
+          <div class="card-top"><h3>The ratio, mathematically</h3></div>
+          <p>Two ticks and two crosses is not a ratio. It is a draw, achieved on his own post, in his
+             own server, with a full run-up. The margin was zero. The confidence was not.</p>
+        </div>
+      </div>
+    </section>
+
+    <p class="leo-peace">Leo is fine, this is a bit, and it comes down the moment he asks. He is still
+       running earlyoom, which means the evening was a net win for him and a net loss for his cache.</p>
+
+<style>
+  .page-head { padding: clamp(30px,6vw,60px) 0 6px; }
+  .page-head h1 { margin: 18px 0 0; }
+  .page-head .lede { margin: 16px 0 0; color: var(--text-2); font-size: 15.5px; max-width: 62ch; line-height: 1.65; }
+
+  .leo-time { display: grid; gap: 2px; }
+  .leo-ev { display: grid; grid-template-columns: 64px 1fr; gap: 18px; align-items: baseline;
+            padding: 13px 0; border-top: 1px solid var(--mat-edge); }
+  .leo-ev:last-child { border-bottom: 1px solid var(--mat-edge); }
+  .leo-t { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+           color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .leo-ev p { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--text-2); }
+  .leo-ev b { color: var(--text); font-weight: 550; }
+
+  .leo-verdict { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-3);
+                 padding: 6px 13px; border-radius: var(--r-pill);
+                 background-color: rgba(255,255,255,.05); border: 1px solid var(--mat-edge); }
+
+  .leo-code { display: grid; gap: 8px; }
+  .leo-ln { padding: 14px 16px; border-radius: var(--r-sm); background-color: rgba(255,255,255,.035);
+            border: 1px solid var(--mat-edge); }
+  .leo-ln code { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                 font-size: 12.5px; line-height: 1.7; color: #f5f5f7; word-break: break-all;
+                 white-space: pre-wrap; }
+  .leo-ln em { display: block; margin-top: 7px; font-style: normal; font-size: 13px; color: var(--text-3); }
+  .leo-bad { border-color: rgba(255,107,96,.34); }
+  .leo-bad em { color: #ff6b60; }
+
+  .leo-foot { margin: 20px 0 0; font-size: 13.5px; line-height: 1.65; color: var(--text-3); max-width: 74ch; }
+
+  .leo-term { padding: 20px; border-radius: var(--r-lg); }
+  .leo-term pre { margin: 0 0 4px; min-height: 232px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                  font-size: 12.5px; line-height: 1.75; color: var(--text-2); white-space: pre-wrap;
+                  word-break: break-word; }
+  .leo-term .ok { color: #f5f5f7; }
+  .leo-term .dim { color: var(--text-3); }
+  .leo-term .bad { color: #ff6b60; }
+
+  .leo-peace { margin: clamp(46px,7vw,76px) 0 0; padding-top: 20px; border-top: 1px solid var(--mat-edge);
+               font-size: 13px; color: var(--text-3); max-width: 70ch; line-height: 1.6; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var out = document.getElementById("leoOut");
+  var run = document.getElementById("leoRun");
+  var ask = document.getElementById("leoAsk");
+  var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var busy = false;
+
+  var PASTE = [
+    ["$ cat /sys/block/zram0/comp_algorithm", "ok"],
+    ["lzo lzo-rle lz4 lz4hc 842 [zstd]", "dim"],
+    ["$ printf '[zram0]...' | sudo tee /etc/systemd/zram-generator.conf", "ok"],
+    ["[zram0]", "dim"],
+    ["$ sudo pacman -S --needed earlyoom", "ok"],
+    ["earlyoom is up to date, enabling", "dim"],
+    ["$ systemd-run --user --scope -p MemoryHigh=450M vesktop", "ok"],
+    ["Running scope as unit: run-r9f2.scope", "dim"],
+    ["$ rm -rf ~/.cache/*", "bad"],
+    ["", "dim"],
+    ["pasted all of that", "ok"],
+    ["now I'll get 5% more fps", "ok"],
+    ["", "dim"],
+    ["measuring...", "dim"],
+    ["frame rate before : 60.0", "dim"],
+    ["frame rate after  : 60.0", "dim"],
+    ["net change        : +0.00%", "bad"],
+    ["cache             : gone", "bad"],
+    ["reboot required   : yes, and you have not", "bad"]
+  ];
+
+  var READ = [
+    ["$ # reading it first", "ok"],
+    ["", "dim"],
+    ["zram-size = ram * 2      -> more compressed swap, next boot", "dim"],
+    ["compression-algorithm    -> zstd, better ratio than lzo", "dim"],
+    ["earlyoom                 -> kills a hog before the desktop locks up", "dim"],
+    ["MemoryHigh=450M          -> caps Discord, does not uncap the game", "dim"],
+    ["rm -rf ~/.cache/*        -> deletes your cache. permanently.", "bad"],
+    ["", "dim"],
+    ["verdict: three of these are worth running.", "ok"],
+    ["one of them you should have asked about.", "ok"],
+    ["none of them are worth 5%.", "ok"]
+  ];
+
+  function line(text, cls) {
+    var s = document.createElement("span");
+    s.className = cls;
+    s.textContent = text + "\n";
+    out.appendChild(s);
+    out.scrollTop = out.scrollHeight;
+  }
+
+  function play(script) {
+    if (busy) { return; }
+    busy = true; out.textContent = "";
+    if (reduced) {
+      script.forEach(function (l) { line(l[0], l[1]); });
+      busy = false;
+      return;
+    }
+    var i = 0;
+    (function step() {
+      if (i >= script.length) { busy = false; return; }
+      line(script[i][0], script[i][1]);
+      /* the deletion gets a beat, because he did not give it one */
+      var wait = script[i][0].indexOf("rm -rf") >= 0 ? 700 : (script[i][0] ? 190 : 90);
+      i++;
+      setTimeout(step, wait);
+    })();
+  }
+
+  run.addEventListener("click", function () { play(PASTE); });
+  ask.addEventListener("click", function () { play(READ); });
+  line("$ _", "dim");
+})();
+</script>

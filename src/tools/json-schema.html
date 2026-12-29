@@ -1,0 +1,406 @@
+<!--
+title: JSON Schema · sayer
+desc: Validate JSON against a schema, draft 2020-12 or draft-07, with every error and its path, or make a schema from the data.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>JSON Schema</h1>
+        <p>Paste a schema on one side and the data on the other; it checks as you type. Pick an error to jump to the part of the data it is about. A schema&rsquo;s own <code>$schema</code> line picks the draft when it names one. Formats such as email, date-time and uri are checked too.</p>
+        <p>Make a schema writes a starting point from the data: every key it sees becomes required, and arrays take the shape of all their items together. Tighten it by hand after.</p>
+        <p>Engine: <a href="https://github.com/ajv-validator/ajv" target="_blank" rel="noopener">Ajv</a> by Evgeny Poberezkin and contributors, with <a href="https://github.com/ajv-validator/ajv-formats" target="_blank" rel="noopener">ajv-formats</a>, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .js-bar { display: grid; gap: 16px 22px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: end; }
+      .js-bar > div { min-width: 0; }
+      .js-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .js-seg > button { height: 40px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .js-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .js-panes { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .js-pane { min-width: 0; }
+      .js-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 9px; min-height: 30px; }
+      .js-head .t-label { margin: 0; }
+      .js-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+      textarea.js-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.5;
+                         font-variant-ligatures: none; tab-size: 2; min-height: 420px; white-space: pre; overflow: auto; }
+      .js-parse { margin: 8px 0 0; }
+      .js-status { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; margin: 0; }
+      .js-dot { width: 10px; height: 10px; border-radius: 50%; background: #f5f5f7; flex: none; }
+      .js-status.ok .js-dot { background: #30d158; }
+      .js-status.bad .js-dot { background: #ff453a; }
+      .js-errs { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; }
+      .js-err { all: unset; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; width: 100%;
+                padding: 11px 14px; border-radius: 12px; background: rgba(255,255,255,.05); cursor: pointer; font-size: 14.5px; }
+      .js-err:hover, .js-err:focus-visible { background: rgba(255,255,255,.1); }
+      .js-err code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
+      .js-err span { overflow-wrap: anywhere; grid-column: 1 / 2; }
+      .js-err small { grid-column: 2; grid-row: 1 / 3; align-self: center; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 860px) { .js-panes { grid-template-columns: minmax(0, 1fr); } textarea.js-code { min-height: 280px; } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="js-bar">
+          <div>
+            <span class="t-label">Draft</span>
+            <div class="js-seg" role="group" aria-label="Draft" id="draft">
+              <button type="button" data-v="2020" aria-pressed="true">2020-12</button>
+              <button type="button" data-v="7" aria-pressed="false">Draft-07</button>
+            </div>
+          </div>
+          <div>
+            <label class="t-label" for="ex">Example</label>
+            <select class="t-field" id="ex">
+              <option value="person">A person, with mistakes</option>
+              <option value="shop">A product list</option>
+              <option value="config">A config file, draft-07</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="js-panes">
+        <div class="t-panel js-pane">
+          <div class="js-head">
+            <label class="t-label" for="schema">Schema</label>
+            <div class="js-btns"><button class="t-copy" id="fmtSchema" type="button">Tidy</button><button class="t-copy" id="copySchema" type="button">Copy</button></div>
+          </div>
+          <textarea class="t-field js-code" id="schema" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+          <p class="t-err js-parse" id="schemaErr" hidden></p>
+        </div>
+        <div class="t-panel js-pane">
+          <div class="js-head">
+            <label class="t-label" for="data">Data</label>
+            <div class="js-btns"><button class="t-copy" id="fmtData" type="button">Tidy</button><button class="t-copy" id="copyData" type="button">Copy</button></div>
+          </div>
+          <textarea class="t-field js-code" id="data" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+          <p class="t-err js-parse" id="dataErr" hidden></p>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <p class="js-status" id="status"><span class="js-dot"></span><span id="statusText">Loading the validator</span></p>
+        <ul class="js-errs" id="errs"></ul>
+        <div class="t-row" style="margin-top:16px">
+          <button class="btn" id="infer" type="button">Make a schema from the data</button>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+import { Ajv7, Ajv2020, addFormats } from "/assets/js/vendor/ajv/ajv.min.mjs";
+const $ = (id) => document.getElementById(id);
+const S20 = "https://json-schema.org/draft/2020-12/schema", S07 = "http://json-schema.org/draft-07/schema#";
+let draft = "2020";
+const ajvs = {};
+function ajv(d) {
+  if (!ajvs[d]) {
+    const A = d === "7" ? Ajv7 : Ajv2020;
+    ajvs[d] = new A({ allErrors: true, strict: false, verbose: true });
+    addFormats(ajvs[d]);
+  }
+  return ajvs[d];
+}
+
+const EXAMPLES = {
+  person: {
+    schema: {
+      $schema: S20, title: "Person", type: "object",
+      properties: {
+        name: { type: "string", minLength: 1 },
+        age: { type: "integer", minimum: 0, maximum: 150 },
+        email: { type: "string", format: "email" },
+        joined: { type: "string", format: "date" },
+        tags: { type: "array", items: { type: "string" }, uniqueItems: true },
+        address: { type: "object", properties: { street: { type: "string" }, postcode: { type: "string", pattern: "^[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}$" } },
+                   required: ["street", "postcode"] }
+      },
+      required: ["name", "email"], additionalProperties: false
+    },
+    data: { name: "Sarah Jones", age: -3, email: "sarah.example.com", joined: "2026-10-29", tags: ["maths", "music", "maths"],
+            address: { street: "1 High Street", postcode: "ex1 1aa" }, nickname: "SJ" }
+  },
+  shop: {
+    schema: {
+      $schema: S20, type: "array", minItems: 1,
+      items: {
+        type: "object",
+        properties: {
+          sku: { type: "string", pattern: "^[A-Z]{3}-[0-9]{4}$" },
+          name: { type: "string" },
+          price: { type: "number", exclusiveMinimum: 0 },
+          colour: { enum: ["black", "white", "red"] },
+          stock: { type: "integer", minimum: 0 }
+        },
+        required: ["sku", "name", "price"]
+      }
+    },
+    data: [
+      { sku: "KET-0001", name: "Kettle", price: 24.99, colour: "black", stock: 12 },
+      { sku: "TOA-0002", name: "Toaster", price: 0, colour: "blue", stock: 3.5 },
+      { sku: "mug", name: "Mug", stock: 40 }
+    ]
+  },
+  config: {
+    schema: {
+      $schema: S07, type: "object",
+      definitions: { port: { type: "integer", minimum: 1, maximum: 65535 } },
+      properties: {
+        host: { type: "string", format: "hostname" },
+        port: { $ref: "#/definitions/port" },
+        tls: { type: "boolean" },
+        mode: { const: "production" },
+        site: { type: "string", format: "uri" }
+      },
+      required: ["host", "port"],
+      if: { properties: { tls: { const: true } } }, then: { required: ["cert"] },
+      additionalProperties: true
+    },
+    data: { host: "sayer.dev", port: 70000, tls: true, mode: "production", site: "https://sayer.dev/" }
+  }
+};
+
+/* ---------- a JSON reader that remembers where everything is ---------- */
+function locate(text) {
+  let i = 0;
+  const map = new Map(), keys = new Map();
+  const ws = () => { while (i < text.length && /\s/.test(text[i])) { i++; } };
+  const fail = (msg) => { const e = new Error(msg); e.at = i; throw e; };
+  const ptr = (p, k) => p + "/" + String(k).replace(/~/g, "~0").replace(/\//g, "~1");
+  function str() {
+    const s = i; i++;
+    while (i < text.length && text[i] !== '"') { if (text[i] === "\\") { i++; } i++; }
+    if (i >= text.length) { i = s; fail("A string is not closed"); }
+    i++;
+    return JSON.parse(text.slice(s, i));
+  }
+  function val(p) {
+    ws();
+    const s = i, c = text[i];
+    if (c === "{") {
+      i++; ws();
+      if (text[i] === "}") { i++; }
+      else {
+        for (;;) {
+          ws(); if (text[i] !== '"') { fail("Expected a key in quotes"); }
+          const ks = i, k = str(); keys.set(ptr(p, k), [ks, i]);
+          ws(); if (text[i] !== ":") { fail("Expected a colon after the key"); } i++;
+          val(ptr(p, k)); ws();
+          if (text[i] === ",") { i++; continue; }
+          if (text[i] === "}") { i++; break; }
+          fail("Expected a comma or a closing brace");
+        }
+      }
+    } else if (c === "[") {
+      i++; ws();
+      if (text[i] === "]") { i++; }
+      else {
+        for (let n = 0; ; n++) {
+          val(ptr(p, n)); ws();
+          if (text[i] === ",") { i++; continue; }
+          if (text[i] === "]") { i++; break; }
+          fail("Expected a comma or a closing bracket");
+        }
+      }
+    } else if (c === '"') { str(); }
+    else {
+      const m = /^(-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?|true|false|null)/.exec(text.slice(i, i + 400));
+      if (!m) { fail(i >= text.length ? "The JSON ends too soon" : "Unexpected " + JSON.stringify(text[i])); }
+      i += m[0].length;
+    }
+    map.set(p, [s, i]);
+  }
+  val("");
+  ws();
+  if (i < text.length) { fail("Unexpected text after the end"); }
+  return { map, keys, value: JSON.parse(text) };
+}
+const lineCol = (text, at) => { const pre = text.slice(0, at).split("\n"); return [pre.length, pre[pre.length - 1].length + 1]; };
+
+function read(id) {
+  const text = $(id).value, err = $(id + "Err");
+  if (!text.trim()) { err.textContent = "Empty."; err.hidden = false; return null; }
+  try { const r = locate(text); err.hidden = true; return r; }
+  catch (e) {
+    const [l, c] = lineCol(text, e.at || 0);
+    err.textContent = (e.message || "Not valid JSON") + ", line " + l + ", column " + c + ".";
+    err.hidden = false; err.dataset.at = e.at || 0; return null;
+  }
+}
+
+/* ---------- validating ---------- */
+let found = [];
+function check() {
+  const s = read("schema"), d = read("data");
+  const status = $("status"), list = $("errs");
+  list.textContent = ""; found = [];
+  status.className = "js-status";
+  if (!s || !d) { $("statusText").textContent = !s ? "The schema is not valid JSON" : "The data is not valid JSON"; status.classList.add("bad"); return; }
+  const id = typeof s.value === "object" && s.value && s.value.$schema || "";
+  if (/draft-07/.test(id) && draft !== "7") { setDraft("7"); }
+  if (/2020-12/.test(id) && draft !== "2020") { setDraft("2020"); }
+  let validate;
+  try {
+    const a = ajv(draft);
+    const clean = id && !/draft-07|2020-12/.test(id) ? Object.assign({}, s.value, { $schema: undefined }) : s.value;
+    a.removeSchema();
+    validate = a.compile(clean);
+  } catch (e) {
+    status.classList.add("bad");
+    const first = String(e.message || e).replace(/^schema is invalid: /, "").split(", data")[0].replace(/^data\//, "/");
+    $("statusText").textContent = "The schema has a problem: " + first;
+    return;
+  }
+  const ok = validate(d.value);
+  if (ok) { status.classList.add("ok"); $("statusText").textContent = "Valid"; return; }
+  status.classList.add("bad");
+  found = validate.errors.map((e) => {
+    let path = e.instancePath, msg = e.message;
+    let span = null;
+    if (e.keyword === "additionalProperties") {
+      const k = path + "/" + e.params.additionalProperty;
+      span = d.keys.get(k); path = k; msg = "is not allowed here: no property of that name in the schema";
+    } else if (e.keyword === "required") {
+      msg = "needs the property “" + e.params.missingProperty + "”";
+    } else if (e.keyword === "if") {
+      msg = "fails the schema’s then or else branch";
+    } else if (e.keyword === "uniqueItems") {
+      msg = "has a repeat: items " + e.params.j + " and " + e.params.i + " are the same";
+    } else if (e.keyword === "enum") {
+      msg = "must be one of " + e.params.allowedValues.map((v) => JSON.stringify(v)).join(", ");
+    } else if (e.keyword === "const") {
+      msg = "must be " + JSON.stringify(e.params.allowedValue);
+    }
+    if (!span) { span = d.map.get(e.instancePath); }
+    const [l] = span ? lineCol($("data").value, span[0]) : [0];
+    return { path: path || "/", msg, line: l, span, kw: e.keyword };
+  });
+  $("statusText").textContent = found.length + (found.length > 1 ? " problems" : " problem");
+  found.forEach((f, n) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "js-err"; b.dataset.n = n;
+    const code = document.createElement("code"); code.textContent = f.path;
+    const sp = document.createElement("span"); sp.textContent = f.msg;
+    const sm = document.createElement("small"); sm.textContent = f.line ? "line " + f.line : "";
+    b.append(code, sp, sm); li.appendChild(b); list.appendChild(li);
+  });
+}
+function jump(id, span) {
+  const ta = $(id);
+  if (!span) { return; }
+  ta.focus({ preventScroll: true });
+  ta.setSelectionRange(span[0], span[1]);
+  const lh = parseFloat(getComputedStyle(ta).lineHeight) || 19.5;
+  const [l] = lineCol(ta.value, span[0]);
+  ta.scrollTop = Math.max(0, (l - 3) * lh);
+  const r = ta.getBoundingClientRect();
+  if (r.top < 0 || r.bottom > innerHeight) { ta.scrollIntoView({ block: "center", behavior: "smooth" }); }
+}
+$("errs").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-n]");
+  if (b) { jump("data", found[Number(b.dataset.n)].span); }
+});
+["schemaErr", "dataErr"].forEach((id) => $(id).addEventListener("click", () => {
+  const at = Number($(id).dataset.at || 0); jump(id.replace("Err", ""), [at, at + 1]);
+}));
+
+/* ---------- making a schema from data ---------- */
+const FORMATS = [
+  ["date-time", /^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2})$/],
+  ["date", /^\d{4}-\d{2}-\d{2}$/],
+  ["email", /^[^\s@]+@[^\s@]+\.[^\s@]+$/],
+  ["uuid", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i],
+  ["uri", /^[a-z][a-z0-9+.-]*:\/\/\S+$/i]
+];
+function infer(v) {
+  if (v === null) { return { type: "null" }; }
+  if (Array.isArray(v)) {
+    const s = { type: "array" };
+    if (v.length) { s.items = v.map(infer).reduce(merge); }
+    return s;
+  }
+  if (typeof v === "object") {
+    const props = {};
+    for (const k of Object.keys(v)) { props[k] = infer(v[k]); }
+    return { type: "object", properties: props, required: Object.keys(v) };
+  }
+  if (typeof v === "number") { return { type: Number.isInteger(v) ? "integer" : "number" }; }
+  if (typeof v === "string") {
+    const f = FORMATS.find(([, re]) => re.test(v));
+    return f ? { type: "string", format: f[0] } : { type: "string" };
+  }
+  return { type: typeof v };
+}
+function merge(a, b) {
+  if (a.anyOf || b.anyOf) {
+    const all = [...(a.anyOf || [a]), ...(b.anyOf || [b])];
+    return all.reduce((acc, s) => {
+      const i = acc.anyOf.findIndex((x) => x.type === s.type || (isNum(x) && isNum(s)));
+      if (i < 0) { acc.anyOf.push(s); } else { acc.anyOf[i] = merge(acc.anyOf[i], s); }
+      return acc;
+    }, { anyOf: [] });
+  }
+  if (isNum(a) && isNum(b)) { return { type: a.type === "number" || b.type === "number" ? "number" : "integer" }; }
+  if (a.type !== b.type) { return { anyOf: [a, b] }; }
+  if (a.type === "string") { return a.format && a.format === b.format ? a : { type: "string" }; }
+  if (a.type === "array") {
+    if (!a.items) { return b; } if (!b.items) { return a; }
+    return { type: "array", items: merge(a.items, b.items) };
+  }
+  if (a.type === "object") {
+    const props = Object.assign({}, a.properties);
+    for (const k in b.properties) { props[k] = props[k] ? merge(props[k], b.properties[k]) : b.properties[k]; }
+    return { type: "object", properties: props, required: a.required.filter((k) => b.required.includes(k)) };
+  }
+  return a;
+}
+const isNum = (s) => s.type === "integer" || s.type === "number";
+$("infer").addEventListener("click", () => {
+  const d = read("data");
+  if (!d) { $("statusText").textContent = "The data needs to be valid JSON first"; return; }
+  const s = Object.assign({ $schema: draft === "7" ? S07 : S20 }, infer(d.value));
+  $("schema").value = JSON.stringify(s, null, 2);
+  check();
+});
+
+/* ---------- controls ---------- */
+function setDraft(v) {
+  draft = v;
+  $("draft").querySelectorAll("[data-v]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+}
+$("draft").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-v]");
+  if (!b) { return; }
+  setDraft(b.dataset.v);
+  /* a schema that names the other draft is moved over to this one */
+  try {
+    const s = JSON.parse($("schema").value);
+    if (s && typeof s === "object" && s.$schema) { s.$schema = draft === "7" ? S07 : S20; $("schema").value = JSON.stringify(s, null, 2); }
+  } catch (err) {}
+  check();
+});
+function example(k) {
+  const ex = EXAMPLES[k];
+  $("schema").value = JSON.stringify(ex.schema, null, 2);
+  $("data").value = JSON.stringify(ex.data, null, 2);
+  check();
+}
+$("ex").addEventListener("change", () => example($("ex").value));
+["schema", "data"].forEach((id) => {
+  $(id).addEventListener("input", Tool.debounce(check, 200));
+});
+function tidy(id) {
+  try { $(id).value = JSON.stringify(JSON.parse($(id).value), null, 2); check(); } catch (e) { read(id); }
+}
+$("fmtSchema").addEventListener("click", () => tidy("schema"));
+$("fmtData").addEventListener("click", () => tidy("data"));
+Tool.copy($("copySchema"), () => $("schema").value);
+Tool.copy($("copyData"), () => $("data").value);
+example("person");
+</script>

@@ -1,0 +1,1942 @@
+<!--
+title: noom's td · sayer
+desc: 3D tower defence: twelve levels, fourteen towers, waves started manually.
+scripts: <script src="/assets/js/g3d.js"></script><script src="/assets/js/td-data.js"></script><script src="/assets/js/td-models.js"></script><script src="/assets/js/td-audio.js"></script><script src="/assets/js/td-story.js"></script><script src="/assets/js/td-game.js"></script><script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>noom's td</h1>
+      </div>
+    </header>
+
+    <div class="td-shell" id="shell" data-os-stage>
+      <canvas id="gl" aria-label="Tower defence board"></canvas>
+      <canvas id="fx" aria-hidden="true"></canvas>
+      <div class="td-vig" id="vig"></div>
+
+      <!-- top bar -->
+      <div class="td-top">
+        <div class="td-chips glass" id="chips"></div>
+        <div class="td-wave-info">
+          <div class="td-banner" id="banner"></div>
+          <div class="td-lore" id="lore"></div>
+          <div class="td-coach" id="coach"></div>
+        </div>
+        <div class="td-top-right">
+          <button class="td-icon glass" id="codexBtn" type="button" title="Bestiary" aria-label="Bestiary"><span data-icon="menu"></span></button>
+          <button class="td-icon glass" id="menuBtn" type="button" title="Menu" aria-label="Menu"><span data-icon="sliders"></span></button>
+          <button class="td-icon glass" id="fsBtn" type="button" title="Fullscreen" aria-label="Fullscreen"><span data-icon="fullscreen"></span></button>
+        </div>
+      </div>
+
+      <!-- selected tower / selected shop item -->
+      <aside class="td-side glass" id="side"></aside>
+
+      <!-- what is coming -->
+      <div class="td-preview glass" id="preview"></div>
+
+      <!-- event feed -->
+      <div class="td-feed" id="feed"></div>
+
+      <!-- bottom bar. The shop's model previews are one WebGL context drawn
+           into per-slot viewports; a canvas each would be a dozen contexts. -->
+      <div class="td-bottom">
+        <div class="td-shop glass" id="shop">
+          <canvas id="shopgl" aria-hidden="true"></canvas>
+          <div class="td-shop-row" id="shopRow"></div>
+        </div>
+        <div class="td-actions glass">
+          <div class="td-abrow" id="abrow"></div>
+          <button class="btn btn-primary td-wave" id="waveBtn" type="button">Start wave</button>
+          <div class="td-speed">
+            <button class="btn td-sp" data-speed="1" type="button">1&times;</button>
+            <button class="btn td-sp" data-speed="2" type="button">2&times;</button>
+            <button class="btn td-sp" data-speed="3" type="button">3&times;</button>
+            <button class="btn" id="pauseBtn" type="button" title="Pause">&#10073;&#10073;</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- shown when the player leaves fullscreen mid-run -->
+      <div class="td-fsgate" id="fsgate">
+        <div class="td-fsgate-in glass">
+          <h3>Paused</h3>
+          <p>noom&rsquo;s td runs fullscreen.</p>
+          <button class="btn btn-primary" id="fsResume" type="button">Return to fullscreen</button>
+          <button class="btn" id="fsQuit" type="button">Leave the run</button>
+        </div>
+      </div>
+
+      <!-- menu / setup / bestiary overlay -->
+      <div class="td-overlay" id="overlay">
+        <div class="td-menu glass" id="menu"></div>
+      </div>
+      <div class="td-nogl" id="nogl" hidden>
+        This game needs WebGL2, which this browser has turned off or doesn&rsquo;t support.
+      </div>
+    </div>
+
+    <div class="g-keys">
+      Click a lit pad to build &middot; click a tower to upgrade, retarget or sell &middot;
+      <kbd>1</kbd> to <kbd>9</kbd> pick a tower &middot; <kbd>Space</kbd> start wave &middot;
+      <kbd>Q</kbd> strike &middot; <kbd>E</kbd> hold &middot; <kbd>U</kbd> upgrade &middot;
+      <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo &middot; <kbd>F</kbd> fullscreen &middot; <kbd>P</kbd> pause
+    </div>
+
+<style>
+  /* The board is the page. Everything else is glass floating on top of it. */
+  .td-shell { position: relative; width: 100%; height: min(84vh, 880px); min-height: 520px;
+              border-radius: var(--r-lg); overflow: hidden; background: #000;
+              border: 1px solid var(--mat-edge); box-shadow: var(--mat-shadow);
+              touch-action: none; user-select: none; }
+  @media (max-width: 640px) {
+    .td-shell { margin-inline: calc(50% - 50vw); width: 100vw; border-radius: 0; }
+  }
+  .td-shell:fullscreen { height: 100vh; border-radius: 0; border: none; }
+  /* Scoped by id: a bare `canvas` selector also caught the shop's preview
+     canvas and pinned it to the shell. */
+  #gl, #fx { position: absolute; inset: 0; width: 100% !important; height: 100% !important;
+             max-width: none !important; display: block; }
+  #fx { pointer-events: none; }
+  .td-shell.aiming { cursor: crosshair; }
+  /* During a cutscene the speakers own the frame: the panels get out of the
+     way rather than sitting on top of the people talking. */
+  .td-shell.scene .td-side, .td-shell.scene .td-preview, .td-shell.scene .td-feed,
+  .td-shell.scene .td-coach { opacity: 0; pointer-events: none; }
+  .td-shell.scene .td-bottom { opacity: .18; pointer-events: none; }
+  .td-shell.scene .td-chips { opacity: .45; }
+
+  /* Set pieces get to reach the whole frame: a vignette, a dim, or black. */
+  .td-vig { position: absolute; inset: 0; pointer-events: none; z-index: 3; opacity: 0;
+            transition: opacity .5s var(--ease); background: #000; }
+  .td-vig.dim { opacity: .45; }
+  .td-vig.black { opacity: 1; transition: opacity .18s var(--ease); }
+  .td-vig.vig { opacity: 1; background:
+      radial-gradient(ellipse at center, rgba(0,0,0,0) 42%, rgba(0,0,0,.78) 100%); }
+
+  .td-top { position: absolute; top: 0; left: 0; right: 0; padding: 14px;
+            display: flex; align-items: flex-start; gap: 14px; pointer-events: none; z-index: 2; }
+  .td-top > * { pointer-events: auto; }
+  .td-chips { display: flex; gap: 2px; padding: 6px; border-radius: var(--r-pill); }
+  .td-chip { display: flex; flex-direction: column; align-items: center; gap: 1px;
+             padding: 5px 12px; border-radius: var(--r-pill); min-width: 58px; }
+  .td-chip span { font-size: 9.5px; letter-spacing: .13em; text-transform: uppercase; color: var(--text-3); }
+  .td-chip b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .td-chip.low b { color: #ff5c5c; }
+  .td-chip.up b { color: #a8f0c0; }
+
+  .td-wave-info { flex: 1; text-align: center; pointer-events: none; }
+  .td-banner { font-size: 13px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+               color: var(--text); opacity: 0; transform: translateY(-6px);
+               transition: opacity .4s var(--ease), transform .4s var(--ease);
+               text-shadow: 0 2px 20px rgba(0,0,0,.9); }
+  .td-banner.on { opacity: 1; transform: none; }
+  .td-lore { margin-top: 6px; font-size: 12px; line-height: 1.55; color: var(--text-2);
+             max-width: 560px; margin-inline: auto; opacity: 0;
+             transition: opacity .5s var(--ease); text-shadow: 0 2px 16px rgba(0,0,0,.9); }
+  .td-lore.on { opacity: 1; }
+  .td-coach { margin-top: 8px; font-size: 12.5px; color: #ffd9a0; opacity: 0;
+              transition: opacity .4s var(--ease); text-shadow: 0 2px 16px rgba(0,0,0,.9); }
+  .td-coach.on { opacity: 1; }
+
+  .td-top-right { display: flex; gap: 8px; flex: none; }
+  .td-icon { width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--mat-edge);
+             color: var(--text-2); font-size: 15px; cursor: pointer; display: grid; place-items: center;
+             transition: color .2s var(--ease), background-color .2s var(--ease); }
+  .td-icon:hover { color: var(--text); background-color: var(--mat-hover); }
+  .td-icon .ic { width: 18px; height: 18px; }
+
+  .td-side { position: absolute; top: 74px; right: 14px; width: 264px; max-width: calc(100% - 28px);
+             padding: 15px; border-radius: 18px; opacity: 0; pointer-events: none; z-index: 2;
+             transform: translateX(10px); max-height: calc(100% - 200px); overflow-y: auto;
+             transition: opacity .24s var(--ease), transform .24s var(--ease); }
+  .td-side.on { opacity: 1; pointer-events: auto; transform: none; }
+  .td-side h3 { margin: 0; font-size: 14.5px; font-weight: 600; display: flex;
+                align-items: center; gap: 8px; }
+  .td-dot { width: 9px; height: 9px; border-radius: 50%; flex: none;
+            box-shadow: 0 0 10px currentColor; background: currentColor; }
+  .td-role { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase;
+             color: var(--text-3); margin: 3px 0 10px; }
+  .td-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; margin-bottom: 11px; }
+  .td-stats div { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); }
+  .td-stats b { color: var(--text); font-weight: 590; font-variant-numeric: tabular-nums; }
+  .td-desc { font-size: 11.5px; line-height: 1.55; color: var(--text-3); margin: 0 0 11px; }
+  .td-desc.hot { color: #ffc98a; }
+  .td-targets { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 11px; }
+  .td-tg { padding: 4px 9px; font-size: 10px; letter-spacing: .08em; border-radius: 8px;
+           background-color: var(--mat); border: 1px solid var(--mat-edge); color: var(--text-3);
+           cursor: pointer; font-family: inherit; transition: color .18s var(--ease),
+           background-color .18s var(--ease); }
+  .td-tg:hover { color: var(--text-2); background-color: var(--mat-hover); }
+  .td-tg.on { color: var(--text); border-color: var(--mat-edge-hi); background-color: var(--mat-hover); }
+  .td-side .btn { width: 100%; margin-bottom: 6px; }
+  .td-mut { display: grid; gap: 6px; margin-bottom: 8px; }
+  .td-mut button { text-align: left; padding: 9px 11px; line-height: 1.4; }
+  .td-mut small, .td-side .btn small { display: block; color: var(--text-3); font-size: 10.5px; margin-top: 2px; }
+  .td-syn { font-size: 10.5px; color: #a8f0c0; margin: -4px 0 10px; }
+
+  /* What is coming, before you commit to it. */
+  .td-preview { position: absolute; left: 14px; top: 74px; width: 268px; padding: 13px 14px;
+                border-radius: 18px; z-index: 2; opacity: 0; pointer-events: none;
+                transform: translateX(-10px);
+                transition: opacity .24s var(--ease), transform .24s var(--ease); }
+  .td-preview.on { opacity: 1; transform: none; }
+  .td-preview h4 { margin: 0 0 2px; font-size: 10.5px; letter-spacing: .14em;
+                   text-transform: uppercase; color: var(--text-3); font-weight: 600; }
+  .td-preview .cnt { font-size: 15px; font-weight: 600; margin-bottom: 9px; }
+  .td-pv-row { display: flex; align-items: center; gap: 7px; font-size: 11.5px;
+               color: var(--text-2); padding: 2px 0; }
+  .td-pv-row b { width: 9px; height: 9px; border-radius: 3px; background: currentColor;
+                 box-shadow: 0 0 8px currentColor; flex: none; }
+  .td-pv-row .n { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text); }
+  .td-pv-row.boss { color: #ff6a7a; font-weight: 600; }
+  .td-pv-row.boss b { border-radius: 50%; width: 11px; height: 11px; }
+  .td-pv-note { margin-top: 9px; font-size: 11px; line-height: 1.5; color: #ffc98a; }
+  .td-pv-mod { margin-top: 6px; font-size: 11px; color: #ff9d9d; }
+  .td-pv-timer { margin-top: 10px; height: 3px; border-radius: 2px; background: var(--mat-edge); overflow: hidden; }
+  .td-pv-timer i { display: block; height: 100%; background: var(--text-3); }
+  .td-pv-early { margin-top: 6px; font-size: 11px; color: #a8f0c0; }
+
+  .td-feed { position: absolute; left: 14px; bottom: 100px; width: 300px; pointer-events: none;
+             display: flex; flex-direction: column-reverse; gap: 4px; z-index: 2; }
+  .td-line { font-size: 11.5px; color: var(--text-2); padding: 4px 10px; border-radius: 8px;
+             background-color: rgba(0,0,0,.55); backdrop-filter: blur(10px); width: fit-content;
+             max-width: 100%; animation: tdIn .3s var(--ease); }
+  .td-line.good { color: #a8f0c0; } .td-line.warn { color: #ffcf8a; } .td-line.bad { color: #ff9d9d; }
+  @keyframes tdIn { from { opacity: 0; transform: translateX(-8px); } }
+  
+  .td-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px;
+               display: flex; align-items: flex-end; justify-content: center;
+               gap: 12px; pointer-events: none; z-index: 2; }
+  .td-bottom > * { pointer-events: auto; }
+  /* The shop is a rack of real models, not swatches. One canvas sits behind
+     the row and each card gets a viewport out of it. */
+  .td-shop { position: relative; flex: 0 1 auto; min-width: 0; max-width: 62%;
+             padding: 8px; border-radius: 18px; }
+  /* Explicit size: canvas is a replaced element, so `width: auto` resolves to
+     its intrinsic 300x150 rather than stretching between insets. */
+  #shopgl { position: absolute; top: 8px; left: 8px; display: block;
+            width: calc(100% - 16px); height: calc(100% - 16px);
+            max-width: none !important; pointer-events: none; }
+  .td-shop-row { position: relative; display: flex; gap: 3px; justify-content: center;
+                 flex-wrap: wrap; }
+  .td-buy { position: relative; flex: none; width: 76px; padding: 58px 4px 7px;
+            border-radius: 14px; cursor: pointer; background-color: transparent;
+            border: 1px solid transparent; color: inherit; font: inherit; text-align: center;
+            display: grid; gap: 1px; justify-items: center;
+            transition: background-color .18s var(--ease), border-color .18s var(--ease),
+                        transform .2s var(--ease); }
+  .td-buy:hover { background-color: var(--mat-hover); box-shadow: 0 0 22px -6px rgba(255,255,255,.22); }
+  .td-buy.on { background-color: var(--mat-hover); border-color: var(--mat-edge-hi);
+               transform: translateY(-3px);
+               box-shadow: inset 0 1px 0 var(--mat-lip), 0 8px 26px rgba(0,0,0,.6); }
+  .td-buy.cant { opacity: .34; }
+  .td-buy .k { font-size: 9px; letter-spacing: .09em; font-weight: 600; line-height: 1.2;
+               white-space: nowrap; }
+  .td-buy .c { font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .td-buy .num { position: absolute; top: 5px; left: 7px; font-size: 9px; color: var(--text-3); }
+  .td-buy .hot { position: absolute; top: 8px; left: 50%; width: 44px; height: 44px;
+                 transform: translateX(-50%); border-radius: 50%; pointer-events: none;
+                 background: radial-gradient(circle, currentColor, transparent 62%);
+                 opacity: .16; }
+  .td-buy:hover .hot, .td-buy.on .hot { opacity: .30; }
+
+  .td-actions { display: flex; align-items: center; gap: 8px; padding: 9px; border-radius: 16px;
+                flex-wrap: wrap; max-width: 36%; justify-content: center; }
+  .td-wave { min-width: 168px; }
+  .td-speed { display: flex; gap: 4px; }
+  .td-sp.on, #pauseBtn.on { border-color: var(--mat-edge-hi); color: var(--text);
+                            background-color: var(--mat-hover); }
+  /* Abilities. A cooldown you can read at a glance is the difference between
+     an ability you use and one you forget you have. */
+  .td-abrow { display: flex; gap: 7px; flex-basis: 100%; justify-content: center; }
+  .td-ab { position: relative; width: 92px; padding: 8px 6px 7px; border-radius: 13px;
+           background-color: rgba(255,255,255,.07); border: 1px solid transparent; color: var(--text-2);
+           font: inherit; cursor: pointer; overflow: hidden; text-align: center;
+           transition: color .18s var(--ease), border-color .18s var(--ease); }
+  .td-ab:hover:not(:disabled) { color: var(--text); background-color: var(--mat-hover); }
+  .td-ab.armed { border-color: transparent; color: var(--text); background-color: var(--mat-hover); }
+  .td-ab:disabled { cursor: default; }
+  .td-ab .lbl { font-size: 10px; letter-spacing: .11em; font-weight: 600; display: block; }
+  .td-ab .kb { font-size: 9px; color: var(--text-3); display: block; margin-top: 1px; }
+  .td-ab .cool { position: absolute; inset: 0; background: rgba(0,0,0,.62); transform-origin: bottom;
+                 pointer-events: none; }
+
+  .td-fsgate { position: absolute; inset: 0; z-index: 6; display: none; place-items: center;
+               background: rgba(0,0,0,.86); backdrop-filter: blur(20px); }
+  .td-fsgate.on { display: grid; }
+  .td-fsgate-in { padding: 30px 34px; text-align: center; max-width: 340px; }
+  .td-fsgate-in h3 { margin: 0 0 6px; font-size: 1.15rem; font-weight: 600; }
+  .td-fsgate-in p { margin: 0 0 18px; font-size: 13px; color: var(--text-2); }
+  .td-fsgate-in .btn { width: 100%; margin-bottom: 7px; }
+
+  .td-overlay { position: absolute; inset: 0; background: rgba(0,0,0,.82);
+                backdrop-filter: blur(18px); display: grid; place-items: center; padding: 20px;
+                opacity: 0; pointer-events: none; transition: opacity .28s var(--ease); z-index: 5; }
+  .td-overlay.on { opacity: 1; pointer-events: auto; }
+  .td-menu { width: min(760px, 100%); max-height: 100%; overflow-y: auto; padding: 26px; }
+  .td-menu h2 { margin: 0 0 4px; font-size: 1.35rem; font-weight: 600; letter-spacing: -.02em; }
+  .td-menu h4 { margin: 20px 0 8px; font-size: 10.5px; letter-spacing: .14em;
+                text-transform: uppercase; color: var(--text-3); font-weight: 600; }
+  .td-menu p { margin: 0; font-size: 13px; color: var(--text-2); line-height: 1.6; }
+  .td-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .td-lv { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px; }
+  .td-opt { padding: 9px 13px; border-radius: 11px; background-color: rgba(255,255,255,.07);
+            border: 1px solid transparent; color: var(--text-2); font: inherit;
+            font-size: 12.5px; cursor: pointer; text-align: left;
+            transition: color .18s var(--ease), border-color .18s var(--ease),
+            background-color .18s var(--ease); }
+  .td-opt:hover:not(:disabled) { color: var(--text); background-color: var(--mat-hover); }
+  .td-opt.on { color: var(--text); border-color: transparent; background-color: var(--mat-hover); }
+  /* a level not reached yet reads in full, with a lock on it, rather than
+     fading to grey: what is coming is part of the game */
+  .td-opt { position: relative; color: var(--text); }
+  .td-opt:disabled { cursor: default; background-color: rgba(255,255,255,.02); }
+  .td-lock { position: absolute; top: 9px; right: 10px; width: 14px; height: 14px; fill: none;
+             stroke: var(--text-2); stroke-width: 1.8; stroke-linecap: round; }
+  .td-opt small { display: block; color: var(--text-2); font-size: 10.5px; margin-top: 2px; }
+  .td-opt b.done { color: #a8f0c0; font-weight: 600; }
+  .td-go { margin-top: 22px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .td-bes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 7px; }
+  .td-bes div { padding: 9px 11px; border-radius: 11px; background-color: var(--mat);
+                border: 1px solid var(--mat-edge); font-size: 12px; }
+  .td-bes strong { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 11.5px;
+                   letter-spacing: .06em; }
+  .td-bes small { display: block; color: var(--text-3); font-size: 10.5px; margin-top: 3px; line-height: 1.45; }
+  .td-nogl { position: absolute; inset: 0; display: grid; place-items: center; padding: 40px;
+             text-align: center; color: var(--text-2); font-size: 14.5px; }
+  /* `display: grid` above outranks the UA's [hidden] rule, which left an
+     invisible full-bleed panel eating every click on the board. */
+  .td-nogl[hidden] { display: none; }
+
+  @media (max-width: 900px) {
+    .td-preview { display: none; }
+    .td-shop { max-width: 100%; }
+    .td-actions { max-width: 100%; }
+  }
+  @media (max-width: 720px) {
+    .td-side { top: auto; bottom: 96px; right: 8px; width: 232px; max-height: 46%; }
+    .td-feed { display: none; }
+    .td-bottom { flex-direction: column; align-items: stretch; }
+    .td-lore { display: none; }
+  }
+  /* On a phone the three chips, the wave banner and the three icon buttons do
+     not fit on one line, and the icons were the ones that ran off the edge.
+     The banner takes its own row instead and the chips scroll. */
+  @media (max-width: 620px) {
+    .td-top { padding: 8px; gap: 8px; flex-wrap: wrap; }
+    .td-chips { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .td-chips::-webkit-scrollbar { display: none; }
+    .td-wave-info { order: 3; flex: 1 0 100%; }
+  }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  var TD = window.TD, M = window.TDModels, G = window.G3D;
+  var shell = document.getElementById("shell");
+  var glc = document.getElementById("gl"), fxc = document.getElementById("fx");
+  var R = G && G.create(glc, { maxDpr: 1.5 });
+  if (!R) {
+    document.getElementById("nogl").hidden = false;
+    glc.style.display = "none"; fxc.style.display = "none";
+    return;
+  }
+  var K = M.meshes();
+  var fx2 = fxc.getContext("2d");
+
+  /* ---------------- persistence ----------------
+     One key, the one the old build already used, so a save written by the
+     previous version is read rather than orphaned. Its shape changed: progress
+     used to be "which world did you reach" and is now "which levels are
+     cleared", so migrate() translates rather than resetting. */
+  var SAVE_KEY = "sayer:noomtd:story";
+  var save = migrate(loadJSON(SAVE_KEY, null));
+
+  function loadJSON(k, d) {
+    try { var v = JSON.parse(localStorage.getItem(k)); return v && typeof v === "object" ? v : d; }
+    catch (e) { return d; }
+  }
+  function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+
+  function migrate(old) {
+    var s = {
+      v: 2, cleared: {}, seen: {}, bestiary: {}, run: null,
+      best: {}, opts: { auto: false, fx: true }
+    };
+    if (!old) { return s; }
+    if (old.v === 2) {
+      s.cleared = old.cleared || {};
+      s.seen = old.seen || {};
+      s.bestiary = old.bestiary || {};
+      s.best = old.best || {};
+      s.run = old.run || null;
+      s.opts = old.opts || s.opts;
+      return s;
+    }
+    /* v1: { world, wave, seen: {"1:intro":1}, cleared: {w1:1}, run: {...} }.
+       A world cleared in the old campaign is its three levels cleared here.
+       The mid-run board cannot survive: it stored grid cells and towers now
+       stand on pads that did not exist. Progress survives, the half-played
+       board does not, and that is the honest trade. */
+    var reached = Math.max(1, Math.min(4, old.world || 1));
+    for (var wld = 1; wld <= 4; wld++) {
+      var done = (old.cleared && old.cleared["w" + wld]) || wld < reached;
+      if (!done) { continue; }
+      for (var j = 0; j < 3; j++) { s.cleared["l" + ((wld - 1) * 3 + j + 1)] = 1; }
+    }
+    Object.keys(old.seen || {}).forEach(function (k) {
+      s.seen[k.indexOf(":") > -1 ? k.split(":")[1] : k] = 1;
+    });
+    return s;
+  }
+
+  /* ---------------- state ---------------- */
+  var w = null, selType = null, selTower = null, hoverPad = null;
+  var aiming = null, menuOpen = false, codexOpen = false;
+  var lastBuilt = [];              /* for undo */
+  var pendingScene = null;
+
+  /* ---------------- camera ---------------- */
+  var cam = { az: 0, el: 0.92, dist: 18, fit: 18, zoom: 1, aim: [0, 0.6, 0], sway: 0 };
+  /* Trauma rather than a magnitude: it accumulates, decays, and is squared on
+     use, so small hits stay small and a boss landing rocks the frame.
+     Translational shake reads badly in 3D, so this only moves the angles. */
+  var shake = { trauma: 0, seed: Math.random() * 100 };
+
+  function camEye() {
+    var s = shake.trauma * shake.trauma;
+    var t = cam.sway * 26 + shake.seed;
+    var az = cam.az + Math.sin(cam.sway * 0.11) * 0.012 + (s ? noise(t) * s * 0.085 : 0);
+    var el = cam.el + Math.sin(cam.sway * 0.17) * 0.008 + (s ? noise(t + 31) * s * 0.055 : 0);
+    var d = cam.dist;
+    return [
+      cam.aim[0] + Math.sin(az) * d * Math.cos(el),
+      cam.aim[1] + Math.sin(el) * d,
+      cam.aim[2] + Math.cos(az) * d * Math.cos(el)
+    ];
+  }
+  /* Smoothed value noise. Per-frame Math.random() makes shake look like
+     static; a continuous signal makes it look like a camera being hit. */
+  function noise(x) {
+    var i = Math.floor(x), f = x - i;
+    f = f * f * (3 - 2 * f);
+    return (hash(i) * (1 - f) + hash(i + 1) * f) * 2 - 1;
+  }
+  function hash(n) {
+    var v = Math.sin(n * 127.1 + shake.seed) * 43758.5453;
+    return v - Math.floor(v);
+  }
+
+  /* Frame the whole board regardless of window shape or camera angle. Sliding
+     the camera back along its own view axis moves every corner's depth by the
+     same amount and leaves its sideways offset alone, so the distance that
+     just fits a corner is depth + |sideways| / tan(half-fov), and the answer
+     is the largest of those over the eight corners. One pass, exact, and it
+     cannot oscillate the way a feedback loop on screen bounds does. */
+  var FOV = 46;
+  var CORNERS = [[-8.6,0,-6.6],[8.6,0,-6.6],[8.6,0,6.6],[-8.6,0,6.6],
+                 [-8.6,1.9,-6.6],[8.6,1.9,-6.6],[8.6,1.9,6.6],[-8.6,1.9,6.6]];
+
+  /* The board has to fit the part of the frame that is not covered by glass.
+     Fitting the whole canvas puts the near-left corner under the shop rack and
+     the far edge under the tower panel, which is exactly where the pads the
+     player wants are. Insets are measured from the live panels rather than
+     guessed, so the framing follows the layout instead of duplicating it. */
+  var bottomEl = document.querySelector(".td-bottom");
+  var UI_BIAS = 0.42;              /* how much of a panel to actually clear */
+  function safeInsets(rect) {
+    var l = 16, r = 16, t = 52, b = 20;
+    var pv = pvEl.classList.contains("on") ? pvEl.getBoundingClientRect() : null;
+    if (pv) { l = Math.max(l, (pv.right - rect.left + 10) * UI_BIAS); }
+    var sd = sideEl.classList.contains("on") ? sideEl.getBoundingClientRect() : null;
+    if (sd) { r = Math.max(r, (rect.right - sd.left + 10) * UI_BIAS); }
+    if (bottomEl) {
+      b = Math.max(b, (rect.bottom - bottomEl.getBoundingClientRect().top + 6) * 0.62);
+    }
+    /* The panels are glass floating over the board, so the board is allowed to
+       run under their edges; what is not allowed is a pad hidden behind one.
+       Clearing about 40% of each panel does that without shrinking the board
+       into a postage stamp on a narrow window. */
+    var minF = 0.74;
+    if (rect.width - l - r < rect.width * minF) {
+      var k = (rect.width * (1 - minF)) / (l + r); l *= k; r *= k;
+    }
+    if (rect.height - t - b < rect.height * minF) {
+      var k2 = (rect.height * (1 - minF)) / (t + b); t *= k2; b *= k2;
+    }
+    return { l: l, r: r, t: t, b: b };
+  }
+
+  function fitCamera() {
+    var rect = glc.getBoundingClientRect();
+    var aspect = (rect.width / rect.height) || 1.6;
+    var tanV = Math.tan(FOV * Math.PI / 360), tanH = tanV * aspect;
+    var ins = safeInsets(rect);
+    var fw = Math.max(0.25, (rect.width - ins.l - ins.r) / rect.width);
+    var fh = Math.max(0.25, (rect.height - ins.t - ins.b) / rect.height);
+    /* NDC centre of the safe box: where the board's middle should land. */
+    var ndcX = ((ins.l + (rect.width - ins.l - ins.r) / 2) / rect.width) * 2 - 1;
+    var ndcY = 1 - ((ins.t + (rect.height - ins.t - ins.b) / 2) / rect.height) * 2;
+    var tanHs = tanH * fw, tanVs = tanV * fh;
+
+    var ce = Math.cos(cam.el), se = Math.sin(cam.el);
+    var ca = Math.cos(cam.az), sa = Math.sin(cam.az);
+    var zx = sa * ce, zy = se, zz = ca * ce;
+    var xx = ca, xy = 0, xz = -sa;
+    var yx = -sa * se, yy = ce, yz = -ca * se;
+
+    var i, cx, cy, cz, p;
+    var minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    for (i = 0; i < CORNERS.length; i++) {
+      p = CORNERS[i];
+      cx = p[0]*xx + p[1]*xy + p[2]*xz;
+      cy = p[0]*yx + p[1]*yy + p[2]*yz;
+      if (cx < minx) { minx = cx; } if (cx > maxx) { maxx = cx; }
+      if (cy < miny) { miny = cy; } if (cy > maxy) { maxy = cy; }
+    }
+    var mx = (minx + maxx) / 2, my = (miny + maxy) / 2;
+    var centre = [mx*xx + my*yx, mx*xy + my*yy, mx*xz + my*yz];
+
+    var d = 0;
+    for (i = 0; i < CORNERS.length; i++) {
+      p = CORNERS[i];
+      var rx = p[0] - centre[0], ry = p[1] - centre[1], rz = p[2] - centre[2];
+      cx = Math.abs(rx*xx + ry*xy + rz*xz);
+      cy = Math.abs(rx*yx + ry*yy + rz*yz);
+      cz = rx*zx + ry*zy + rz*zz;
+      d = Math.max(d, cz + cx / tanHs, cz + cy / tanVs);
+    }
+    cam.fit = Math.max(9, Math.min(46, d * 1.03));
+    cam.dist = cam.fit * cam.zoom;
+    /* Slide the camera axis off the board's middle so the board lands in the
+       middle of the safe box instead of the middle of the canvas. */
+    var ox = ndcX * cam.dist * tanH, oy = ndcY * cam.dist * tanV;
+    cam.aim = [centre[0] - ox*xx - oy*yx, centre[1] - ox*xy - oy*yy, centre[2] - ox*xz - oy*yz];
+  }
+
+  /* ---------------- particles ---------------- */
+  var parts = [], rings = [], beams = [], floats = [];
+  var PART_CAP = 420, FLOAT_CAP = 24;
+  function spark(x, y, z, col, n, spd, life) {
+    if (!save.opts.fx) { n = Math.min(n, 3); }
+    if (parts.length > PART_CAP) { return; }
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, e = Math.random() * Math.PI - Math.PI / 2;
+      parts.push({
+        x: x, y: y, z: z, col: col,
+        vx: Math.cos(a) * Math.cos(e) * spd, vy: Math.abs(Math.sin(e)) * spd * 0.9,
+        vz: Math.sin(a) * Math.cos(e) * spd,
+        t: 0, life: life || 0.6, s: 0.05 + Math.random() * 0.07,
+        r: [Math.random() * 6, Math.random() * 6, Math.random() * 6]
+      });
+    }
+  }
+  function ring(x, y, z, col, r0, r1, life) {
+    if (rings.length > 90) { return; }
+    rings.push({ x: x, y: y, z: z, col: col, r0: r0, r1: r1, t: 0, life: life });
+  }
+  function beam(x1, z1, x2, z2, col, life) {
+    if (beams.length > 60) { return; }
+    beams.push({ x1: x1, z1: z1, x2: x2, z2: z2, col: col, t: 0, life: life || 0.16 });
+  }
+  /* A beam tower fires seven times a second and every hit wants a number. Past
+     a couple of dozen on screen they stop being information and become
+     weather, so new ones evict the oldest instead of piling up. */
+  function floatText(x, z, text, col, big) {
+    if (floats.length >= FLOAT_CAP) {
+      if (!big) { return; }
+      floats.shift();
+    }
+    floats.push({ x: x, y: 1.2, z: z, text: text, col: col, t: 0, life: big ? 1.4 : 0.8, big: big });
+  }
+
+  /* ---------------- audio / story bridges ---------------- */
+  function audio(fn) { if (window.TDAudio) { try { fn(window.TDAudio); } catch (e) {} } }
+  function sfx(n) { audio(function (A) { A.sfx(n); }); }
+  /* calm, wave, boss, victory or gameover. td-audio.js holds the set and
+     crossfades between moods, so this can be called whenever the run changes
+     state and nothing cuts. */
+  function music(n) { audio(function (A) { A.music(n); }); }
+
+  var storyPaused = false;
+  /* Ask the module rather than trusting a callback. A scene that ends without
+     firing onDone leaves storyPaused stuck true, which freezes the whole
+     simulation: "Start wave" appears to do nothing. */
+  function sceneUp() {
+    var S = window.TDStory;
+    var live = !!(S && S.active && S.active());
+    if (storyPaused && !live) { storyPaused = false; if (w) { w.paused = false; } }
+    return storyPaused && live;
+  }
+  function story(key, done, force) {
+    var S = window.TDStory;
+    if (!S || !key || !S.has(key) || (!force && save.seen[key])) { if (done) { done(); } return; }
+    save.seen[key] = 1;
+    persist();
+    storyPaused = true;
+    if (w) { w.paused = true; }
+    if (S.mount) { S.mount(shell); }
+    S.play(key, function () {
+      storyPaused = false;
+      if (w) { w.paused = false; }
+      if (done) { done(); }
+    });
+  }
+
+  /* ---------------- HUD ---------------- */
+  var chipsEl = document.getElementById("chips");
+  var CHIPS = [
+    { k: "lives", label: "Lives" }, { k: "gold", label: "Gold" },
+    { k: "wave", label: "Wave" }, { k: "streak", label: "Streak" }
+  ];
+  var chipEls = {};
+  CHIPS.forEach(function (c) {
+    var d = document.createElement("div");
+    d.className = "td-chip";
+    d.innerHTML = "<span>" + c.label + "</span><b>0</b>";
+    chipsEl.appendChild(d);
+    chipEls[c.k] = d;
+  });
+
+  var waveBtn = document.getElementById("waveBtn");
+  function hud() {
+    if (!w) { return; }
+    set("lives", w.lives, w.lives <= Math.max(1, w.maxLives * 0.25));
+    set("gold", w.gold);
+    set("wave", w.wave + (w.totalWaves === Infinity ? "" : "/" + w.totalWaves));
+    set("streak", w.streak > 0 ? "x" + w.streak : "-", false, w.streak > 1);
+    function set(k, v, low, up) {
+      var el = chipEls[k];
+      if (el.lastChild.textContent !== String(v)) { el.lastChild.textContent = v; }
+      el.classList.toggle("low", !!low);
+      el.classList.toggle("up", !!up);
+    }
+    waveBtn.disabled = w.phase !== "build";
+    if (w.phase === "build") {
+      var bonus = w.earlyBonus();
+      waveBtn.textContent = "Start wave " + (w.wave + 1) + (bonus > 0 ? " (+" + bonus + "g)" : "");
+    } else {
+      waveBtn.textContent = "Wave " + w.wave + " running";
+    }
+    syncAbilities();
+  }
+
+  var bannerEl = document.getElementById("banner"), loreEl = document.getElementById("lore");
+  var coachEl = document.getElementById("coach");
+  var bannerT = 0, loreT = 0;
+  function setBanner(text, dur) {
+    bannerEl.textContent = text;
+    bannerEl.classList.add("on");
+    bannerT = dur || 2.6;
+  }
+  function setLore(text, dur) {
+    loreEl.textContent = text;
+    loreEl.classList.add("on");
+    loreT = dur || 7;
+  }
+  var coachTxt = "";
+  function setCoach(text) {
+    if (text === coachTxt) { return; }
+    coachTxt = text;
+    coachEl.textContent = text || "";
+    coachEl.classList.toggle("on", !!text);
+  }
+  /* The first sixty seconds, without a tutorial box. One line, only while the
+     thing it names has not been done yet. */
+  function coach() {
+    if (!w || menuOpen || sceneUp()) { setCoach(""); return; }
+    if (w.phase === "build" && !w.towers.length) {
+      setCoach("Click a lit pad to build " + (TD.TDEFS[selType] || {}).label + ".");
+    } else if (w.phase === "build" && w.wave === 0) {
+      setCoach("Read the wave on the left, then start it. Calling early pays gold.");
+    } else if (w.phase === "wave" && w.wave === 1 && w.time > 6) {
+      setCoach("Q aims a strike. E freezes an area. Both are free, both are on a timer.");
+    } else if (w.phase === "build" && w.wave === 1 && w.towers.length === 1) {
+      setCoach("A second tower beside the first is worth more than one upgraded twice.");
+    } else { setCoach(""); }
+  }
+
+  var feedEl = document.getElementById("feed");
+  function feed(msg, kind) {
+    var d = document.createElement("div");
+    d.className = "td-line " + (kind || "");
+    d.textContent = msg;
+    feedEl.appendChild(d);
+    while (feedEl.children.length > 5) { feedEl.removeChild(feedEl.firstChild); }
+    setTimeout(function () { if (d.parentNode) { d.parentNode.removeChild(d); } }, 5400);
+  }
+
+  /* ---------------- abilities ---------------- */
+  var abrow = document.getElementById("abrow"), abEls = {};
+  function buildAbilities() {
+    abrow.innerHTML = "";
+    abEls = {};
+    Object.keys(TD.ABILITIES).forEach(function (k) {
+      var a = TD.ABILITIES[k];
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "td-ab";
+      b.title = a.desc;
+      b.innerHTML = '<i class="cool"></i><span class="lbl">' + a.label +
+                    '</span><span class="kb">' + a.hotkey + "</span>";
+      b.addEventListener("click", function () { arm(k); });
+      abrow.appendChild(b);
+      abEls[k] = { el: b, cool: b.querySelector(".cool") };
+    });
+  }
+  function arm(k) {
+    if (!w || w.phase !== "wave" || w.ab[k].cd > 0) { feed(TD.ABILITIES[k].label + " is not ready", "warn"); return; }
+    aiming = aiming === k ? null : k;
+    shell.classList.toggle("aiming", !!aiming);
+    syncAbilities();
+  }
+  function syncAbilities() {
+    if (!w) { return; }
+    Object.keys(abEls).forEach(function (k) {
+      var a = w.ab[k], e = abEls[k];
+      var f = a.cdMax ? a.cd / a.cdMax : 0;
+      e.cool.style.transform = "scaleY(" + f.toFixed(3) + ")";
+      e.el.classList.toggle("armed", aiming === k);
+      e.el.disabled = a.cd > 0 || w.phase !== "wave";
+    });
+  }
+
+  /* ---------------- shop ----------------
+     Each card shows the tower it sells, modelled and turning, rather than a
+     coloured square. All of them share one WebGL context: fourteen canvases
+     would be fourteen contexts, which browsers cap and integrated graphics
+     hate. The context draws into a per-card viewport instead. */
+  var shopEl = document.getElementById("shop");
+  var shopRow = document.getElementById("shopRow");
+  var shopCv = document.getElementById("shopgl");
+  var SR = G.create(shopCv, { alpha: true, maxDpr: 2 });
+  var shopCards = [], shopHover = null;
+
+  function buildShop() {
+    shopRow.innerHTML = "";
+    shopCards = [];
+    if (!w) { return; }
+    w.shop.forEach(function (k, i) {
+      var d = TD.TDEFS[k];
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "td-buy";
+      b.dataset.k = k;
+      b.innerHTML = (i < 9 ? '<span class="num">' + (i + 1) + "</span>" : "") +
+                    '<span class="hot" style="color:' + d.color + '"></span>' +
+                    '<span class="k">' + d.label + "</span>" +
+                    '<span class="c">' + d.cost + "g</span>";
+      b.title = d.label + ": " + d.desc;
+      b.addEventListener("click", function () { choose(k); });
+      b.addEventListener("pointerenter", function () { shopHover = k; });
+      b.addEventListener("pointerleave", function () { if (shopHover === k) { shopHover = null; } });
+      shopRow.appendChild(b);
+      shopCards.push({ el: b, k: k, spin: Math.random() * 6 });
+    });
+    /* Fourteen cards do not fit one row on most screens, and a row of eight
+       above a row of one reads as a bug. Cap the row so it splits evenly. */
+    var per = w.shop.length > 7 ? Math.ceil(w.shop.length / 2) : w.shop.length;
+    shopRow.style.maxWidth = (per * 79) + "px";
+    if (w.shop.indexOf(selType) === -1) { selType = w.shop[0] || null; }
+    syncShop();
+  }
+  function choose(k) {
+    selType = k; selTower = null; aiming = null;
+    shell.classList.remove("aiming");
+    sfx("place"); syncShop(); drawSide();
+  }
+  function syncShop() {
+    for (var i = 0; i < shopCards.length; i++) {
+      var c = shopCards[i];
+      c.el.classList.toggle("on", c.k === selType && !selTower);
+      c.el.classList.toggle("cant", !!w && w.gold < TD.TDEFS[c.k].cost);
+    }
+  }
+
+  /* A fake tower object, because the model functions read live state and the
+     shop has none. This is what lets the rack show the real thing. */
+  var shopDummy = { aim: 0, level: 1, pulse: 0, charge: 0.55, down: false };
+  function renderShop(tm) {
+    if (!SR || !shopCards.length) { return; }
+    var host = shopEl.getBoundingClientRect();
+    var pad = 8;
+    var cw = Math.max(1, host.width - pad * 2);
+    SR.resize();
+    SR.viewport();
+    SR.clear(0, 0, 0, 0);
+    SR.fog([0, 0, 0], 40, 90);
+    for (var i = 0; i < shopCards.length; i++) {
+      var c = shopCards[i];
+      var r = c.el.getBoundingClientRect();
+      var x = r.left - host.left - pad, y = r.top - host.top - pad;
+      if (x + r.width < 0 || x > cw) { continue; }
+      var slotH = 54, slotW = r.width;
+      SR.viewport(x, y + 4, slotW, slotH);
+      SR.camera([0, 1.30, 2.15], [0, 0.55, 0], 34, slotW / slotH);
+      SR.begin();
+      c.spin += 0.012 * (c.k === shopHover || c.k === selType ? 3.2 : 1);
+      shopDummy.aim = c.spin;
+      shopDummy.pulse = c.k === shopHover ? 0.4 + Math.sin(tm * 7) * 0.35 : 0;
+      var col = M.rgb(TD.TDEFS[c.k].color);
+      M.plinth(SR, 0, 0, col, 1, false);
+      M.tower(c.k)(SR, 0, 0, shopDummy, col, tm + i);
+      SR.flush();
+    }
+    SR.viewport();
+  }
+
+  /* ---------------- wave preview ----------------
+     The build phase used to be a guess, and structurally so: the wave did not
+     exist until the player had already said yes. It is rolled at the end of
+     the previous wave now, so this panel is a fact. */
+  var pvEl = document.getElementById("preview");
+  function drawPreview() {
+    if (!w || w.phase !== "build" || !w.nextWave) { pvEl.classList.remove("on"); return; }
+    var nx = w.nextWave;
+    var h = "<h4>Incoming &middot; wave " + nx.n + "</h4>" +
+            '<div class="cnt">' + nx.count + " units</div>";
+    nx.summary.slice(0, 7).forEach(function (g) {
+      h += '<div class="td-pv-row ' + (g.boss ? "boss" : "") + '" style="color:' + g.col + '">' +
+           "<b></b><span>" + g.name + '</span><span class="n">' +
+           (g.boss && g.n === 1 ? "BOSS" : "x" + g.n) + "</span></div>";
+    });
+    if (nx.note) { h += '<div class="td-pv-note">' + nx.note + "</div>"; }
+    else if (nx.threat) { h += '<div class="td-pv-note">' + nx.threat + "</div>"; }
+    if (nx.mod) { h += '<div class="td-pv-mod">' + nx.mod.label + ": " + nx.mod.note + "</div>"; }
+    if (nx.unlock) {
+      h += '<div class="td-pv-note">Unlocks ' + TD.TDEFS[nx.unlock].label + " when it starts.</div>";
+    }
+    if (w.buildMax > 0) {
+      var f = Math.max(0, Math.min(1, w.buildT / w.buildMax));
+      h += '<div class="td-pv-timer"><i style="width:' + (f * 100).toFixed(1) + '%"></i></div>';
+      h += '<div class="td-pv-early">Call it now for +' + w.earlyBonus() + "g</div>";
+    }
+    pvEl.innerHTML = h;
+    pvEl.classList.add("on");
+  }
+
+  /* ---------------- side panel ---------------- */
+  var sideEl = document.getElementById("side");
+  function stats(rows) {
+    return '<div class="td-stats">' + rows.map(function (r) {
+      return "<div><span>" + r[0] + "</span><b>" + r[1] + "</b></div>";
+    }).join("") + "</div>";
+  }
+  function drawSide() {
+    if (!w) { return; }
+    if (!selTower) {
+      var d = TD.TDEFS[selType];
+      if (!d) { sideEl.classList.remove("on"); return; }
+      sideEl.classList.add("on");
+      sideEl.innerHTML =
+        '<h3><i class="td-dot" style="color:' + d.color + '"></i>' + d.label + "</h3>" +
+        '<div class="td-role">' + d.role + " &middot; " + d.cost + "g</div>" +
+        stats([["damage", d.dmg || "-"], ["rate", d.rate ? d.rate.toFixed(2) + "/s" : "-"],
+               ["range", d.range], ["splash", d.splash || "-"],
+               ["slow", d.slow ? Math.round((1 - d.slow) * 100) + "%" : "-"],
+               ["knock", d.knock ? d.knock.toFixed(2) : "-"]]) +
+        '<p class="td-desc">' + d.desc + "</p>" +
+        '<p class="td-desc">Good for: ' + d.good + "</p>" +
+        '<p class="td-desc hot">Weak against: ' + d.weak + "</p>" +
+        '<p class="td-desc">Click a lit pad to place it. Raised pads give +0.6 range and +12% damage.</p>';
+      return;
+    }
+    var t = selTower, td = t.def;
+    var h = '<h3><i class="td-dot" style="color:' + td.color + '"></i>' + td.label +
+            ' <span style="margin-left:auto;font-size:11px;color:var(--text-3)">L' + t.level + "</span></h3>" +
+            '<div class="td-role">' + (t.title || td.role) + (t.high ? " &middot; high ground" : "") + "</div>";
+    h += stats([
+      ["damage", Math.round(t.dmg * t.dmgMult * t.synMult) || "-"],
+      ["rate", t.rate ? (t.rate * t.rateMult).toFixed(2) + "/s" : "-"],
+      ["range", (t.range * t.rangeMult).toFixed(1)],
+      ["splash", t.splash ? t.splash.toFixed(1) : "-"],
+      ["kills", t.kills],
+      ["damage done", Math.round(t.damage)]
+    ]);
+    if (t.synNames && t.synNames.length) {
+      h += '<div class="td-syn">' + t.synNames.join(" &middot; ") +
+           " &middot; +" + Math.round((t.synMult - 1) * 100) + "%</div>";
+    }
+    if (t.down) {
+      h += '<p class="td-desc hot">' +
+           (t.turned > 0 ? "Turned against you." : t.silenced > 0 ? "Silenced." :
+            t.phasedOut > 0 ? "Phased out by a rift." : "Integrity gone. Repair it.") + "</p>";
+    }
+    if (t.integrity < 1) {
+      h += '<button class="btn" data-act="repair">Repair &middot; ' + w.repairCost(t) + "g</button>";
+    }
+    if (t.level === 2) {
+      var mut = TD.MUTATIONS[t.type], c = w.upgradeCost(t);
+      h += '<div class="td-mut">';
+      ["a", "b"].forEach(function (br) {
+        h += '<button class="btn" data-act="branch" data-br="' + br + '">' + mut[br].label +
+             " &middot; " + c + "g<small>" + mut[br].desc + "</small></button>";
+      });
+      h += "</div><p class=\"td-desc\">One path only. Selling is the only way back.</p>";
+    } else if (t.level < 5) {
+      var nm = TD.MASTERY_NAMES[t.type];
+      var lbl = t.level === 1 ? "Upgrade" : (nm && t.branch ? nm[t.branch][t.level - 3] : "Master");
+      h += '<button class="btn btn-primary" data-act="up">' + lbl + " &middot; " +
+           w.upgradeCost(t) + "g</button>";
+    } else {
+      h += '<p class="td-desc">Fully mastered.</p>';
+    }
+    h += '<div class="td-targets">';
+    TD.TARGET_MODES.forEach(function (m) {
+      h += '<button class="td-tg' + (t.targetMode === m ? " on" : "") + '" data-tg="' + m +
+           '" title="' + TD.TARGET_TIPS[m] + '">' + TD.TARGET_LABELS[m] + "</button>";
+    });
+    h += "</div>";
+    h += '<button class="btn" data-act="sell">Sell &middot; +' + w.sellValue(t) + "g</button>";
+    sideEl.innerHTML = h;
+    sideEl.classList.add("on");
+  }
+
+  sideEl.addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-act],[data-tg]");
+    if (!b || !selTower) { return; }
+    var err = null;
+    if (b.dataset.tg) { selTower.targetMode = b.dataset.tg; }
+    else if (b.dataset.act === "up") { err = w.upgrade(selTower); }
+    else if (b.dataset.act === "branch") { err = w.branch(selTower, b.dataset.br); }
+    else if (b.dataset.act === "repair") { err = w.repair(selTower); }
+    else if (b.dataset.act === "sell") {
+      err = w.sell(selTower);
+      if (!err) { selTower = null; drawSide(); syncShop(); saveRun(); return; }
+    }
+    if (err) { feed(err, "warn"); } else { drawSide(); syncShop(); saveRun(); }
+  });
+
+  /* ---------------- run control ---------------- */
+  function newRun(cfg, snap) {
+    w = window.TDGame.create(cfg);
+    if (snap) { w.restore(snap); }
+    w.autoWave = !!save.opts.auto;
+    selTower = null; aiming = null; lastBuilt.length = 0;
+    shell.classList.remove("aiming");
+    parts.length = 0; rings.length = 0; beams.length = 0; floats.length = 0;
+    selType = w.shop[0] || "gun";
+    buildShop();
+    drawSide();
+    hud(); drawPreview();
+    setBanner(w.level.name, 3.2);
+    setLore(w.level.idea, 6);
+    music("calm");
+    Object.keys(w.seen).forEach(function (t) { save.bestiary[t] = 1; });
+    if (w.mode === "campaign" && !snap) {
+      var pre = window.TDStory && window.TDStory.key(w.level.id, "pre");
+      if (pre) { story(pre); }
+    }
+    saveRun();
+  }
+
+  function saveRun() {
+    if (!w || w.mode !== "campaign") { return; }
+    save.run = w.snapshot();
+    persist();
+  }
+
+  function levelUnlocked(i) {
+    if (i === 0) { return true; }
+    return !!save.cleared[TD.LEVELS[i - 1].id];
+  }
+
+  /* ---------------- effects from the sim ----------------
+     Which weapon makes which noise. The synth has four attack sounds; mapping
+     them by role rather than by tower keeps a board of twelve turrets from
+     turning into one flat texture. */
+  var FIRE_SFX = {
+    gun: "hit", flak: "hit",
+    snipe: "hit_sniper", void_lens: "hit_sniper",
+    laser: "hit_energy", chain: "hit_energy", emp: "hit_energy",
+    bomb: "hit_explosive", bastion: "hit_explosive", inferno: "hit_explosive"
+  };
+
+  var vigEl = document.getElementById("vig");
+  var vigT = 0;
+  function vignette(cls, secs) {
+    vigEl.className = "td-vig " + cls;
+    vigT = secs;
+  }
+
+  function drainFx() {
+    if (!w) { return; }
+    for (var i = 0; i < w.fx.length; i++) {
+      var f = w.fx[i], c;
+      switch (f.type) {
+        case "hit":
+          spark(f.x, f.y, f.z, M.rgb(f.col), f.splash ? 2 : 4, 2.2, 0.32);
+          if (f.resist) { floatText(f.x, f.z, "resisted", "#8ea0c8"); }
+          else { floatText(f.x, f.z, String(f.dmg), f.col); }
+          break;
+        case "fire": sfx(FIRE_SFX[f.kind] || "hit"); break;
+        case "death":
+          c = M.rgb(f.col);
+          spark(f.x, f.y, f.z, c, f.boss ? 46 : 11, f.boss ? 6 : 3.4, f.boss ? 1.1 : 0.55);
+          ring(f.x, 0.06, f.z, c, f.size * 0.6, f.size * (f.boss ? 7 : 2.6), f.boss ? 0.9 : 0.42);
+          sfx(f.boss ? "death_boss" : f.size > 0.7 ? "death_elite" : "death");
+          break;
+        case "boom":
+          ring(f.x, 0.07, f.z, M.rgb(f.col), f.r * 0.2, f.r * 1.15, 0.32);
+          spark(f.x, 0.4, f.z, M.rgb(f.col), 8, 3.2, 0.38);
+          sfx("hit_explosive");
+          break;
+        case "strike":
+          ring(f.x, 0.08, f.z, M.rgb(f.col), 0.3, f.r * 1.3, 0.75);
+          ring(f.x, 0.6, f.z, M.rgb(f.col), 0.2, f.r, 0.55);
+          spark(f.x, 0.8, f.z, M.rgb(f.col), 40, 7, 0.9);
+          sfx("surge");
+          setBanner("STRIKE", 1.2);
+          break;
+        case "hold":
+          ring(f.x, 0.07, f.z, M.rgb(f.col), 0.2, f.r * 2, 0.5);
+          sfx("hit_energy");
+          break;
+        case "nova":
+          ring(f.x, 0.09, f.z, M.rgb(f.col), 0.4, f.r * 1.1, 0.7);
+          spark(f.x, 0.7, f.z, M.rgb(f.col), 30, 6, 0.85);
+          sfx("surge");
+          break;
+        case "arc": beam(f.x1, f.z1, f.x2, f.z2, M.rgb(f.col), 0.14); break;
+        case "shield": spark(f.x, f.y, f.z, [0.8, 0.88, 1], 3, 2, 0.28); break;
+        case "push": spark(f.x, f.y, f.z, M.rgb(f.col), 2, 1.4, 0.2); break;
+        case "reveal": ring(f.x, 0.08, f.z, [1, 0.6, 1], 0.2, 1.1, 0.3); break;
+        case "build":
+          ring(f.x, 0.09, f.z, M.rgb(f.col), 0.2, 1.5, 0.42);
+          sfx("place");
+          break;
+        case "upgrade":
+          ring(f.x, 0.09, f.z, M.rgb(f.col), 0.3, f.big ? 3.2 : 1.8, f.big ? 0.75 : 0.42);
+          spark(f.x, 0.8, f.z, M.rgb(f.col), f.big ? 24 : 10, 3, 0.65);
+          sfx(f.big ? "surge" : "upgrade");
+          break;
+        case "repair": ring(f.x, 0.09, f.z, [0.6, 0.9, 0.7], 0.2, 1.4, 0.4); break;
+        case "sell": spark(f.x, 0.5, f.z, [0.7, 0.72, 0.78], 9, 2.4, 0.45); sfx("sell"); break;
+        case "leak":
+          shake.trauma = Math.min(1, shake.trauma + 0.45);
+          floatText(f.x, f.z, "-" + f.dmg, "#ff5c5c", true);
+          feed(f.name + " got through, -" + f.dmg + (f.gold ? " lives and " + f.gold + "g" : " lives"), "bad");
+          sfx("life_lost");
+          break;
+        case "firstSeen": onFirstSeen(f); break;
+        case "wave":
+          setBanner("Wave " + f.n + (f.boss ? " · BOSS" : ""), 2.6);
+          if (f.note) { setLore(f.note, 7); }
+          if (f.unlock) {
+            buildShop();
+            feed("unlocked: " + TD.TDEFS[f.unlock].label, "good");
+          }
+          sfx(f.boss ? "wave_breach" : "wave_start");
+          music(f.boss ? "boss" : "wave");
+          break;
+        case "early": floatText(0, 0, "+" + f.n + "g", "#ffdd66", true); break;
+        case "waveEnd": onWaveEnd(f); break;
+        case "bossIn":
+          setBanner(String(f.name).toUpperCase(), 3);
+          sfx("boss");
+          music("boss");
+          break;
+        case "phase":
+          ring(f.x, f.y, f.z, M.rgb(f.col), 0.4, 4, 0.6);
+          setBanner(f.name + " · PHASE " + f.n, 1.6);
+          break;
+        case "rage": ring(f.x, f.y, f.z, M.rgb(f.col), 0.3, 2.4, 0.5); break;
+        case "shake": shake.trauma = Math.min(1, shake.trauma + f.mag * 0.7); break;
+        case "silence": case "cloud": case "radstorm": case "spawn":
+          ring(f.x, 0.07, f.z, M.rgb(f.col || "#aa88ff"), 0.3, (f.r || 2.4) * 1.1, 0.7);
+          break;
+        case "turn": ring(f.x, 0.07, f.z, [0.7, 0.4, 0.9], 0.3, 2, 0.6); break;
+        case "phaseout": ring(f.x, 0.07, f.z, [0.7, 0.6, 1], 0.3, 1.6, 0.5); break;
+        case "pull": spark(f.x, 0.5, f.z, M.rgb(f.col), 3, 2, 0.3); break;
+        case "trail": break;
+        case "setpiece": onSetpiece(f.def); break;
+        case "over": onOver(f); break;
+      }
+    }
+    w.fx.length = 0;
+    while (w.log.length) {
+      var L = w.log.shift();
+      feed(L.msg, L.kind);
+    }
+  }
+
+  /* First sighting: the one-line brief goes in the feed immediately, and the
+     written scene (if this type has one) is queued for the next build phase.
+     A cutscene in the middle of a wave is a cutscene nobody reads. */
+  function onFirstSeen(f) {
+    save.bestiary[f.kind] = 1;
+    persist();
+    var line = TD.ENEMY_INTRO[f.kind];
+    if (line) { feed(line, "warn"); }
+    var S = window.TDStory;
+    var k = S && S.enemyIntro && S.enemyIntro(f.kind);
+    if (k && !save.seen[k]) { pendingScene = k; }
+  }
+
+  function onSetpiece(def) {
+    setLore(def.text, 6);
+    sfx("lore");
+    if (def.vignette) { vignette("vig", def.vignette); }
+    if (def.darken) { vignette("dim", def.darken); }
+    if (def.black) { vignette("black", def.black); }
+    if (def.gild && w) {
+      /* One tower on the board is briefly worth twice what it was. It is a
+         gift, it is visible, and it is over before you can build around it. */
+      var t = w.towers[Math.floor(Math.random() * w.towers.length)];
+      if (t) {
+        t.dmgMult *= 2;
+        feed(t.def.label + " is burning gold", "good");
+        setTimeout(function () { if (w) { w.recompute(); } }, def.gild * 1000);
+      }
+    }
+    if (def.after) {
+      setTimeout(function () { setLore(def.after, 5); }, (def.afterDelay || 4) * 1000);
+    }
+  }
+
+  function onWaveEnd(f) {
+    setBanner("Wave " + f.n + " cleared · +" + f.bonus + "g" +
+              (f.perfect ? " · flawless" : ""), 2.4);
+    sfx("wave_complete");
+    music("calm");
+    saveRun();
+    if (f.last) { return; }
+    var S = window.TDStory;
+    var k = S && S.key(w.level.id, f.n + 1);
+    if (k) { story(k); }
+    else if (pendingScene) { var p = pendingScene; pendingScene = null; story(p); }
+  }
+
+  function onOver(f) {
+    sfx(f.won ? "victory" : "gameover");
+    music(f.won ? "victory" : "gameover");
+    if (f.won && w.mode === "campaign") {
+      save.cleared[f.level] = 1;
+      save.run = null;
+    } else if (w.mode === "endless") {
+      var key = "endless:" + w.boardKey;
+      if (!save.best[key] || f.wave > save.best[key]) { save.best[key] = f.wave; }
+    }
+    if (!f.won && w.mode === "campaign") { save.run = null; }
+    persist();
+    var lvl = w.level, mode = w.mode, ended = w;
+    setTimeout(function () {
+      /* A level that ended 1.4s ago must not pause a run the player has
+         already started. Without this the closing scene of one level freezes
+         the opening wave of the next. */
+      if (w !== ended) { return; }
+      var S = window.TDStory;
+      var k = f.won && mode === "campaign" ? (S && S.key(lvl.id, "post")) : null;
+      if (!k && !f.won && mode === "campaign") { k = "gameover"; }
+      if (k) { story(k, function () { showSummary(f); }, true); }
+      else { showSummary(f); }
+    }, 1400);
+  }
+
+  /* ---------------- menu ---------------- */
+  var overlay = document.getElementById("overlay"), menuEl = document.getElementById("menu");
+  var menuView = "home", summary = null;
+  function openMenu(view) {
+    menuOpen = true; menuView = view || "home";
+    overlay.classList.add("on");
+    drawMenu();
+  }
+  function closeMenu() { menuOpen = false; overlay.classList.remove("on"); }
+  function showSummary(f) { summary = f; openMenu("summary"); }
+
+  function drawMenu() {
+    var h = "";
+    if (menuView === "summary" && summary) {
+      var s = summary;
+      h += "<h2>" + (s.won ? "Boundary held" : "Boundary lost") + "</h2>";
+      h += "<p>" + (s.won
+        ? "Wave " + s.wave + " cleared. " + s.kills + " destroyed, " + s.leaked + " through."
+        : "The line broke on wave " + s.wave + ". " + s.kills + " destroyed before it did.") + "</p>";
+      h += "<h4>Run</h4><div class='td-grid'>" +
+           chip("Waves", s.wave) + chip("Kills", s.kills) + chip("Leaked", s.leaked) +
+           chip("Score", s.score) + "</div>";
+      if (s.mode === "endless") {
+        h += "<p style='margin-top:10px'>Best on this board: wave " +
+             (save.best["endless:" + s.board] || s.wave) + ".</p>";
+      }
+      h += "<div class='td-go'>";
+      var nextI = TD.levelIndex(s.level) + 1;
+      if (s.mode !== "campaign") {
+        /* Skirmish and endless have no level id to replay: `data-play` reads its
+           value through levelIndex, which answers 0 for anything it does not
+           recognise, so "try again" on a lost endless run used to drop the
+           player into campaign level one. Send them back to the board they
+           actually lost on, in the mode they were playing. */
+        h += "<button class='btn btn-primary' data-" + (s.mode === "endless" ? "en" : "sk") +
+             "='" + s.board + "'>" + (s.won ? "Play it again" : "Try again") + "</button>";
+      } else if (s.won && nextI < TD.LEVELS.length) {
+        h += "<button class='btn btn-primary' data-play='" + TD.LEVELS[nextI].id +
+             "'>Next: " + TD.LEVELS[nextI].name + "</button>";
+      } else if (s.won) {
+        h += "<button class='btn btn-primary' data-view='home'>The campaign is finished</button>";
+      } else {
+        h += "<button class='btn btn-primary' data-play='" + s.level + "'>Try again</button>";
+      }
+      h += "<button class='btn' data-view='home'>Menu</button></div>";
+      menuEl.innerHTML = h;
+      return;
+    }
+
+    if (menuView === "codex") {
+      h += "<h2>Bestiary</h2><p>Everything you have met, and what answers it.</p>";
+      h += "<h4>Seen</h4><div class='td-bes'>";
+      var any = false;
+      Object.keys(TD.EDEFS).forEach(function (k) {
+        if (!save.bestiary[k]) { return; }
+        any = true;
+        var d = TD.EDEFS[k];
+        h += "<div><strong><i class='td-dot' style='color:" + d.color + "'></i>" + d.name +
+             "</strong><small>" + d.counter + "</small></div>";
+      });
+      h += "</div>";
+      if (!any) { h += "<p>Nothing yet. Start a run.</p>"; }
+      h += "<h4>Towers</h4><div class='td-bes'>";
+      TD.TKEYS.forEach(function (k) {
+        var d = TD.TDEFS[k];
+        h += "<div><strong><i class='td-dot' style='color:" + d.color + "'></i>" + d.label +
+             "</strong><small>" + d.desc + "</small></div>";
+      });
+      h += "</div><div class='td-go'><button class='btn' data-view='home'>Back</button></div>";
+      menuEl.innerHTML = h;
+      return;
+    }
+
+    h += "<h2>noom's td</h2>" +
+         "<p>The boundary is quiet. Pressure has catalogued every signal that ever stood " +
+         "where Noomlex stands, and it knows exactly when they break.</p>";
+
+    h += "<div class='td-go'>";
+    if (save.run && save.run.towers) {
+      var lv = TD.LEVELS[TD.levelIndex(save.run.level)];
+      h += "<button class='btn btn-primary' data-resume='1'>Continue &middot; " +
+           lv.name + ", wave " + save.run.wave + "</button>";
+    } else {
+      var firstUncleared = 0;
+      while (firstUncleared < TD.LEVELS.length && save.cleared[TD.LEVELS[firstUncleared].id]) { firstUncleared++; }
+      firstUncleared = Math.min(firstUncleared, TD.LEVELS.length - 1);
+      h += "<button class='btn btn-primary' data-play='" + TD.LEVELS[firstUncleared].id + "'>" +
+           (firstUncleared ? "Continue the story" : "Begin") + "</button>";
+    }
+    if (w) { h += "<button class='btn' data-close='1'>Back to the board</button>"; }
+    h += "<button class='btn' data-view='codex'>Bestiary</button></div>";
+
+    h += "<h4>Campaign</h4><div class='td-lv'>";
+    TD.LEVELS.forEach(function (L, i) {
+      var open = levelUnlocked(i), done = save.cleared[L.id];
+      var world = TD.WORLDS[L.world];
+      h += "<button class='td-opt' data-play='" + L.id + "'" + (open ? "" : " disabled") + ">" +
+           (done ? "<b class='done'>&#10003; </b>" : "") + L.name +
+           "<small>" + world.name + " &middot; " + L.waves + " waves" +
+           (open ? " &middot; " + TD.BOARDS[L.board].name : "") + "</small>" +
+           (open ? "" : "<svg class='td-lock' viewBox='0 0 24 24' aria-label='locked'><rect x='5' y='10.5' width='14' height='10' rx='2.5'/><path d='M8 10.5V8a4 4 0 0 1 8 0v2.5'/></svg>") +
+           "</button>";
+    });
+    h += "</div>";
+
+    /* Skirmish and endless only offer boards the player has actually been to,
+       so neither mode can spoil a level it has not reached. */
+    var open = [];
+    TD.LEVELS.forEach(function (L, i) { if (levelUnlocked(i)) { open.push(L); } });
+    h += "<h4>Skirmish &middot; " + TD.MODES.skirmish.desc + "</h4><div class='td-grid'>";
+    open.forEach(function (L) {
+      h += "<button class='td-opt' data-sk='" + L.board + "'>" + TD.BOARDS[L.board].name + "</button>";
+    });
+    h += "</div>";
+    h += "<h4>Endless &middot; " + TD.MODES.endless.desc + "</h4><div class='td-grid'>";
+    open.forEach(function (L) {
+      var b = save.best["endless:" + L.board];
+      h += "<button class='td-opt' data-en='" + L.board + "'>" + TD.BOARDS[L.board].name +
+           (b ? "<small>best: wave " + b + "</small>" : "") + "</button>";
+    });
+    h += "</div>";
+
+    h += "<h4>Settings</h4><div class='td-grid'>" +
+         "<button class='td-opt" + (isMuted() ? "" : " on") + "' data-mute='0'>Sound on</button>" +
+         "<button class='td-opt" + (isMuted() ? " on" : "") + "' data-mute='1'>Muted</button>" +
+         "<button class='td-opt" + (save.opts.auto ? " on" : "") + "' data-opt='auto'>Auto-start waves</button>" +
+         "<button class='td-opt" + (save.opts.fx ? " on" : "") + "' data-opt='fx'>Full effects</button>" +
+         "</div>";
+
+    h += "<h4>Controls</h4><p style='font-size:12.5px'>Click a lit pad to build &middot; click a " +
+         "tower to upgrade, retarget or sell &middot; <kbd>1</kbd> to <kbd>9</kbd> pick a tower " +
+         "&middot; <kbd>Space</kbd> starts the next wave &middot; <kbd>Q</kbd> aims a strike &middot; " +
+         "<kbd>E</kbd> aims a hold &middot; <kbd>U</kbd> upgrades the selected tower &middot; " +
+         "<kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last build &middot; drag to orbit, scroll to zoom.</p>";
+
+    h += "<h4>Music</h4><p style='font-size:12.5px'>The soundtrack is this game's own, thirteen pieces " +
+         "by Kevin MacLeod under CC BY 4.0, kept out of the site's jukebox. It follows the run: quiet " +
+         "between waves, driving while one is out, and something heavier when a boss lands. Sound off " +
+         "silences it. Credits are in the repository at docs/jukebox.md.</p>";
+    menuEl.innerHTML = h;
+  }
+  function chip(label, v) {
+    return "<span class='td-opt' style='cursor:default'>" + label + "<small>" + v + "</small></span>";
+  }
+  function isMuted() {
+    var m = false;
+    audio(function (A) { m = A.muted(); });
+    return m;
+  }
+
+  menuEl.addEventListener("click", function (ev) {
+    var b = ev.target.closest("button");
+    if (!b || b.disabled) { return; }
+    var d = b.dataset;
+    if (d.mute !== undefined) {
+      audio(function (A) { A.unlock(); A.muted(d.mute === "1"); });
+      drawMenu();
+      return;
+    }
+    if (d.opt) {
+      save.opts[d.opt] = !save.opts[d.opt];
+      if (d.opt === "auto" && w) { w.autoWave = save.opts.auto; }
+      persist(); drawMenu();
+      return;
+    }
+    if (d.view) { menuView = d.view; drawMenu(); return; }
+    if (d.close) { closeMenu(); return; }
+    /* Fullscreen has to be requested from inside the gesture that started the
+       run. Asking later is refused by every browser. */
+    audio(function (A) { A.unlock(); });
+    if (d.resume) {
+      goFullscreen();
+      newRun({ mode: "campaign", level: save.run.level }, save.run);
+      closeMenu();
+    } else if (d.play) {
+      save.run = null; persist();
+      goFullscreen();
+      newRun({ mode: "campaign", level: d.play });
+      closeMenu();
+    } else if (d.sk) {
+      goFullscreen();
+      newRun({ mode: "skirmish", board: d.sk });
+      closeMenu();
+    } else if (d.en) {
+      goFullscreen();
+      newRun({ mode: "endless", board: d.en });
+      closeMenu();
+    }
+  });
+
+  document.getElementById("codexBtn").addEventListener("click", function () {
+    if (menuOpen && menuView === "codex") { closeMenu(); } else { openMenu("codex"); }
+  });
+  document.getElementById("menuBtn").addEventListener("click", function () {
+    if (menuOpen && menuView === "home") { closeMenu(); } else { openMenu("home"); }
+  });
+
+  /* ---------------- fullscreen ---------------- */
+  var fsGate = document.getElementById("fsgate");
+  function goFullscreen() {
+    if (document.fullscreenElement) { return; }
+    var r = shell.requestFullscreen || shell.webkitRequestFullscreen;
+    if (r) { try { r.call(shell); } catch (e) {} }
+  }
+  document.addEventListener("fullscreenchange", function () {
+    var out = !document.fullscreenElement;
+    var mid = w && w.phase !== "over" && w.phase !== "won";
+    fsGate.classList.toggle("on", out && mid && !menuOpen);
+    if (w) { w.paused = out && mid; }
+  });
+  document.getElementById("fsResume").addEventListener("click", function () {
+    goFullscreen();
+    fsGate.classList.remove("on");
+    if (w) { w.paused = false; }
+  });
+  document.getElementById("fsQuit").addEventListener("click", function () {
+    fsGate.classList.remove("on");
+    if (w) { w.paused = false; }
+    saveRun();
+    openMenu("home");
+  });
+  document.getElementById("fsBtn").addEventListener("click", toggleFS);
+  function toggleFS() {
+    if (document.fullscreenElement) { document.exitFullscreen(); }
+    else { goFullscreen(); }
+  }
+
+  /* ---------------- picking ----------------
+     One ray, tested against the pads as solids and against the pad-top plane,
+     nearest wins. Testing objects alone selects a tower when the player meant
+     the empty tile in front of it; testing the ground alone selects the tile
+     behind a tower's own body, by half a cell at this angle and nearly two at
+     a low one, which is exactly the angle that looks best. */
+  var hitboxes = [];
+  function padBoxes() {
+    hitboxes.length = 0;
+    if (!w) { return hitboxes; }
+    for (var i = 0; i < w.pads.length; i++) {
+      var p = w.pads[i];
+      var lift = p.high ? M.PAD_LIFT : 0;
+      hitboxes.push({
+        x: p.x, z: p.z, r: p.tower ? 0.5 : 0.56,
+        y0: -0.05, h: lift + (p.tower ? 1.15 : 0.16), pad: p
+      });
+    }
+    return hitboxes;
+  }
+  var PICK_PLANE = 0.05;
+
+  var drag = null, moved = 0;
+  glc.addEventListener("pointerdown", function (e) {
+    glc.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, y: e.clientY, az: cam.az, el: cam.el };
+    moved = 0;
+  });
+  glc.addEventListener("pointermove", function (e) {
+    if (drag) {
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      moved = Math.max(moved, Math.hypot(dx, dy));
+      if (moved > 5) {
+        cam.az = drag.az - dx * 0.006;
+        /* Clamped tighter than the old build: below about 0.55 rad the board
+           flattens, the models read as heads and shoulders, and picking gets
+           harder for everyone. */
+        cam.el = Math.max(0.55, Math.min(1.30, drag.el + dy * 0.005));
+      }
+    }
+    var hit = R.raycast(e.clientX, e.clientY, padBoxes(), PICK_PLANE);
+    hoverPad = hit && hit.obj ? hit.obj.pad : null;
+  });
+  glc.addEventListener("pointerup", function (e) {
+    var wasDrag = moved > 5;
+    drag = null;
+    if (wasDrag || !w || sceneUp()) { return; }
+    var hit = R.raycast(e.clientX, e.clientY, padBoxes(), PICK_PLANE);
+    if (!hit) { return; }
+    if (aiming) {
+      var err = w.castAt(aiming, hit.point[0], hit.point[2]);
+      if (err) { feed(err, "warn"); }
+      aiming = null;
+      shell.classList.remove("aiming");
+      syncAbilities();
+      return;
+    }
+    var pad = hit.obj ? hit.obj.pad : null;
+    if (!pad) { selTower = null; drawSide(); syncShop(); return; }
+    if (pad.tower) { selTower = pad.tower; drawSide(); syncShop(); return; }
+    var err2 = w.place(pad, selType);
+    if (err2) { feed(err2, "warn"); }
+    else { lastBuilt.push(pad.tower); syncShop(); saveRun(); }
+  });
+  glc.addEventListener("pointerleave", function () { hoverPad = null; });
+  glc.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    cam.zoom = Math.max(0.55, Math.min(1.6, cam.zoom + Math.sign(e.deltaY) * 0.08));
+  }, { passive: false });
+
+  /* ---------------- buttons and keys ---------------- */
+  waveBtn.addEventListener("click", function () {
+    if (sceneUp()) { return; }
+    var e = w && w.startWave(); if (e) { feed(e, "warn"); }
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".td-sp"), function (b) {
+    b.addEventListener("click", function () { setSpeed(+b.dataset.speed); });
+  });
+  function setSpeed(n) {
+    if (!w) { return; }
+    w.speed = n;
+    Array.prototype.forEach.call(document.querySelectorAll(".td-sp"), function (x) {
+      x.classList.toggle("on", +x.dataset.speed === n);
+    });
+  }
+  var pauseBtn = document.getElementById("pauseBtn");
+  pauseBtn.addEventListener("click", togglePause);
+  function togglePause() {
+    if (!w) { return; }
+    w.paused = !w.paused;
+    pauseBtn.classList.toggle("on", w.paused);
+    setBanner(w.paused ? "PAUSED" : "", w.paused ? 999 : 0.1);
+  }
+
+  function undo() {
+    if (!w || !lastBuilt.length) { return; }
+    var t = lastBuilt.pop();
+    if (!t || w.towers.indexOf(t) === -1) { return; }
+    /* An undo has to be a true undo, so it refunds what was spent rather than
+       the sell price. It only reaches builds, never upgrades. */
+    var spent = t.spent;
+    w.sell(t);
+    w.gold += spent - w.sellValue(t);
+    if (selTower === t) { selTower = null; }
+    drawSide(); syncShop(); saveRun();
+    feed("build undone", "good");
+  }
+
+  window.addEventListener("keydown", function (e) {
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") { return; }
+    var k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); undo(); return; }
+    if (sceneUp()) { return; }
+    if (k === " ") { e.preventDefault(); var err = w && w.startWave(); if (err) { feed(err, "warn"); } }
+    else if (k === "q") { arm("strike"); }
+    else if (k === "e") { arm("hold"); }
+    else if (k === "u") { if (selTower) { var m = w.upgrade(selTower); if (m) { feed(m, "warn"); } else { drawSide(); } } }
+    else if (k === "f") { toggleFS(); }
+    else if (k === "p") { togglePause(); }
+    else if (k === "escape") {
+      if (aiming) { aiming = null; shell.classList.remove("aiming"); syncAbilities(); }
+      else if (menuOpen) { closeMenu(); }
+      else { selTower = null; drawSide(); }
+    }
+    else if (k >= "1" && k <= "9" && !e.shiftKey) {
+      var i = +k - 1;
+      if (w && w.shop[i]) { choose(w.shop[i]); }
+    }
+  });
+
+  /* ---------------- render ---------------- */
+  var motePos = [0, 0, 0];
+  function mote(i, t) {
+    var a = i * 2.399;
+    motePos[0] = Math.sin(a) * (5 + (i % 7) * 1.6) + Math.sin(t * 0.13 + i) * 0.6;
+    motePos[1] = 0.7 + ((i * 0.37 + t * 0.045) % 1) * 5.2;
+    motePos[2] = Math.cos(a * 1.7) * (4 + (i % 5) * 1.5) + Math.cos(t * 0.11 + i) * 0.6;
+    return motePos;
+  }
+
+  function render(tm) {
+    var eye = camEye();
+    R.camera(eye, cam.aim, FOV);
+    R.fog([0, 0, 0], cam.dist * 1.05, cam.dist * 2.3);
+    R.clear(0, 0, 0);
+    R.begin();
+
+    var world = w ? TD.WORLDS[w.world] : TD.WORLDS[1];
+    R.ground({ base: world.ground, line: world.line, size: [200, 200], extent: [8, 6], cell: 1 });
+
+    /* A rim around the playable area. Without it the grid fades into black and
+       the board reads as an infinite plane rather than a slab. */
+    var RIM = [0.30, 0.34, 0.44];
+    R.add(K.box, [0, 0.02, -6], 0, [16.18, 0.05, 0.085], RIM, 0.30, 1, 0.4);
+    R.add(K.box, [0, 0.02,  6], 0, [16.18, 0.05, 0.085], RIM, 0.30, 1, 0.4);
+    R.add(K.box, [-8, 0.02, 0], 0, [0.085, 0.05, 12.09], RIM, 0.30, 1, 0.4);
+    R.add(K.box, [ 8, 0.02, 0], 0, [0.085, 0.05, 12.09], RIM, 0.30, 1, 0.4);
+
+    var mi, mp;
+    for (mi = 0; mi < (save.opts.fx ? 34 : 12); mi++) {
+      mp = mote(mi, tm);
+      R.add(K.tetra, mp, [tm * 0.3 + mi, tm * 0.2 + mi, 0], 0.045, [0.5, 0.56, 0.7], 0.5, 0.34, 0.1);
+    }
+
+    if (!w) { R.flush(); return; }
+
+    /* the lane: dark plates with a pulse running along it in travel order, so
+       which way they come from is readable before anything spawns */
+    var pc = w.path.cellList, i;
+    for (i = 0; i < pc.length; i++) {
+      var p = window.TDGame.cellToWorld(pc[i].col, pc[i].row);
+      var f = ((pc[i].at * 0.5 - tm * 0.9) % 3 + 3) % 3;
+      var glow = f < 1 ? (1 - f) * 0.9 : 0;
+      R.add(K.plate, [p.x, 0.012, p.z], 0, [0.98, 1, 0.98],
+            [0.185 + glow * 0.22, 0.205 + glow * 0.30, 0.255 + glow * 0.40], glow * 0.75, 1, 0.35);
+    }
+    var s0 = w.path.at(0), s1 = w.path.at(w.path.len);
+    R.add(K.ringT, [s0.x, 0.06, s0.z], 0, [0.9 + Math.sin(tm * 2) * 0.06, 1, 0.9], [0.5, 0.9, 0.6], 0.8, 0.8, 0.2);
+    R.add(K.ringT, [s1.x, 0.06, s1.z], 0, [0.9 + Math.sin(tm * 2 + 1) * 0.06, 1, 0.9], [1, 0.35, 0.4], 0.9, 0.9, 0.2);
+
+    /* hazards */
+    w.hazards.forEach(function (h) {
+      var col = h.effect === "radiation" ? [0.45, 0.55, 0.20]
+              : h.effect === "silence" ? [0.35, 0.30, 0.50] : [0.45, 0.25, 0.55];
+      for (var c = h.col; c < h.col + h.w; c++) {
+        for (var r = h.row; r < h.row + h.h; r++) {
+          if (c < 0 || c >= 16 || r < 0 || r >= 12) { continue; }
+          var q = window.TDGame.cellToWorld(c, r);
+          R.add(K.plate, [q.x, 0.02, q.z], 0, [0.92, 1, 0.92], col,
+                0.14 + Math.sin(tm * 1.6 + c + r) * 0.07, 0.6, 0.2);
+        }
+      }
+    });
+
+    /* pads: the only place anything can be built, so they are always visible */
+    var canAfford = selType && w.gold >= TD.TDEFS[selType].cost;
+    for (i = 0; i < w.pads.length; i++) {
+      var pd = w.pads[i];
+      var state = "idle";
+      if (pd.tower && pd.tower === selTower) { state = "sel"; }
+      else if (!pd.tower && pd === hoverPad) { state = canAfford ? "ok" : "poor"; }
+      else if (!pd.tower && w.phase === "build" && canAfford) { state = "hint"; }
+      M.pad(R, pd, state, tm);
+    }
+
+    /* build cursor: the range of what you are about to place, on the ground */
+    if (hoverPad && !hoverPad.tower && !menuOpen && selType) {
+      var lift0 = hoverPad.high ? M.PAD_LIFT : 0;
+      var rr = TD.TDEFS[selType].range + (hoverPad.high ? 0.6 : 0);
+      R.add(K.ringT, [hoverPad.x, lift0 + 0.09, hoverPad.z], 0, [rr * 2, 1, rr * 2],
+            canAfford ? [0.55, 0.95, 0.7] : [0.9, 0.65, 0.3], 0.30, 0.30, 0.2);
+    }
+
+    /* towers */
+    for (var ti = 0; ti < w.towers.length; ti++) {
+      var t = w.towers[ti];
+      var col = M.rgb(t.def.color);
+      var sel = t === selTower;
+      var lift = t.high ? M.PAD_LIFT : 0;
+      var LR = M.lift(R, lift);
+      M.plinth(LR, t.x, t.z, col, t.level, sel);
+      if (!t.down) {
+        M.tower(t.type)(LR, t.x, t.z, t, col, tm);
+      } else {
+        R.add(K.cyl6, [t.x, lift + 0.5, t.z], tm * 0.4, [0.5, 0.5, 0.5], [0.4, 0.4, 0.45], 0, 0.25, 0.2);
+      }
+      if (sel) {
+        var range = t.range * t.rangeMult;
+        R.add(K.ringT, [t.x, lift + 0.10, t.z], 0, [range * 2, 1, range * 2], col, 0.35, 0.32, 0.2);
+      }
+      if (t.integrity < 1) { bar3(t.x, lift + 1.25, t.z, t.integrity, [0.9, 0.7, 0.3], 0.5); }
+      if (t.turned > 0) {
+        R.add(K.ringT, [t.x, lift + 1.35, t.z], [Math.PI / 2, tm * 3, 0], [0.7, 1, 0.7],
+              [0.7, 0.4, 0.9], 1.4, 0.9, 0.2);
+      }
+    }
+
+    /* hold fields */
+    for (i = 0; i < w.fields.length; i++) {
+      var fl = w.fields[i];
+      var k = fl.t / fl.dur;
+      R.add(K.ringT, [fl.x, 0.08, fl.z], 0, [fl.r * 2, 1, fl.r * 2], [0.4, 0.8, 1], 0.9, 0.35 + k * 0.5, 0.2);
+      R.add(K.disc, [fl.x, 0.05, fl.z], 0, [fl.r * 2, 1, fl.r * 2], [0.25, 0.55, 0.85], 0.3, 0.14, 0.2);
+    }
+
+    /* enemies */
+    for (var ei = 0; ei < w.enemies.length; ei++) {
+      var e = w.enemies[ei];
+      if (e.delay > 0) { continue; }
+      var ec = M.rgb(e.color);
+      /* Sub-linear so a boss reads as a boss without its rings sweeping half
+         the board. */
+      var sz = Math.pow(e.size, 0.8) * 1.05;
+      M.enemy(e.type)(R, e.x, e.y, e.z, sz, ec, e, e.t);
+      if (e.marked > 0) {
+        R.add(K.ringT, [e.x, e.y + sz * 1.5, e.z], [Math.PI / 2, tm * 3, 0],
+              [sz * 1.4, 1, sz * 1.4], [1, 0.85, 0.4], 1.2, 0.9, 0.2);
+      }
+      if (e.slow < 1 || e.stunT > 0) {
+        R.add(K.ringT, [e.x, 0.07, e.z], 0, [sz * 2.2, 1, sz * 2.2],
+              e.stunT > 0 ? [0.7, 0.85, 1] : [0.35, 0.75, 1], 0.8, 0.55, 0.2);
+      }
+      if (e.burnTimer > 0) {
+        R.add(K.cone, [e.x, e.y + sz * 1.1, e.z], [0, tm * 6, 0],
+              [sz * 0.5, sz * 0.7, sz * 0.5], [1, 0.45, 0.15], 1.4, 0.55, 0.1);
+      }
+      var frac = Math.max(0, e.hp / e.maxHp);
+      if (frac < 0.999 || e.shield > 0) {
+        bar3(e.x, e.y + sz * 1.6, e.z, frac, ec, sz * (e.size > 0.8 ? 1.5 : 1.15));
+        if (e.shield > 0) {
+          bar3(e.x, e.y + sz * 1.6 + 0.09, e.z, e.shield / e.maxShield,
+               [0.72, 0.82, 1], sz * (e.size > 0.8 ? 1.5 : 1.15));
+        }
+      }
+    }
+
+    /* projectiles */
+    for (var si = 0; si < w.shots.length; si++) {
+      var sh = w.shots[si];
+      var sc = M.rgb(sh.col);
+      if (sh.beam) {
+        var dx = sh.x - sh.tw.x, dz = sh.z - sh.tw.z;
+        var dl = Math.hypot(dx, dz) || 1;
+        var len = Math.min(1.6, dl);
+        R.add(K.cyl, [sh.x - dx / dl * len * 0.5, 0.72, sh.z - dz / dl * len * 0.5],
+              [Math.PI / 2, sh.ang || 0, 0], [0.045, len, 0.045], sc, 2.0, 0.9, 0);
+      } else {
+        R.add(K.octa, [sh.x, 0.72, sh.z], [tm * 8, sh.ang || 0, 0], 0.13, sc, 1.8, 1, 0.1);
+      }
+    }
+
+    for (var pi = 0; pi < parts.length; pi++) {
+      var pt = parts[pi];
+      var pk = 1 - pt.t / pt.life;
+      R.add(K.tetra, [pt.x, pt.y, pt.z], [pt.r[0] + pt.t * 9, pt.r[1] + pt.t * 7, pt.r[2]],
+            pt.s * pk, pt.col, 1.3, pk, 0.1);
+    }
+    for (var ri = 0; ri < rings.length; ri++) {
+      var rg = rings[ri];
+      var k2 = rg.t / rg.life;
+      var rad = rg.r0 + (rg.r1 - rg.r0) * k2;
+      R.add(K.ringT, [rg.x, rg.y, rg.z], 0, [rad * 2, 1, rad * 2], rg.col, 1.0, (1 - k2) * 0.85, 0.2);
+    }
+    for (var bi = 0; bi < beams.length; bi++) {
+      var bm = beams[bi];
+      var mx = (bm.x1 + bm.x2) / 2, mz = (bm.z1 + bm.z2) / 2;
+      var bl = Math.hypot(bm.x2 - bm.x1, bm.z2 - bm.z1);
+      var ba = Math.atan2(bm.x2 - bm.x1, bm.z2 - bm.z1);
+      var bk = 1 - bm.t / bm.life;
+      R.add(K.cyl, [mx, 0.7, mz], [Math.PI / 2, ba, 0], [0.05, bl, 0.05], bm.col, 2.2, bk, 0);
+    }
+
+    R.flush();
+    if (sceneFaces) { renderFaces(sceneFaces); }
+  }
+
+  /* A health bar is two thin plates yawed to face the camera: cheaper than a
+     billboard shader, and it stays part of the scene. */
+  function bar3(x, y, z, frac, col, wid) {
+    R.add(K.box, [x, y, z], [-cam.el, cam.az, 0], [wid, 0.038, 0.02], [0.09, 0.10, 0.12], 0, 0.55, 0);
+    if (frac > 0) {
+      R.add(K.box, [x - wid * (1 - frac) * 0.5, y + 0.002, z], [-cam.el, cam.az, 0],
+            [wid * frac, 0.052, 0.03], col, 0.45, 0.95, 0);
+    }
+  }
+
+  /* ---------------- cutscene speakers ----------------
+     The five portraits are the only bitmaps on this site, and they are photos
+     of the people the characters are named after, so they are worth putting in
+     the world rather than pasting over it. Each speaker is a coin standing in
+     front of the camera with their picture on its face: the one who is talking
+     turns bright and steps forward, the rest go grey and sit back, which is
+     the same mechanic the flat portrait row had.
+
+     Voices with no body (the Observer, the two W4 towers) get a blank disc.
+     Nothing invents a picture for them. */
+  var faceImgs = {}, faceTex = {};
+  function faceTexture(url) {
+    if (!url) { return null; }
+    if (faceTex[url] !== undefined) { return faceTex[url]; }
+    var img = faceImgs[url];
+    if (!img) {
+      img = faceImgs[url] = new Image();
+      img.src = url;
+      return null;
+    }
+    if (!img.complete || !img.naturalWidth) { return null; }
+    faceTex[url] = R.texture(img);
+    return faceTex[url];
+  }
+
+  function faceLayout() {
+    var S = window.TDStory;
+    var f = S && S.faces && S.faces();
+    if (!f || !f.length) { return null; }
+    var az = cam.az, el = cam.el;
+    var fwd   = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)];
+    var right = [Math.cos(az), 0, -Math.sin(az)];
+    var up    = [-Math.sin(az) * Math.sin(el), Math.cos(el), -Math.cos(az) * Math.sin(el)];
+    var eye = camEye();
+    /* Fixed depth in front of the camera rather than a spot on the board, so
+       the row is the same size at every zoom and never clips the terrain. */
+    var depth = 8.4, n = f.length;
+    /* Fit the row to the frame rather than to a guess. A scene can run to eight
+       speakers (the finale has five people and three voices), and eight discs
+       at a four-speaker spacing hang the ends of the row off both edges of the
+       screen. Solve for the radius that fits instead of tabulating it. */
+    var rect = glc.getBoundingClientRect();
+    var aspect = (rect.width / rect.height) || 1.6;
+    var tanV = Math.tan(FOV * Math.PI / 360);
+    var halfW = depth * tanV * aspect, halfH = depth * tanV;
+    var LIT = 1.16;                  /* the speaker is the biggest disc, so it sets the margin */
+    var rad = Math.min(0.66, (halfW * 0.92) / ((n - 1) * 1.175 + LIT));
+    var gap = rad * 2.35;
+    /* One height for every caption, taken from the row rather than from each
+       disc: hang it off its own disc and the speaker's name steps up along with
+       the disc that just grew, so the row of names visibly jitters every time
+       the conversation changes hands. */
+    var yBase = halfH * 0.224;
+    var drop = yBase - rad * LIT * 1.34;
+    var out = [];
+    for (var i = 0; i < n; i++) {
+      var x = (i - (n - 1) / 2) * gap;
+      var y = yBase + (f[i].lit ? rad * 0.19 : 0);
+      var sc = rad * (f[i].lit ? LIT : 0.92);
+      var px = eye[0] - fwd[0] * depth + right[0] * x + up[0] * y;
+      var py = eye[1] - fwd[1] * depth + right[1] * x + up[1] * y;
+      var pz = eye[2] - fwd[2] * depth + right[2] * x + up[2] * y;
+      /* The caption hangs below the disc on screen, which is along the camera's
+         own up axis, not world Y: at a fifty-degree tilt those are nowhere near
+         the same direction. */
+      out.push({
+        f: f[i], s: sc, pos: [px, py, pz],
+        name: [eye[0] - fwd[0] * depth + right[0] * x + up[0] * drop,
+               eye[1] - fwd[1] * depth + right[1] * x + up[1] * drop,
+               eye[2] - fwd[2] * depth + right[2] * x + up[2] * drop]
+      });
+    }
+    /* A black disc filling the frustum, sitting between the board and the row.
+       The scene's scrim only covers the bottom of the screen, and the speakers
+       hang over the middle of a lit board: pad rings and lane plates read
+       straight through the gaps in the row and land behind the captions. The
+       people talking have to be the brightest thing on screen. */
+    var dd = depth + 1.8;
+    out.dim = {
+      pos: [eye[0] - fwd[0] * dd, eye[1] - fwd[1] * dd, eye[2] - fwd[2] * dd],
+      size: 2.2 * Math.hypot(halfW, halfH) * (dd / depth)
+    };
+    return out;
+  }
+
+  function renderFaces(layout) {
+    var rot = [-cam.el, cam.az, 0];
+    if (layout.dim) {
+      R.face(null, layout.dim.pos, rot, layout.dim.size,
+             { tint: [0, 0, 0], rim: [0, 0, 0], alpha: 0.80, glow: 0, sat: 1 });
+    }
+    for (var i = 0; i < layout.length; i++) {
+      var d = layout[i], lit = d.f.lit, rim = M.rgb(d.f.colour);
+      /* An opaque backing first: a translucent portrait with the board showing
+         through it reads as a ghost rather than as an object in the room. */
+      R.face(null, d.pos, rot, d.s * 2.06, { tint: [0.05, 0.055, 0.07], rim: rim,
+                                             alpha: 1, glow: 0, sat: 1 });
+      R.face(faceTexture(d.f.img), d.pos, rot, d.s * 2, {
+        /* The photo keeps most of its own colour; the character colour lives
+           in the rim, which is where it is doing the identifying. */
+        tint: lit ? M.mix([1, 1, 1], rim, 0.30) : [0.34, 0.36, 0.42],
+        rim: lit ? rim : M.dim(rim, 0.35),
+        alpha: 1,
+        glow: lit ? 0.30 : 0,
+        sat: lit ? 1 : 0.06
+      });
+    }
+  }
+
+  /* ---------------- 2D overlay: numbers only ---------------- */
+  function renderOverlay() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var r = fxc.getBoundingClientRect();
+    var cw = Math.round(r.width * dpr), chh = Math.round(r.height * dpr);
+    if (fxc.width !== cw || fxc.height !== chh) { fxc.width = cw; fxc.height = chh; }
+    fx2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fx2.clearRect(0, 0, r.width, r.height);
+    fx2.textAlign = "center";
+    var fam = getComputedStyle(document.body).fontFamily;
+    for (var i = 0; i < floats.length; i++) {
+      var f = floats[i];
+      var p = R.project([f.x, f.y + f.t * 1.2, f.z]);
+      if (!p) { continue; }
+      var k = 1 - f.t / f.life;
+      fx2.globalAlpha = Math.max(0, k);
+      fx2.fillStyle = f.col;
+      fx2.font = (f.big ? 600 : 590) + " " + (f.big ? 19 : 13) + "px " + fam;
+      fx2.fillText(f.text, p[0], p[1]);
+    }
+    if (sceneFaces) {
+      for (var j = 0; j < sceneFaces.length; j++) {
+        var d = sceneFaces[j];
+        var q = R.project(d.name);
+        if (!q) { continue; }
+        fx2.globalAlpha = d.f.lit ? 1 : 0.45;
+        fx2.fillStyle = d.f.lit ? d.f.colour : "#8a8a90";
+        fx2.font = "600 11px " + fam;
+        fx2.letterSpacing = "0.1em";
+        /* The row hangs over a board, not over a flat scrim, so every caption
+           needs its own backing or a lane plate cuts straight through it. */
+        fx2.shadowColor = "rgba(0,0,0,0.95)";
+        fx2.shadowBlur = 7;
+        fx2.fillText(d.f.name, q[0], q[1]);
+        fx2.shadowBlur = 0;
+        fx2.letterSpacing = "0px";
+      }
+    }
+    fx2.globalAlpha = 1;
+  }
+
+  /* ---------------- loop ---------------- */
+  var last = 0, sceneFaces = null;
+  var fps = { n: 0, t: 0, value: 0 };
+  function frame(ts) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (ts - last) / 1000 || 0);
+    last = ts;
+    cam.sway += dt;
+    fps.n++; fps.t += dt;
+    if (fps.t >= 0.5) { fps.value = Math.round(fps.n / fps.t); fps.n = 0; fps.t = 0; }
+
+    R.resize();
+    fitCamera();
+
+    var scene = sceneUp();
+    /* Ask the story module directly rather than going through sceneUp(): a
+       scene played straight (a replayed ending, a test) still deserves faces. */
+    sceneFaces = faceLayout();
+    shell.classList.toggle("scene", !!sceneFaces);
+    if (w && !menuOpen && !scene) {
+      /* Fast-forward runs the same fixed step more times rather than a bigger
+         one, so 3x does not quietly change the physics. */
+      for (var s = 0; s < w.speed; s++) { w.step(dt); }
+      drainFx();
+      hud();
+      drawPreview();
+      coach();
+      if (selTower && w.towers.indexOf(selTower) === -1) { selTower = null; drawSide(); }
+    }
+
+    /* effect ageing is independent of game speed so 3x does not strobe */
+    age(parts, dt); age(rings, dt); age(beams, dt); age(floats, dt);
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      p.vy -= 7 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      if (p.y < 0.05) { p.y = 0.05; p.vy *= -0.35; p.vx *= 0.7; p.vz *= 0.7; }
+    }
+    shake.trauma = Math.max(0, shake.trauma - dt * 1.5);
+
+    if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) { bannerEl.classList.remove("on"); } }
+    if (loreT > 0)   { loreT -= dt;   if (loreT <= 0)   { loreEl.classList.remove("on"); } }
+    if (vigT > 0)    { vigT -= dt;    if (vigT <= 0)    { vigEl.className = "td-vig"; } }
+
+    render(cam.sway);
+    renderOverlay();
+    if (!menuOpen) { renderShop(cam.sway); }
+  }
+  function age(arr, dt) {
+    for (var i = arr.length - 1; i >= 0; i--) {
+      arr[i].t += dt;
+      if (arr[i].t >= arr[i].life) { arr.splice(i, 1); }
+    }
+  }
+
+  /* ---------------- boot ----------------
+     A handle for headless checks: play testing needs to reach in and drive a
+     board rather than watch one. */
+  function toPage(p) {
+    if (!p) { return null; }
+    var r = glc.getBoundingClientRect();
+    return [p[0] + r.left, p[1] + r.top];
+  }
+  window.__td = {
+    cam: cam, save: save,
+    fps: function () { return fps.value; },
+    start: function (cfg) { newRun(cfg || { mode: "campaign", level: "l1" }); closeMenu(); },
+    get w() { return w; },
+    shop: function () { return w ? w.shop.slice() : []; },
+    select: function (k) { choose(k); },
+    build: function (i, k) { return w.place(w.pads[i], k || selType); },
+    pick: function (t) { selTower = t; drawSide(); },
+    cast: function (id, x, z) { return w.castAt(id, x, z); },
+    /* project() is canvas-relative because that is what the float-text overlay
+       needs; a synthetic click is in page coordinates, so these add the offset
+       rather than making project() lie to its real caller. */
+    screen: function (x, y, z) { return toPage(R.project([x, y, z])); },
+    padScreen: function (i) {
+      var p = w.pads[i];
+      return toPage(R.project([p.x, (p.high ? M.PAD_LIFT : 0) + 0.06, p.z]));
+    },
+    towerScreen: function (i) {
+      var t = w.towers[i];
+      return toPage(R.project([t.x, (t.high ? M.PAD_LIFT : 0) + 0.55, t.z]));
+    },
+    hoverPad: function () { return hoverPad ? hoverPad.id : -1; },
+    closeMenu: closeMenu,
+    instances: function () {
+      return { parts: parts.length, rings: rings.length, beams: beams.length,
+               towers: w ? w.towers.length : 0, enemies: w ? w.enemies.length : 0,
+               shots: w ? w.shots.length : 0 };
+    }
+  };
+  window.addEventListener("beforeunload", function () { saveRun(); });
+  if (window.TDStory && window.TDStory.use3d) { window.TDStory.use3d(true); }
+  buildAbilities();
+  setSpeed(1);
+  openMenu("home");
+  requestAnimationFrame(frame);
+})();
+</script>

@@ -1,0 +1,165 @@
+<!--
+title: Arcade · sayer
+desc: Seven freely distributable DOS games in DOSBox: Keen, Wolfenstein 3D, Duke Nukem 3D, Tyrian and more.
+-->
+    <style>
+      /* Covers set in type, since the box art is not ours to print: a tall
+         glass tile, the year small at the top, the title big at the foot,
+         the maker in between. The site's own material, nothing else. */
+      .ar-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+      @media (min-width: 560px) { .ar-grid { grid-template-columns: repeat(2, 1fr); } }
+      @media (min-width: 940px) { .ar-grid { grid-template-columns: repeat(3, 1fr); } }
+      .ar-cover { display: flex; flex-direction: column; justify-content: space-between;
+                  min-height: 260px; padding: 22px 24px; border-radius: var(--r-lg);
+                  text-decoration: none; color: inherit; }
+      .ar-cover > * { transform: translateZ(16px); }
+      .ar-year { display: flex; justify-content: space-between; align-items: baseline;
+                 font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+                 color: var(--text-3); font-variant-numeric: tabular-nums; }
+      .ar-title { margin: 34px 0 0; font-size: clamp(1.6rem, 2.6vw, 2.05rem); font-weight: 640;
+                  letter-spacing: -.04em; line-height: 1.02; color: var(--text);
+                  text-wrap: balance; }
+      .ar-title small { display: block; margin-top: 6px; font-size: .92rem; font-weight: 500;
+                        letter-spacing: -.02em; color: var(--text-2); }
+      .ar-by { margin: 14px 0 0; font-size: 13px; color: var(--text-2); }
+      .ar-line { margin: 8px 0 0; font-size: 13.2px; line-height: 1.55; color: var(--text-3); }
+      .ar-rule { height: 1px; margin: 18px 0 0; background: var(--mat-edge); }
+
+      /* The licences sit behind the (i) beside the line under the tabs, the
+         way the mixes keep how they were made: there when asked for, not a
+         wall of small print at the foot of the shelf. */
+      .ar-lede { display: flex; align-items: center; gap: 10px; }
+      .info-btn { flex: none; width: 24px; height: 24px; border-radius: 50%; padding: 0; cursor: pointer;
+                  font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1; color: var(--text-2);
+                  background: var(--mat); border: 1px solid var(--mat-edge); }
+      .info-btn:hover, .info-btn[aria-expanded="true"] { color: var(--text); border-color: var(--mat-edge-hi); }
+      .info-pop { margin-top: 14px; max-width: 78ch; padding: 16px 18px; border-radius: var(--r-md);
+                  font-size: 13.5px; line-height: 1.6; color: var(--text-2);
+                  background-color: var(--mat); border: 1px solid var(--mat-edge); }
+      .info-pop[hidden] { display: none; }
+      .info-pop p { margin: 0 0 10px; }
+      .info-pop dl { margin: 0; display: grid; grid-template-columns: 1fr; gap: 4px 22px; }
+      @media (min-width: 720px) { .info-pop dl { grid-template-columns: max-content 1fr; } }
+      .info-pop dt { margin: 0; color: var(--text); font-weight: 600; }
+      .info-pop dd { margin: 0 0 8px; }
+      .info-pop a { color: var(--text); }
+      @supports (corner-shape: squircle) { .info-pop { corner-shape: squircle; border-radius: 26px; } }
+    </style>
+
+    <header class="page-head">
+      <h1>Arcade</h1>
+      <div class="ar-lede">
+        <p class="lede" style="margin:0">Keyboard, or on-screen controls on a phone.</p>
+        <button class="info-btn" id="arInfo" type="button" aria-expanded="false"
+                aria-controls="arTerms" aria-label="Licences">i</button>
+      </div>
+      <div class="info-pop" id="arTerms" hidden>
+        <p>Files are unmodified and checked against pinned hashes. Full archives and licence texts:
+          <a href="https://github.com/PointOfPressure/sayer-site/blob/main/docs/arcade.md" target="_blank" rel="noopener">docs/arcade.md</a>.</p>
+        <dl>
+        <dt>Commander Keen, Wolfenstein 3D, Raptor, Rise of the Triad, Duke Nukem 3D</dt>
+        <dd>The shareware releases from Apogee's own ftp.3drealms.com, share directory, as
+            mirrored on the Internet Archive in December 2015. Each carries Apogee's
+            vendor.doc or 3D Realms' license.txt: everyone can, and is encouraged to,
+            copy, upload and pass the program around without charging for it, with all
+            of its files included and none altered. Keen and Wolfenstein are id Software's,
+            Raptor is Cygnus Studios', the other two Apogee's and 3D Realms' own.</dd>
+        <dt>Jazz Jackrabbit</dt>
+        <dd>Epic MegaGames' shareware release, version 1.1, from the Internet Archive.
+            Its license.doc allows and encourages online services to distribute the
+            game as long as no files are altered or removed.</dd>
+        <dt>Tyrian 2000</dt>
+        <dd>Jason Emery's, of Eclipse Software. He made the game freeware in 2004 and
+            wrote that everyone should feel free to play it and share it; the copy is
+            the one camanis.net has carried since and the OpenTyrian project points to.</dd>
+        <dt>The emulator</dt>
+        <dd>js-dos 8, Alexander Guryanov's DOSBox for the browser, under the GPL 2, served
+            from this site with nothing loaded from anywhere else.</dd>
+      </dl>
+      </div>
+    </header>
+    <script>
+      (function () {
+        var b = document.getElementById("arInfo"), p = document.getElementById("arTerms");
+        function set(open) { p.hidden = !open; b.setAttribute("aria-expanded", open ? "true" : "false"); }
+        b.addEventListener("click", function () { set(p.hidden); });
+        document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !p.hidden) { set(false); b.focus(); } });
+      })();
+    </script>
+
+    <section>
+      <div class="ar-grid">
+        <a class="ar-cover glass" data-3d data-tilt="9" href="/keen/">
+          <div>
+            <div class="ar-year"><span>1990</span><span>Shareware episode</span></div>
+            <h2 class="ar-title">Commander Keen<small>Marooned on Mars</small></h2>
+          </div>
+          <div>
+            <div class="ar-rule"></div>
+            <p class="ar-by">id Software, published by Apogee</p>
+          </div>
+        </a>
+        <a class="ar-cover glass" data-3d data-tilt="9" href="/wolf3d/">
+          <div>
+            <div class="ar-year"><span>1992</span><span>Shareware episode</span></div>
+            <h2 class="ar-title">Wolfenstein 3D<small>Escape from Wolfenstein</small></h2>
+          </div>
+          <div>
+            <div class="ar-rule"></div>
+            <p class="ar-by">id Software, published by Apogee</p>
+          </div>
+        </a>
+        <a class="ar-cover glass" data-3d data-tilt="9" href="/jazz/">
+          <div>
+            <div class="ar-year"><span>1994</span><span>Shareware episode</span></div>
+            <h2 class="ar-title">Jazz Jackrabbit<small>Turtle Terror</small></h2>
+          </div>
+          <div>
+            <div class="ar-rule"></div>
+            <p class="ar-by">Epic MegaGames</p>
+          </div>
+        </a>
+        <a class="ar-cover glass" data-3d data-tilt="9" href="/raptor/">
+          <div>
+            <div class="ar-year"><span>1994</span><span>Shareware sector</span></div>
+            <h2 class="ar-title">Raptor<small>Call of the Shadows</small></h2>
+          </div>
+          <div>
+            <div class="ar-rule"></div>
+            <p class="ar-by">Cygnus Studios, published by Apogee</p>
+          </div>
+        </a>
+        <a class="ar-cover glass" data-3d data-tilt="9" href="/rott/">
+          <div>
+            <div class="ar-year"><span>1995</span><span>Shareware episode</span></div>
+            <h2 class="ar-title">Rise of the Triad<small>The HUNT Begins</small></h2>
+          </div>
+          <div>
+            <div class="ar-rule"></div>
+            <p class="ar-by">Apogee Software</p>
+          </div>
+        </a>
+        <a class="ar-cover glass" data-3d data-tilt="9" href="/duke3d/">
+          <div>
+            <div class="ar-year"><span>1996</span><span>Shareware episode</span></div>
+            <h2 class="ar-title">Duke Nukem 3D<small>L.A. Meltdown</small></h2>
+          </div>
+          <div>
+            <div class="ar-rule"></div>
+            <p class="ar-by">3D Realms</p>
+          </div>
+        </a>
+        <a class="ar-cover glass" data-3d data-tilt="9" href="/tyrian/">
+          <div>
+            <div class="ar-year"><span>1999</span><span>Freeware, the whole game</span></div>
+            <h2 class="ar-title">Tyrian 2000<small>All five episodes</small></h2>
+          </div>
+          <div>
+            <div class="ar-rule"></div>
+            <p class="ar-by">Eclipse Software, given away by its author in 2004</p>
+          </div>
+        </a>
+      </div>
+    </section>
+
+

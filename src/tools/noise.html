@@ -1,0 +1,133 @@
+<!--
+title: Noise Field · sayer
+desc: Animated fractal value noise: FBM, turbulence and ridged, in six palettes.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Noise Field</h1>
+      </div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Animated noise field"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <select class="t-field" id="mode" style="width:auto" aria-label="Noise type">
+        <option value="fbm">FBM</option>
+        <option value="turbulence">Turbulence</option>
+        <option value="ridged">Ridged</option>
+      </select>
+      <select class="t-field" id="palette" style="width:auto" aria-label="Palette">
+        <option value="mono">Monochrome</option>
+        <option value="warm">Warm</option>
+        <option value="cool">Cool</option>
+        <option value="duotone">Duotone (danger)</option>
+        <option value="ice">Ice</option>
+        <option value="slate">Slate</option>
+      </select>
+      <label class="t-row" style="gap:8px; flex:1; min-width:160px">
+        <span style="font-size:13px;color:var(--text-2)">Scale</span>
+        <input class="t-field" id="scale" type="range" min="1" max="8" step="0.5" value="3.5" style="flex:1">
+      </label>
+      <button class="btn" id="save" type="button">Save PNG</button>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var W = 640, H = 420;
+  var el = document.getElementById("c");
+  var view = Shell.canvas(el, W, H);
+  var ctx = view.ctx;
+
+  var BW = 160, BH = 105;
+  var buf = document.createElement("canvas");
+  buf.width = BW; buf.height = BH;
+  var bctx = buf.getContext("2d");
+  var img = bctx.createImageData(BW, BH);
+
+  /* ---------- value noise on an integer lattice ---------- */
+  var PERM = new Array(256);
+  (function () {
+    for (var i = 0; i < 256; i++) { PERM[i] = i; }
+    for (var j = 255; j > 0; j--) {
+      var k = Math.floor(Math.random() * (j + 1));
+      var t = PERM[j]; PERM[j] = PERM[k]; PERM[k] = t;
+    }
+  })();
+  function hash(x, y) { return PERM[(PERM[x & 255] + y) & 255] / 255; }
+  function smooth(t) { return t * t * (3 - 2 * t); }
+  function noise2D(x, y) {
+    var x0 = Math.floor(x), y0 = Math.floor(y);
+    var fx = smooth(x - x0), fy = smooth(y - y0);
+    var v00 = hash(x0, y0), v10 = hash(x0 + 1, y0), v01 = hash(x0, y0 + 1), v11 = hash(x0 + 1, y0 + 1);
+    var a = v00 + (v10 - v00) * fx;
+    var b = v01 + (v11 - v01) * fx;
+    return a + (b - a) * fy;
+  }
+  function fbm(x, y, octaves, kind) {
+    var sum = 0, amp = 0.5, freq = 1, total = 0;
+    for (var o = 0; o < octaves; o++) {
+      var n = noise2D(x * freq, y * freq);
+      var v;
+      if (kind === "fbm") { v = n; }
+      else if (kind === "turbulence") { v = Math.abs(n * 2 - 1); }
+      else { v = Math.pow(1 - Math.abs(n * 2 - 1), 2); }
+      sum += v * amp;
+      total += amp;
+      amp *= 0.52; freq *= 2.05;
+    }
+    return sum / total;
+  }
+
+  var PALETTES = {
+    mono: [[10, 10, 12], [120, 120, 128], [245, 245, 247]],
+    warm: [[20, 12, 4], [180, 110, 40], [255, 226, 170]],
+    cool: [[6, 10, 18], [50, 90, 140], [200, 225, 245]],
+    duotone: [[10, 6, 8], [140, 40, 40], [255, 120, 110]],
+    ice: [[8, 14, 18], [110, 170, 190], [235, 250, 252]],
+    slate: [[12, 13, 16], [80, 84, 96], [210, 212, 220]]
+  };
+  function palColor(t, pal) {
+    var stops = PALETTES[pal];
+    var seg = t * (stops.length - 1);
+    var i = Math.min(stops.length - 2, Math.floor(seg));
+    var f = seg - i;
+    var a = stops[i], b = stops[i + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
+
+  var modeEl = document.getElementById("mode"), paletteEl = document.getElementById("palette"), scaleEl = document.getElementById("scale");
+  var time = 0;
+
+  function render() {
+    var scale = parseFloat(scaleEl.value) / 10;
+    var mode = modeEl.value, pal = paletteEl.value;
+    var data = img.data;
+    for (var y = 0; y < BH; y++) {
+      for (var x = 0; x < BW; x++) {
+        var n = fbm(x * scale + time * 0.6, y * scale + time * 0.35, 5, mode);
+        var c = palColor(n, pal);
+        var o = (y * BW + x) * 4;
+        data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255;
+      }
+    }
+    bctx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(buf, 0, 0, BW, BH, 0, 0, W, H);
+  }
+
+  function step(dt) { time += dt; }
+  function draw() { render(); }
+  Shell.loop(step, draw);
+
+  document.getElementById("save").addEventListener("click", function () {
+    var a = document.createElement("a");
+    a.download = "noise-field.png";
+    a.href = el.toDataURL("image/png");
+    a.click();
+  });
+})();
+</script>

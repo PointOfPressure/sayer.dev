@@ -1,0 +1,1980 @@
+{
+ "games": [
+  {
+   "url": "backgammon.html",
+   "title": "Backgammon",
+   "desc": "Backgammon against the computer, matches to 3, 5 or 7 points.",
+   "short": "Matches to 3, 5 or 7 points",
+   "tags": [
+    "board",
+    "dice"
+   ]
+  },
+  {
+   "url": "blackjack.html",
+   "title": "Blackjack",
+   "desc": "Blackjack with six decks, insurance, doubles, splits and surrender.",
+   "short": "Six decks, stands on soft 17",
+   "tags": [
+    "cards"
+   ]
+  },
+  {
+   "url": "brine.html",
+   "title": "Brine",
+   "desc": "A text adventure and incremental game set in a Cheshire salt mine.",
+   "short": "Text adventure in a salt mine",
+   "tags": [
+    "adventure",
+    "incremental"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "dungeon.html",
+   "title": "Dungeon",
+   "desc": "Five floors of a generated dungeon to the bottom and out, with one life, a few things that want you dead, and whatever you find on the way.",
+   "short": "Five floors, one life",
+   "tags": [
+    "adventure"
+   ]
+  },
+  {
+   "url": "fiction.html",
+   "title": "Last Bus",
+   "desc": "A short piece of interactive fiction: the last bus out of a Devon seaside town, and the people still on it.",
+   "short": "A short interactive story",
+   "tags": [
+    "adventure",
+    "story"
+   ]
+  },
+  {
+   "url": "checkers.html",
+   "title": "Checkers",
+   "desc": "English draughts against the computer on three levels.",
+   "short": "English draughts against the computer",
+   "tags": [
+    "board"
+   ],
+   "group": "arcade"
+  },
+  {
+   "url": "chess.html",
+   "title": "Chess",
+   "desc": "Chess against the computer on three levels.",
+   "short": "",
+   "tags": [
+    "game",
+    "board"
+   ],
+   "group": "arcade"
+  },
+  {
+   "url": "shogi.html",
+   "title": "Shogi",
+   "desc": "Japanese chess against the computer on three levels: captured pieces change sides and come back as drops.",
+   "short": "Japanese chess, with drops",
+   "tags": [
+    "game",
+    "board"
+   ]
+  },
+  {
+   "url": "xiangqi.html",
+   "title": "Xiangqi",
+   "desc": "Chinese chess against the computer on three levels, with the river, the palaces and the cannon's jump.",
+   "short": "Chinese chess against the computer",
+   "tags": [
+    "game",
+    "board"
+   ]
+  },
+  {
+   "url": "go.html",
+   "title": "Go",
+   "desc": "Go on a 9×9, 13×13 or 19×19 board, against a simple computer or a friend on the same screen, with area scoring at the end.",
+   "short": "9×9 to 19×19, area scoring",
+   "tags": [
+    "game",
+    "board"
+   ]
+  },
+  {
+   "url": "clicker.html",
+   "title": "Clicker",
+   "desc": "An incremental game where each machine is fed by the one below.",
+   "short": "Incremental with chained machines",
+   "tags": [
+    "incremental"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "cloth.html",
+   "title": "Cloth",
+   "desc": "Cloth and rope simulation under gravity and wind; pull it or cut it.",
+   "short": "Cloth in gravity and wind",
+   "tags": [
+    "simulation",
+    "physics"
+   ]
+  },
+  {
+   "url": "physics.html",
+   "title": "Physics Sandbox",
+   "desc": "Drop boxes and balls, draw planks, pin things in place and throw them about, or start from a pyramid, dominoes, a bridge or Newton's cradle.",
+   "short": "Boxes, balls, planks and pins",
+   "tags": [
+    "simulation",
+    "physics"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "connect-four.html",
+   "title": "Connect Four",
+   "desc": "Connect Four against the computer on three levels.",
+   "short": "",
+   "tags": [
+    "game",
+    "board"
+   ],
+   "group": "arcade"
+  },
+  {
+   "url": "console.html",
+   "also": "tools",
+   "title": "Console",
+   "desc": "Emulators for 31 consoles from the Atari 2600 to the PSP; bring your own ROMs.",
+   "short": "31 consoles, bring your own ROMs",
+   "tags": [
+    "arcade",
+    "dev"
+   ]
+  },
+  {
+   "url": "cosmos.html",
+   "title": "Cosmos",
+   "desc": "N-body gravity in six systems, from the solar system to colliding galaxies.",
+   "short": "N-body gravity, six systems",
+   "tags": [
+    "simulation",
+    "physics"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "crossword.html",
+   "title": "Crossword",
+   "desc": "A generated crossword, new each game.",
+   "short": "A new crossword each game",
+   "tags": [
+    "word"
+   ]
+  },
+  {
+   "url": "cryptex.html",
+   "title": "Cryptex",
+   "desc": "Six ciphers in order: Caesar, Atbash, base64, Vigenère, binary, then all five stacked.",
+   "short": "Six ciphers in order",
+   "tags": [
+    "puzzle"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "doom.html",
+   "title": "Doom",
+   "group": "original",
+   "tags": [
+    "game",
+    "shooter"
+   ],
+   "desc": "id's Doom engine compiled to WebAssembly, running the Freedoom levels.",
+   "short": ""
+  },
+  {
+   "url": "duke3d.html",
+   "title": "Duke Nukem 3D",
+   "desc": "Duke Nukem 3D (1996), shareware episode L.A. Meltdown, in DOSBox.",
+   "short": "1996 shareware episode, DOSBox",
+   "tags": [
+    "arcade",
+    "dos"
+   ],
+   "group": "dos"
+  },
+  {
+   "url": "dust.html",
+   "title": "Dust",
+   "desc": "Dust simulation: pour coloured grains through heavy poles, 82 scenarios.",
+   "short": "Coloured grains poured through heavy poles",
+   "tags": [
+    "simulation",
+    "generative"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "evolve.html",
+   "title": "Evolve",
+   "desc": "Evolve creatures of bone and muscle to cross five kinds of terrain.",
+   "short": "Evolved creatures, five terrains",
+   "tags": [
+    "simulation",
+    "generative"
+   ]
+  },
+  {
+   "url": "falling-sand.html",
+   "title": "Falling Sand",
+   "desc": "Falling-sand sandbox with sand, water, lava, acid, fire and more.",
+   "short": "Falling-sand material sandbox",
+   "tags": [
+    "simulation",
+    "sandbox"
+   ]
+  },
+  {
+   "url": "fractals.html",
+   "also": "tools",
+   "title": "Fractals",
+   "desc": "Mandelbrot, Julia, Burning Ship and Tricorn, zoomable to 1e-26.",
+   "short": "Mandelbrot, Julia, Burning Ship and Tricorn",
+   "tags": [
+    "maths",
+    "generative"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "jazz.html",
+   "title": "Jazz Jackrabbit",
+   "desc": "Jazz Jackrabbit (1994), shareware episode Turtle Terror, in DOSBox.",
+   "short": "1994 shareware episode, DOSBox",
+   "tags": [
+    "arcade",
+    "dos"
+   ],
+   "group": "dos"
+  },
+  {
+   "url": "keen.html",
+   "title": "Commander Keen",
+   "desc": "Commander Keen: Marooned on Mars (1990), the shareware episode, in DOSBox.",
+   "short": "1990 shareware episode, DOSBox",
+   "tags": [
+    "arcade",
+    "dos"
+   ],
+   "group": "dos"
+  },
+  {
+   "url": "llm.html",
+   "title": "LLM",
+   "desc": "Five language models on your graphics card, through WebGPU.",
+   "short": "Language models on your GPU",
+   "tags": [
+    "ai",
+    "chat",
+    "dev",
+    "gpu",
+    "llm",
+    "model",
+    "tool"
+   ],
+   "also": "tools",
+   "group": "original"
+  },
+  {
+   "url": "logic.html",
+   "title": "Logic",
+   "desc": "A logic gate sandbox, and fourteen levels from one NAND gate to a processor.",
+   "short": "A logic gate sandbox",
+   "tags": [
+    "puzzle"
+   ],
+   "also": "tools"
+  },
+  {
+   "url": "minesweeper.html",
+   "title": "Minesweeper",
+   "desc": "Minesweeper with a guaranteed-safe first click, plus a 5×5 wide-scan mode.",
+   "short": "",
+   "tags": [
+    "game",
+    "puzzle"
+   ],
+   "group": "arcade"
+  },
+  {
+   "url": "noom-td.html",
+   "title": "noom's td",
+   "desc": "3D tower defence: twelve levels, fourteen towers, waves started manually.",
+   "short": "3D tower defence, twelve levels",
+   "tags": [
+    "tower defence"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "observatory.html",
+   "title": "Observatory",
+   "desc": "The 3,081 real stars within 81 light years of the Sun in 3D, coloured by temperature and sized by true brightness.",
+   "short": "The real stars near the Sun, in 3D",
+   "tags": [
+    "star map"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "solar-system.html",
+   "title": "Solar System",
+   "desc": "Where the eight planets really are on any date, from above, with rise and set times, the Moon's phase and the next eclipses.",
+   "short": "The planets where they really are",
+   "tags": [
+    "science"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "sky.html",
+   "title": "Night Sky",
+   "desc": "A live planetarium: the sky from anywhere on Earth at any date, with stars, planets, deep sky objects and constellations.",
+   "short": "A live planetarium",
+   "tags": [
+    "science"
+   ]
+  },
+  {
+   "url": "os.html",
+   "title": "The machines",
+   "desc": "An x86 PC emulator with 42 operating systems to boot.",
+   "short": "x86 PC emulator, 42 systems",
+   "tags": [
+    "dev"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "particles.html",
+   "title": "Particles",
+   "desc": "Thousands of particles under gravity, orbit or flow fields.",
+   "short": "Particles under a force field",
+   "tags": [
+    "sandbox"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "pathfinder.html",
+   "title": "Pathfinder",
+   "desc": "Breadth-first, Dijkstra and A* raced across a random maze.",
+   "short": "BFS, Dijkstra and A* raced",
+   "tags": [
+    "algorithm"
+   ]
+  },
+  {
+   "url": "pathfinding.html",
+   "title": "Pathfinding",
+   "desc": "Draw walls on a grid and watch A*, Dijkstra, jump point search and others find a way through.",
+   "short": "A*, Dijkstra and JPS on a grid",
+   "tags": [
+    "algorithm"
+   ]
+  },
+  {
+   "url": "pendulum.html",
+   "title": "Pendulum",
+   "desc": "Double and triple pendulums, plus a chaos fan of hundreds.",
+   "short": "Double and triple pendulums",
+   "tags": [
+    "simulation",
+    "physics"
+   ]
+  },
+  {
+   "url": "pool.html",
+   "title": "Pool",
+   "desc": "Eight-ball pool against the computer, with spin and ball in hand.",
+   "short": "Eight-ball against the computer",
+   "tags": [
+    "simulation"
+   ]
+  },
+  {
+   "url": "raptor.html",
+   "title": "Raptor",
+   "desc": "Raptor: Call of the Shadows (1994), shareware Bravo Sector, in DOSBox.",
+   "short": "1994 shareware Bravo Sector, DOSBox",
+   "tags": [
+    "arcade",
+    "dos"
+   ],
+   "group": "dos"
+  },
+  {
+   "url": "resonance.html",
+   "title": "Resonance",
+   "desc": "A harmonograph: two damped sine waves drive x and y.",
+   "short": "A harmonograph",
+   "tags": [
+    "visual"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "rott.html",
+   "title": "Rise of the Triad",
+   "desc": "Rise of the Triad (1995), shareware episode The HUNT Begins, in DOSBox.",
+   "short": "1995 shareware episode, DOSBox",
+   "tags": [
+    "arcade",
+    "dos"
+   ],
+   "group": "dos"
+  },
+  {
+   "url": "rubiks-cube.html",
+   "title": "Rubik's Cube",
+   "desc": "A 3×3×3 Rubik's cube in 3D with animated face turns, random-state scrambles and a solver.",
+   "short": "A 3D Rubik's cube",
+   "tags": [
+    "puzzle"
+   ]
+  },
+  {
+   "url": "sayer.html",
+   "also": "tools",
+   "title": "SayerOS",
+   "desc": "The whole site as a desktop, with every page as a windowed app.",
+   "short": "The whole site as one desktop",
+   "tags": [
+    "experiment",
+    "dev"
+   ]
+  },
+  {
+   "url": "sokoban.html",
+   "title": "Sokoban",
+   "desc": "Sokoban: eight levels, unlimited undo.",
+   "short": "Push crates onto marks, eight levels",
+   "tags": [
+    "puzzle"
+   ],
+   "group": "arcade"
+  },
+  {
+   "url": "solitaire.html",
+   "title": "Solitaire",
+   "desc": "Klondike, Spider, FreeCell, Pyramid and Grandfather's Clock, with undo, hints and stats.",
+   "short": "Klondike, Spider, FreeCell, Pyramid and more",
+   "tags": [
+    "cards"
+   ]
+  },
+  {
+   "url": "sorting.html",
+   "title": "Sorting",
+   "desc": "38 sorting algorithms recorded step by step, plus your own.",
+   "short": "38 sorts, step by step",
+   "tags": [
+    "algorithm"
+   ]
+  },
+  {
+   "url": "thicket.html",
+   "title": "Thicket",
+   "desc": "Combine four elements into 655 things by dragging one onto another.",
+   "short": "Four elements, 655 to find",
+   "tags": [
+    "puzzle",
+    "incremental"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "typing-test.html",
+   "title": "Typing Test",
+   "desc": "Monkeytype: time, words, quote, zen and custom tests, word lists in over 100 languages, quotes, themes, funbox modes and a result chart.",
+   "short": "Monkeytype: modes, languages, themes",
+   "tags": [
+    "typing"
+   ]
+  },
+  {
+   "url": "tyrian.html",
+   "title": "Tyrian 2000",
+   "desc": "Tyrian 2000, the full freeware game, in DOSBox.",
+   "short": "Full freeware game, DOSBox",
+   "tags": [
+    "arcade",
+    "dos"
+   ],
+   "group": "dos"
+  },
+  {
+   "url": "ultimate-tictactoe.html",
+   "title": "Ultimate Tic-Tac-Toe",
+   "desc": "Nine tic-tac-toe boards in one; three won boards in a row wins.",
+   "short": "Nine tic-tac-toe boards inside one",
+   "tags": [
+    "board"
+   ]
+  },
+  {
+   "url": "windows.html",
+   "title": "Windows",
+   "desc": "Windows XP and Windows 11, recreated.",
+   "short": "Windows XP and 11, recreated",
+   "tags": [
+    "dev",
+    "arcade"
+   ],
+   "group": "original"
+  },
+  {
+   "url": "wolf3d.html",
+   "title": "Wolfenstein 3D",
+   "desc": "Wolfenstein 3D (1992), the shareware episode, in DOSBox.",
+   "short": "1992 shareware episode, DOSBox",
+   "tags": [
+    "arcade",
+    "dos"
+   ],
+   "group": "dos"
+  },
+  {
+   "url": "wordle.html",
+   "title": "Wordle",
+   "desc": "Guess the five-letter word in six tries. One word a day, and free play after it.",
+   "short": "Five letters, six guesses",
+   "tags": [
+    "word"
+   ]
+  }
+ ],
+ "tools": [
+  {
+   "url": "ambient.html",
+   "title": "Ambient",
+   "desc": "Generative ambient music, synthesised live.",
+   "short": "Generative ambient music",
+   "tags": [
+    "audio",
+    "generative"
+   ]
+  },
+  {
+   "url": "ascii-art.html",
+   "title": "ASCII Art",
+   "desc": "Text or an image as monospaced characters shaded by brightness.",
+   "short": "Text or images as characters",
+   "tags": [
+    "tool",
+    "image"
+   ]
+  },
+  {
+   "url": "attractors.html",
+   "title": "Attractors",
+   "desc": "Strange attractors in 2D and 3D, plotted from millions of iterations.",
+   "short": "Strange attractors in 2D and 3D",
+   "tags": [
+    "simulation",
+    "generative"
+   ]
+  },
+  {
+   "url": "audio-visualizer.html",
+   "title": "Audio Visualizer",
+   "desc": "Frequency bars, radial or waveform, from your microphone or a test tone.",
+   "short": "Frequency bars from your microphone",
+   "tags": [
+    "tool",
+    "audio"
+   ]
+  },
+  {
+   "url": "barcode-generator.html",
+   "title": "Barcode Generator",
+   "desc": "Barcodes in thirteen formats, from Code 128 and EAN-13 to ITF-14 and Codabar, as PNG or SVG.",
+   "short": "Barcodes in 13 formats",
+   "tags": [
+    "encoding"
+   ]
+  },
+  {
+   "url": "base-converter.html",
+   "title": "Base Converter",
+   "desc": "Convert between binary, octal, decimal, hex and any base from 2 to 36.",
+   "short": "Binary, hex, decimal, octal, any radix",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "big-o.html",
+   "title": "Big O",
+   "desc": "Growth classes plotted against n, with the points where they cross.",
+   "short": "Growth classes plotted against n",
+   "tags": [
+    "algorithm"
+   ]
+  },
+  {
+   "url": "calc.html",
+   "title": "Calculator",
+   "desc": "Standard, scientific, programmer and RPN calculators in decimal arithmetic, with memory and history.",
+   "short": "Standard, scientific, programmer and RPN",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "chord-finder.html",
+   "title": "Chord & Scale Finder",
+   "desc": "A piano keyboard showing any scale or chord, with audio.",
+   "short": "Scales and chords on a piano",
+   "tags": [
+    "music"
+   ]
+  },
+  {
+   "url": "tuner.html",
+   "title": "Tuner",
+   "desc": "A tuner for guitar and voice: the note, how many cents off it is and its frequency, from the microphone.",
+   "short": "Guitar and voice tuner",
+   "tags": [
+    "tool",
+    "audio",
+    "music"
+   ]
+  },
+  {
+   "url": "mic-analyser.html",
+   "title": "Mic Analyser",
+   "desc": "Live loudness, brightness, pitch classes and a spectrogram from the microphone or an audio file.",
+   "short": "Loudness, chroma and a spectrogram",
+   "tags": [
+    "tool",
+    "audio",
+    "music"
+   ]
+  },
+  {
+   "url": "cipher.html",
+   "title": "Cipher",
+   "desc": "Caesar, Atbash, Vigenère, ROT13 and Base64, encode or decode.",
+   "short": "Caesar, Atbash, Vigenère, ROT13 and Base64",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "clocks.html",
+   "title": "Clocks",
+   "desc": "Analogue and digital clocks across timezones.",
+   "short": "A wall of clocks across timezones",
+   "tags": [
+    "time"
+   ]
+  },
+  {
+   "url": "time-zones.html",
+   "title": "Time Zones",
+   "desc": "Live clocks for the places you pick, a time typed in one zone shown in all of them, and a strip of working hours for planning a call.",
+   "short": "Zone converter and meeting planner",
+   "tags": [
+    "tool",
+    "time"
+   ]
+  },
+  {
+   "url": "code-runner.html",
+   "title": "Code Runner",
+   "desc": "Run code in twenty languages, with graphical output.",
+   "short": "Run code in twenty languages",
+   "tags": [
+    "tool",
+    "dev"
+   ]
+  },
+  {
+   "url": "code-formatter.html",
+   "title": "Code Formatter",
+   "desc": "Tidy JavaScript, TypeScript, JSON, CSS, SCSS, HTML, Vue, Markdown, YAML and GraphQL to one consistent style.",
+   "short": "Prettier for many languages",
+   "tags": [
+    "tool",
+    "dev"
+   ]
+  },
+  {
+   "url": "assembly.html",
+   "title": "Assembly Stepper",
+   "desc": "Assemble x86-64 to machine code, disassemble hex, and step a small program through its registers and flags one instruction at a time.",
+   "short": "x86-64 assembler and stepper",
+   "tags": [
+    "tool",
+    "dev",
+    "study"
+   ]
+  },
+  {
+   "url": "color-blind.html",
+   "title": "Colour Blind Sim",
+   "desc": "Simulate protanopia, deuteranopia and tritanopia on a colour or an image.",
+   "short": "Protanopia, deuteranopia and tritanopia",
+   "tags": [
+    "tool",
+    "colour"
+   ]
+  },
+  {
+   "url": "colour-picker.html",
+   "title": "Colour Picker",
+   "desc": "Pick, type or eyedrop a colour and read it as HEX, RGB, HSL and OKLCH.",
+   "short": "HEX, RGB, HSL and OKLCH",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "complex-numbers.html",
+   "title": "Complex Numbers",
+   "desc": "Complex arithmetic, polar form, powers and roots on an Argand diagram.",
+   "short": "Complex arithmetic on an Argand diagram",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "epicycles.html",
+   "title": "Fourier Epicycles",
+   "desc": "Draw a closed shape and watch it redrawn by a chain of rotating circles, from its Fourier series.",
+   "short": "A drawing traced by rotating circles",
+   "tags": [
+    "maths",
+    "generative"
+   ]
+  },
+  {
+   "url": "contrast-checker.html",
+   "title": "Contrast Checker",
+   "desc": "WCAG 2 contrast ratio for two colours, with AA and AAA checks.",
+   "short": "WCAG 2 contrast ratio",
+   "tags": [
+    "colour"
+   ]
+  },
+  {
+   "url": "conways-life.html",
+   "title": "Conway's Life",
+   "desc": "Conway's Game of Life on a wrapping grid: draw, step or run.",
+   "short": "Conway's Game of Life",
+   "tags": [
+    "tool",
+    "simulation"
+   ]
+  },
+  {
+   "url": "cron-builder.html",
+   "title": "Cron Builder",
+   "desc": "Read a cron expression in plain English or build one, with the next eight runs. Takes L, W, #, @daily and a seconds field.",
+   "short": "Parse or build a cron expression",
+   "tags": [
+    "dev"
+   ]
+  },
+  {
+   "url": "recurring-events.html",
+   "title": "Recurring Events",
+   "desc": "Build a repeating event from plain controls and get its RRULE, a description, the next 20 dates and an .ics file, or open a calendar file and list what is in it.",
+   "short": "RRULE builder and .ics reader",
+   "tags": [
+    "tool",
+    "time"
+   ]
+  },
+  {
+   "url": "working-days.html",
+   "title": "Working Days",
+   "desc": "Count the working days between two dates, or add working days to a date, skipping weekends and bank holidays for any country.",
+   "short": "Working days and bank holidays",
+   "tags": [
+    "tool",
+    "time"
+   ]
+  },
+  {
+   "url": "csv-json.html",
+   "title": "CSV ↔ JSON",
+   "desc": "CSV to JSON and back. Commas, tabs, semicolons or pipes, found on their own, with quoted fields and newlines inside them.",
+   "short": "CSV to JSON and back",
+   "tags": [
+    "dev"
+   ]
+  },
+  {
+   "url": "sql-playground.html",
+   "title": "SQL Playground",
+   "desc": "Write SQL against a ready-made school database, or open your own SQLite file. Every change is kept until you reset it.",
+   "short": "SQL on a school database",
+   "tags": [
+    "tool",
+    "dev",
+    "study"
+   ]
+  },
+  {
+   "url": "postgres.html",
+   "title": "Postgres Playground",
+   "desc": "PostgreSQL to practise on: CTEs, window functions, JSONB and generate_series, kept until you reset it.",
+   "short": "SQL on a real Postgres database",
+   "tags": [
+    "tool",
+    "dev",
+    "study"
+   ]
+  },
+  {
+   "url": "molecules.html",
+   "title": "Molecules",
+   "desc": "Type a SMILES string or pick a molecule to see its structure, formula, mass and drug-likeness, with functional groups picked out.",
+   "short": "Structure and formula from SMILES",
+   "tags": [
+    "tool",
+    "study"
+   ]
+  },
+  {
+   "url": "dendrite.html",
+   "title": "Dendrite",
+   "desc": "Branching growth simulation: frost, lightning, coral and copper from one model.",
+   "short": "Frost, lightning and coral growth",
+   "tags": [
+    "simulation",
+    "generative"
+   ]
+  },
+  {
+   "url": "diff-checker.html",
+   "title": "Diff Checker",
+   "desc": "Paste a before and an after. Changed lines are marked and counted.",
+   "short": "Line, word or character diff",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "text-tools.html",
+   "title": "Text Tools",
+   "desc": "Detect a text’s language, pull out names, places, dates and numbers, and rewrite its tense or turn it negative.",
+   "short": "Language, entities, tense and numbers",
+   "tags": [
+    "tool"
+   ]
+  },
+  {
+   "url": "distributions.html",
+   "title": "Distributions",
+   "desc": "Binomial, Poisson and normal probabilities, exact or cumulative, with the inverse normal.",
+   "short": "Binomial, Poisson and normal probabilities",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "poker-odds.html",
+   "title": "Poker Odds",
+   "desc": "Pick your hole cards, any board cards and the number of opponents to see how often you win, tie and lose, and how often each hand comes up.",
+   "short": "Hold’em equity by simulation",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "easing-editor.html",
+   "title": "Easing Editor",
+   "desc": "Cubic-bezier easing editor with a live preview and CSS output.",
+   "short": "Cubic-bezier easing as CSS",
+   "tags": [
+    "css",
+    "animation"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "encode.html",
+   "title": "Encode",
+   "desc": "Percent-encoding, HTML entities, base64, hex, binary, octal and decimal at once.",
+   "short": "Every encoding of a string",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "equation-solver.html",
+   "title": "Equation Solver",
+   "desc": "Polynomial roots, including complex ones, and simultaneous equations in up to five unknowns.",
+   "short": "Polynomial roots and simultaneous equations",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "erosion.html",
+   "title": "Erosion",
+   "desc": "Hydraulic erosion on a noise heightmap, with rivers, lakes and deltas.",
+   "short": "Hydraulic erosion on a heightmap",
+   "tags": [
+    "simulation",
+    "generative"
+   ]
+  },
+  {
+   "url": "file-signatures.html",
+   "title": "File Signatures",
+   "desc": "Identify a file from its contents, not its name: 186 formats from PNG and PDF to ELF, SQLite and Blender files.",
+   "short": "What a file really is, 186 formats",
+   "tags": [
+    "tool",
+    "dev"
+   ]
+  },
+  {
+   "url": "zip.html",
+   "title": "Zip",
+   "desc": "Make a zip from files and folders, with an AES password if you want one, or open a zip to list, preview and extract it.",
+   "short": "Make and open zip files",
+   "tags": [
+    "tool",
+    "dev"
+   ]
+  },
+  {
+   "url": "compression-bench.html",
+   "title": "Compression Bench",
+   "desc": "One file through gzip, deflate, Brotli and Zstandard at several levels: sizes, ratios and timings.",
+   "short": "gzip, Brotli and Zstandard compared",
+   "tags": [
+    "tool",
+    "dev"
+   ]
+  },
+  {
+   "url": "pdf-viewer.html",
+   "title": "PDF Viewer",
+   "desc": "Open a PDF to read, search, zoom and rotate it, and copy its text out.",
+   "short": "Read, search and copy a PDF",
+   "tags": [
+    "tool",
+    "dev"
+   ]
+  },
+  {
+   "url": "pdf-tools.html",
+   "title": "PDF Tools",
+   "desc": "Merge PDFs, put their pages in a new order, turn or drop pages, split some out, and make a PDF from pictures.",
+   "short": "Merge, split and reorder PDFs",
+   "tags": [
+    "tool",
+    "dev"
+   ]
+  },
+  {
+   "url": "ocr.html",
+   "title": "Image to Text",
+   "desc": "Read the printed text out of a photo, scan or screenshot, in eight languages, with each word boxed on the picture.",
+   "short": "The text in a picture, as text",
+   "tags": [
+    "tool",
+    "image"
+   ]
+  },
+  {
+   "url": "video-trimmer.html",
+   "title": "Video Trimmer",
+   "desc": "Cut a video to the part you want and save it as MP4 or WebM, smaller if you like, or keep just the sound.",
+   "short": "Cut a video, save MP4 or WebM",
+   "tags": [
+    "tool",
+    "image"
+   ]
+  },
+  {
+   "url": "speech-to-text.html",
+   "title": "Speech to Text",
+   "desc": "Turn a recording or a video's sound into text with timings, in about a hundred languages, and save it as subtitles.",
+   "short": "A recording, written out",
+   "tags": [
+    "tool",
+    "audio"
+   ]
+  },
+  {
+   "url": "text-to-speech.html",
+   "title": "Text to Speech",
+   "desc": "Type or paste text and hear it read aloud in one of 28 English voices, then save it as a WAV.",
+   "short": "Text read aloud, saved as WAV",
+   "tags": [
+    "tool",
+    "audio"
+   ]
+  },
+  {
+   "url": "files.html",
+   "title": "Files",
+   "desc": "File browser for the SayerOS desktop.",
+   "short": "The desktop's file browser",
+   "tags": [
+    "system"
+   ],
+   "group": "system",
+   "osOnly": true
+  },
+  {
+   "url": "flashcards.html",
+   "title": "Flashcards",
+   "desc": "Spaced-repetition flashcards, scheduled by FSRS, the algorithm Anki uses now.",
+   "short": "Spaced-repetition flashcards (FSRS)",
+   "tags": [
+    "study"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "float-visualizer.html",
+   "title": "Float Visualizer",
+   "desc": "IEEE 754 32-bit and 64-bit floats, bit by bit.",
+   "short": "IEEE 754 floats bit by bit",
+   "tags": [
+    "maths"
+   ]
+  },
+  {
+   "url": "flock.html",
+   "title": "Murmuration",
+   "desc": "A 3D flocking simulation with a hawk, wind and obstacles.",
+   "short": "3D flocking with a hawk",
+   "tags": [
+    "simulation",
+    "generative"
+   ]
+  },
+  {
+   "url": "fluid.html",
+   "title": "Fluid",
+   "desc": "A 2D fluid simulation: drag to push ink through water.",
+   "short": "Drag ink through water",
+   "tags": [
+    "simulation",
+    "generative"
+   ]
+  },
+  {
+   "url": "type-lab.html",
+   "title": "Type Lab",
+   "desc": "Text effects saved as PNG or SVG, Unicode letter styles, and a reader, converter and subsetter for font files.",
+   "short": "Text effects, fancy text, font files",
+   "tags": [
+    "tool",
+    "image",
+    "dev"
+   ]
+  },
+  {
+   "url": "emoji-search.html",
+   "title": "Emoji Search",
+   "desc": "Search every emoji by name or keyword, with skin tones, codepoints, shortcodes and the year each arrived.",
+   "short": "Every emoji, with codes and skin tones",
+   "tags": [
+    "tool",
+    "encoding"
+   ]
+  },
+  {
+   "url": "gradient-gen.html",
+   "title": "CSS Gradient",
+   "desc": "Build a linear, radial or conic gradient and copy the CSS.",
+   "short": "CSS gradients: linear, radial, conic",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "graph-layout.html",
+   "title": "Graph Layout",
+   "desc": "Force-directed graph layout: nodes repel, edges act as springs.",
+   "short": "Force-directed graph layout",
+   "tags": [
+    "tool",
+    "graph"
+   ]
+  },
+  {
+   "url": "grid-reference.html",
+   "title": "OS Grid Reference",
+   "desc": "Convert between Ordnance Survey grid references, eastings and northings, and latitude and longitude.",
+   "short": "OS grid references to lat/long",
+   "tags": [
+    "tool",
+    "maps"
+   ]
+  },
+  {
+   "url": "gpx-viewer.html",
+   "title": "GPX Viewer",
+   "desc": "Open a GPX, KML or TCX track to see it on a map with distance, climb, an elevation profile, pace and splits.",
+   "short": "Tracks on a map, with pace and splits",
+   "tags": [
+    "tool",
+    "maps"
+   ]
+  },
+  {
+   "url": "graphviz.html",
+   "title": "Graphviz",
+   "desc": "Graphviz DOT drawn as you type, with six layout engines, saved as SVG or PNG.",
+   "short": "DOT graphs drawn live",
+   "tags": [
+    "tool",
+    "dev",
+    "graph"
+   ]
+  },
+  {
+   "url": "graphing-calculator.html",
+   "title": "Graphing Calculator",
+   "desc": "Plot up to four functions with derivatives, roots, turning points and area.",
+   "short": "Plot four functions with derivatives",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "hash.html",
+   "title": "Hash",
+   "desc": "MD5, SHA-1, SHA-256, SHA-384 and SHA-512 digests for any string.",
+   "short": "SHA and MD5 digests",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "huffman-coding.html",
+   "title": "Huffman Coding",
+   "desc": "Huffman tree and codes for any text, with the bits saved.",
+   "short": "The Huffman tree for any text",
+   "tags": [
+    "algorithm"
+   ]
+  },
+  {
+   "url": "image-resizer.html",
+   "title": "Image Resizer",
+   "desc": "Crop and resize an image with Lanczos-quality scaling, exported as PNG or JPEG.",
+   "short": "Crop and resize images",
+   "tags": [
+    "image"
+   ]
+  },
+  {
+   "url": "image-diff.html",
+   "title": "Image Diff",
+   "desc": "Compare two images pixel by pixel: side by side, the differences marked, or a slider to swipe between them.",
+   "short": "Two images, compared pixel by pixel",
+   "tags": [
+    "tool",
+    "image",
+    "dev"
+   ]
+  },
+  {
+   "url": "photo-metadata.html",
+   "title": "Photo Metadata",
+   "desc": "Read the camera, settings, date and location stored in a photo, see what it gives away, and save a copy without any of it.",
+   "short": "What a photo gives away",
+   "tags": [
+    "tool",
+    "image"
+   ]
+  },
+  {
+   "url": "photo-filters.html",
+   "title": "Photo Filters",
+   "desc": "Photo looks and adjustments: brightness, contrast, colour, sharpen, blur and vignette, compared with the original and saved full size.",
+   "short": "Looks and adjustments for a photo",
+   "tags": [
+    "tool",
+    "image"
+   ]
+  },
+  {
+   "url": "background-remover.html",
+   "title": "Background Remover",
+   "desc": "Cut the subject out of a photo, then save it on transparency, a colour or a blurred copy of the background.",
+   "short": "Cut the subject out of a photo",
+   "tags": [
+    "tool",
+    "image"
+   ]
+  },
+  {
+   "url": "image-converter.html",
+   "title": "Image Converter",
+   "desc": "Convert between PNG, JPEG and WebP, open TIFFs page by page, and render an SVG to PNG at any size or as a favicon set.",
+   "short": "PNG, JPEG, WebP, TIFF, SVG and favicons",
+   "tags": [
+    "tool",
+    "image",
+    "dev"
+   ]
+  },
+  {
+   "url": "placeholders.html",
+   "title": "Placeholders",
+   "desc": "BlurHash and ThumbHash for one image, side by side: each hash, its length, the blurry placeholder it decodes to, and the CSS.",
+   "short": "Blurry placeholders for an image",
+   "tags": [
+    "tool",
+    "image",
+    "dev"
+   ]
+  },
+  {
+   "url": "gif-splitter.html",
+   "title": "GIF Splitter",
+   "desc": "Every frame of a GIF with its delay and disposal, played or scrubbed, saved one at a time or all as PNGs in a zip.",
+   "short": "The frames inside a GIF",
+   "tags": [
+    "tool",
+    "image"
+   ]
+  },
+  {
+   "url": "low-poly.html",
+   "title": "Low Poly",
+   "desc": "Turn a photo into low-poly triangles or Voronoi cells coloured from the picture, saved as SVG or PNG.",
+   "short": "A photo as triangles or cells",
+   "tags": [
+    "tool",
+    "image",
+    "generative"
+   ]
+  },
+  {
+   "url": "json-tool.html",
+   "title": "JSON Tool",
+   "desc": "Pretty-print, validate, minify and traverse JSON.",
+   "short": "Format, validate and minify JSON",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "json-schema.html",
+   "title": "JSON Schema",
+   "desc": "Validate JSON against a schema, draft 2020-12 or draft-07, with every error and its path, or make a schema from the data.",
+   "short": "Validate JSON against a schema",
+   "tags": [
+    "tool",
+    "dev"
+   ]
+  },
+  {
+   "url": "lenia.html",
+   "title": "Lenia",
+   "desc": "Lenia: continuous cellular automata with moving creatures.",
+   "short": "Continuous cellular automata",
+   "tags": [
+    "simulation",
+    "generative"
+   ]
+  },
+  {
+   "url": "levenshtein.html",
+   "title": "Levenshtein Distance",
+   "desc": "Levenshtein edit distance between two strings, with the table and edits.",
+   "short": "Edit distance between two strings",
+   "tags": [
+    "algorithm"
+   ]
+  },
+  {
+   "url": "linear-programming.html",
+   "title": "Linear Programming",
+   "desc": "Solve a linear programme typed as text or filled in as a table, with the feasible region drawn for two variables.",
+   "short": "LP solver with the feasible region",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "loan-calculator.html",
+   "title": "Loan Calculator",
+   "desc": "Monthly payment, total interest and the month-by-month schedule for any loan.",
+   "short": "Loan payment, interest and schedule",
+   "tags": [
+    "finance"
+   ]
+  },
+  {
+   "url": "lsystem.html",
+   "title": "L-System Grower",
+   "desc": "L-systems: rewrite rules drawn as ferns, trees and dragon curves.",
+   "short": "L-system rules drawn as plants",
+   "tags": [
+    "generative",
+    "maths"
+   ]
+  },
+  {
+   "url": "markdown-editor.html",
+   "title": "Markdown Editor",
+   "desc": "Markdown editor with a live preview: CommonMark with tables, strikethrough and links found in plain text.",
+   "short": "Markdown with a live split preview",
+   "tags": [
+    "tool",
+    "dev"
+   ]
+  },
+  {
+   "url": "matrices.html",
+   "title": "Matrices",
+   "desc": "Determinant, inverse, eigenvalues and linear systems for matrices up to 5×5.",
+   "short": "Matrix operations up to 5×5",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "morse-code.html",
+   "title": "Morse Code",
+   "desc": "Text to Morse and back, with audio playback.",
+   "short": "Text to Morse and back",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "noise-machine.html",
+   "title": "Noise Machine",
+   "desc": "Six noise colours, ten synthesised ambient sounds and a sleep timer.",
+   "short": "Noise colours and ambient beds",
+   "tags": [
+    "tool",
+    "audio"
+   ]
+  },
+  {
+   "url": "noise.html",
+   "title": "Noise Field",
+   "desc": "Animated fractal value noise: FBM, turbulence and ridged, in six palettes.",
+   "short": "Animated fractal value noise",
+   "tags": [
+    "tool",
+    "generative"
+   ]
+  },
+  {
+   "url": "wave-function-collapse.html",
+   "title": "Wave Function Collapse",
+   "desc": "Grow a texture from a small sample bitmap, or a map from a set of road and river tiles, and watch it collapse one cell at a time.",
+   "short": "Textures and maps from a sample",
+   "tags": [
+    "tool",
+    "generative"
+   ]
+  },
+  {
+   "url": "notes.html",
+   "title": "Notes",
+   "desc": "Markdown notes saved in the desktop filesystem, with live preview.",
+   "short": "Notes in the desktop's own filesystem",
+   "tags": [
+    "system"
+   ],
+   "group": "system",
+   "osOnly": true
+  },
+  {
+   "url": "numerical-methods.html",
+   "title": "Numerical Methods",
+   "desc": "Newton-Raphson, bisection and fixed-point iteration, plus the trapezium and Simpson rules.",
+   "short": "Newton-Raphson, bisection, Simpson's rule",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "palette-extract.html",
+   "title": "Palette Extractor",
+   "desc": "Dominant colours of an image by median-cut, as swatches or CSS.",
+   "short": "Dominant colours of an image",
+   "tags": [
+    "tool",
+    "colour",
+    "image"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "password.html",
+   "title": "Password Generator",
+   "desc": "Random passwords from chosen character sets, with entropy shown.",
+   "short": "Random passwords with entropy",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "two-factor.html",
+   "title": "2FA Codes",
+   "desc": "Two-factor codes from an otpauth link, a secret or a QR code, with a countdown, and new secrets with their QR code.",
+   "short": "TOTP and HOTP codes",
+   "tags": [
+    "tool",
+    "encoding"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "pgp.html",
+   "title": "PGP",
+   "desc": "Make an OpenPGP key pair, then encrypt, decrypt, sign and verify messages and files with it.",
+   "short": "OpenPGP keys, encryption and signatures",
+   "tags": [
+    "tool",
+    "encoding"
+   ]
+  },
+  {
+   "url": "encrypt-file.html",
+   "title": "Encrypt a File",
+   "desc": "Lock a file with a passphrase or age keys, or open a .age file. Works with the age command-line tool.",
+   "short": "age encryption, passphrase or keys",
+   "tags": [
+    "tool",
+    "encoding"
+   ]
+  },
+  {
+   "url": "split-secret.html",
+   "title": "Split a Secret",
+   "desc": "Split a secret into shares so that any K of them rebuild it, and fewer give nothing away.",
+   "short": "Shamir's secret sharing, K of N",
+   "tags": [
+    "tool",
+    "encoding"
+   ]
+  },
+  {
+   "url": "certificate-decoder.html",
+   "title": "Certificate Decoder",
+   "desc": "Read an X.509 certificate, chain or CSR: names, dates, key, fingerprints and every extension.",
+   "short": "X.509 certificates, chains and CSRs",
+   "tags": [
+    "tool",
+    "dev"
+   ]
+  },
+  {
+   "url": "pixel-editor.html",
+   "title": "Pixel Editor",
+   "desc": "Paint, erase and bucket-fill a small grid, then export a PNG.",
+   "short": "Pixel grid, exported as PNG",
+   "tags": [
+    "tool",
+    "image"
+   ]
+  },
+  {
+   "url": "sketch-pad.html",
+   "title": "Sketch Pad",
+   "desc": "Pressure-sensitive drawing for pen, finger or mouse, with smoothing and thinning, saved as SVG or PNG.",
+   "short": "Drawing with pressure",
+   "tags": [
+    "tool",
+    "image"
+   ]
+  },
+  {
+   "url": "prime-checker.html",
+   "title": "Prime Checker",
+   "desc": "Primality test, factorisation and nearby primes.",
+   "short": "Primality, factors and nearby primes",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "qr-code.html",
+   "title": "QR Generator",
+   "desc": "QR codes for any text or link: versions 1 to 40, four error correction levels, PNG or SVG.",
+   "short": "QR codes, PNG or SVG",
+   "tags": [
+    "tool",
+    "encoding"
+   ]
+  },
+  {
+   "url": "radio.html",
+   "title": "Radio",
+   "desc": "Live radio stations and the site's own, grouped by genre.",
+   "short": "Live stations and the site's own",
+   "tags": [
+    "tool",
+    "audio"
+   ]
+  },
+  {
+   "url": "reaction-diffusion.html",
+   "title": "Reaction Diffusion",
+   "desc": "Reaction-diffusion patterns set by feed and kill rates.",
+   "short": "Patterns from feed and kill rates",
+   "tags": [
+    "simulation",
+    "generative"
+   ]
+  },
+  {
+   "url": "regex.html",
+   "title": "Regex",
+   "desc": "Test regular expressions with live match highlighting.",
+   "short": "Regular expressions with live matches",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "sandpile.html",
+   "title": "Sandpile",
+   "desc": "The abelian sandpile: grains topple into a fractal pattern.",
+   "short": "Grains topple into a fractal",
+   "tags": [
+    "simulation",
+    "maths"
+   ]
+  },
+  {
+   "url": "satellites.html",
+   "title": "Satellite Tracker",
+   "desc": "The ISS, Tiangong, Hubble and the newest Starlink train on a world map, and when they next pass over you.",
+   "short": "ISS passes and live ground tracks",
+   "tags": [
+    "tool",
+    "science"
+   ]
+  },
+  {
+   "url": "screenshot.html",
+   "title": "Screenshot",
+   "desc": "Screenshot the desktop or one window, saved to Pictures.",
+   "short": "Screenshot the desktop or a window",
+   "tags": [
+    "system"
+   ],
+   "group": "system",
+   "osOnly": true
+  },
+  {
+   "url": "sequencer.html",
+   "title": "Sequencer",
+   "desc": "A 16-step drum machine with six synthesised voices.",
+   "short": "16-step drum machine",
+   "tags": [
+    "audio",
+    "music"
+   ]
+  },
+  {
+   "url": "sfx-maker.html",
+   "title": "SFX Maker",
+   "desc": "Game sound effects from presets and sliders: pickups, lasers, explosions and jumps, saved as WAV or as settings JSON.",
+   "short": "Retro game sound effects",
+   "tags": [
+    "tool",
+    "audio"
+   ]
+  },
+  {
+   "url": "filter-designer.html",
+   "title": "Filter Designer",
+   "desc": "Design low-pass, high-pass, band-pass, notch and peak filters, see their Bode plots and coefficients, and hear them on noise or a file.",
+   "short": "IIR and FIR filters with Bode plots",
+   "tags": [
+    "tool",
+    "audio",
+    "maths"
+   ]
+  },
+  {
+   "url": "sequences.html",
+   "title": "Sequences",
+   "desc": "Arithmetic and geometric sequences, sums, and binomial expansions.",
+   "short": "Arithmetic and geometric sequences and sums",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "settings.html",
+   "title": "Settings",
+   "desc": "SayerOS settings: appearance, motion, sound, storage and reset.",
+   "short": "SayerOS settings",
+   "tags": [
+    "system"
+   ],
+   "group": "system",
+   "osOnly": true
+  },
+  {
+   "url": "slime-mould.html",
+   "title": "Slime Mould",
+   "desc": "Physarum simulation: a million agents form trail networks, with food and walls.",
+   "short": "A million agents laying trails",
+   "tags": [
+    "simulation"
+   ]
+  },
+  {
+   "url": "statistics.html",
+   "title": "Statistics",
+   "desc": "Summary statistics, outliers, box plot and regression for a list of numbers.",
+   "short": "Summary stats and a box plot",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "subnet-calculator.html",
+   "title": "Subnet Calculator",
+   "desc": "Network, broadcast, host range and mask for any IPv4 address and prefix.",
+   "short": "Network, broadcast and range for IPv4",
+   "tags": [
+    "dev"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "svg-path.html",
+   "title": "SVG Path Editor",
+   "desc": "Edit an SVG path by dragging its points or its numbers: every command, arcs too, scale, move, rotate, relative or absolute, optimise and reverse.",
+   "short": "Draw and edit SVG paths",
+   "tags": [
+    "dev"
+   ]
+  },
+  {
+   "url": "svg-optimiser.html",
+   "title": "SVG Optimiser",
+   "desc": "Shrink an SVG file: editor leftovers stripped, paths and numbers shortened, the result shown beside the original.",
+   "short": "Shrink SVG files",
+   "tags": [
+    "tool",
+    "dev",
+    "image"
+   ]
+  },
+  {
+   "url": "model-optimiser.html",
+   "title": "3D Model Optimiser",
+   "desc": "Open a .glb or .gltf to see what is in it, then weld, simplify, shrink its textures and compress it, with a before and after preview.",
+   "short": "Shrink glTF models",
+   "tags": [
+    "tool",
+    "dev"
+   ]
+  },
+  {
+   "url": "tasks.html",
+   "title": "Task Manager",
+   "desc": "Running windows, what they cost, and a way to close them.",
+   "short": "Running windows and their cost",
+   "tags": [
+    "system"
+   ],
+   "group": "system",
+   "osOnly": true
+  },
+  {
+   "url": "terminal.html",
+   "title": "Terminal",
+   "desc": "A shell with pipes and globs, plus a real Linux VM.",
+   "short": "Shell with pipes and globs",
+   "tags": [
+    "tool",
+    "dev"
+   ]
+  },
+  {
+   "url": "timer.html",
+   "title": "Timer",
+   "desc": "A countdown with an alarm, and a stopwatch with laps you can copy out.",
+   "short": "Countdown and stopwatch with laps",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "timestamp.html",
+   "title": "Timestamp",
+   "desc": "Unix epoch time to readable dates and back, across timezones.",
+   "short": "Epoch time to dates and back",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "triangle-solver.html",
+   "title": "Triangle Solver",
+   "desc": "Solve a triangle from three values, drawn to scale, including ambiguous cases.",
+   "short": "Solve triangles from three values",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "unit-converter.html",
+   "title": "Unit Converter",
+   "desc": "Length, mass, temperature, speed and volume, metric and imperial.",
+   "short": "Length, mass, temperature, speed and volume",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "uuid-generator.html",
+   "title": "UUID Generator",
+   "desc": "Random v4, time-ordered v7, or the nil UUID, in batches, with copy all.",
+   "short": "Random v4, time-ordered v7",
+   "tags": [
+    "tool"
+   ],
+   "group": "utility"
+  },
+  {
+   "url": "vectors.html",
+   "title": "Vectors",
+   "desc": "Dot and cross products, magnitude, unit vectors, angles, projections and the triple product.",
+   "short": "Dot, cross, angles and projections",
+   "tags": [
+    "tool",
+    "maths"
+   ],
+   "group": "maths"
+  },
+  {
+   "url": "viewer.html",
+   "title": "Image Viewer",
+   "desc": "Image viewer for the desktop filesystem, with zoom, pan and folder browsing.",
+   "short": "Image viewer with zoom and pan",
+   "tags": [
+    "system"
+   ],
+   "group": "system",
+   "osOnly": true
+  },
+  {
+   "url": "waveform.html",
+   "title": "Waveform",
+   "desc": "An oscilloscope and frequency analyser fed by your mic or a test signal.",
+   "short": "An oscilloscope fed by your mic",
+   "tags": [
+    "tool",
+    "audio"
+   ]
+  },
+  {
+   "url": "message-mock.html",
+   "title": "Message Mock",
+   "desc": "Chat screenshots with profiles, replies, reactions, four themes and PNG export.",
+   "short": "Chat screenshot mockups",
+   "tags": [
+    "tool",
+    "image"
+   ]
+  },
+  {
+   "url": "action-mock.html",
+   "title": "Action Mock",
+   "desc": "Discord right-click menus with your own text, colours and cursor, saved as a GIF or PNG.",
+   "short": "Right-click menu memes",
+   "tags": [
+    "tool",
+    "image"
+   ]
+  }
+ ],
+ "site": [
+  "404.html",
+  "about.html",
+  "achievement-chains.html",
+  "achievements.html",
+  "arcade.html",
+  "archive.html",
+  "feedback.html",
+  "games.html",
+  "guestbook.html",
+  "index.html",
+  "labs.html",
+  "links.html",
+  "lore.html",
+  "map.html",
+  "network.html",
+  "notes.html",
+  "projects.html",
+  "secret-achievements.html",
+  "tools.html",
+  "updates.html"
+ ],
+ "cut": [
+  "441.html",
+  "arkanoid-evolution.html",
+  "assembly.html",
+  "awareness.html",
+  "broken-mirror.html",
+  "buried-1.html",
+  "buried-2.html",
+  "buried-3.html",
+  "buried-4.html",
+  "buried-5.html",
+  "buried-6.html",
+  "buried-7.html",
+  "cipher-master.html",
+  "countdown.html",
+  "depth-0.html",
+  "depth-1.html",
+  "depth-2.html",
+  "depth-3.html",
+  "depth-4.html",
+  "dice-roller.html",
+  "dissolution.html",
+  "draft.html",
+  "drift.html",
+  "echo-chamber.html",
+  "echo-problem.html",
+  "enter.html",
+  "escaped.html",
+  "exit.html",
+  "frogger-gauntlet.html",
+  "ghost-session.html",
+  "grandmaster.html",
+  "hyper-snake.html",
+  "impossible.html",
+  "markov.html",
+  "maze.html",
+  "membrane.html",
+  "mirror.html",
+  "node-7.html",
+  "not_found.html",
+  "observer.html",
+  "oracle.html",
+  "origin.html",
+  "paradox.html",
+  "pareidolia.html",
+  "procedural.html",
+  "profile.html",
+  "prophecy.html",
+  "puzzle-entrance.html",
+  "quarantine.html",
+  "records.html",
+  "recursive-archive.html",
+  "retro-complete.html",
+  "sandbox.html",
+  "scream.html",
+  "sector-map.html",
+  "sequence-gap.html",
+  "signal-fisher.html",
+  "signal-harvest.html",
+  "signal-master.html",
+  "signal-maze.html",
+  "signal.html",
+  "silence.html",
+  "the-gap.html",
+  "the-resolution.html",
+  "the-room.html",
+  "transmissions.html",
+  "tunnel.html",
+  "underground.html",
+  "void-core.html",
+  "void-tetris.html",
+  "air-hockey.html",
+  "arena-assault.html",
+  "asteroids.html",
+  "bejeweled.html",
+  "bomberman.html",
+  "breakout.html",
+  "centipede.html",
+  "endless-runner.html",
+  "flappy-bird.html",
+  "frogger.html",
+  "joust.html",
+  "lunar-lander.html",
+  "mini-golf.html",
+  "missile-command.html",
+  "pong.html",
+  "space-invaders.html",
+  "tempest.html",
+  "territory-capture.html",
+  "snake.html",
+  "tetris.html",
+  "2048.html",
+  "light-cycles.html",
+  "rhythm.html",
+  "circuitverse.html",
+  "nand2tetris.html"
+ ],
+ "fix": [
+  "2048-variants.html",
+  "music.html",
+  "simon.html",
+  "void.html"
+ ]
+}

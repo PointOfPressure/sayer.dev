@@ -1,0 +1,140 @@
+<!--
+title: File Signatures · sayer
+desc: Identify a file from its contents, not its name: 186 formats by their signatures, and code, configs and other text by a trained model.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/vendor/file-type/file-type.min.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>File Signatures</h1>
+        <p>Two readings, neither of which looks at the name. The signature check reads the bytes a format starts with. The model reads the start and end of the file and knows 200 more types, text ones included, where there is no signature to find.</p>
+        <p>Signatures: <a href="https://github.com/sindresorhus/file-type" target="_blank" rel="noopener">file-type</a> by Sindre Sorhus, MIT licence. Model: <a href="https://github.com/google/magika" target="_blank" rel="noopener">Magika</a> by Google, Apache licence 2.0.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div id="drop" class="fs-drop">
+          <p>Drop a file here, or click to choose one</p>
+          <input id="file" type="file" style="display:none" />
+        </div>
+        <div id="result"></div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label" for="search">Formats</label>
+        <input id="search" class="t-field" placeholder="Filter by extension or type" autocomplete="off" />
+        <div id="table" class="fs-table"></div>
+      </div>
+    </div>
+
+<style>
+  .fs-drop { border-radius: 16px; padding: 34px 20px; text-align: center; color: var(--text-2); cursor: pointer;
+             background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+  .fs-drop:hover, .fs-drop.over { background-color: rgba(255,255,255,.09); }
+  .fs-drop p { margin: 0; }
+  #result:not(:empty) { margin-top: 14px; display: grid; gap: 10px; }
+  .fs-hit { padding: 14px 16px; border-radius: 12px; background: rgba(255,255,255,.07); }
+  .fs-hit b { font-size: 17px; font-weight: 600; margin-right: 10px; }
+  .fs-kind { display: block; font-size: 11px; letter-spacing: .13em; text-transform: uppercase; margin-bottom: 6px; }
+  .fs-file { font-size: 13px; }
+  .fs-table { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; max-height: 340px; overflow: auto; }
+  .fs-ext { padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.07); font-size: 12.5px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var FT = window.FileType;
+  var esc = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+
+  function toHex(bytes) {
+    return Array.from(bytes).map(function (b) { return b.toString(16).padStart(2, "0"); }).join(" ").toUpperCase();
+  }
+  function size(n) {
+    return n < 1024 ? n + " bytes" : n < 1048576 ? (n / 1024).toFixed(1) + " kB" : (n / 1048576).toFixed(1) + " MB";
+  }
+
+  var drop = document.getElementById("drop");
+  var fileInput = document.getElementById("file");
+  var result = document.getElementById("result");
+
+  /* Magika and its TensorFlow.js runtime come in on the first file, not
+     with the page */
+  var M = "/assets/js/vendor/magika/", magika = null, seq = 0;
+  function model() {
+    if (!magika) {
+      magika = Promise.all([
+        import(M + "magika.min.mjs").then(function (m) {
+          return m.Magika.create({ modelURL: M + "model/model.json", modelConfigURL: M + "model/config.min.json" });
+        }),
+        fetch(M + "kb.json").then(function (r) { return r.json(); })
+      ]);
+      magika.catch(function () { magika = null; });
+    }
+    return magika;
+  }
+  /* the model only reads the two ends, so a big file is cut down to them */
+  function sample(file) {
+    var CAP = 16 * 1048576, END = 65536;
+    if (file.size <= CAP) { return file.arrayBuffer(); }
+    return new Blob([file.slice(0, END), file.slice(file.size - END)]).arrayBuffer();
+  }
+  function modelCard(html) { return '<div class="fs-hit" id="fsModel"><span class="fs-kind">Model</span>' + html + "</div>"; }
+
+  function handleFile(file) {
+    if (!file) { return; }
+    var my = ++seq;
+    Promise.all([FT.fileTypeFromBlob(file), file.slice(0, 64).arrayBuffer()]).then(function (r) {
+      var type = r[0], head = new Uint8Array(r[1]);
+      result.innerHTML =
+        '<div class="fs-hit"><span class="fs-kind">Signature</span>' + (type ? "<b>." + esc(type.ext) + "</b>" + esc(type.mime) : "<b>None</b>No signature it knows. Text has none, so text files land here.") + "</div>" +
+        modelCard("<b>Reading</b>") +
+        '<p class="fs-file">' + esc(file.name) + ", " + size(file.size) + "</p>" +
+        '<div class="t-out"><span class="v t-mono" style="word-break:break-all">' + toHex(head) + "</span></div>";
+      return Promise.all([model(), sample(file)]).then(function (x) {
+        return x[0][0].identifyBytes(new Uint8Array(x[1])).then(function (res) {
+          if (my !== seq) { return; }
+          var p = res.prediction, label = p.output.label, info = x[0][1][label] || {};
+          var bits = [info.m, info.g, Math.round(p.score * 100) + "% sure"].filter(Boolean);
+          document.getElementById("fsModel").outerHTML = modelCard(
+            "<b>" + esc(info.d || label) + "</b>" + esc(bits.join(" · ")) +
+            (info.e && info.e.length ? '<br><span class="t-mono" style="font-size:12.5px">.' + info.e.map(esc).join(" .") + "</span>" : ""));
+        });
+      }).catch(function (e) {
+        var el = document.getElementById("fsModel");
+        if (el && my === seq) { el.outerHTML = modelCard("<b>No reading</b>" + esc(e.message || e)); }
+      });
+    }, function (e) {
+      result.innerHTML = '<p class="t-err">' + esc(e.message || e) + "</p>";
+    });
+  }
+
+  drop.addEventListener("click", function () { fileInput.click(); });
+  fileInput.addEventListener("change", function () { handleFile(fileInput.files[0]); });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function (e) {
+    if (e.dataTransfer.files.length) { handleFile(e.dataTransfer.files[0]); }
+  });
+
+  /* extensions and types are two separate lists in file-type, so the filter
+     reads both and the chips show the extensions */
+  var EXTS = Array.from(FT.supportedExtensions).sort(), MIMES = Array.from(FT.supportedMimeTypes);
+  var table = document.getElementById("table");
+  function renderTable(filter) {
+    filter = (filter || "").toLowerCase().replace(/^\./, "");
+    var hits = EXTS.filter(function (x) {
+      return !filter || x.indexOf(filter) >= 0 ||
+        MIMES.some(function (m) { return m.indexOf(filter) >= 0 && m.indexOf(x) >= 0; });
+    });
+    table.innerHTML = hits.map(function (x) { return '<span class="fs-ext">.' + esc(x) + "</span>"; }).join("");
+  }
+  document.getElementById("search").addEventListener("input", Tool.debounce(function (e) { renderTable(e.target.value); }, 80));
+  renderTable("");
+})();
+</script>

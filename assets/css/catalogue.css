@@ -1,0 +1,184 @@
+/* ---------- the library ----------
+   Apps and its sections: All, Games, Tools, Chaos, Maths, Utilities and the
+   DOS shelf. One look for all of them: a row of tabs, then tiles.
+
+   A tile is an icon and a name, and nothing else until you stop on it. The
+   indexes used to carry a line of prose per page, and a hundred and forty
+   lines of prose is a page you read rather than one you scan. What a page is
+   comes up in a card under the tile after a short pause on hover, so it is
+   there when asked for and out of the way otherwise. A phone has no hover,
+   so there the short line sits under the name.
+
+   Proportions are apple.com's store grid: cards on an 18 to 20 radius,
+   20-ish gutters, 600 weight titles tracked in, one surface step above the
+   black and a hairline, no shadows on the cards.
+
+   Loaded by the library pages only. */
+
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- the tabs ---------- */
+.lib-head { padding-top: clamp(22px, 3vw, 36px); }
+.lib-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+            margin-inline: -4px; padding: 4px; }
+.lib-tabs::-webkit-scrollbar { display: none; }
+.lib-tabs a { flex: none; padding: 9px 17px; border-radius: var(--r-pill);
+              font-size: 14.5px; font-weight: 500; letter-spacing: -0.01em;
+              color: var(--text-2); text-decoration: none;
+              background-color: var(--mat); border: 1px solid var(--mat-edge); }
+.lib-tabs a:hover { color: var(--text); background-color: var(--mat-hover); }
+.lib-tabs a.on { color: #000; background-color: #f5f5f7; border-color: #f5f5f7; font-weight: 600; }
+.lib-tabs a:focus-visible { outline: 2px solid #f5f5f7; outline-offset: 2px; }
+
+/* a fact the section has to say (the maths conventions, the privacy line) */
+.lib-note { margin: 16px 0 0; max-width: 72ch; font-size: 14px; line-height: 1.55;
+            color: var(--text-2); }
+
+/* ---------- the search on the front of Apps ---------- */
+.lib-search { display: flex; align-items: center; gap: 11px; width: min(100%, 560px);
+              height: 48px; margin-top: 22px; padding: 0 16px 0 18px; cursor: pointer;
+              border-radius: var(--r-pill); font: inherit; font-size: 15px; color: var(--text-2);
+              background-color: var(--mat); border: 1px solid var(--mat-edge); text-align: left; }
+.lib-search:hover { color: var(--text); background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+.lib-search span { flex: 1; }
+.lib-search kbd { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 7px;
+                  background-color: rgba(255,255,255,.06); color: var(--text-2); }
+@media (hover: none) { .lib-search kbd { display: none; } }
+
+/* ---------- a section ---------- */
+.lib-sec { padding-top: clamp(30px, 4vw, 44px); }
+.lib-head + .lib-sec, .lib-note + .lib-sec { padding-top: clamp(24px, 3vw, 32px); }
+.lib-sh { display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+          margin-bottom: 14px; }
+.lib-sh h2 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.025em; color: var(--text); }
+.lib-sh a { font-size: 14px; color: var(--text-2); text-decoration: none; white-space: nowrap; }
+.lib-sh a::after { content: " \203A"; }
+.lib-sh a:hover { color: var(--text); }
+/* a link to a section lands under the sticky bar, not behind it */
+.lib-sec[id] { scroll-margin-top: calc(76px + env(safe-area-inset-top)); }
+
+/* ---------- the grid ----------
+   Fixed column counts rather than auto-fill: auto-fill wide enough to hold a
+   name drops a phone to one column. Two on a phone, then as many as fit, up
+   to six on the library's 1680 width. */
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 560px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 860px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } }
+@media (min-width: 1180px) { .tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1440px) { .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+/* ---------- a tile ---------- */
+.tile { position: relative; display: flex; align-items: center; gap: 12px;
+        min-height: 60px; padding: 13px 16px; border-radius: var(--r-md);
+        text-decoration: none; color: var(--text);
+        background-color: var(--mat); border: 1px solid var(--mat-edge); }
+.tile:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+.tile:focus-visible { outline: 2px solid #f5f5f7; outline-offset: 2px; }
+.tile > svg.pi { font-size: 20px; width: 20px; height: 20px; color: var(--text-2); }
+.tile:hover > svg.pi { color: var(--text); }
+.tile-t { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tile-t b { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25;
+            overflow-wrap: anywhere; }
+/* the short line, for a phone only: with a pointer the card below says it */
+.tile-t i { display: none; font-style: normal; font-size: 12.5px; line-height: 1.35;
+            color: var(--text-3); overflow-wrap: anywhere; }
+@media (hover: none) { .tile-t i { display: block; } }
+
+/* The featured row: the same tile, bigger, icon above the name. Size is the
+   whole of the difference, so nothing else needs saying about them. */
+.tiles-lg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) { .tiles-lg { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .tiles-lg { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1360px) { .tiles-lg { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.tile-lg { flex-direction: column; align-items: flex-start; justify-content: space-between;
+           gap: 18px; min-height: 136px; padding: 18px 18px 16px; border-radius: var(--r-lg); }
+.tile-lg > svg.pi { font-size: 28px; width: 28px; height: 28px; }
+.tile-lg .tile-t b { font-size: 17px; }
+
+/* ---------- the card on hover ----------
+   Under the tile, as wide as it, over whatever is below. It waits 450ms
+   before it shows, so a pointer passing over a row lights nothing, and it
+   goes at once when the pointer leaves. Keyboard focus shows it straight
+   away. pointer-events none, so it never sits between the pointer and the
+   tile underneath it. */
+.peek { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 30;
+        display: flex; flex-direction: column; gap: 6px;
+        padding: 12px 14px; border-radius: 14px;
+        font-size: 13.5px; line-height: 1.45; font-weight: 400; letter-spacing: -0.005em;
+        color: var(--text-2); background-color: #141416;
+        border: 1px solid rgba(255,255,255,0.10); box-shadow: 0 18px 40px rgba(0,0,0,0.6);
+        opacity: 0; visibility: hidden; transform: translateY(-4px); pointer-events: none;
+        transition: opacity .12s ease, transform .12s ease, visibility 0s linear .12s; }
+.peek-p { font-style: normal; font-size: 12px; color: var(--text-3);
+          font-variant-numeric: tabular-nums; }
+.peek-p:empty { display: none; }
+.tile:hover .peek {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity .18s ease .45s, transform .18s ease .45s, visibility 0s linear .45s;
+}
+.tile:focus-visible .peek { opacity: 1; visibility: visible; transform: none; transition: none; }
+.tile:hover, .tile:focus-visible { z-index: 31; }
+@media (hover: none) { .peek { display: none; } }
+
+/* ---------- the sections, on the front of Apps ---------- */
+.secs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 700px) { .secs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } }
+@media (min-width: 1100px) { .secs { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.sec-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+            min-height: 120px; padding: 18px; border-radius: var(--r-lg);
+            text-decoration: none; color: var(--text);
+            background-color: var(--mat); border: 1px solid var(--mat-edge); }
+.sec-tile:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+.sec-tile:focus-visible { outline: 2px solid #f5f5f7; outline-offset: 2px; }
+.sec-tile > svg.pi { font-size: 26px; width: 26px; height: 26px; color: var(--text-2);
+                     margin-bottom: auto; }
+.sec-tile b { margin-top: 18px; font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
+.sec-tile span { font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+
+
+  .tile, .tile > svg.pi, .sec-tile, .lib-tabs a, .lib-search {
+    transition: color .15s var(--ease), background-color .15s var(--ease),
+                border-color .15s var(--ease);
+  }
+
+
+/* ---------- a phone ----------
+   Two rows run off the side of the screen instead of wrapping: the tabs, and
+   the featured shelf, which is the App Store's own answer to a row of big
+   cards on a narrow screen. Both bleed to the screen's edge, so what is cut
+   off reads as more to swipe to rather than as a box that clipped, and both
+   snap. The shell's 10px gutter is undone for them and put back as padding. */
+@media (max-width: 699px) {
+  .lib-tabs, .tiles-lg {
+    margin-inline: calc(-10px - env(safe-area-inset-left)) calc(-10px - env(safe-area-inset-right));
+    padding-inline: calc(10px + env(safe-area-inset-left)) calc(10px + env(safe-area-inset-right));
+    scroll-padding-inline: calc(10px + env(safe-area-inset-left));
+    overscroll-behavior-x: contain;
+  }
+  .lib-tabs a { padding: 8px 15px; font-size: 14px; }
+  .tiles-lg { display: grid; grid-auto-flow: column; grid-template-columns: none;
+              grid-auto-columns: 40%; overflow-x: auto; scroll-snap-type: x mandatory;
+              scrollbar-width: none; padding-block: 2px; }
+  .tiles-lg::-webkit-scrollbar { display: none; }
+  .tile-lg { scroll-snap-align: start; min-height: 0; gap: 14px; padding: 15px 15px 14px; }
+  .tile-lg > svg.pi { font-size: 24px; width: 24px; height: 24px; }
+  .tile-lg .tile-t b { font-size: 15.5px; }
+  .lib-sh h2 { font-size: 20px; }
+  .lib-sec { padding-top: 28px; }
+  .sec-tile { min-height: 104px; padding: 15px; }
+  .sec-tile > svg.pi { font-size: 23px; width: 23px; height: 23px; }
+  .sec-tile b { margin-top: 14px; font-size: 15px; }
+  .tile { min-height: 54px; padding: 11px 13px; gap: 10px; }
+  .tile > svg.pi { font-size: 18px; width: 18px; height: 18px; }
+  .tile-t b { font-size: 14.5px; }
+}
+
+/* continuous corners where the engine draws them; see the note in site.css */
+@supports (corner-shape: squircle) {
+  .tile, .tile-lg, .sec-tile, .peek { corner-shape: squircle; }
+  .tile { border-radius: 24px; }
+  .tile-lg, .sec-tile { border-radius: 32px; }
+  .peek { border-radius: 22px; }
+}

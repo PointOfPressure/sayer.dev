@@ -1,0 +1,2505 @@
+<!--
+title: Attractors · sayer
+desc: Strange attractors in 2D and 3D, plotted from millions of iterations.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Attractors</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" tabindex="0"
+              aria-label="The attractor. Drag to turn or pan, scroll or pinch to zoom. When focused: arrow keys, plus, minus, and 0 to reset."></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="playBtn" type="button">Pause</button>
+      <button class="btn" id="turnBtn" type="button">Stop turning</button>
+      <button class="btn" id="randBtn" type="button">Random numbers</button>
+      <button class="btn" id="resetBtn" type="button">Back to default</button>
+      <button class="btn" id="frameBtn" type="button">Refit</button>
+      <button class="btn" id="pngBtn" type="button">Save image</button>
+
+      <label class="at-sel">Colour
+        <select id="palette">
+          <option value="0">Ember</option>
+          <option value="1">Ice</option>
+          <option value="2">Bone</option>
+        </select>
+      </label>
+      <label class="at-sel">Shade by
+        <select id="colmode">
+          <option value="0">Density</option>
+          <option value="1">Speed</option>
+          <option value="2" id="depthOpt">Depth</option>
+        </select>
+      </label>
+
+      <div class="at-row" id="systems"></div>
+
+      <div class="at-panel">
+        <span class="at-h">The numbers</span>
+        <p class="at-cap" id="formula"></p>
+        <div class="at-grid" id="params"></div>
+        <div id="coord"></div>
+      </div>
+
+      <details class="at-more" id="more">
+        <summary>Look, turn and detail<span class="at-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="at-more-in">
+          <div class="at-sec">
+            <span class="at-h">Tone and motion</span>
+            <div class="at-grid" id="knobs"></div>
+          </div>
+          <div class="at-sec">
+            <span class="at-h">Detail</span>
+            <label class="at-sel at-wide">Points per frame
+              <select id="detail">
+                <option value="-1">Automatic</option>
+                <option value="0">Most</option>
+                <option value="1">Many</option>
+                <option value="3">Fewer</option>
+                <option value="5">Fewest</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </details>
+
+      <p class="at-note" id="note" hidden></p>
+    </div>
+    <div class="g-keys">Drag to turn, or to pan a flat shape &middot; scroll or pinch to zoom &middot; drag a number to change it &middot; arrow keys when focused, <kbd>0</kbd> resets the view &middot; <kbd>F</kbd> fullscreen</div>
+
+<style>
+  /* Same reasoning as the slime and reaction pages: 640px is a game board, and
+     a cloud of a few million points only resolves into filaments at size. The
+     stage keeps its lit top edge and drops the 60px black-on-black shadow that
+     Firefox re-rasterises on every one of the sixty repaints a second this
+     canvas asks for. Size is the frame now, .g-bleed having taken the 1040px
+     cap and the 40px of mat it left down each side with it. */
+  .g-stage canvas { touch-action: none; cursor: grab; }
+  .g-stage canvas:active { cursor: grabbing; }
+  .g-stage { box-shadow: inset 0 1px 0 var(--mat-lip); }
+
+  .at-sel { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); }
+  .at-sel select { padding: 10px 34px 10px 13px; font-size: 13.5px; border-radius: var(--r-sm); }
+  .at-sel.at-wide { width: 100%; }
+  .at-sel.at-wide select { flex: 1; min-width: 0; }
+  .at-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; }
+  .at-grid { width: 100%; display: grid; gap: 12px 24px; min-width: 0;
+             grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); }
+  /* Capped, because Thomas and Halvorsen have one number each and a lone
+     slider stretched across a thousand pixel panel reads as a progress bar
+     rather than as a control. */
+  .at-s { display: grid; gap: 1px; min-width: 0; max-width: 460px; }
+  .at-l { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+          font-size: 12px; color: var(--text-2); }
+  .at-v { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .btn.at-mini { padding: 9px 16px; font-size: 13px; }
+  /* the chosen system borrows the primary button's solid, so which formula is
+     running is readable without a second row of state */
+  .btn.at-on { background-color: #f5f5f7; color: #000; border-color: transparent; box-shadow: none; }
+  .btn.at-on:hover { background-color: #ffffff; border-color: transparent; }
+  .at-note { width: 100%; margin: 4px 0 0; font-size: 13px; color: var(--text-3); line-height: 1.6; }
+
+  /* The formula and its sliders are the page's second object and earn a panel.
+     Same material as .t-panel, and min-width:0 so nothing inside can push the
+     grid wider than the screen. */
+  .at-panel { width: 100%; min-width: 0; border-radius: var(--r-lg); padding: 18px;
+              background-color: var(--mat); border: 1px solid var(--mat-edge);
+              box-shadow: inset 0 1px 0 var(--mat-lip);
+              display: grid; gap: 12px; }
+  .at-h { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .at-cap { margin: 0; font-size: 12.5px; color: var(--text-3); line-height: 1.7; max-width: 68ch; }
+  /* The recurrence itself, set in the mono face the rest of the site uses for
+     anything you could type back in. It wraps rather than scrolls, because a
+     two line formula that needs a sideways drag on a phone is worse than one
+     that takes four lines. */
+  #formula { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+             color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+  #coord .t-out { font-size: 12.5px; padding: 11px 13px; }
+
+  .at-more { width: 100%; margin-top: 2px; min-width: 0; }
+  .at-more summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+                     list-style: none; padding: 10px 2px; font-size: 13px; color: var(--text-2);
+                     transition: color .22s var(--ease); }
+  .at-more summary::-webkit-details-marker { display: none; }
+  .at-more summary:hover { color: var(--text); }
+  .at-chev { font-size: 10px; transition: transform .22s var(--ease); }
+  .at-more[open] .at-chev { transform: rotate(180deg); }
+  .at-more-in { display: grid; gap: 20px; padding: 4px 0 6px; min-width: 0; }
+  .at-sec { display: grid; gap: 9px; min-width: 0; }
+
+  /* [hidden] is one attribute selector and loses to any author rule that sets
+     display, which .btn and .at-sec both do. Without this a control the
+     machine cannot honour stays on screen taking presses that do nothing. */
+  .btn[hidden], .at-sel[hidden], .at-sec[hidden], .at-row[hidden], .at-s[hidden] { display: none; }
+</style>
+
+<script>
+/* Twelve recurrences, none longer than three lines, each iterated a few
+   million times a second with every single answer plotted.
+
+   Nothing here is drawn. The picture is a histogram: a float buffer the size
+   of the canvas, one additive point per iteration, and a tone map at the end.
+   That last part is the whole difference between the glowing filaments people
+   post and the grey smear a first attempt produces, because the counts in that
+   buffer span six orders of magnitude. A pixel on the dense core of a Clifford
+   attractor is hit a million times while one out on a thin outer arm is hit
+   twice, and any mapping that is linear in the count renders the first as
+   white, the second as black, and everything in between as neither.
+
+   So brightness follows log(1 + d) against a reference read off the image
+   itself: the mean count among the pixels that got anything at all, which is
+   the only exposure that survives moving between a Henon map that occupies a
+   thread and a Lorenz flow that fills the frame.
+
+   The arithmetic runs as transform feedback. One draw of a quarter of a
+   million points does two things at once: the vertex shader advances each
+   point one iteration and writes the new state straight back into a buffer for
+   the next draw, and the same shader projects it so the rasteriser adds it to
+   the histogram. Sixteen of those draws a frame is four million points, and
+   because the buffer is never cleared while nothing is moving, half a second
+   of standing still is already a hundred million points on one picture. */
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("c");
+  var noteEl = document.getElementById("note");
+  var statsHost = document.getElementById("stats");
+  var setPtStat = Shell.stat(statsHost, "Points");
+  var setRateStat = Shell.stat(statsHost, "Per second");
+  var setFpsStat = Shell.stat(statsHost, "FPS");
+
+  cv.style.aspectRatio = "3 / 2";
+
+  /* ---------------- the library ----------------
+     Every one of these was run and looked at rather than copied out of a list.
+     The `def` numbers are a configuration that produces a shape worth putting
+     on a page, not the first pair that produced something non-empty, and the
+     `rnd` ranges are drawn tight enough around the living region that the
+     curated random button lands on something most presses rather than one in
+     ten. `seed` is a point that is actually on the attractor at the default
+     numbers, which is what keeps the opening transient down to a few dozen
+     iterations instead of a few thousand.
+
+     `flow` splits the two kinds. A map is a rule for jumping from one point to
+     the next and the gaps are the point of it; a flow is a differential
+     equation, integrated here with fourth order Runge-Kutta at a step small
+     enough that consecutive points land within a pixel of each other and the
+     trace reads as a continuous ribbon. Euler was tried first and the Lorenz
+     wings visibly drifted outward over a few thousand steps, which for a
+     picture built out of a million overlaid orbits shows up as a blur.
+
+     `up` is the axis a three dimensional shape turns about, in its own
+     coordinates. The Lorenz wings, the Rossler band and the Aizawa urn all sit
+     around their z axis; Thomas and Halvorsen are symmetric under swapping x,
+     y and z, so their axis is the diagonal. The view stands that axis upright
+     before the yaw and pitch are applied, so a sideways drag and the idle turn
+     both spin the shape like a turntable, and a vertical drag looks at it from
+     higher or lower. Without it the yaw went round the world y axis whatever
+     the shape was, which for a Lorenz seen face on is a rotation in the plane
+     of the screen: the picture went round like a pinwheel and never showed its
+     depth. Pickover has no axis worth naming and keeps world y. */
+  var SYSTEMS = [
+    {
+      id: "clifford", name: "Clifford", flow: false, depth: false,
+      form: "x' = sin(a\u00b7y) + c\u00b7cos(a\u00b7x)\ny' = sin(b\u00b7x) + d\u00b7cos(b\u00b7y)",
+      p: [
+        { k: "a", min: -3, max: 3, step: 0.002, def: -1.4, rnd: [-2.6, 2.6] },
+        { k: "b", min: -3, max: 3, step: 0.002, def: 1.6, rnd: [-2.6, 2.6] },
+        { k: "c", min: -2.5, max: 2.5, step: 0.002, def: 1.0, rnd: [-2.0, 2.0] },
+        { k: "d", min: -2.5, max: 2.5, step: 0.002, def: 0.7, rnd: [-2.0, 2.0] }
+      ],
+      seed: [0, 0, 0], seedR: 2.5, bound: 400, dt: 0, yaw: 0, pitch: 0,
+      glsl: "vec3 F(vec3 p){ return vec3(sin(A*p.y) + C*cos(A*p.x), sin(B*p.x) + D*cos(B*p.y), 0.0); }",
+      js: function (x, y, z, P, o) { o[0] = Math.sin(P[0]*y) + P[2]*Math.cos(P[0]*x); o[1] = Math.sin(P[1]*x) + P[3]*Math.cos(P[1]*y); o[2] = 0; }
+    },
+    {
+      id: "dejong", name: "De Jong", flow: false, depth: false,
+      form: "x' = sin(a\u00b7y) - cos(b\u00b7x)\ny' = sin(c\u00b7x) - cos(d\u00b7y)",
+      p: [
+        { k: "a", min: -3, max: 3, step: 0.002, def: 1.641, rnd: [-2.8, 2.8] },
+        { k: "b", min: -3, max: 3, step: 0.002, def: 1.902, rnd: [-2.8, 2.8] },
+        { k: "c", min: -3, max: 3, step: 0.002, def: 0.316, rnd: [-2.8, 2.8] },
+        { k: "d", min: -3, max: 3, step: 0.002, def: 1.525, rnd: [-2.8, 2.8] }
+      ],
+      seed: [0, 0, 0], seedR: 2.5, bound: 400, dt: 0, yaw: 0, pitch: 0,
+      glsl: "vec3 F(vec3 p){ return vec3(sin(A*p.y) - cos(B*p.x), sin(C*p.x) - cos(D*p.y), 0.0); }",
+      js: function (x, y, z, P, o) { o[0] = Math.sin(P[0]*y) - Math.cos(P[1]*x); o[1] = Math.sin(P[2]*x) - Math.cos(P[3]*y); o[2] = 0; }
+    },
+    {
+      id: "svensson", name: "Svensson", flow: false, depth: false,
+      form: "x' = d\u00b7sin(a\u00b7x) - sin(b\u00b7y)\ny' = c\u00b7cos(a\u00b7x) + cos(b\u00b7y)",
+      p: [
+        { k: "a", min: -3, max: 3, step: 0.002, def: 1.40, rnd: [-2.4, 2.4] },
+        { k: "b", min: -3, max: 3, step: 0.002, def: 1.56, rnd: [-2.4, 2.4] },
+        { k: "c", min: -3, max: 3, step: 0.002, def: 1.40, rnd: [-2.4, 2.4] },
+        { k: "d", min: -3, max: 3, step: 0.002, def: -6.56 / 3, rnd: [-2.4, 2.4] }
+      ],
+      seed: [0, 0, 0], seedR: 3.0, bound: 400, dt: 0, yaw: 0, pitch: 0,
+      glsl: "vec3 F(vec3 p){ return vec3(D*sin(A*p.x) - sin(B*p.y), C*cos(A*p.x) + cos(B*p.y), 0.0); }",
+      js: function (x, y, z, P, o) { o[0] = P[3]*Math.sin(P[0]*x) - Math.sin(P[1]*y); o[1] = P[2]*Math.cos(P[0]*x) + Math.cos(P[1]*y); o[2] = 0; }
+    },
+    {
+      /* The one everybody has seen a picture of, and the one that makes the
+         case for the histogram on its own: it is a curve of zero area, so at
+         any honest exposure most of what you see is a single pixel wide and the
+         banding inside it is three or four counts against a hundred. */
+      id: "henon", name: "H\u00e9non", flow: false, depth: false,
+      form: "x' = 1 - a\u00b7x\u00b2 + y\ny' = b\u00b7x",
+      p: [
+        { k: "a", min: 0.2, max: 1.45, step: 0.001, def: 1.4, rnd: [0.9, 1.42] },
+        { k: "b", min: 0.02, max: 0.42, step: 0.001, def: 0.3, rnd: [0.1, 0.36] }
+      ],
+      seed: [0, 0, 0], seedR: 1.1, bound: 12, dt: 0, yaw: 0, pitch: 0,
+      glsl: "vec3 F(vec3 p){ return vec3(1.0 - A*p.x*p.x + p.y, B*p.x, 0.0); }",
+      js: function (x, y, z, P, o) { o[0] = 1 - P[0]*x*x + y; o[1] = P[1]*x; o[2] = 0; }
+    },
+    {
+      id: "ikeda", name: "Ikeda", flow: false, depth: false,
+      form: "t = c - d / (1 + x\u00b2 + y\u00b2)\nx' = 1 + u\u00b7(x\u00b7cos t - y\u00b7sin t)\ny' = u\u00b7(x\u00b7sin t + y\u00b7cos t)",
+      p: [
+        { k: "u", min: 0.5, max: 1.0, step: 0.001, def: 0.918, rnd: [0.82, 0.995] },
+        { k: "c", min: 0.0, max: 1.6, step: 0.002, def: 0.4, rnd: [0.0, 1.2] },
+        { k: "d", min: 1.0, max: 12.0, step: 0.01, def: 6.0, rnd: [3.0, 10.0] }
+      ],
+      seed: [0.4, -0.4, 0], seedR: 1.4, bound: 4, dt: 0, yaw: 0, pitch: 0,
+      glsl: "vec3 F(vec3 p){ float t = B - C / (1.0 + dot(p.xy, p.xy)); float s = sin(t), k = cos(t);" +
+            " return vec3(1.0 + A*(p.x*k - p.y*s), A*(p.x*s + p.y*k), 0.0); }",
+      js: function (x, y, z, P, o) { var t = P[1] - P[2] / (1 + x*x + y*y), s = Math.sin(t), k = Math.cos(t);
+        o[0] = 1 + P[0]*(x*k - y*s); o[1] = P[0]*(x*s + y*k); o[2] = 0; }
+    },
+    {
+      id: "duffing", name: "Duffing", flow: false, depth: false,
+      form: "x' = y\ny' = -b\u00b7x + a\u00b7y - y\u00b3",
+      p: [
+        { k: "a", min: 1.0, max: 2.95, step: 0.002, def: 2.75, rnd: [2.68, 2.87] },
+        { k: "b", min: 0.02, max: 0.6, step: 0.002, def: 0.2, rnd: [0.05, 0.21] }
+      ],
+      seed: [0, 0, 0], seedR: 1.5, bound: 12, dt: 0, yaw: 0, pitch: 0,
+      glsl: "vec3 F(vec3 p){ return vec3(p.y, -B*p.x + A*p.y - p.y*p.y*p.y, 0.0); }",
+      js: function (x, y, z, P, o) { o[0] = y; o[1] = -P[1]*x + P[0]*y - y*y*y; o[2] = 0; }
+    },
+    {
+      /* A map rather than a flow, but a three dimensional one, so it turns. */
+      id: "pickover", name: "Pickover", flow: false, depth: true,
+      form: "x' = sin(a\u00b7y) - z\u00b7cos(b\u00b7x)\ny' = z\u00b7sin(c\u00b7x) - cos(d\u00b7y)\nz' = sin(x)",
+      p: [
+        { k: "a", min: -3, max: 3, step: 0.002, def: 2.24, rnd: [-2.8, 2.8] },
+        { k: "b", min: -3, max: 3, step: 0.002, def: 0.43, rnd: [-2.8, 2.8] },
+        { k: "c", min: -3, max: 3, step: 0.002, def: -0.65, rnd: [-2.8, 2.8] },
+        { k: "d", min: -3, max: 3, step: 0.002, def: -2.43, rnd: [-2.8, 2.8] }
+      ],
+      seed: [0, 0, 0], seedR: 2.0, bound: 400, dt: 0, yaw: 0.5, pitch: -0.35,
+      glsl: "vec3 F(vec3 p){ return vec3(sin(A*p.y) - p.z*cos(B*p.x), p.z*sin(C*p.x) - cos(D*p.y), sin(p.x)); }",
+      js: function (x, y, z, P, o) { o[0] = Math.sin(P[0]*y) - z*Math.cos(P[1]*x); o[1] = z*Math.sin(P[2]*x) - Math.cos(P[3]*y); o[2] = Math.sin(x); }
+    },
+    {
+      id: "lorenz", name: "Lorenz", flow: true, depth: true,
+      form: "dx/dt = a\u00b7(y - x)\ndy/dt = x\u00b7(b - z) - y\ndz/dt = x\u00b7y - c\u00b7z",
+      p: [
+        { k: "a", min: 1, max: 30, step: 0.02, def: 10, rnd: [5, 22] },
+        { k: "b", min: 8, max: 90, step: 0.05, def: 28, rnd: [18, 70] },
+        { k: "c", min: 0.3, max: 6, step: 0.01, def: 8 / 3, rnd: [1.0, 4.5] }
+      ],
+      seed: [0, 0, 25], seedR: 24, bound: 900, dt: 0.0032, yaw: 0.0, pitch: 0.12, up: [0, 0, 1],
+      glsl: "vec3 F(vec3 p){ return vec3(A*(p.y - p.x), p.x*(B - p.z) - p.y, p.x*p.y - C*p.z); }",
+      js: function (x, y, z, P, o) { o[0] = P[0]*(y - x); o[1] = x*(P[1] - z) - y; o[2] = x*y - P[2]*z; }
+    },
+    {
+      id: "rossler", name: "R\u00f6ssler", flow: true, depth: true,
+      form: "dx/dt = -y - z\ndy/dt = x + a\u00b7y\ndz/dt = b + z\u00b7(x - c)",
+      p: [
+        { k: "a", min: 0.02, max: 0.5, step: 0.002, def: 0.2, rnd: [0.08, 0.35] },
+        { k: "b", min: 0.02, max: 1.5, step: 0.005, def: 0.2, rnd: [0.05, 0.9] },
+        { k: "c", min: 2, max: 18, step: 0.02, def: 5.7, rnd: [3.5, 14] }
+      ],
+      seed: [0, 0, 2], seedR: 11, bound: 900, dt: 0.011, yaw: 0.25, pitch: 0.90, up: [0, 0, 1],
+      glsl: "vec3 F(vec3 p){ return vec3(-p.y - p.z, p.x + A*p.y, B + p.z*(p.x - C)); }",
+      js: function (x, y, z, P, o) { o[0] = -y - z; o[1] = x + P[0]*y; o[2] = P[1] + z*(x - P[2]); }
+    },
+    {
+      /* One number, and it is the only one on the page where turning the knob
+         walks you through a whole sequence of shapes: a knot at 0.32, a lace at
+         0.19, and a filled cube of tangled thread as it goes to zero. */
+      id: "thomas", name: "Thomas", flow: true, depth: true,
+      form: "dx/dt = sin(y) - b\u00b7x\ndy/dt = sin(z) - b\u00b7y\ndz/dt = sin(x) - b\u00b7z",
+      p: [
+        { k: "b", min: 0.02, max: 0.34, step: 0.0005, def: 0.1998, rnd: [0.06, 0.29] }
+      ],
+      seed: [0, 0, 0], seedR: 4.5, bound: 200, dt: 0.055, yaw: 3.2, pitch: 0.25, up: [1, 1, 1],
+      glsl: "vec3 F(vec3 p){ return vec3(sin(p.y) - A*p.x, sin(p.z) - A*p.y, sin(p.x) - A*p.z); }",
+      js: function (x, y, z, P, o) { o[0] = Math.sin(y) - P[0]*x; o[1] = Math.sin(z) - P[0]*y; o[2] = Math.sin(x) - P[0]*z; }
+    },
+    {
+      id: "aizawa", name: "Aizawa", flow: true, depth: true,
+      form: "dx/dt = (z - b)\u00b7x - d\u00b7y\ndy/dt = d\u00b7x + (z - b)\u00b7y\ndz/dt = c + a\u00b7z - z\u00b3/3 - (x\u00b2 + y\u00b2)(1 + e\u00b7z) + f\u00b7z\u00b7x\u00b3",
+      p: [
+        { k: "a", min: 0.4, max: 1.3, step: 0.002, def: 0.95, rnd: [0.7, 1.15] },
+        { k: "b", min: 0.2, max: 1.2, step: 0.002, def: 0.7, rnd: [0.4, 1.0] },
+        { k: "c", min: 0.1, max: 1.2, step: 0.002, def: 0.6, rnd: [0.3, 1.0] },
+        { k: "d", min: 1.0, max: 5.0, step: 0.005, def: 3.5, rnd: [2.0, 4.6] },
+        { k: "e", min: 0.0, max: 0.6, step: 0.002, def: 0.25, rnd: [0.1, 0.45] },
+        { k: "f", min: 0.0, max: 0.3, step: 0.002, def: 0.1, rnd: [0.0, 0.25] }
+      ],
+      seed: [0, 0, 0.4], seedR: 1.6, bound: 60, dt: 0.0055, yaw: 0.4, pitch: 0.55, up: [0, 0, 1],
+      glsl: "vec3 F(vec3 p){ float zb = p.z - B; float r2 = dot(p.xy, p.xy);" +
+            " return vec3(zb*p.x - D*p.y, D*p.x + zb*p.y, C + A*p.z - p.z*p.z*p.z/3.0 - r2*(1.0 + E*p.z) + FF*p.z*p.x*p.x*p.x); }",
+      js: function (x, y, z, P, o) { var zb = z - P[1], r2 = x*x + y*y;
+        o[0] = zb*x - P[3]*y; o[1] = P[3]*x + zb*y; o[2] = P[2] + P[0]*z - z*z*z/3 - r2*(1 + P[4]*z) + P[5]*z*x*x*x; }
+    },
+    {
+      id: "halvorsen", name: "Halvorsen", flow: true, depth: true,
+      form: "dx/dt = -a\u00b7x - 4y - 4z - y\u00b2\ndy/dt = -a\u00b7y - 4z - 4x - z\u00b2\ndz/dt = -a\u00b7z - 4x - 4y - x\u00b2",
+      p: [
+        { k: "a", min: 1.05, max: 3.0, step: 0.002, def: 1.4, rnd: [1.27, 1.62] }
+      ],
+      seed: [-4, -4, -4], seedR: 9, bound: 300, dt: 0.0035, yaw: 0.7, pitch: 1.00, up: [1, 1, 1],
+      glsl: "vec3 F(vec3 p){ return vec3(-A*p.x - 4.0*p.y - 4.0*p.z - p.y*p.y," +
+            " -A*p.y - 4.0*p.z - 4.0*p.x - p.z*p.z, -A*p.z - 4.0*p.x - 4.0*p.y - p.x*p.x); }",
+      js: function (x, y, z, P, o) { o[0] = -P[0]*x - 4*y - 4*z - y*y; o[1] = -P[0]*y - 4*z - 4*x - z*z; o[2] = -P[0]*z - 4*x - 4*y - x*x; }
+    }
+  ];
+
+  var KNOBS = [
+    { key: "top", label: "Brightness", min: 1.4, max: 40, step: 0.1, inv: true },
+    { key: "gain", label: "Faint trails", min: 0.4, max: 24, step: 0.1, pct: true },
+    { key: "turn", label: "Turn speed", min: 0, max: 9, step: 0.1, unit: "\u00b0/s" }
+  ];
+
+  var P = { top: 8.0, gain: 3.6, turn: 5.0 };
+
+  /* How many points a frame, as particles times iterations. Iterations are the
+     dial the meter turns; particles stay put, because changing them means
+     rebuilding two buffers and reseeding, which is a visible stall in the
+     middle of something that is meant to be continuous. Fewer, longer draws
+     beat more, shorter ones: every iteration is one draw call with a transform
+     feedback begin and end around it, so a rung that halves the iterations at
+     twice the particles costs the same in fill and half in driver time. */
+  var LEVELS = [
+    { n: 262144, k: 16, res: 1.00 },
+    { n: 262144, k: 9, res: 1.00 },
+    { n: 131072, k: 6, res: 0.86 },
+    { n: 65536, k: 4, res: 0.70 },
+    { n: 32768, k: 3, res: 0.54 },
+    { n: 16384, k: 3, res: 0.42 }
+  ];
+
+  /* ---------------- context ---------------- */
+  var gl = null;
+  try {
+    gl = cv.getContext("webgl2", { alpha: false, antialias: false, depth: false,
+                                   stencil: false, preserveDrawingBuffer: false,
+                                   powerPreference: "high-performance" });
+  } catch (e) { gl = null; }
+
+  /* The histogram counts hits, and a busy pixel passes sixty five thousand of
+     them inside a second, which is where sixteen bit float stops being able to
+     represent the difference between one count and the next. Thirty two bit is
+     not a nicety here; at half float the dense core of every one of these stops
+     growing while the thin arms carry on, and the picture inverts. Blending
+     into a thirty two bit target is its own extension on top of the one that
+     makes it renderable, so both are asked for. */
+  var canFloat = !!(gl && gl.getExtension("EXT_color_buffer_float"));
+  var canBlendFloat = !!(gl && gl.getExtension("EXT_float_blend"));
+
+  var dbgExt = gl && gl.getExtension("WEBGL_debug_renderer_info");
+  var rendName = String((gl && dbgExt && gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL)) ||
+                        (gl && gl.getParameter(gl.RENDERER)) || "");
+  var softGl = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(rendName);
+  var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  var devMem = navigator.deviceMemory || 0;
+  var devCpu = navigator.hardwareConcurrency || 0;
+  var tiny = (devMem > 0 && devMem <= 2) || (devCpu > 0 && devCpu <= 2);
+
+  var level = softGl ? 4 : (tiny || coarse) ? 2 : 1;
+  var bestLevel = 0;
+  var wantLevel = -1;
+  var dprCap = Math.min(window.devicePixelRatio || 1, softGl ? 1 : coarse ? 1.4 : 1.6);
+  var MAXW = softGl ? 900 : coarse ? 1500 : 2100;
+
+  /* ---------------- shaders ---------------- */
+  var VS_QUAD = "#version 300 es\n" +
+    "void main() {\n" +
+    "  /* one triangle covering the clip box, so there is no vertex buffer to own */\n" +
+    "  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n" +
+    "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n" +
+    "}";
+
+  /* The prelude every system's two lines are compiled against. The single
+     letter names are the ones the formula on the page uses, so the GLSL beside
+     each system in the table above reads as the recurrence rather than as an
+     array lookup. E and F are both taken in GLSL terms, hence FF. */
+  var VS_HEAD =
+    "precision highp float;\n" +
+    "layout(location = 0) in vec4 aState;\n" +
+    "uniform float uP[8];\n" +
+    "uniform float uDt, uBound, uSeedR, uWarm, uMaxAge, uKeyScale, uDepthOn, uPointSize;\n" +
+    "uniform mat3 uRot;\n" +
+    "uniform vec3 uCentre, uSeedC;\n" +
+    "uniform vec2 uScl, uPan;\n" +
+    "uniform uint uSeed;\n" +
+    "uniform int uMode;\n" +
+    "out vec4 vState;\n" +
+    "out vec2 vKey;\n" +
+    "#define A uP[0]\n#define B uP[1]\n#define C uP[2]\n#define D uP[3]\n" +
+    "#define E uP[4]\n#define FF uP[5]\n#define G uP[6]\n#define H uP[7]\n" +
+    "uint hashU(uint x){ x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }\n" +
+    "float rnd(uint s){ return float(hashU(s) & 0xffffffu) * (1.0 / 16777216.0); }\n";
+
+  var VS_TAIL =
+    "void main() {\n" +
+    "  vec3 p = aState.xyz;\n" +
+    "  float age = aState.w + 1.0;\n" +
+    "  vec3 q; float spd;\n" +
+    "#if FLOW\n" +
+    "  /* Fourth order Runge-Kutta. Four evaluations of three cheap lines is\n" +
+    "     nothing next to the cost of rasterising the point, and it is what keeps\n" +
+    "     a million overlaid orbits landing on the same curve instead of on a\n" +
+    "     slowly widening band. */\n" +
+    "  vec3 k1 = F(p);\n" +
+    "  vec3 k2 = F(p + k1 * (uDt * 0.5));\n" +
+    "  vec3 k3 = F(p + k2 * (uDt * 0.5));\n" +
+    "  vec3 k4 = F(p + k3 * uDt);\n" +
+    "  q = p + (k1 + 2.0 * k2 + 2.0 * k3 + k4) * (uDt / 6.0);\n" +
+    "  spd = length(k1);\n" +
+    "#else\n" +
+    "  q = F(p);\n" +
+    "  spd = length(q - p) * 0.5;\n" +
+    "#endif\n" +
+    "  /* Written this way round on purpose: a NaN fails the comparison, so the\n" +
+    "     one test catches both a point that has escaped to infinity and one\n" +
+    "     whose arithmetic has come apart. Without it, a single divergent point\n" +
+    "     under a random parameter set poisons its slot for the rest of the\n" +
+    "     session and the count of live points quietly drains away. */\n" +
+    "  bool live = dot(q, q) < uBound * uBound;\n" +
+    "  if (!live || age > uMaxAge) {\n" +
+    "    uint s = uSeed + uint(gl_VertexID) * 2654435761u;\n" +
+    "    vec3 j = (vec3(rnd(s), rnd(s + 7u), rnd(s + 19u)) - 0.5) * (2.0 * uSeedR);\n" +
+    "    /* A flat system has no third coordinate, and giving a replacement point\n" +
+    "       one puts it off the shape for an iteration. That was enough to widen\n" +
+    "       the measured box on every map that drops points, because a snapshot\n" +
+    "       always catches a few of them mid-replacement. */\n" +
+    "    q = uSeedC + vec3(j.xy, j.z * uDepthOn);\n" +
+    "    age = 0.0; spd = 0.0;\n" +
+    "  }\n" +
+    "  vState = vec4(q, age);\n" +
+    "  vec3 r = uRot * (q - uCentre);\n" +
+    "  /* Speed is bent through x/(1+x) rather than clamped: a clamp would put\n" +
+    "     every fast point on the same colour and throw the top of the range\n" +
+    "     away. The scale it is measured against is not a guess. Taken from the\n" +
+    "     view, as it was first, a Lorenz flow came out at ten and the curve was\n" +
+    "     flat across its whole range, so the wings arrived one uniform tan. It\n" +
+    "     is now a typical speed measured off the settled cloud by running the\n" +
+    "     same formula in JavaScript, which puts the bend where the variation\n" +
+    "     actually is. */\n" +
+    "  float sn = spd * uKeyScale;\n" +
+    "  float dep = mix(0.5, clamp(r.z * uScl.y * 0.5 + 0.5, 0.0, 1.0), uDepthOn);\n" +
+    "  float key = uMode == 1 ? sn / (1.0 + sn) : uMode == 2 ? dep : 0.0;\n" +
+    "  vKey = vec2(key, dep);\n" +
+    "  gl_PointSize = uPointSize;\n" +
+    "  /* A point that has just been reseeded is not on the shape yet, and drawing\n" +
+    "     the walk in is what leaves those straight spokes across an otherwise\n" +
+    "     clean picture. It is still iterated, it is just thrown outside the clip\n" +
+    "     box until it has settled. */\n" +
+    "  gl_Position = age < uWarm ? vec4(4.0, 4.0, 0.0, 1.0)\n" +
+    "                            : vec4(r.xy * uScl + uPan, 0.0, 1.0);\n" +
+    "}";
+
+  var FS_POINT = "#version 300 es\n" +
+    "precision highp float;\n" +
+    "in vec2 vKey;\n" +
+    "uniform float uW;\n" +
+    "out vec4 o;\n" +
+    "void main() { o = vec4(uW, vKey.x * uW, vKey.y * uW, 0.0); }";
+
+  /* An exact two by two reduction, run as a chain down to a single texel. The
+     one texel answers three questions at once: how many hits the average pixel
+     took, what fraction of pixels took any at all, and what the average colour
+     key was. The first pass is the only one that can ask the second question,
+     because occupancy has to be counted at full resolution; four taps of a
+     sparse point cloud from a thousand pixels down to a hundred and twenty
+     eight, which is what the reaction diffusion page can get away with on a
+     smooth field, misses nearly everything here. */
+  var FS_REDUCE = "#version 300 es\n" +
+    "precision highp float;\n" +
+    "uniform sampler2D uSrc;\n" +
+    "uniform ivec2 uSize;\n" +
+    "uniform int uFirst;\n" +
+    "out vec4 o;\n" +
+    "vec4 g(ivec2 c) {\n" +
+    "  vec4 v = texelFetch(uSrc, clamp(c, ivec2(0), uSize - ivec2(1)), 0);\n" +
+    "  return uFirst == 1 ? vec4(v.r, step(0.25, v.r), v.g, 0.0) : v;\n" +
+    "}\n" +
+    "void main() {\n" +
+    "  ivec2 b = ivec2(gl_FragCoord.xy) * 2;\n" +
+    "  o = (g(b) + g(b + ivec2(1, 0)) + g(b + ivec2(0, 1)) + g(b + ivec2(1, 1))) * 0.25;\n" +
+    "}";
+
+  var FS_TONE = "#version 300 es\n" +
+    "precision highp float;\n" +
+    "uniform sampler2D uAcc;\n" +
+    "uniform sampler2D uRed;\n" +
+    "uniform int uPal, uMode;\n" +
+    "uniform float uGain, uTop, uDepthOn;\n" +
+    "out vec4 outC;\n" +
+    "vec3 ramp(float t) {\n" +
+    "  if (uPal == 1) {\n" +
+    "    /* Ice: the same three stop shape run cold, so a page of it reads as one\n" +
+    "       material lit from inside rather than as Ember with the hue moved. */\n" +
+    "    return vec3(pow(t, 2.7) * 0.55 + pow(t, 6.5) * 0.45, pow(t, 1.35) * 0.88, pow(t, 0.72));\n" +
+    "  }\n" +
+    "  if (uPal == 2) {\n" +
+    "    /* Bone: a whisker warm, because a true neutral grey against a black page\n" +
+    "       reads as a printing fault rather than as a choice. */\n" +
+    "    return vec3(pow(t, 0.88), pow(t, 1.0), pow(t, 1.18) * 0.96);\n" +
+    "  }\n" +
+    "  /* Ember: black, the deep red of a coal, then white where the count is\n" +
+    "     highest. Three stops and no hue outside them. */\n" +
+    "  return vec3(pow(t, 0.55), pow(t, 1.95) * 0.86 + pow(t, 4.6) * 0.14, pow(t, 3.6) * 0.72);\n" +
+    "}\n" +
+    "void main() {\n" +
+    "  ivec2 tc = ivec2(gl_FragCoord.xy);\n" +
+    "  vec4 s = texelFetch(uAcc, tc, 0);\n" +
+    "  vec4 m = texelFetch(uRed, ivec2(0), 0);\n" +
+    "  /* The exposure reference is the mean count among the pixels that got a\n" +
+    "     hit, not the mean over the canvas. Those two differ by the occupancy,\n" +
+    "     which runs from about three per cent for a Henon thread to over half for\n" +
+    "     a Thomas tangle, and exposing against the second renders the first as an\n" +
+    "     empty rectangle and the second as a flat slab. */\n" +
+    "  float occ = max(m.g, 1.0 / 65536.0);\n" +
+    "  float ref = max(m.r / occ, 1e-9);\n" +
+    "  float d = s.r / ref;\n" +
+    "  /* Where white begins has to move with how much of the frame is covered,\n" +
+    "     or one setting cannot serve both ends of the library. A Henon map is a\n" +
+    "     curve of no area covering a third of one per cent of the canvas, and\n" +
+    "     every pixel of it is the picture, so it wants the top of the ramp close\n" +
+    "     by; a Svensson torus covers a fifth of the canvas and wants it far off,\n" +
+    "     or the whole thing goes to a flat white slab. The knob still moves the\n" +
+    "     whole curve, this only decides where it starts. */\n" +
+    "  float tp = uTop * mix(0.30, 1.45, smoothstep(0.004, 0.20, occ));\n" +
+    "  float t = clamp(log(1.0 + d * uGain) / log(1.0 + tp * uGain), 0.0, 1.0);\n" +
+    "  /* The colour key normalises against its own average across the picture,\n" +
+    "     which is why nothing on the JavaScript side has to know how fast a\n" +
+    "     Lorenz flow runs against a Henon map. m.b is the mean of the weighted\n" +
+    "     key and m.r the mean of the weights, so their ratio is the average key\n" +
+    "     and putting that just under halfway leaves room on both sides. */\n" +
+    "  float mk = max(m.b / max(m.r, 1e-9), 1e-4);\n" +
+    "  float key = s.r > 0.0 ? clamp(s.g / s.r, 0.0, 1.0) : 0.0;\n" +
+    "  if (uMode == 1) { key = clamp(key / (mk * 2.2), 0.0, 1.0); }\n" +
+    "  float dep = s.r > 0.0 ? clamp(s.b / s.r, 0.0, 1.0) : 0.5;\n" +
+    "  vec3 col;\n" +
+    "  if (uMode == 0) { col = ramp(t); }\n" +
+    "  else {\n" +
+    "    /* Hue from the key, brightness from the count, and white kept for the\n" +
+    "       densest cores so the shape still has a lit centre to read against. */\n" +
+    "    col = mix(ramp(0.14 + 0.84 * key) * min(t * 1.3, 1.0), vec3(1.0), smoothstep(0.90, 1.0, t));\n" +
+    "  }\n" +
+    "  /* A slight near-far lift, taken from the average depth of the points that\n" +
+    "     landed on this pixel. It is not lighting; it is the one cue that stops a\n" +
+    "     turning three dimensional shape reading as a flat print of itself. */\n" +
+    "  col *= mix(1.0, mix(0.68, 1.24, dep), uDepthOn);\n" +
+    "  outC = vec4(col, 1.0);\n" +
+    "}";
+
+  var FS_FILL = "#version 300 es\n" +
+    "precision highp float;\n" +
+    "uniform vec4 uCol;\n" +
+    "out vec4 o;\n" +
+    "void main() { o = uCol; }";
+
+  /* One bit a pixel, so the spread test can be read back as eight bit colour.
+     Reading floats out of a float attachment is only supported where the
+     driver says so; reading RGBA8 is supported everywhere. */
+  var FS_MASK = "#version 300 es\n" +
+    "precision highp float;\n" +
+    "uniform sampler2D uSrc;\n" +
+    "out vec4 o;\n" +
+    "void main() { o = vec4(step(0.25, texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0).r), 0.0, 0.0, 1.0); }";
+
+  /* ---------------- gl plumbing ---------------- */
+  var fbo = null, quadProg = null, reduceProg = null, toneProg = null, fillProg = null, maskProg = null;
+
+  function shader(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s), src);
+      gl.deleteShader(s);
+      return null;
+    }
+    return s;
+  }
+  function program(vsrc, fsrc, tfVaryings) {
+    var v = shader(gl.VERTEX_SHADER, vsrc), f = shader(gl.FRAGMENT_SHADER, fsrc);
+    if (!v || !f) { return null; }
+    var p = gl.createProgram();
+    gl.attachShader(p, v); gl.attachShader(p, f);
+    if (tfVaryings) { gl.transformFeedbackVaryings(p, tfVaryings, gl.SEPARATE_ATTRIBS); }
+    gl.linkProgram(p);
+    gl.deleteShader(v); gl.deleteShader(f);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(p));
+      return null;
+    }
+    var u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (var i = 0; i < n; i++) {
+      var nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
+      u[nm] = gl.getUniformLocation(p, nm);
+    }
+    return { p: p, u: u };
+  }
+
+  /* One program per system, built the first time it is asked for and kept.
+     Compiling all twelve up front is a third of a second of shader compiles
+     before anything appears, and eleven of them may never be looked at. */
+  var sysProgCache = {};
+  function progFor(sys) {
+    if (sysProgCache[sys.id] !== undefined) { return sysProgCache[sys.id]; }
+    var vs = "#version 300 es\n#define FLOW " + (sys.flow ? 1 : 0) + "\n" +
+             VS_HEAD + sys.glsl + "\n" + VS_TAIL;
+    sysProgCache[sys.id] = program(vs, FS_POINT, ["vState"]);
+    return sysProgCache[sys.id];
+  }
+
+  function makeTex(w, h, internal, format, type) {
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  function accTex(w, h) {
+    return makeTex(w, h, canBlendFloat ? gl.RGBA32F : gl.RGBA16F, gl.RGBA,
+                   canBlendFloat ? gl.FLOAT : gl.HALF_FLOAT);
+  }
+  function target(tex) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  }
+  /* ---------------- the histogram and its reduction ---------------- */
+  var accW = 0, accH = 0, acc = null;
+  var chains = {}, chainOrder = [];
+  function chainFor(w, h) {
+    var key = w + "x" + h;
+    if (chains[key]) { return chains[key]; }
+    /* Only two are ever wanted at once, the canvas and an export, and an
+       export chain at three thousand pixels is over a hundred megabytes, so
+       anything older than those two goes rather than being kept for ever. */
+    while (chainOrder.length > 1) {
+      var dead = chainOrder.shift();
+      var old = chains[dead];
+      for (var j = 0; j < old.length; j++) { gl.deleteTexture(old[j].t); }
+      delete chains[dead];
+    }
+    var list = [], cw = w, ch = h;
+    while (cw > 1 || ch > 1) {
+      cw = Math.max(1, Math.ceil(cw / 2));
+      ch = Math.max(1, Math.ceil(ch / 2));
+      list.push({ t: accTex(cw, ch), w: cw, h: ch });
+    }
+    if (!list.length) { list.push({ t: accTex(1, 1), w: 1, h: 1 }); }
+    chains[key] = list;
+    chainOrder.push(key);
+    return list;
+  }
+  function reduce(srcTex, w, h) {
+    var chain = chainFor(w, h);
+    gl.useProgram(reduceProg.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(reduceProg.u.uSrc, 0);
+    var src = srcTex, sw = w, sh = h;
+    for (var i = 0; i < chain.length; i++) {
+      gl.bindTexture(gl.TEXTURE_2D, src);
+      gl.uniform2i(reduceProg.u.uSize, sw, sh);
+      gl.uniform1i(reduceProg.u.uFirst, i === 0 ? 1 : 0);
+      target(chain[i].t);
+      gl.viewport(0, 0, chain[i].w, chain[i].h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      src = chain[i].t; sw = chain[i].w; sh = chain[i].h;
+    }
+    return chain[chain.length - 1].t;
+  }
+
+  /* ---------------- particles ---------------- */
+  var pbuf = [null, null], pvao = [null, null], pcur = 0, pcount = 0, pcap = 0;
+  function allocParticles(n) {
+    if (n === pcap) { return false; }
+    pcap = n;
+    for (var i = 0; i < 2; i++) {
+      if (pbuf[i]) { gl.deleteBuffer(pbuf[i]); }
+      if (pvao[i]) { gl.deleteVertexArray(pvao[i]); }
+      pbuf[i] = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, pbuf[i]);
+      gl.bufferData(gl.ARRAY_BUFFER, n * 16, gl.DYNAMIC_COPY);
+      pvao[i] = gl.createVertexArray();
+      gl.bindVertexArray(pvao[i]);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pbuf[i]);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    }
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    return true;
+  }
+
+  var seedScratch = null;
+  function seedParticles() {
+    var n = pcap, s = sys.seed, r = sys.seedR;
+    if (!seedScratch || seedScratch.length !== n * 4) { seedScratch = new Float32Array(n * 4); }
+    for (var i = 0; i < n; i++) {
+      var o = i * 4;
+      seedScratch[o] = s[0] + (Math.random() - 0.5) * 2 * r;
+      seedScratch[o + 1] = s[1] + (Math.random() - 0.5) * 2 * r;
+      seedScratch[o + 2] = s[2] + (sys.depth ? (Math.random() - 0.5) * 2 * r : 0);
+      /* Ages spread out rather than all zero, so the reseed that follows a
+         parameter jump does not have every point come off the warm-up on the
+         same iteration and land as one bright flash. */
+      seedScratch[o + 3] = -Math.random() * warmOf();
+    }
+    uploadState();
+  }
+  /* One buffer, not both. The pair ping-pong, and the next draw reads the one
+     pcur names and writes the other, so filling the second is four megabytes
+     across the bus for something that is overwritten before it is ever read. */
+  function uploadState() {
+    pcur = 0;
+    gl.bindBuffer(gl.ARRAY_BUFFER, pbuf[0]);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, seedScratch);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+  }
+
+  /* ---------------- the projection ----------------
+     Stand the shape's own axis upright, rotate about it, then tip, then throw
+     away the third coordinate. Orthographic on purpose: perspective on a shape
+     with no surface and no near plane adds nothing you can read and takes away
+     the one thing an orthographic view of a Lorenz attractor gives you, which
+     is that both wings stay the same size while it turns. */
+  var view = { yaw: 0, pitch: 0, cx: 0, cy: 0, cz: 0, scale: 1, zoom: 1, panX: 0, panY: 0 };
+  var rot = new Float32Array(9);
+  /* The frame that takes a system's `up` to the world y axis: three rows, the
+     new x, y and z written in the shape's own coordinates. Built once per
+     system and kept on it. The sideways axis is whichever of world z or world
+     y is furthest from `up`, crossed with it, so a shape whose axis is already
+     z gets a plain quarter turn rather than a division by zero. */
+  function frameOf(up) {
+    var l = Math.sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]) || 1;
+    var u = [up[0] / l, up[1] / l, up[2] / l];
+    var a = Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0];
+    var v = [a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]];
+    var vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+    v = [v[0] / vl, v[1] / vl, v[2] / vl];
+    /* v cross u, so the three are right handed and nothing is mirrored */
+    var w = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]];
+    return [v[0], v[1], v[2], u[0], u[1], u[2], w[0], w[1], w[2]];
+  }
+  function baseOf(s) {
+    if (!s.base) { s.base = s.up ? frameOf(s.up) : [1, 0, 0, 0, 1, 0, 0, 0, 1]; }
+    return s.base;
+  }
+  function buildRot() {
+    var cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);
+    var cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
+    var B = baseOf(sys);
+    /* pitch times yaw, as rows, then times the base */
+    var r0 = [cy, 0, sy], r1 = [sp * sy, cp, -sp * cy], r2 = [-cp * sy, sp, cp * cy];
+    /* column major, which is what uniformMatrix3fv wants without a transpose */
+    for (var c = 0; c < 3; c++) {
+      var b0 = B[c], b1 = B[3 + c], b2 = B[6 + c];
+      rot[c * 3] = r0[0] * b0 + r0[1] * b1 + r0[2] * b2;
+      rot[c * 3 + 1] = r1[0] * b0 + r1[1] * b1 + r1[2] * b2;
+      rot[c * 3 + 2] = r2[0] * b0 + r2[1] * b1 + r2[2] * b2;
+    }
+    return rot;
+  }
+  function scl(w, h) {
+    var s = view.scale * view.zoom;
+    return [s * (h / Math.max(1, w)), s];
+  }
+
+  /* How far the picture moved this frame, in pixels, taken as the worst of a
+     handful of points on the edge of the shape. It is the whole basis for the
+     fade: standing still is an exact one, so a still picture never loses a
+     single count and keeps sharpening for as long as you leave it, and any
+     motion at all buys back just enough forgetting to keep the trail short.
+
+     A turning shape is measured on a ball just outside its own radius rather
+     than at the corners of a box round it. The corner of that box is nearly
+     twice as far out as anything the shape actually puts there, so the fade
+     was paying for motion nobody could see and a turning picture held half
+     the points it was entitled to. A flat map is still measured at its box,
+     which for a flat map is the shape. */
+  var prevProj = null, motion = 0, extraMotion = 0;
+  function projSample(w, h) {
+    var m = buildRot(), s = scl(w, h), out = [];
+    var e = 1 / Math.max(view.scale, 1e-9);
+    var pts = [], i;
+    if (sys.depth) {
+      var c = e * 0.60, f = e * 1.03;
+      for (i = 0; i < 8; i++) { pts.push((i & 1) ? c : -c, (i & 2) ? c : -c, (i & 4) ? c : -c); }
+      pts.push(f, 0, 0, -f, 0, 0, 0, f, 0, 0, -f, 0, 0, 0, f, 0, 0, -f);
+    } else {
+      for (i = 0; i < 8; i++) { pts.push((i & 1) ? e : -e, (i & 2) ? e : -e, (i & 4) ? e : -e); }
+    }
+    for (i = 0; i < pts.length; i += 3) {
+      var x = pts[i], y = pts[i + 1], z = pts[i + 2];
+      var rx = m[0] * x + m[3] * y + m[6] * z;
+      var ry = m[1] * x + m[4] * y + m[7] * z;
+      out.push((rx * s[0] + view.panX) * w * 0.5, (ry * s[1] + view.panY) * h * 0.5);
+    }
+    return out;
+  }
+  function measureMotion(w, h) {
+    var now = projSample(w, h), m = 0;
+    if (prevProj && prevProj.length === now.length) {
+      for (var i = 0; i < now.length; i += 2) {
+        var dx = now[i] - prevProj[i], dy = now[i + 1] - prevProj[i + 1];
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (d > m) { m = d; }
+      }
+    }
+    prevProj = now;
+    motion = Math.max(m, extraMotion);
+    extraMotion *= 0.80;
+    if (extraMotion < 0.004) { extraMotion = 0; }
+    return motion;
+  }
+  /* The fade keeps the average age of what is on screen at TRAIL pixels of
+     travel at the edge of the shape, however fast it is going: a slow turn
+     forgets slowly and a flung one forgets nearly everything. The number was
+     set by looking at a Lorenz going round at five degrees a second. At two
+     pixels the thin outer sheets went to grain; at four the bright rim of the
+     wing started to smear along its own motion; three holds about twenty
+     seven million points on a 1280 wide canvas and keeps the rings. */
+  var TRAIL = 3.0;
+  function fadeFor(m) {
+    if (m < 0.006) { return 1; }
+    return Math.max(0.45, Math.min(0.9995, 1 - m / TRAIL));
+  }
+
+  /* ---------------- the turn ----------------
+     The same motion the orrery on the front page has, which is three rates
+     added together. The idle turn is a steady spin about the shape's own axis,
+     at the rate the knob says. A fling leaves an extra rate behind that dies
+     away over half a second or so, the way the front page's does, so a release
+     never snaps from the finger's speed to the idle speed: at the moment of
+     release the extra is set to exactly the difference, and the shape carries
+     on at the finger's rate and eases into its own. While a finger is down
+     there is no idle turn at all, because the finger is the rate, and what it
+     did over the last few frames is what the release inherits.
+
+     The toggle is remembered. It is not tied to the reduced motion setting,
+     since a still histogram and a turning one are both this page's picture
+     and the button is the visitor's own control over which. */
+  var DEG = Math.PI / 180;
+  var TURN_KEY = "sayer:attractors:turn";
+  var spinOn = true;
+  try { spinOn = localStorage.getItem(TURN_KEY) !== "0"; } catch (e) { spinOn = true; }
+  var yawV = 0, pitchV = 0;
+  var holding = false, handYawV = 0, handPitchV = 0, dragYaw = 0, dragPitch = 0;
+  var turnRate = 0;
+  function idleRate() { return (sys.depth && spinOn && !paused) ? P.turn * DEG : 0; }
+  function clampPitch(v) { return Math.max(-1.52, Math.min(1.52, v)); }
+  function turnStep(dt) {
+    if (!sys.depth) { turnRate = 0; yawV = 0; pitchV = 0; return; }
+    if (holding) {
+      /* the finger's own rate, smoothed over about forty milliseconds, so a
+         finger that stopped before it lifted leaves nothing behind */
+      var k = 1 - Math.exp(-dt / 0.04);
+      handYawV += (dragYaw / dt - handYawV) * k;
+      handPitchV += (dragPitch / dt - handPitchV) * k;
+      dragYaw = 0; dragPitch = 0;
+      turnRate = handYawV;
+      return;
+    }
+    if (paused) {
+      /* a paused picture is a still histogram nobody is adding to, and letting
+         a fling carry on turning it would only fade it to nothing */
+      yawV = 0; pitchV = 0; turnRate = 0;
+      return;
+    }
+    var decay = Math.exp(-2.1 * dt);
+    yawV *= decay; pitchV *= decay;
+    turnRate = idleRate() + yawV;
+    view.yaw += turnRate * dt;
+    var want = view.pitch + pitchV * dt, np = clampPitch(want);
+    if (np !== want) { pitchV = 0; }
+    view.pitch = np;
+  }
+  function grab() {
+    holding = true;
+    yawV = 0; pitchV = 0;
+    handYawV = 0; handPitchV = 0; dragYaw = 0; dragPitch = 0;
+  }
+  function release() {
+    if (!holding) { return; }
+    holding = false;
+    yawV = handYawV - idleRate();
+    pitchV = handPitchV;
+  }
+  function setSpin(on) {
+    spinOn = !!on;
+    try { localStorage.setItem(TURN_KEY, spinOn ? "1" : "0"); } catch (e) { /* private mode */ }
+    syncTurnBtn();
+  }
+  var turnBtn = document.getElementById("turnBtn");
+  function syncTurnBtn() {
+    turnBtn.textContent = spinOn ? "Stop turning" : "Turn";
+    turnBtn.hidden = !sys.depth;
+  }
+  turnBtn.addEventListener("click", function () { setSpin(!spinOn); });
+
+  /* ---------------- state ---------------- */
+  var sys = SYSTEMS[0];
+  var pv = [0, 0, 0, 0, 0, 0, 0, 0];
+  var palette = 0, colMode = 0, paused = false;
+  var points = 0, pointsLive = 0, rate = 0, fpsNow = 0;
+  var keyRef = 1, keyMean = 0.25;
+  var keyTmp = [0, 0, 0];
+
+  /* A typical speed for the shape as it currently stands, measured by running
+     the same formula in JavaScript over a few hundred of the settled points.
+     It exists so the speed colouring has something real to normalise against;
+     the median rather than the mean, because one point crossing the fast part
+     of a Rossler spike is worth ten times the rest put together. */
+  function measureSpeed(data, n) {
+    var vals = [], step = Math.max(1, (n / 512) | 0);
+    for (var i = 0; i < n; i += step) {
+      var x = data[i * 4], y = data[i * 4 + 1], z = data[i * 4 + 2];
+      if (!isFinite(x) || !isFinite(y) || !isFinite(z)) { continue; }
+      sys.js(x, y, z, pv, keyTmp);
+      var s = sys.flow
+        ? Math.sqrt(keyTmp[0] * keyTmp[0] + keyTmp[1] * keyTmp[1] + keyTmp[2] * keyTmp[2])
+        : Math.sqrt(Math.pow(keyTmp[0] - x, 2) + Math.pow(keyTmp[1] - y, 2) +
+                    Math.pow(keyTmp[2] - z, 2)) * 0.5;
+      if (isFinite(s) && s > 0) { vals.push(s); }
+    }
+    if (!vals.length) { keyRef = 1; return; }
+    vals.sort(function (a, b) { return a - b; });
+    keyRef = Math.max(1e-9, vals[vals.length >> 1]);
+  }
+  var lastMeasure = { occ: 0, box: null, at: 0 };
+  var seedC = [0, 0, 0], seedR = 1;
+  var MAXAGE = 30000;
+
+  /* Two different lengths of settling, and conflating them was the first thing
+     that went wrong here. A point dropped anywhere inside a Lorenz bounding
+     box needs a couple of time units, which at a step of 0.0032 is well over a
+     thousand iterations, to fall onto the attractor; drawn any earlier it lays
+     a straight spoke across the picture. But once the cloud is already on the
+     shape, a point that has just been nudged only needs a few dozen. So the
+     long one runs once, off screen, when the shape changes, and the short one
+     is the per point age gate that runs for ever after. */
+  function settleOf() { return sys.flow ? Math.min(1800, Math.ceil(3 / sys.dt)) : 300; }
+  function warmOf() { return sys.flow ? 90 : 40; }
+
+  /* A point is one pixel, except where the shape is a curve of no area. A
+     Henon attractor is a thread one pixel wide in a buffer a third wider than
+     the box it is shown in, so the browser's own downscale averages it against
+     the black either side and takes nearly half of it away before anyone sees
+     it. Widening the point for the sparse shapes only puts that back. The
+     exposure is measured off the picture, so the density it costs comes
+     straight back as well. */
+  var maxPoint = 1;
+  function ptSize() {
+    var o = lastMeasure.occ;
+    return (o > 0 && o < 0.09 && maxPoint >= 2) ? 1.7 : 1.0;
+  }
+
+  function paramArray() {
+    var a = [0, 0, 0, 0, 0, 0, 0, 0];
+    for (var i = 0; i < sys.p.length; i++) { a[i] = pv[i]; }
+    return a;
+  }
+
+  /* ---------------- the frame ---------------- */
+  function setPointUniforms(prog, w, h) {
+    var u = prog.u;
+    gl.useProgram(prog.p);
+    gl.uniform1fv(u.uP, paramArray());
+    gl.uniform1f(u.uDt, sys.dt);
+    gl.uniform1f(u.uBound, sys.bound);
+    gl.uniform1f(u.uWarm, warmOf());
+    gl.uniform1f(u.uMaxAge, MAXAGE);
+    gl.uniform1f(u.uKeyScale, 1 / keyRef);
+    gl.uniform1f(u.uPointSize, ptSize());
+    gl.uniform1f(u.uDepthOn, sys.depth ? 1 : 0);
+    gl.uniform1f(u.uSeedR, seedR);
+    gl.uniform3f(u.uSeedC, seedC[0], seedC[1], seedC[2]);
+    gl.uniform3f(u.uCentre, view.cx, view.cy, view.cz);
+    gl.uniformMatrix3fv(u.uRot, false, buildRot());
+    var s = scl(w, h);
+    gl.uniform2f(u.uScl, s[0], s[1]);
+    gl.uniform2f(u.uPan, view.panX, view.panY);
+    gl.uniform1i(u.uMode, colMode);
+    gl.uniform1ui(u.uSeed, (Math.random() * 4294967295) >>> 0);
+  }
+
+  /* One iteration: the vertex shader advances every point and hands the new
+     state straight back to the buffer the next draw reads from, while the same
+     invocation projects it for the rasteriser. A buffer cannot be a vertex
+     source and a feedback target at once, so the previous frame's target is
+     released before this frame's source is bound. */
+  function iterate(prog, count, discard) {
+    if (discard) { gl.enable(gl.RASTERIZER_DISCARD); }
+    gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+    gl.bindVertexArray(pvao[pcur]);
+    gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, pbuf[1 - pcur]);
+    gl.beginTransformFeedback(gl.POINTS);
+    gl.drawArrays(gl.POINTS, 0, count);
+    gl.endTransformFeedback();
+    gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+    gl.bindVertexArray(null);
+    pcur = 1 - pcur;
+    if (discard) { gl.disable(gl.RASTERIZER_DISCARD); }
+  }
+
+  function fadeAcc(f) {
+    if (f >= 0.9999) { return; }
+    if (f <= 0.0001) { clearAcc(); return; }
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    /* destination times source: the one blend that scales what is already
+       there without a copy of the whole buffer */
+    gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+    gl.useProgram(fillProg.p);
+    gl.uniform4f(fillProg.u.uCol, f, f, f, f);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
+    pointsLive *= f;
+  }
+  function clearAcc() {
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    pointsLive = 0;
+    prevProj = null;
+  }
+
+  var redTex = null, redAge = 99;
+  function runReduce() {
+    redTex = reduce(acc, accW, accH);
+    redAge = 0;
+  }
+
+  function tone(w, h) {
+    gl.useProgram(toneProg.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, acc);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, redTex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(toneProg.u.uAcc, 0);
+    gl.uniform1i(toneProg.u.uRed, 1);
+    gl.uniform1i(toneProg.u.uPal, palette);
+    gl.uniform1i(toneProg.u.uMode, colMode);
+    gl.uniform1f(toneProg.u.uGain, P.gain);
+    gl.uniform1f(toneProg.u.uTop, P.top);
+    gl.uniform1f(toneProg.u.uDepthOn, sys.depth ? 1 : 0);
+    gl.viewport(0, 0, w, h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  var raf = 0, prevT = 0, needFit = true, frameNo = 0;
+  var rateAcc = 0, rateT = 0, fpsAcc = 0, fpsN = 0, fpsAt = 0;
+
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    var dt = prevT ? Math.min((t - prevT) / 1000, 0.25) : 0.016;
+    prevT = t;
+    if (document.hidden) { return; }
+    if (needFit) { needFit = false; fitCanvas(); }
+
+    /* While an export is running it owns the points and the angle. Letting the
+       ordinary frame carry on turning the shape underneath it smears the saved
+       picture, and letting it spend the card's time on the on screen histogram
+       as well roughly doubles how long the save takes. */
+    if (exporting) {
+      if (redAge++ >= 2 || !redTex) { runReduce(); }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      tone(cv.width, cv.height);
+      return;
+    }
+
+    /* The turn is not decoration: a cloud of points with no surface and no
+       shading is a flat print until it moves. */
+    turnStep(dt);
+
+    var prog = progFor(sys);
+    if (!prog) { return; }
+
+    var L = LEVELS[level];
+    var m = measureMotion(accW, accH);
+    target(acc);
+    gl.viewport(0, 0, accW, accH);
+    fadeAcc(fadeFor(m));
+
+    if (!paused) {
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      setPointUniforms(prog, accW, accH);
+      gl.uniform1f(prog.u.uW, 1);
+      for (var i = 0; i < L.k; i++) { iterate(prog, pcount, false); }
+      gl.disable(gl.BLEND);
+      var drawn = pcount * L.k;
+      points += drawn; pointsLive += drawn; rateAcc += drawn;
+    }
+
+    /* The exposure reference moves slowly and costs a chain of small draws, so
+       it is rebuilt every third frame rather than every frame. Any faster and
+       it is measuring noise; any slower and a jump between two systems takes a
+       visible moment to expose. */
+    if (redAge++ >= 2 || !redTex) { runReduce(); }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    tone(cv.width, cv.height);
+
+    meter(dt);
+    fpsAcc += dt; fpsN++; rateT += dt;
+    if (t - fpsAt > 400) {
+      fpsAt = t;
+      fpsNow = fpsAcc > 0 ? Math.round(fpsN / fpsAcc) : 0;
+      rate = rateT > 0 ? rateAcc / rateT : 0;
+      setFpsStat(fpsNow);
+      /* What the picture in front of you is made of, not the running total.
+         They are the same number until something moves, and once it does the
+         fade holds the histogram at a fixed few tens of millions while the
+         total climbs for ever, and it is the first of those that says what is
+         on screen. */
+      setPtStat(fmtBig(pointsLive));
+      setRateStat(fmtBig(rate));
+      fpsAcc = 0; fpsN = 0; rateAcc = 0; rateT = 0;
+    }
+    frameNo++;
+  }
+
+  function fmtBig(v) {
+    if (v >= 1e9) { return (v / 1e9).toFixed(2) + " B"; }
+    if (v >= 1e6) { return (v / 1e6).toFixed(v >= 1e8 ? 0 : 1) + " M"; }
+    if (v >= 1e3) { return Math.round(v / 1e3) + "k"; }
+    return Math.round(v);
+  }
+
+  /* ---------------- the meter ----------------
+     Same shape as the slime and reaction pages, and for the same reason: a
+     device cannot be asked how fast it is, only measured, and the device that
+     guesses too high is exactly the one that cannot afford the frames it would
+     take to find out. The best frame seen stands in for the display's own rate,
+     so a browser parked at thirty hertz is not mistaken for a slow machine and
+     stripped for nothing. */
+  var seen = 0, accT = 0, samples = 0, minDt = 1, good = 0, stallFrames = 0;
+  function resetMeter() { seen = 0; accT = 0; samples = 0; minDt = 1; good = 0; }
+  /* A frame is points plus pixels, and which of the two is the wall depends on
+     the machine. On anything with a graphics card it is the points, a few
+     million of them a frame; on a software rasteriser it is the tone map, which
+     is a pow per channel over every pixel of the canvas and does not care how
+     many points landed there. So the ladder shrinks both, and the cost model
+     counts both, or the rungs it offers a slow machine are all the wrong ones. */
+  function fillCost(i) {
+    var r = cv.getBoundingClientRect();
+    var area = Math.max(1, (r.width || 900) * (r.height || 600));
+    return area * dprCap * dprCap * LEVELS[i].res * LEVELS[i].res * 3;
+  }
+  /* Anything that reads the graphics card back stalls the processor until the
+     card has finished everything it was given, which lands as one long frame.
+     Read as evidence, a single spread test cost a rung permanently, because a
+     rung the ladder drops through is also a rung it locks out. Every heavy
+     operation says so here and the frames around it are discarded. */
+  function stall() { stallFrames = 6; resetMeter(); }
+  function costOf(i) { return LEVELS[i].n * LEVELS[i].k + fillCost(i); }
+  /* `force` applies the rung even when it is the one already running. The
+     detail select used to get that by setting level to -1 first, which left
+     LEVELS[-1] to be read on the next line and threw on every pick but the
+     first. */
+  function setLevel(i, force) {
+    i = Math.max(bestLevel, Math.min(LEVELS.length - 1, i));
+    if (wantLevel >= 0) { i = wantLevel; }
+    if (i === level && !force) { return; }
+    var wasRes = LEVELS[level].res;
+    level = i;
+    applyLevel();
+    /* A rung that changes the resolution has to rebuild the histogram, which
+       loses what was on it. That is the price of the rung and it is only paid
+       on a machine that could not hold the one above. */
+    if (LEVELS[level].res !== wasRes) { needFit = true; }
+    resetMeter();
+  }
+  function applyLevel() {
+    var want = LEVELS[level].n;
+    if (allocParticles(want)) { settleAndSpread(); }
+    pcount = want;
+  }
+  function meter(dt) {
+    if (document.hidden || wantLevel >= 0 || paused) { return; }
+    if (stallFrames > 0) { stallFrames--; accT = 0; samples = 0; return; }
+    if (seen++ < 5) { return; }
+    if (dt > 0.25) { accT = 0; samples = 0; good = 0; return; }
+    if (dt < minDt && dt > 0.0015) { minDt = dt; }
+    accT += dt; samples++;
+    if (accT < 0.7 && samples < 60) { return; }
+    var avg = accT / samples;
+    accT = 0; samples = 0;
+    var refresh = Math.min(minDt, 0.034);
+    if (avg > Math.max(1 / 44, refresh * 1.35)) {
+      good = 0;
+      var unit = avg / costOf(level), i = level;
+      while (i < LEVELS.length - 1 && unit * costOf(i) > 1 / 46) { i++; }
+      if (i > level) { bestLevel = Math.max(bestLevel, level + 1); }
+      setLevel(i);
+    } else if (avg <= minDt * 1.15 && minDt <= 0.020 && level > bestLevel) {
+      if (++good >= 2) { good = 0; setLevel(level - 1); }
+    } else { good = 0; }
+  }
+
+  /* ---------------- warm-up and measurement ----------------
+     A burst of iterations with the rasteriser switched off, run on a subset
+     rather than on the whole quarter million, because settling a Lorenz flow
+     takes over a thousand iterations and doing that for every point would be a
+     visible stall every time a system changes. */
+  var SETTLE_N = 16384;
+  function warmUp(n, count) {
+    var prog = progFor(sys);
+    if (!prog) { return; }
+    setPointUniforms(prog, accW || 512, accH || 342);
+    var c = Math.min(pcap, count || SETTLE_N);
+    for (var i = 0; i < n; i++) { iterate(prog, c, true); }
+  }
+
+  /* Settle a subset, measure it, then hand the rest of the cloud its
+     positions.
+
+     Two things had to be got right here and neither was obvious. The first is
+     that a tight ball of seed points takes far longer to spread along an
+     attractor than it takes to land on one: for a flow, falling onto the shape
+     is a couple of time units and mixing all the way round it is tens, and a
+     snapshot taken after the first of those is a picture of a small bright
+     clump rather than of the attractor. Measuring that clump and framing to it
+     is what put a Lorenz butterfly off the edge of the canvas and turned an
+     Aizawa into an orange smear. So the seed is a wide box the size of the
+     shape, not a ball at a point on it, and the cloud starts spread out.
+
+     The second is that the extent still has to be measured over a window
+     rather than at one instant, so the box is the union of four snapshots
+     taken across the settle. Between the first and the rest, the point a
+     runaway is put back to is narrowed from the wide seed box down to the
+     middle of the measured mass, so that the fraction of the wide box that was
+     never in the basin stops being reseeded into it. */
+  function settleMeasure(n, iters, snaps) {
+    /* Three snapshots, not more. Reading a buffer back makes the processor wait
+       for the card to finish everything it has been given, and at around forty
+       milliseconds a time that one decision is most of what the random button
+       costs. Three is enough to see the cloud spread over a window rather than
+       at an instant, which is the whole point of taking more than one. */
+    snaps = snaps || 3;
+    var chunk = Math.max(1, Math.ceil(iters / (snaps + 1)));
+    warmUp(chunk * 2, n);
+    var data = readState(n);
+    var box = boxOf(data, n);
+    if (box) { narrowSeed(box); }
+    for (var c = 1; c < snaps; c++) {
+      warmUp(chunk, n);
+      data = readState(n);
+      box = unionBox(box, boxOf(data, n));
+    }
+    if (box) { narrowSeed(box); }
+    return { box: box, data: data, n: n };
+  }
+  function narrowSeed(box) {
+    seedC = [box.mx, box.my, box.mz];
+    seedR = Math.max(box.r * 0.22, 1e-5);
+  }
+  function settleAndSpread() {
+    seedC = sys.seed.slice(); seedR = sys.seedR;
+    seedParticles();
+    var got = Math.min(SETTLE_N, pcap);
+    var m = settleMeasure(got, settleOf());
+    if (!m.box) { return null; }
+    /* Copying settled positions into the whole buffer means every point starts
+       on the attractor, so the age gate only has to cover the jitter added
+       here rather than a walk in from nowhere. */
+    measureSpeed(m.data, got);
+    var jit = m.box.r * 0.006, w = warmOf(), data = m.data;
+    for (var i = 0; i < pcap; i++) {
+      var src = ((Math.random() * got) | 0) * 4, o = i * 4;
+      seedScratch[o] = data[src] + (Math.random() - 0.5) * jit;
+      seedScratch[o + 1] = data[src + 1] + (Math.random() - 0.5) * jit;
+      seedScratch[o + 2] = data[src + 2] + (Math.random() - 0.5) * jit;
+      seedScratch[o + 3] = -Math.random() * w;
+    }
+    uploadState();
+    stall();
+    return m.box;
+  }
+
+  var readScratch = null;
+  function readState(n) {
+    n = Math.min(n, pcap);
+    if (!readScratch || readScratch.length < n * 4) { readScratch = new Float32Array(n * 4); }
+    gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+    gl.bindBuffer(gl.COPY_READ_BUFFER, pbuf[pcur]);
+    gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, readScratch, 0, n * 4);
+    gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+    return readScratch;
+  }
+
+  /* The bounding box, taken at a percentile rather than at the extremes. One
+     point still walking in from a seed, or one halfway out to the escape
+     radius, is enough to put the true maximum ten times further out than the
+     shape, and framing to that renders the shape as a speck in the middle of
+     an empty rectangle.
+
+     `r` is the radius that holds all but a few per cent of the cloud, and it is
+     what a shape that turns is framed by. A Rossler band is a flat spiral with
+     one tall spike, so its box is three times as deep as it is wide, and
+     framing a turning object to its longest side put the part anyone wants to
+     look at into a fifth of the frame. */
+  var PCT = 0.02;
+  function pctAt(v, n, f) {
+    var a = Array.prototype.slice.call(v.subarray(0, n));
+    a.sort(function (p, q) { return p - q; });
+    return a[Math.max(0, Math.min(n - 1, Math.floor(n * f)))];
+  }
+  function pctOf(v, n, lo) { return pctAt(v, n, lo ? PCT : 1 - PCT); }
+  var bufX = null, bufY = null, bufZ = null, bufR = null;
+  function boxOf(data, n) {
+    if (!bufX || bufX.length < n) {
+      bufX = new Float64Array(n); bufY = new Float64Array(n);
+      bufZ = new Float64Array(n); bufR = new Float64Array(n);
+    }
+    var live = 0, i;
+    for (i = 0; i < n; i++) {
+      var x = data[i * 4], y = data[i * 4 + 1], z = data[i * 4 + 2];
+      if (!isFinite(x) || !isFinite(y) || !isFinite(z)) { continue; }
+      if (Math.abs(x) > 1e7 || Math.abs(y) > 1e7 || Math.abs(z) > 1e7) { continue; }
+      bufX[live] = x; bufY[live] = y; bufZ[live] = z; live++;
+    }
+    if (live < 32) { return null; }
+    var x0 = pctOf(bufX, live, true), x1 = pctOf(bufX, live, false);
+    var y0 = pctOf(bufY, live, true), y1 = pctOf(bufY, live, false);
+    var z0 = pctOf(bufZ, live, true), z1 = pctOf(bufZ, live, false);
+    /* The middle of the box and the middle of the cloud are not the same place
+       and it is the second one a turning shape wants to spin about. A Rossler
+       band is a flat spiral with one tall spike leaving it, so the box midpoint
+       sits halfway up the empty part of the spike and puts the band, which is
+       the thing anyone is looking at, into a corner. */
+    var cx = pctAt(bufX, live, 0.5), cy = pctAt(bufY, live, 0.5), cz = pctAt(bufZ, live, 0.5);
+    /* The radius that matters is the one the screen sees, and the screen only
+       ever sees two of the three axes. Measuring it in three dimensions and
+       framing to that leaves a Lorenz butterfly a third of the width it could
+       have, because the depth it is being made room for is depth nobody can
+       see. The largest of the three flat views is the honest bound: whichever
+       way the shape turns to, it is one of those or something between them. */
+    var r = 0;
+    var planes = [[bufX, cx, bufY, cy], [bufX, cx, bufZ, cz], [bufY, cy, bufZ, cz]];
+    for (var pl = 0; pl < 3; pl++) {
+      var A = planes[pl][0], ac = planes[pl][1], B = planes[pl][2], bc = planes[pl][3];
+      for (i = 0; i < live; i++) {
+        var da = A[i] - ac, db = B[i] - bc;
+        bufR[i] = Math.sqrt(da * da + db * db);
+      }
+      /* averaged rather than taken at the largest, which for a shape that is
+         flat with one long spike leaving it, the Rossler band being exactly
+         that, would make room for the spike from every angle and leave the
+         part worth looking at a third of the size it could be */
+      r += pctAt(bufR, live, 0.95) / 3;
+    }
+    return { live: live / n, x0: x0, x1: x1, y0: y0, y1: y1, z0: z0, z1: z1,
+             mx: cx, my: cy, mz: cz,
+             sx: x1 - x0, sy: y1 - y0, sz: z1 - z0, r: r };
+  }
+  function unionBox(a, b) {
+    if (!a) { return b; }
+    if (!b) { return a; }
+    var o = { live: Math.min(a.live, b.live),
+              x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1),
+              y0: Math.min(a.y0, b.y0), y1: Math.max(a.y1, b.y1),
+              z0: Math.min(a.z0, b.z0), z1: Math.max(a.z1, b.z1),
+              mx: (a.mx + b.mx) / 2, my: (a.my + b.my) / 2, mz: (a.mz + b.mz) / 2,
+              r: Math.max(a.r, b.r) };
+    o.sx = o.x1 - o.x0; o.sy = o.y1 - o.y0; o.sz = o.z1 - o.z0;
+    return o;
+  }
+
+  /* Framing from the measured cloud rather than from a number typed beside
+     each system. Twelve hand-set framings would each be wrong the moment a
+     slider moved, and the random button needs an automatic one anyway, so
+     there is only the automatic one. */
+  function frameTo(box, w, h) {
+    if (!box) { return; }
+    view.cx = sys.depth ? box.mx : (box.x0 + box.x1) / 2;
+    view.cy = sys.depth ? box.my : (box.y0 + box.y1) / 2;
+    view.cz = sys.depth ? box.mz : (box.z0 + box.z1) / 2;
+    var aspect = Math.max(0.2, w / Math.max(1, h));
+    view.scale = sys.depth
+      ? 0.94 / Math.max(box.r, 1e-6)
+      : Math.min(1.76 / Math.max(box.sy, 1e-6), 1.76 * aspect / Math.max(box.sx, 1e-6));
+    view.zoom = 1; view.panX = 0; view.panY = 0;
+  }
+
+  /* ---------------- the spread test ----------------
+     Pure random parameters give a blank screen or a single dot nine presses in
+     ten, so nothing is committed to until it has been run and looked at. A
+     candidate is seeded, warmed up, read back for a bounding box, framed from
+     it, and then plotted into a small square whose occupied pixels are counted.
+     Fails on: points that ran away or came apart, a box with no extent, a box
+     that is a line, fewer occupied pixels than a short cycle would give, and a
+     square so full that what is being looked at is noise rather than a shape. */
+  var probeAcc = null, probeMask = null, PROBE = 128, probePix = null;
+  function ensureProbe() {
+    if (probeAcc) { return; }
+    probeAcc = accTex(PROBE, PROBE);
+    probeMask = makeTex(PROBE, PROBE, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
+    probePix = new Uint8Array(PROBE * PROBE * 4);
+  }
+  var PROBE_N = 8192;
+
+  function trial(commitFraming) {
+    ensureProbe();
+    var prog = progFor(sys);
+    if (!prog) { return null; }
+    var n = Math.min(PROBE_N, pcap);
+
+    /* The candidate's attractor may be nowhere near the last one's, so the
+       point a runaway is put back to has to come from the table rather than
+       from wherever the view happens to be sitting, or a bad candidate traps
+       every point it kills in a corner and reads as empty for the wrong
+       reason. */
+    seedC = sys.seed.slice(); seedR = sys.seedR;
+    seedParticles();
+    var box = settleMeasure(n, settleOf(), 2).box;
+    if (!box) { return { ok: false, score: -1, box: null, occ: 0 }; }
+    if (box.live < 0.55) { return { ok: false, score: -1, box: box, occ: 0 }; }
+    var big = Math.max(box.sx, box.sy, box.sz);
+    var thin = sys.depth ? Math.min(box.sx, box.sy, box.sz) : Math.min(box.sx, box.sy);
+    if (!(big > 1e-4) || !isFinite(big)) { return { ok: false, score: -1, box: box, occ: 0 }; }
+    /* a shape whose narrow side is a thousandth of its long one is a line, and
+       a line is what a settled orbit looks like */
+    if (thin / big < 0.012 && !sys.depth) { return { ok: false, score: -1, box: box, occ: 0 }; }
+
+    var save = { cx: view.cx, cy: view.cy, cz: view.cz, scale: view.scale,
+                 zoom: view.zoom, panX: view.panX, panY: view.panY,
+                 seedC: seedC.slice(), seedR: seedR };
+    frameTo(box, PROBE, PROBE);
+
+    target(probeAcc);
+    gl.viewport(0, 0, PROBE, PROBE);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    setPointUniforms(prog, PROBE, PROBE);
+    gl.uniform1f(prog.u.uW, 1);
+    for (var j = 0; j < 60; j++) { iterate(prog, n, false); }
+    gl.disable(gl.BLEND);
+
+    target(probeMask);
+    gl.viewport(0, 0, PROBE, PROBE);
+    gl.useProgram(maskProg.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, probeAcc);
+    gl.uniform1i(maskProg.u.uSrc, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, PROBE, PROBE, gl.RGBA, gl.UNSIGNED_BYTE, probePix);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    var hit = 0;
+    for (var q = 0; q < PROBE * PROBE; q++) { if (probePix[q * 4] > 127) { hit++; } }
+    var occ = hit / (PROBE * PROBE);
+    stall();
+
+    if (!commitFraming) {
+      view.cx = save.cx; view.cy = save.cy; view.cz = save.cz;
+      view.scale = save.scale; view.zoom = save.zoom;
+      view.panX = save.panX; view.panY = save.panY;
+      seedC = save.seedC; seedR = save.seedR;
+    }
+
+    /* Three hundred pixels out of sixteen thousand is the floor, measured
+       rather than picked: the Henon attractor at its own best numbers is a
+       curve of zero area and covers about five hundred of them, while a fixed
+       point covers one and a period eight cycle covers eight. The ceiling is
+       there because a set of numbers that fills five sixths of a frame it has
+       been fitted to is not a shape, it is static. A Rossler band measures
+       three quarters of one from some angles, so the ceiling has to sit above
+       that or the test throws out the thing it was written to keep. */
+    var ok = occ >= 0.018 && occ <= 0.82 && hit >= 300;
+    /* nearest to a quarter covered wins, which is where these look their best */
+    var score = ok ? 1 - Math.abs(Math.log(occ / 0.24)) * 0.35 : -1 + occ;
+    return { ok: ok, score: score, box: box, occ: occ, hit: hit };
+  }
+
+  function measureNow(force) {
+    var t = performance.now();
+    if (!force && lastMeasure.at && t - lastMeasure.at < 400) { return lastMeasure; }
+    if (!ready) { return cpuMeasure ? cpuMeasure() : lastMeasure; }
+    var r = trial(false);
+    lastMeasure = { occ: r ? r.occ : 0, box: r ? r.box : null, at: t };
+    /* the probe has just walked the live points somewhere else, so put them
+       back on the shape before the next frame draws them */
+    settleAndSpread();
+    return lastMeasure;
+  }
+
+  /* ---------------- restarting cleanly ---------------- */
+  function reseedAndFrame(refit) {
+    if (!ready) { return; }
+    var box = settleAndSpread();
+    if (box) {
+      if (refit) { frameTo(box, accW, accH); }
+      lastMeasure = { occ: lastMeasure.occ, box: box, at: performance.now() };
+    }
+    target(acc); gl.viewport(0, 0, accW, accH); clearAcc();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    points = 0;
+  }
+
+  /* ---------------- canvas ---------------- */
+  function fitCanvas() {
+    var r = cv.getBoundingClientRect();
+    var cw = Math.max(64, r.width || 900), ch = Math.max(40, r.height || 600);
+    var bw = Math.max(200, Math.min(MAXW, Math.round(cw * dprCap * LEVELS[level].res)));
+    var bh = Math.max(1, Math.round(bw * ch / cw));
+    if (cv.width === bw && cv.height === bh && acc) { return; }
+    cv.width = bw; cv.height = bh;
+    if (!ready) { return; }
+    if (acc) { gl.deleteTexture(acc); }
+    accW = bw; accH = bh;
+    acc = accTex(accW, accH);
+    target(acc);
+    gl.viewport(0, 0, accW, accH);
+    clearAcc();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    redTex = null; redAge = 99;
+  }
+
+  /* ---------------- pointer ---------------- */
+  function bindPointer(el) {
+    var pts = {}, count = 0, lastPinch = 0, lx = 0, ly = 0;
+    function centre() {
+      var sx = 0, sy = 0, n = 0;
+      for (var k in pts) { sx += pts[k].x; sy += pts[k].y; n++; }
+      return n ? { x: sx / n, y: sy / n, n: n } : null;
+    }
+    function spread() {
+      var a = null, b = null;
+      for (var k in pts) { if (!a) { a = pts[k]; } else if (!b) { b = pts[k]; } }
+      if (!a || !b) { return 0; }
+      return Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2));
+    }
+    el.addEventListener("pointerdown", function (e) {
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      count++;
+      if (count === 1) { grab(); }
+      var c = centre();
+      lx = c.x; ly = c.y;
+      lastPinch = spread();
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      /* Stopping the default is what keeps a drag on the picture from scrolling
+         the page under a thumb, and it also throws away the focus a click would
+         normally hand over. The arrow keys want that focus. */
+      e.preventDefault();
+      if (el.tabIndex >= 0) { try { el.focus(); } catch (err2) {} }
+    });
+    el.addEventListener("pointermove", function (e) {
+      if (!pts[e.pointerId]) { return; }
+      pts[e.pointerId].x = e.clientX; pts[e.pointerId].y = e.clientY;
+      var c = centre();
+      var r = el.getBoundingClientRect();
+      var dx = (c.x - lx) / Math.max(1, r.width), dy = (c.y - ly) / Math.max(1, r.height);
+      lx = c.x; ly = c.y;
+      if (c.n >= 2) {
+        var sp = spread();
+        if (lastPinch > 4 && sp > 4) { zoomBy(sp / lastPinch, ndcAt(el, c.x, c.y)); }
+        lastPinch = sp;
+        view.panX += dx * 2; view.panY -= dy * 2;
+      } else if (sys.depth) {
+        /* the turn is applied here, at once, and also counted up for the frame
+           to read the finger's rate off */
+        var ty = dx * 3.2, tp = clampPitch(view.pitch + dy * 3.2) - view.pitch;
+        view.yaw += ty; view.pitch += tp;
+        dragYaw += ty; dragPitch += tp;
+      } else {
+        view.panX += dx * 2; view.panY -= dy * 2;
+      }
+      e.preventDefault();
+    });
+    function up(e) {
+      if (pts[e.pointerId]) { delete pts[e.pointerId]; count = Math.max(0, count - 1); }
+      var c = centre();
+      if (c) { lx = c.x; ly = c.y; lastPinch = spread(); }
+      else { release(); }
+    }
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("wheel", function (e) {
+      e.preventDefault();
+      zoomBy(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.04 : 0.0016)),
+             ndcAt(el, e.clientX, e.clientY));
+    }, { passive: false });
+  }
+  /* The same three gestures from the keyboard, because a canvas that only
+     answers to a drag is a canvas half the visitors cannot turn. */
+  function bindKeys(el) {
+    el.addEventListener("keydown", function (e) {
+      if (e.metaKey || e.ctrlKey || e.altKey) { return; }
+      var big = e.shiftKey ? 4 : 1, hit = true;
+      if (e.key === "ArrowLeft") { nudge(-0.07 * big, 0); }
+      else if (e.key === "ArrowRight") { nudge(0.07 * big, 0); }
+      else if (e.key === "ArrowUp") { nudge(0, -0.07 * big); }
+      else if (e.key === "ArrowDown") { nudge(0, 0.07 * big); }
+      else if (e.key === "+" || e.key === "=") { zoomBy(1.12 * big); }
+      else if (e.key === "-" || e.key === "_") { zoomBy(1 / (1.12 * big)); }
+      else if (e.key === "0") { view.zoom = 1; view.panX = 0; view.panY = 0; }
+      else { hit = false; }
+      if (hit) { e.preventDefault(); }
+    });
+  }
+  function nudge(dx, dy) {
+    if (sys.depth) {
+      view.yaw += dx * 3.2;
+      view.pitch = Math.max(-1.52, Math.min(1.52, view.pitch + dy * 3.2));
+    } else {
+      view.panX -= dx * 2; view.panY += dy * 2;
+    }
+  }
+  function ndcAt(el, clientX, clientY) {
+    var r = el.getBoundingClientRect();
+    return [(clientX - r.left) / Math.max(1, r.width) * 2 - 1,
+            1 - (clientY - r.top) / Math.max(1, r.height) * 2];
+  }
+  /* Zooming about the pointer rather than about the middle. What is under the
+     cursor is what someone is trying to get a closer look at, and a zoom that
+     keeps the middle still makes them chase it across the canvas. The pan is
+     carried in clip coordinates, so holding a point fixed is one line: after
+     the scale changes by f, the offset that leaves that point where it was is
+     pan*f + here*(1 - f). */
+  function zoomBy(f, at) {
+    var z = Math.max(0.12, Math.min(400, view.zoom * f));
+    var g = z / view.zoom;
+    view.zoom = z;
+    if (at) {
+      view.panX = view.panX * g + at[0] * (1 - g);
+      view.panY = view.panY * g + at[1] * (1 - g);
+    }
+  }
+
+  /* ---------------- controls ---------------- */
+  function fmtNum(v) {
+    var a = Math.abs(v);
+    var t = a >= 100 ? v.toFixed(1) : a >= 10 ? v.toFixed(2) : a >= 1 ? v.toFixed(3) : v.toFixed(4);
+    return t;
+  }
+
+  var setCoord = Tool.out(document.getElementById("coord"));
+  var paramHost = document.getElementById("params");
+  var paramEls = [];
+
+  function buildParams() {
+    paramHost.innerHTML = "";
+    paramEls = [];
+    for (var i = 0; i < sys.p.length; i++) {
+      (function (d, n) {
+        var wrap = document.createElement("div");
+        wrap.className = "at-s";
+        var lab = document.createElement("label");
+        lab.className = "at-l";
+        var nm = document.createElement("span"); nm.textContent = d.k;
+        var val = document.createElement("span"); val.className = "at-v";
+        lab.appendChild(nm); lab.appendChild(val);
+        var inp = document.createElement("input");
+        inp.type = "range";
+        inp.min = d.min; inp.max = d.max; inp.step = d.step;
+        inp.value = pv[n];
+        lab.htmlFor = inp.id = "at-p" + n;
+        wrap.appendChild(lab); wrap.appendChild(inp);
+        paramHost.appendChild(wrap);
+        paramEls.push({ input: inp, out: val, def: d });
+        inp.addEventListener("input", function () {
+          pv[n] = parseFloat(inp.value);
+          /* No reseed and no clear. The points are already on the old shape and
+             the new one is a whisker away from it, so they walk across in a few
+             dozen iterations and the picture bends rather than blinking. The
+             fade is nudged instead, which is what stops the old shape hanging
+             around as a ghost while the new one draws. */
+          extraMotion = 0.85;
+          syncParams();
+        });
+      })(sys.p[i], i);
+    }
+    syncParams();
+  }
+  function syncParams() {
+    var line = sys.name;
+    for (var i = 0; i < paramEls.length; i++) {
+      paramEls[i].input.value = pv[i];
+      paramEls[i].out.textContent = fmtNum(pv[i]);
+      line += "   " + sys.p[i].k + " " + fmtNum(pv[i]);
+    }
+    setCoord(line);
+  }
+
+  var knobEls = {};
+  (function buildKnobs() {
+    var host = document.getElementById("knobs");
+    for (var i = 0; i < KNOBS.length; i++) {
+      (function (d) {
+        var wrap = document.createElement("div");
+        wrap.className = "at-s";
+        var lab = document.createElement("label");
+        lab.className = "at-l";
+        var nm = document.createElement("span"); nm.textContent = d.label;
+        var val = document.createElement("span"); val.className = "at-v";
+        lab.appendChild(nm); lab.appendChild(val);
+        var inp = document.createElement("input");
+        inp.type = "range";
+        inp.min = d.min; inp.max = d.max; inp.step = d.step;
+        lab.htmlFor = inp.id = "at-k-" + d.key;
+        wrap.appendChild(lab); wrap.appendChild(inp);
+        host.appendChild(wrap);
+        knobEls[d.key] = { input: inp, out: val, def: d };
+        inp.addEventListener("input", function () {
+          P[d.key] = parseFloat(inp.value);
+          showKnob(d.key);
+        });
+      })(KNOBS[i]);
+    }
+  })();
+  function showKnob(key) {
+    var s = knobEls[key], d = s.def, v = P[key];
+    s.out.textContent = d.inv ? Math.round((1 - (v - d.min) / (d.max - d.min)) * 100) + "%"
+                       : d.pct ? Math.round((v - d.min) / (d.max - d.min) * 100) + "%"
+                       : (Math.round(v * 10) / 10) + (d.unit || "");
+  }
+  function syncKnobs() { for (var k in knobEls) { knobEls[k].input.value = P[k]; showKnob(k); } }
+
+  var sysBtns = [];
+  (function buildSystems() {
+    var host = document.getElementById("systems");
+    for (var i = 0; i < SYSTEMS.length; i++) {
+      (function (s, n) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn at-mini";
+        b.textContent = s.name;
+        host.appendChild(b);
+        sysBtns.push(b);
+        b.addEventListener("click", function () { selectSystem(n); });
+      })(SYSTEMS[i], i);
+    }
+  })();
+
+  function selectSystem(n, keepParams) {
+    sys = SYSTEMS[n];
+    for (var i = 0; i < sysBtns.length; i++) { sysBtns[i].classList.toggle("at-on", i === n); }
+    if (!keepParams) {
+      pv = [0, 0, 0, 0, 0, 0, 0, 0];
+      for (var j = 0; j < sys.p.length; j++) { pv[j] = sys.p[j].def; }
+    }
+    document.getElementById("formula").textContent = sys.form;
+    /* A flat shape has no depth to shade by, so the option goes grey rather
+       than sitting there selectable and doing nothing. */
+    var dopt = document.getElementById("depthOpt");
+    dopt.disabled = !sys.depth;
+    if (!sys.depth && colMode === 2) {
+      colMode = 0;
+      document.getElementById("colmode").value = "0";
+    }
+    /* every system costs a different amount a point, an Aizawa flow four
+       evaluations against a Henon map one multiply, so a rung ruled out for
+       one of them says nothing about the next */
+    bestLevel = 0; resetMeter();
+    view.yaw = sys.yaw; view.pitch = sys.pitch;
+    view.zoom = 1; view.panX = 0; view.panY = 0;
+    yawV = 0; pitchV = 0;
+    syncTurnBtn();
+    seedC = sys.seed.slice(); seedR = sys.seedR;
+    buildParams();
+    if (ready) { reseedAndFrame(true); }
+    else if (cpuReset) { cpuReset(true); }
+  }
+
+  document.getElementById("palette").addEventListener("change", function () {
+    palette = parseInt(this.value, 10) || 0;
+  });
+  document.getElementById("colmode").addEventListener("change", function () {
+    colMode = parseInt(this.value, 10) || 0;
+    extraMotion = 0.9;
+  });
+  document.getElementById("playBtn").addEventListener("click", function () {
+    paused = !paused;
+    this.textContent = paused ? "Run" : "Pause";
+  });
+  document.getElementById("resetBtn").addEventListener("click", function () {
+    for (var j = 0; j < sys.p.length; j++) { pv[j] = sys.p[j].def; }
+    syncParams();
+    if (ready) { reseedAndFrame(true); } else if (cpuReset) { cpuReset(true); }
+  });
+  document.getElementById("frameBtn").addEventListener("click", function () {
+    if (ready) { reseedAndFrame(true); } else if (cpuReset) { cpuReset(true); }
+  });
+  document.getElementById("detail").addEventListener("change", function () {
+    wantLevel = parseInt(this.value, 10);
+    if (wantLevel >= 0) { bestLevel = 0; setLevel(wantLevel, true); }
+    else { bestLevel = 0; resetMeter(); }
+  });
+
+  /* ---------------- random ---------------- */
+  var randBtn = document.getElementById("randBtn");
+  function randomParams() {
+    var out = [0, 0, 0, 0, 0, 0, 0, 0];
+    for (var i = 0; i < sys.p.length; i++) {
+      var r = sys.p[i].rnd || [sys.p[i].min, sys.p[i].max];
+      out[i] = r[0] + Math.random() * (r[1] - r[0]);
+    }
+    return out;
+  }
+  function rollRandom() {
+    if (!ready) { return cpuRandom ? cpuRandom() : null; }
+    var t0 = performance.now();
+    var best = null, bestP = null, tries = 0;
+    var savedP = pv.slice();
+    /* Back to the opening angle before anything is measured, so the fraction of
+       the frame a candidate covers is the fraction it will cover once it is on
+       screen rather than the fraction it covered from wherever the drift had
+       got to. */
+    view.yaw = sys.yaw; view.pitch = sys.pitch;
+    /* A flow costs a thousand iterations a candidate before it can be judged
+       at all, so the budget is measured in tenths of a second rather than in
+       frames. It is spent once, on a button press, and the alternative is a
+       button that hands back a dot. */
+    var last = false;
+    /* A count as well as a clock. The first press of a session pays for the
+       probe's textures and a pipeline that has just been drained, so a purely
+       timed budget gave it two candidates where a later press got eight, and
+       two candidates is where a family with a one in three hit rate starts
+       handing back the thing it was built to reject. */
+    while (tries < 50 && (tries < 8 || performance.now() - t0 < 900)) {
+      tries++;
+      pv = randomParams();
+      var r = trial(true);
+      if (!r) { last = false; continue; }
+      if (r.ok) { best = r; bestP = pv.slice(); last = true; break; }
+      if (!best || r.score > best.score) { best = r; bestP = pv.slice(); last = true; }
+      else { last = false; }
+    }
+    /* Nothing in fifty candidates cleared the bar, which for these ranges means
+       something has gone wrong rather than that the search was unlucky. The
+       numbers this system opened on are known to be worth looking at, so they
+       are what the press lands on rather than the least bad of fifty misses. */
+    if (!best || !best.ok) {
+      bestP = [0, 0, 0, 0, 0, 0, 0, 0];
+      for (var q = 0; q < sys.p.length; q++) { bestP[q] = sys.p[q].def; }
+      last = false;
+    }
+    if (!bestP) { pv = savedP; return null; }
+    pv = bestP;
+    /* The winner was the last one tried nine times out of ten, and its framing
+       is still the framing the card is holding, so running it again is a second
+       settle and three more readbacks for an answer already in hand. */
+    var res = last ? best : trial(true);
+    syncParams();
+    var box = settleAndSpread();
+    /* the trial framed against a square probe; the canvas is not square */
+    if (box) { frameTo(box, accW, accH); }
+    target(acc); gl.viewport(0, 0, accW, accH); clearAcc();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    points = 0;
+    stall();
+    lastMeasure = { occ: res ? res.occ : 0, box: box || (res && res.box), at: performance.now() };
+    return { tries: tries, occ: res ? res.occ : 0, ok: res ? res.ok : false, ms: performance.now() - t0 };
+  }
+  randBtn.addEventListener("click", function () {
+    var old = randBtn.textContent;
+    randBtn.textContent = "Looking";
+    randBtn.disabled = true;
+    /* Two frames of breathing room so the label actually paints before the
+       search takes the main thread. It holds it for the best part of a second,
+       because every candidate has to be run and looked at before it can be
+       judged and looking at one means reading the card back, and there is no
+       way to do that without waiting for the card to catch up. */
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        rollRandom();
+        randBtn.textContent = old;
+        randBtn.disabled = false;
+      });
+    });
+  });
+
+  /* ---------------- keeping one ----------------
+     Not a screenshot. The canvas is not asked to keep its drawing buffer, so
+     reading one back after it has been composited hands over an empty
+     rectangle; and even if it did, an upscale of the displayed picture is not
+     what a histogram at twice the resolution looks like. A second buffer is
+     allocated at twice the size and the points are run into it afresh,
+     four times as many of them, so the filaments come out a pixel wide there
+     as well rather than two. */
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function stamp() {
+    var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" +
+           p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+
+  var pngBtn = document.getElementById("pngBtn");
+  var saving = false, exporting = false;
+  function savePng() {
+    if (saving) { return; }
+    if (!ready) {
+      if (cpuSave) { cpuSave(); }
+      return;
+    }
+    saving = true; exporting = true;
+    pngBtn.disabled = true;
+    var r = cv.getBoundingClientRect();
+    var W2 = Math.max(1200, Math.min(3000, Math.round((r.width || 1000) * 2)));
+    var H2 = Math.max(1, Math.round(W2 * cv.height / cv.width));
+    var tex = accTex(W2, H2);
+    var savedYaw = view.yaw, savedPitch = view.pitch;
+
+    target(tex);
+    gl.viewport(0, 0, W2, H2);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    var prog = progFor(sys);
+    /* four times the pixels wants four times the points for the same density,
+       and a little more so the export is the better picture rather than the
+       equal one */
+    var wanted = Math.min(400e6, Math.max(120e6, pointsLive * 5));
+    var doneN = 0;
+    var perPass = pcount * LEVELS[level].k * 3;
+
+    function pass() {
+      var t0 = performance.now();
+      target(tex);
+      gl.viewport(0, 0, W2, H2);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      setPointUniforms(prog, W2, H2);
+      gl.uniform1f(prog.u.uW, 1);
+      while (doneN < wanted && performance.now() - t0 < 24) {
+        for (var i = 0; i < 6; i++) { iterate(prog, pcount, false); }
+        doneN += pcount * 6;
+      }
+      gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      pngBtn.textContent = "Saving " + Math.round(doneN / wanted * 100) + "%";
+      if (doneN < wanted) { requestAnimationFrame(pass); return; }
+
+      var red = reduce(tex, W2, H2);
+      var outTex = makeTex(W2, H2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
+      target(outTex);
+      gl.viewport(0, 0, W2, H2);
+      var keepAcc = acc, keepRed = redTex;
+      acc = tex; redTex = red;
+      tone(W2, H2);
+      acc = keepAcc; redTex = keepRed;
+
+      var px = new Uint8Array(W2 * H2 * 4);
+      gl.readPixels(0, 0, W2, H2, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteTexture(outTex);
+      gl.deleteTexture(tex);
+
+      var oc = document.createElement("canvas");
+      oc.width = W2; oc.height = H2;
+      var octx = oc.getContext("2d");
+      var img = octx.createImageData(W2, H2);
+      /* the histogram counts y upward and a PNG counts it down */
+      for (var y = 0; y < H2; y++) {
+        img.data.set(px.subarray((H2 - 1 - y) * W2 * 4, (H2 - y) * W2 * 4), y * W2 * 4);
+      }
+      octx.putImageData(img, 0, 0);
+      oc.toBlob(function (b) { if (b) { download(b, "attractor-" + sys.id + "-" + stamp() + ".png"); } });
+
+      view.yaw = savedYaw; view.pitch = savedPitch;
+      pngBtn.textContent = "Save image";
+      pngBtn.disabled = false;
+      saving = false; exporting = false;
+      redTex = null; redAge = 99;
+      target(acc); gl.viewport(0, 0, accW, accH); clearAcc();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      resetMeter();
+    }
+    requestAnimationFrame(pass);
+  }
+  pngBtn.addEventListener("click", savePng);
+
+  /* ---------------- start ---------------- */
+  var ready = false;
+  if (gl && canFloat) {
+    reduceProg = program(VS_QUAD, FS_REDUCE);
+    toneProg = program(VS_QUAD, FS_TONE);
+    fillProg = program(VS_QUAD, FS_FILL);
+    maskProg = program(VS_QUAD, FS_MASK);
+    ready = !!(reduceProg && toneProg && fillProg && maskProg && progFor(SYSTEMS[0]));
+  }
+
+  var cpuReset = null, cpuRandom = null, cpuSave = null, cpuMeasure = null, cpuHook = null;
+
+  syncKnobs();
+
+  if (ready) {
+    fbo = gl.createFramebuffer();
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    try {
+      var pr = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
+      maxPoint = (pr && pr[1]) || 1;
+    } catch (e) { maxPoint = 1; }
+    fitCanvas();
+    needFit = false;
+    if (!canBlendFloat) {
+      noteEl.hidden = false;
+      noteEl.textContent = "This browser will not blend into a thirty two bit float target, so the " +
+        "counts are kept at sixteen bits. The shapes are the same and the brightest cores stop " +
+        "growing a little early, which shows up as slightly flatter highlights.";
+    }
+    applyLevel();
+    selectSystem(0);
+    bindPointer(cv);
+    bindKeys(cv);
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () { needFit = true; }).observe(cv);
+    } else {
+      window.addEventListener("resize", function () { needFit = true; });
+    }
+    document.addEventListener("fullscreenchange", function () {
+      needFit = true;
+      requestAnimationFrame(function () { needFit = true; });
+    });
+    cv.addEventListener("webglcontextlost", function (e) {
+      e.preventDefault();
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      noteEl.hidden = false;
+      noteEl.textContent = "The browser took the graphics context back, which usually means another tab wanted it. Reload to start again.";
+    });
+    Shell.fullscreen(stage);
+    raf = requestAnimationFrame(frame);
+  } else {
+    startCpu();
+  }
+
+  /* ---------------- the fallback ----------------
+     No WebGL2, or no float render targets, which for a histogram come to the
+     same thing. The same twelve recurrences run in JavaScript into a Float32
+     buffer at a quarter of the resolution, tone mapped the same way against the
+     same reference, and every control still does what it says. It is coarser
+     and it is roughly forty times slower, so it settles over several seconds
+     rather than instantly, but it is the same picture. */
+  function startCpu() {
+    /* A canvas only ever hands out one kind of context, so if WebGL2 came up
+       and merely lacked the float targets, this element can never give a 2D
+       one. It is replaced rather than reused. */
+    if (gl) {
+      var fresh = cv.cloneNode(false);
+      cv.parentNode.replaceChild(fresh, cv);
+      cv = fresh;
+      cv.style.aspectRatio = "3 / 2";
+    }
+    var ctx2 = cv.getContext("2d");
+    if (!ctx2) {
+      noteEl.hidden = false;
+      noteEl.textContent = "This browser gives neither WebGL2 with float render targets nor a 2D canvas, so there is nothing to plot into.";
+      return;
+    }
+    var GW = 560, GH = 373, NP = 1400, KP = 34;
+    noteEl.hidden = false;
+    noteEl.textContent = (gl ? "This browser has WebGL2 but not float render targets, "
+                             : "This browser has no WebGL2, ") +
+      "so the points are being plotted by the processor: a " + GW + " by " + GH +
+      " histogram at a few million points a second rather than a couple of hundred million on the " +
+      "graphics card. Same twelve formulas, same tone map, several seconds to settle instead of one.";
+    document.getElementById("detail").parentNode.hidden = true;
+
+    var hits = new Float32Array(GW * GH);
+    var keys = new Float32Array(GW * GH);
+    var deps = new Float32Array(GW * GH);
+    var ps = new Float32Array(NP * 4);
+    var oc = document.createElement("canvas");
+    oc.width = GW; oc.height = GH;
+    var octx = oc.getContext("2d");
+    var img = octx.createImageData(GW, GH);
+    var tmp = [0, 0, 0];
+
+    function seedCpu() {
+      for (var i = 0; i < NP; i++) {
+        ps[i * 4] = seedC[0] + (Math.random() - 0.5) * 2 * seedR;
+        ps[i * 4 + 1] = seedC[1] + (Math.random() - 0.5) * 2 * seedR;
+        ps[i * 4 + 2] = seedC[2] + (sys.depth ? (Math.random() - 0.5) * 2 * seedR : 0);
+        ps[i * 4 + 3] = -Math.random() * 40;
+      }
+    }
+    function clearCpu() {
+      hits.fill(0); keys.fill(0); deps.fill(0);
+      pointsLive = 0; points = 0;
+    }
+    function fadeCpu(f) {
+      if (f >= 0.9999) { return; }
+      for (var i = 0; i < GW * GH; i++) { hits[i] *= f; keys[i] *= f; deps[i] *= f; }
+      pointsLive *= f;
+    }
+
+    /* One point advanced one iteration, with the same escape and age rules the
+       shader uses so the two paths reseed at the same moments. */
+    function advance(i, plot, m, s0, s1, cx, cy, cz) {
+      var o = i * 4;
+      var x = ps[o], y = ps[o + 1], z = ps[o + 2], age = ps[o + 3] + 1;
+      var spd;
+      if (sys.flow) {
+        var h = sys.dt;
+        sys.js(x, y, z, pv, tmp); var a0 = tmp[0], a1 = tmp[1], a2 = tmp[2];
+        sys.js(x + a0 * h / 2, y + a1 * h / 2, z + a2 * h / 2, pv, tmp);
+        var b0 = tmp[0], b1 = tmp[1], b2 = tmp[2];
+        sys.js(x + b0 * h / 2, y + b1 * h / 2, z + b2 * h / 2, pv, tmp);
+        var c0 = tmp[0], c1 = tmp[1], c2 = tmp[2];
+        sys.js(x + c0 * h, y + c1 * h, z + c2 * h, pv, tmp);
+        spd = Math.sqrt(a0 * a0 + a1 * a1 + a2 * a2);
+        x += (a0 + 2 * b0 + 2 * c0 + tmp[0]) * h / 6;
+        y += (a1 + 2 * b1 + 2 * c1 + tmp[1]) * h / 6;
+        z += (a2 + 2 * b2 + 2 * c2 + tmp[2]) * h / 6;
+      } else {
+        sys.js(x, y, z, pv, tmp);
+        spd = Math.sqrt(Math.pow(tmp[0] - x, 2) + Math.pow(tmp[1] - y, 2) + Math.pow(tmp[2] - z, 2)) * 0.5;
+        x = tmp[0]; y = tmp[1]; z = tmp[2];
+      }
+      var live = (x * x + y * y + z * z) < sys.bound * sys.bound;
+      if (!live || age > MAXAGE) {
+        x = seedC[0] + (Math.random() - 0.5) * 2 * seedR;
+        y = seedC[1] + (Math.random() - 0.5) * 2 * seedR;
+        z = seedC[2] + (sys.depth ? (Math.random() - 0.5) * 2 * seedR : 0);
+        age = 0; spd = 0;
+      }
+      ps[o] = x; ps[o + 1] = y; ps[o + 2] = z; ps[o + 3] = age;
+      if (!plot || age < warmCpu) { return 0; }
+      var px = x - cx, py = y - cy, pz = z - cz;
+      var rx = m[0] * px + m[3] * py + m[6] * pz;
+      var ry = m[1] * px + m[4] * py + m[7] * pz;
+      var rz = m[2] * px + m[5] * py + m[8] * pz;
+      var sx = ((rx * s0 + view.panX) * 0.5 + 0.5) * GW;
+      var sy = (0.5 - (ry * s1 + view.panY) * 0.5) * GH;
+      var ix = sx | 0, iy = sy | 0;
+      if (ix < 0 || iy < 0 || ix >= GW || iy >= GH) { return 0; }
+      var q = iy * GW + ix, sn = spd / keyRef;
+      var dep = sys.depth ? Math.max(0, Math.min(1, rz * s1 * 0.5 + 0.5)) : 0.5;
+      hits[q] += 1;
+      keys[q] += colMode === 1 ? sn / (1 + sn) : colMode === 2 ? dep : 0;
+      deps[q] += dep;
+      return 1;
+    }
+
+    var warmCpu = 40;
+    function burnCpu(iters, plot) {
+      var m = buildRot(), s = scl(GW, GH);
+      var n = 0;
+      warmCpu = warmOf();
+      for (var k = 0; k < iters; k++) {
+        for (var i = 0; i < NP; i++) { n += advance(i, plot, m, s[0], s[1], view.cx, view.cy, view.cz); }
+      }
+      points += n; pointsLive += n;
+      return n;
+    }
+
+    /* boxOf reads a stride of four floats, which is exactly what the particle
+       array is, so the two paths measure the shape with the same code and the
+       same percentile. */
+    function boxCpu() { return boxOf(ps, NP); }
+    function settleCpu(iters) {
+      var chunk = Math.max(1, Math.ceil(iters / 5));
+      burnCpu(chunk * 2, false);
+      var box = boxCpu();
+      if (box) { narrowSeed(box); }
+      for (var c = 0; c < 3; c++) {
+        burnCpu(chunk, false);
+        box = unionBox(box, boxCpu());
+      }
+      if (box) { narrowSeed(box); measureSpeed(ps, NP); }
+      return box;
+    }
+
+    /* The same spread test, counted on a coarse grid of its own so a candidate
+       costs a few milliseconds rather than a frame. */
+    var probeGrid = new Uint8Array(96 * 96);
+    function trialCpu(commit) {
+      seedC = sys.seed.slice(); seedR = sys.seedR;
+      seedCpu();
+      var box = settleCpu(Math.min(settleOf(), 900));
+      if (!box) { return { ok: false, score: -1, box: null, occ: 0 }; }
+      if (box.live < 0.55) { return { ok: false, score: -1, box: box, occ: 0 }; }
+      var big = Math.max(box.sx, box.sy, box.sz);
+      var thin = sys.depth ? Math.min(box.sx, box.sy, box.sz) : Math.min(box.sx, box.sy);
+      if (!(big > 1e-4) || !isFinite(big)) { return { ok: false, score: -1, box: box, occ: 0 }; }
+      if (!sys.depth && thin / big < 0.012) { return { ok: false, score: -1, box: box, occ: 0 }; }
+      var save = { cx: view.cx, cy: view.cy, cz: view.cz, scale: view.scale, zoom: view.zoom,
+                   panX: view.panX, panY: view.panY, seedC: seedC.slice(), seedR: seedR };
+      frameTo(box, 96, 96);
+      probeGrid.fill(0);
+      var m = buildRot(), s = scl(96, 96), hit = 0, wm = warmOf();
+      for (var k = 0; k < 70; k++) {
+        for (var i = 0; i < NP; i++) {
+          var o = i * 4;
+          advance(i, false, m, s[0], s[1], view.cx, view.cy, view.cz);
+          if (ps[o + 3] < wm) { continue; }
+          var px = ps[o] - view.cx, py = ps[o + 1] - view.cy, pz = ps[o + 2] - view.cz;
+          var rx = m[0] * px + m[3] * py + m[6] * pz;
+          var ry = m[1] * px + m[4] * py + m[7] * pz;
+          var ix = (((rx * s[0]) * 0.5 + 0.5) * 96) | 0, iy = ((0.5 - (ry * s[1]) * 0.5) * 96) | 0;
+          if (ix < 0 || iy < 0 || ix >= 96 || iy >= 96) { continue; }
+          if (!probeGrid[iy * 96 + ix]) { probeGrid[iy * 96 + ix] = 1; hit++; }
+        }
+      }
+      var occ = hit / (96 * 96);
+      if (!commit) {
+        view.cx = save.cx; view.cy = save.cy; view.cz = save.cz;
+        view.scale = save.scale; view.zoom = save.zoom;
+        view.panX = save.panX; view.panY = save.panY;
+        seedC = save.seedC; seedR = save.seedR;
+      }
+      var ok = occ >= 0.018 && occ <= 0.82 && hit >= 170;
+      return { ok: ok, score: ok ? 1 - Math.abs(Math.log(occ / 0.24)) * 0.35 : -1 + occ,
+               box: box, occ: occ, hit: hit };
+    }
+
+    cpuReset = function (refit) {
+      seedC = sys.seed.slice(); seedR = sys.seedR;
+      seedCpu();
+      var box = settleCpu(Math.min(settleOf(), 1400));
+      if (box) {
+        if (refit) { frameTo(box, GW, GH); }
+        lastMeasure = { occ: lastMeasure.occ, box: box, at: performance.now() };
+      }
+      clearCpu();
+    };
+    cpuMeasure = function () {
+      var r = trialCpu(false);
+      cpuReset(false);
+      lastMeasure = { occ: r.occ, box: r.box, at: performance.now() };
+      return lastMeasure;
+    };
+    cpuRandom = function () {
+      var t0 = performance.now(), best = null, bestP = null, tries = 0;
+      var savedP = pv.slice();
+      while (tries < 30 && (tries < 6 || performance.now() - t0 < 500)) {
+        tries++;
+        for (var i = 0; i < sys.p.length; i++) {
+          var rr = sys.p[i].rnd || [sys.p[i].min, sys.p[i].max];
+          pv[i] = rr[0] + Math.random() * (rr[1] - rr[0]);
+        }
+        var r = trialCpu(true);
+        if (r.ok) { best = r; bestP = pv.slice(); break; }
+        if (!best || r.score > best.score) { best = r; bestP = pv.slice(); }
+      }
+      if (!best || !best.ok) {
+        bestP = [0, 0, 0, 0, 0, 0, 0, 0];
+        for (var q = 0; q < sys.p.length; q++) { bestP[q] = sys.p[q].def; }
+      }
+      if (!bestP) { pv = savedP; return null; }
+      pv = bestP;
+      var res = trialCpu(true);
+      syncParams();
+      cpuReset(true);
+      view.yaw = sys.yaw; view.pitch = sys.pitch;
+      lastMeasure = { occ: res.occ, box: res.box, at: performance.now() };
+      return { tries: tries, occ: res.occ, ok: res.ok, ms: performance.now() - t0 };
+    };
+
+    function drawCpu() {
+      var n = GW * GH, i, sum = 0, occN = 0, keySum = 0;
+      for (i = 0; i < n; i++) {
+        var v = hits[i];
+        if (v > 0.25) { occN++; sum += v; keySum += keys[i]; }
+      }
+      var ref = occN > 0 ? sum / occN : 1;
+      keyMean = sum > 0 ? keySum / sum : 0.25;
+      var d = img.data, top = P.top, gain = P.gain, den = Math.log(1 + top * gain);
+      var pal = palette, mode = colMode, depthOn = sys.depth ? 1 : 0;
+      for (i = 0; i < n; i++) {
+        var h = hits[i];
+        var t = h > 0 ? Math.min(1, Math.log(1 + (h / ref) * gain) / den) : 0;
+        var key = h > 0 ? Math.min(1, keys[i] / h) : 0;
+        if (mode === 1) { key = Math.min(1, key / Math.max(keyMean * 2.2, 1e-4)); }
+        var dep = h > 0 ? Math.min(1, deps[i] / h) : 0.5;
+        var u = mode === 0 ? t : 0.14 + 0.84 * key;
+        var r, g, b;
+        if (pal === 1) {
+          r = Math.pow(u, 2.7) * 0.55 + Math.pow(u, 6.5) * 0.45; g = Math.pow(u, 1.35) * 0.88; b = Math.pow(u, 0.72);
+        } else if (pal === 2) {
+          r = Math.pow(u, 0.88); g = Math.pow(u, 1.0); b = Math.pow(u, 1.18) * 0.96;
+        } else {
+          r = Math.pow(u, 0.55); g = Math.pow(u, 1.95) * 0.86 + Math.pow(u, 4.6) * 0.14; b = Math.pow(u, 3.6) * 0.72;
+        }
+        if (mode !== 0) {
+          var lit = Math.min(1, t * 1.25), w = Math.max(0, Math.min(1, (t - 0.88) / 0.12));
+          w = w * w * (3 - 2 * w);
+          r = r * lit * (1 - w) + w; g = g * lit * (1 - w) + w; b = b * lit * (1 - w) + w;
+        }
+        if (depthOn) { var sh = 0.68 + 0.56 * dep; r *= sh; g *= sh; b *= sh; }
+        var o = i * 4;
+        d[o] = Math.min(255, r * 255) | 0;
+        d[o + 1] = Math.min(255, g * 255) | 0;
+        d[o + 2] = Math.min(255, b * 255) | 0;
+        d[o + 3] = 255;
+      }
+      octx.putImageData(img, 0, 0);
+      var rct = cv.getBoundingClientRect();
+      var bw = Math.max(1, Math.round(rct.width)), bh = Math.max(1, Math.round(rct.height));
+      if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+      ctx2.imageSmoothingEnabled = true;
+      ctx2.drawImage(oc, 0, 0, cv.width, cv.height);
+    }
+
+    cpuSave = function () {
+      drawCpu();
+      var big = document.createElement("canvas");
+      big.width = GW * 2; big.height = GH * 2;
+      var bctx = big.getContext("2d");
+      bctx.imageSmoothingEnabled = true;
+      bctx.drawImage(oc, 0, 0, big.width, big.height);
+      big.toBlob(function (b) { if (b) { download(b, "attractor-" + sys.id + "-" + stamp() + ".png"); } });
+    };
+
+    cpuHook = { burn: function (iters) { return burnCpu(iters, true); },
+                clear: clearCpu, draw: drawCpu };
+
+    selectSystem(0);
+    bindPointer(cv);
+    bindKeys(cv);
+    cpuReset(true);
+
+    var cPrev = 0, cAcc = 0, cN = 0, cAt = 0, cRate = 0, cRateT = 0, cap = KP;
+    var cSeen = 0, cWin = 0, cWinN = 0;
+    function loopCpu(t) {
+      requestAnimationFrame(loopCpu);
+      var dt = cPrev ? Math.min((t - cPrev) / 1000, 0.25) : 0.016;
+      cPrev = t;
+      if (document.hidden) { return; }
+      turnStep(dt);
+      var m = measureMotion(GW, GH);
+      fadeCpu(fadeFor(m));
+      if (!paused) { cRate += burnCpu(cap, true); }
+      drawCpu();
+      cAcc += dt; cN++; cRateT += dt;
+      if (t - cAt > 400) {
+        cAt = t;
+        fpsNow = Math.round(cN / Math.max(cAcc, 1e-4));
+        rate = cRateT > 0 ? cRate / cRateT : 0;
+        setFpsStat(fpsNow);
+        setPtStat(fmtBig(pointsLive));
+        setRateStat(fmtBig(rate));
+        cAcc = 0; cN = 0; cRate = 0; cRateT = 0;
+      }
+      if (cSeen++ < 20) { return; }
+      cWin += dt; cWinN++;
+      if (cWin < 1) { return; }
+      var avg = cWin / cWinN;
+      cWin = 0; cWinN = 0;
+      if (avg > 1 / 26 && cap > 4) { cap = Math.max(4, Math.round(cap * 0.75)); }
+      else if (avg < 1 / 52 && cap < KP * 3) { cap = Math.round(cap * 1.2) + 1; }
+    }
+    Shell.fullscreen(stage);
+    requestAnimationFrame(loopCpu);
+  }
+
+  /* ---------------- the hatch ----------------
+     Enough to drive the page from a test without reaching into anything
+     private, and enough to check that what is on screen is what the numbers
+     say it is. */
+  window.__attractorDebug = {
+    get system() { return sys.id; },
+    get systemName() { return sys.name; },
+    get flow() { return sys.flow; },
+    get params() {
+      var o = {};
+      for (var i = 0; i < sys.p.length; i++) { o[sys.p[i].k] = pv[i]; }
+      return o;
+    },
+    get points() { return Math.round(points); },
+    get pointsOnScreen() { return Math.round(pointsLive); },
+    get pointsPerSecond() { return Math.round(rate); },
+    get fps() { return fpsNow; },
+    get gpu() { return ready; },
+    get floatBlend() { return canBlendFloat; },
+    get renderer() { return rendName; },
+    get particles() { return ready ? pcount : 1400; },
+    get iterations() { return ready ? LEVELS[level].k : 0; },
+    get level() { return level; },
+    get view() {
+      return { yaw: view.yaw, pitch: view.pitch, scale: view.scale, zoom: view.zoom,
+               cx: view.cx, cy: view.cy, cz: view.cz };
+    },
+    /* the turn: whether it is switched on, and the rate the shape actually
+       went round at this frame in degrees a second, fling and all */
+    get turn() { return spinOn; },
+    get turnRate() { return turnRate / DEG; },
+    get holding() { return holding; },
+    setTurn: function (on) { setSpin(on); return spinOn; },
+    setView: function (yaw, pitch) {
+      view.yaw = +yaw || 0; view.pitch = clampPitch(+pitch || 0);
+      yawV = 0; pitchV = 0;
+    },
+    get occupied() { return measureNow(false).occ; },
+    get bbox() {
+      var b = measureNow(false).box;
+      return b ? { x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, z0: b.z0, z1: b.z1,
+                   sx: b.sx, sy: b.sy, sz: b.sz, live: b.live } : null;
+    },
+    systems: SYSTEMS.map(function (s) {
+      return { id: s.id, name: s.name, flow: s.flow, depth: s.depth,
+               params: s.p.map(function (d) { return d.k; }) };
+    }),
+    select: function (id) {
+      for (var i = 0; i < SYSTEMS.length; i++) {
+        if (SYSTEMS[i].id === id || i === id) { selectSystem(i); return true; }
+      }
+      return false;
+    },
+    setParam: function (k, v) {
+      for (var i = 0; i < sys.p.length; i++) {
+        if (sys.p[i].k === k) { pv[i] = v; syncParams(); extraMotion = 0.85; return true; }
+      }
+      return false;
+    },
+    measure: function () { return measureNow(true); },
+    random: function () { return ready ? rollRandom() : (cpuRandom ? cpuRandom() : null); },
+    /* run the points on the spot rather than waiting for frames, so a test can
+       let a picture settle without sitting through the seconds it takes */
+    burn: function (n) {
+      n = Math.max(1, Math.min(4000, n | 0));
+      if (!ready) { return cpuHook ? cpuHook.burn(Math.min(n, 400)) : 0; }
+      var prog = progFor(sys);
+      target(acc);
+      gl.viewport(0, 0, accW, accH);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      setPointUniforms(prog, accW, accH);
+      gl.uniform1f(prog.u.uW, 1);
+      for (var i = 0; i < n; i++) { iterate(prog, pcount, false); }
+      gl.disable(gl.BLEND);
+      points += pcount * n; pointsLive += pcount * n;
+      runReduce();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      tone(cv.width, cv.height);
+      return Math.round(points);
+    }
+  };
+})();
+</script>

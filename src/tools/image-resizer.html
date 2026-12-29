@@ -1,0 +1,749 @@
+<!--
+title: Image Resizer · sayer
+desc: Crop and resize an image with Lanczos-quality scaling, then export it as PNG, JPEG, WebP, AVIF or JPEG XL.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/os-fs.js"></script><script src="/assets/js/vendor/pica/pica.min.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Image Resizer</h1>
+        <p>Scaling: <a href="https://github.com/nodeca/pica" target="_blank" rel="noopener">pica</a> by Vitaly Puzrin, MIT licence.</p>
+        <p>Encoders: <a href="https://github.com/jamsinclair/jSquash" target="_blank" rel="noopener">jSquash</a> by Jamie Sinclair, Apache licence 2.0.</p>
+      </div>
+    </header>
+
+    <style>
+      .ir-drop { border: 1px dashed transparent; border-radius: var(--r-md);
+                 padding: 34px 20px; text-align: center; cursor: pointer;
+                 transition: border-color .25s var(--ease), background-color .25s var(--ease); background-color: rgba(255,255,255,.05); }
+      .ir-drop:hover, .ir-drop.drag { border-color: transparent; background-color: rgba(255,255,255,.03); }
+      .ir-drop-title { margin: 0 0 6px; font-size: 15.5px; color: var(--text); }
+      .ir-drop-sub { margin: 0 0 18px; font-size: 13px; color: var(--text-3); }
+      .ir-file-meta { margin: 0 0 16px; font-size: 12.5px; color: var(--text-3); }
+      .ir-off { display: none !important; }
+      .ir-canvas { display: block; width: 100%; touch-action: none; cursor: crosshair; }
+      .ir-ratiobtn.on, .ir-fmtbtn.on, .ir-effbtn.on { background-color: #f5f5f7; color: #000; border-color: transparent; }
+      .ir-lab { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-2);
+                cursor: pointer; user-select: none; }
+      .ir-status { margin: 0; font-size: 13px; color: var(--text-2); }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel" id="irDropPanel">
+        <div class="ir-drop" id="irDrop">
+          <div id="irEmpty">
+            <p class="ir-drop-title">Drop an image here</p>
+            <p class="ir-drop-sub">or paste one, or</p>
+            <button class="btn btn-primary" id="irChoose" type="button">Choose image</button>
+          </div>
+          <div id="irLoaded" class="ir-off">
+            <p class="ir-file-meta" id="irMeta"></p>
+            <button class="btn" id="irChoose2" type="button">Choose a different image</button>
+          </div>
+        </div>
+        <input type="file" id="irFile" accept="image/*" style="display:none">
+        <p class="t-err" id="irErr" style="display:none"></p>
+      </div>
+
+      <div class="t-panel ir-off" id="irStagePanel" style="padding:0; overflow:hidden">
+        <canvas class="ir-canvas" id="irCanvas"></canvas>
+      </div>
+
+      <div class="t-panel ir-off" id="irControls">
+        <p class="t-note" style="margin:0 0 16px">
+          Drag inside the box to move it, a handle to resize it, or the dimmed area to draw a new crop.
+        </p>
+
+        <div class="t-row" style="justify-content:space-between">
+          <label class="t-label" style="margin:0">Crop shape</label>
+          <button class="btn" id="irReset" type="button">Reset crop</button>
+        </div>
+        <div class="t-row" style="gap:6px; margin-top:8px">
+          <button class="btn ir-ratiobtn on" data-ratio="free" type="button">Free</button>
+          <button class="btn ir-ratiobtn" data-ratio="1:1" type="button">1:1</button>
+          <button class="btn ir-ratiobtn" data-ratio="4:3" type="button">4:3</button>
+          <button class="btn ir-ratiobtn" data-ratio="16:9" type="button">16:9</button>
+        </div>
+
+        <div class="t-grid2" style="margin-top:18px">
+          <div>
+            <label class="t-label" for="irWidth">Output width (px)</label>
+            <input class="t-field" id="irWidth" type="number" min="1" max="10000" inputmode="numeric">
+          </div>
+          <div>
+            <label class="t-label" for="irHeight">Output height (px)</label>
+            <input class="t-field" id="irHeight" type="number" min="1" max="10000" inputmode="numeric">
+          </div>
+        </div>
+        <label class="ir-lab" style="margin-top:10px">
+          <input type="checkbox" id="irLock" checked> Lock aspect ratio
+        </label>
+
+        <div class="t-grid2" style="margin-top:18px">
+          <div>
+            <label class="t-label">Format</label>
+            <div class="t-row" style="gap:6px">
+              <button class="btn ir-fmtbtn on" data-fmt="png" type="button">PNG</button>
+              <button class="btn ir-fmtbtn" data-fmt="jpeg" type="button">JPEG</button>
+              <button class="btn ir-fmtbtn" data-fmt="webp" type="button">WebP</button>
+              <button class="btn ir-fmtbtn" data-fmt="avif" type="button">AVIF</button>
+              <button class="btn ir-fmtbtn" data-fmt="jxl" type="button">JPEG XL</button>
+            </div>
+          </div>
+          <div>
+            <div id="irQualityWrap" class="ir-off" style="margin-bottom:14px">
+              <label class="t-label" for="irQuality">Quality: <span id="irQualityVal">75</span></label>
+              <input class="t-field" id="irQuality" type="range" min="1" max="100" value="75">
+            </div>
+            <div id="irEffortWrap">
+              <label class="t-label">Effort</label>
+              <div class="t-row" style="gap:6px">
+                <button class="btn ir-effbtn on" data-eff="0" type="button">Low</button>
+                <button class="btn ir-effbtn" data-eff="1" type="button">Normal</button>
+                <button class="btn ir-effbtn" data-eff="2" type="button">High</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel ir-off" id="irOutPanel">
+        <div class="t-row" style="justify-content:space-between; align-items:center">
+          <p class="ir-status" id="irStatus" aria-live="polite">-</p>
+          <button class="btn btn-primary" id="irDownload" type="button">Download</button>
+        </div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function clampInt(v, a, b) {
+    v = parseInt(v, 10);
+    if (!isFinite(v)) { v = a; }
+    return clamp(v, a, b);
+  }
+  function formatBytes(n) {
+    if (n < 1024) { return n + " B"; }
+    if (n < 1024 * 1024) { return (n / 1024).toFixed(1) + " KB"; }
+    return (n / (1024 * 1024)).toFixed(2) + " MB";
+  }
+
+  var el = {};
+  ["irDropPanel", "irDrop", "irEmpty", "irLoaded", "irMeta", "irFile", "irErr", "irChoose", "irChoose2",
+   "irStagePanel", "irCanvas", "irControls", "irReset",
+   "irWidth", "irHeight", "irLock", "irQualityWrap", "irQuality", "irQualityVal", "irEffortWrap",
+   "irOutPanel", "irStatus", "irDownload"].forEach(function (id) { el[id] = document.getElementById(id); });
+
+  var canvas = el.irCanvas;
+  var ctx = canvas.getContext("2d");
+
+  var RATIOS = { "free": null, "1:1": 1, "4:3": 4 / 3, "16:9": 16 / 9 };
+  var MIN_CROP = 4;      /* smallest crop edge, in natural image pixels */
+  var HANDLE_R = 5;      /* drawn handle radius, in CSS pixels */
+  var HANDLE_HIT = 22;   /* touch/click hit radius around a handle, in CSS pixels */
+
+  var state = {
+    img: null,
+    naturalW: 0, naturalH: 0,
+    crop: { x: 0, y: 0, w: 0, h: 0 },   /* always in natural image-pixel coordinates */
+    cropAspect: null,                   /* w/h to hold while dragging, or null = free */
+    out: { w: 0, h: 0 },
+    lockRatio: 1,
+    fileSize: 0,
+    imgSeq: 0,                          /* bumps per loaded image, part of the result key */
+    format: "png",
+    quality: { jpeg: 75, webp: 75, avif: 50, jxl: 75 },   /* each codec's own default */
+    /* 0 low, 1 normal, 2 high, per codec. PNG starts on low, the browser's
+       own encoder, so a new image shows its result at once; OxiPNG is there
+       on normal and high for whoever wants the smaller file. */
+    effort: { png: 0, jpeg: 1, webp: 1, avif: 1, jxl: 1 },
+    last: null,                         /* the newest finished encode */
+    dpr: Math.min(2, window.devicePixelRatio || 1),
+    stageW: 0, stageH: 0,               /* canvas's own CSS-pixel box, refreshed on layout */
+    imgScaleX: 1, imgScaleY: 1,         /* natural-image px -> canvas CSS px */
+    drag: null
+  };
+
+  /* ---------- debug hook: live getters, not a one-time snapshot ---------- */
+  window.__imageResizerDebug = {};
+  Object.defineProperties(window.__imageResizerDebug, {
+    crop: { enumerable: true, get: function () {
+      return { x: state.crop.x, y: state.crop.y, w: state.crop.w, h: state.crop.h };
+    } },
+    output: { enumerable: true, get: function () { return { w: state.out.w, h: state.out.h }; } },
+    loaded: { enumerable: true, get: function () { return !!state.img; } },
+    naturalSize: { enumerable: true, get: function () { return { w: state.naturalW, h: state.naturalH }; } },
+    format: { enumerable: true, get: function () {
+      return { format: state.format, quality: state.quality[state.format], effort: state.effort[state.format] };
+    } },
+    result: { enumerable: true, get: function () {
+      var r = state.last;
+      return r ? { key: r.key, format: r.format, encoder: r.encoder, size: r.blob.size, type: r.blob.type,
+                   w: r.w, h: r.h, ms: r.ms, blob: r.blob } : null;
+    } },
+    currentKey: { enumerable: true, get: function () { return resultKey(); } }
+  });
+
+  function showError(msg) {
+    el.irErr.textContent = msg;
+    el.irErr.style.display = msg ? "block" : "none";
+  }
+
+  /* ---------- loading ---------- */
+  function loadFile(file) {
+    if (!file || file.type.indexOf("image/") !== 0) {
+      showError("That doesn't look like an image file.");
+      return;
+    }
+    showError("");
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      if (!img.naturalWidth || !img.naturalHeight) {
+        showError("Could not read that image's dimensions.");
+        return;
+      }
+      state.img = img;
+      state.naturalW = img.naturalWidth;
+      state.naturalH = img.naturalHeight;
+      state.fileSize = file.size || 0;
+      state.imgSeq++;
+      state.last = null;
+      el.irMeta.textContent = img.naturalWidth + " × " + img.naturalHeight + " · " + formatBytes(state.fileSize) +
+        (file.name ? " · " + file.name : "");
+      el.irEmpty.classList.add("ir-off");
+      el.irLoaded.classList.remove("ir-off");
+      el.irStagePanel.classList.remove("ir-off");
+      el.irControls.classList.remove("ir-off");
+      el.irOutPanel.classList.remove("ir-off");
+
+      canvas.style.aspectRatio = state.naturalW + " / " + state.naturalH;
+      setRatio("free");
+      resetCrop();
+      layoutCanvas();
+    };
+    img.onerror = function () {
+      showError("Could not load that image.");
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }
+
+  function resetCrop() {
+    state.crop = { x: 0, y: 0, w: state.naturalW, h: state.naturalH };
+    syncOutputsFromCrop();
+  }
+
+  /* ---------- canvas layout ----------
+     canvas.width/height (the internal pixel buffer) is set to the box's CSS
+     size times devicePixelRatio, then ctx.setTransform bakes that scale in --
+     every draw call below is written in plain CSS-pixel space so it lines up
+     1:1 with getBoundingClientRect(), the same technique distributions.html
+     and entropy.html use for their plots. state.stageW/H is that CSS-pixel
+     box; state.imgScaleX/Y is the *second* mapping, from CSS-pixel canvas
+     space down to the natural image's own pixel grid (what the crop
+     rectangle is actually stored in). Pointer handling always goes through
+     both steps explicitly rather than assuming clientX/Y lines up with
+     either space directly. ---------- */
+  function layoutCanvas() {
+    if (!state.img) { return; }
+    var rect = canvas.getBoundingClientRect();
+    var cssW = Math.max(1, rect.width);
+    var cssH = Math.max(1, rect.height);
+    canvas.width = Math.max(1, Math.round(cssW * state.dpr));
+    canvas.height = Math.max(1, Math.round(cssH * state.dpr));
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    state.stageW = cssW; state.stageH = cssH;
+    state.imgScaleX = cssW / state.naturalW;
+    state.imgScaleY = cssH / state.naturalH;
+    render();
+  }
+
+  function handlePoints(cx, cy, cw, ch) {
+    return {
+      nw: { x: cx, y: cy }, n: { x: cx + cw / 2, y: cy }, ne: { x: cx + cw, y: cy },
+      e: { x: cx + cw, y: cy + ch / 2 }, se: { x: cx + cw, y: cy + ch }, s: { x: cx + cw / 2, y: cy + ch },
+      sw: { x: cx, y: cy + ch }, w: { x: cx, y: cy + ch / 2 }
+    };
+  }
+
+  function render() {
+    if (!state.img) { return; }
+    var W = state.stageW, H = state.stageH;
+    var cx = state.crop.x * state.imgScaleX, cy = state.crop.y * state.imgScaleY;
+    var cw = state.crop.w * state.imgScaleX, ch = state.crop.h * state.imgScaleY;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(state.img, 0, 0, W, H);
+    ctx.fillStyle = "rgba(0,0,0,.6)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cx, cy, cw, ch);
+    ctx.clip();
+    ctx.drawImage(state.img, 0, 0, W, H);
+    ctx.restore();
+
+    /* rule-of-thirds guides */
+    ctx.strokeStyle = "rgba(255,255,255,.3)";
+    ctx.lineWidth = 1;
+    for (var i = 1; i < 3; i++) {
+      ctx.beginPath(); ctx.moveTo(cx + cw * i / 3, cy); ctx.lineTo(cx + cw * i / 3, cy + ch); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, cy + ch * i / 3); ctx.lineTo(cx + cw, cy + ch * i / 3); ctx.stroke();
+    }
+
+    ctx.strokeStyle = "#f5f5f7";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(cx + 0.75, cy + 0.75, Math.max(0, cw - 1.5), Math.max(0, ch - 1.5));
+
+    var pts = handlePoints(cx, cy, cw, ch);
+    ctx.lineWidth = 1.5;
+    Object.keys(pts).forEach(function (k) {
+      var p = pts[k];
+      ctx.fillStyle = "#f5f5f7";
+      ctx.strokeStyle = "rgba(0,0,0,.55)";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, HANDLE_R, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+  }
+
+  /* ---------- pointer coordinate mapping ---------- */
+  function toStage(e) {
+    var r = canvas.getBoundingClientRect();
+    var x = (e.clientX - r.left) * (state.stageW / r.width);
+    var y = (e.clientY - r.top) * (state.stageH / r.height);
+    return { x: clamp(x, 0, state.stageW), y: clamp(y, 0, state.stageH) };
+  }
+  function toNatural(stagePt) {
+    return {
+      x: clamp(stagePt.x / state.imgScaleX, 0, state.naturalW),
+      y: clamp(stagePt.y / state.imgScaleY, 0, state.naturalH)
+    };
+  }
+  function hitTest(stagePt) {
+    var cx = state.crop.x * state.imgScaleX, cy = state.crop.y * state.imgScaleY;
+    var cw = state.crop.w * state.imgScaleX, ch = state.crop.h * state.imgScaleY;
+    var pts = handlePoints(cx, cy, cw, ch);
+    var found = null, best = HANDLE_HIT;
+    Object.keys(pts).forEach(function (k) {
+      var p = pts[k];
+      var d = Math.hypot(stagePt.x - p.x, stagePt.y - p.y);
+      if (d <= best) { best = d; found = k; }
+    });
+    if (found) { return found; }
+    if (stagePt.x >= cx && stagePt.x <= cx + cw && stagePt.y >= cy && stagePt.y <= cy + ch) { return "move"; }
+    return "new";
+  }
+
+  /* ---------- crop shaping ---------- */
+  function resizeFromHandle(handle, nat) {
+    var c = state.crop;
+    var left = c.x, top = c.y, right = c.x + c.w, bottom = c.y + c.h;
+    var W = state.naturalW, H = state.naturalH;
+
+    if (handle.indexOf("w") !== -1) { left = clamp(nat.x, 0, right - MIN_CROP); }
+    if (handle.indexOf("e") !== -1) { right = clamp(nat.x, left + MIN_CROP, W); }
+    if (handle.indexOf("n") !== -1) { top = clamp(nat.y, 0, bottom - MIN_CROP); }
+    if (handle.indexOf("s") !== -1) { bottom = clamp(nat.y, top + MIN_CROP, H); }
+
+    if (state.cropAspect) {
+      var w = right - left, h = bottom - top, a = state.cropAspect;
+      if (handle.length === 2) {
+        /* corner: drive off whichever axis moved further, in aspect terms */
+        if (w / a >= h) { h = w / a; } else { w = h * a; }
+        if (handle === "nw") { left = right - w; top = bottom - h; }
+        else if (handle === "ne") { right = left + w; top = bottom - h; }
+        else if (handle === "se") { right = left + w; bottom = top + h; }
+        else { left = right - w; bottom = top + h; } /* sw */
+      } else if (handle === "n" || handle === "s") {
+        w = h * a;
+        var midX = (left + right) / 2;
+        left = midX - w / 2; right = midX + w / 2;
+      } else {
+        h = w / a;
+        var midY = (top + bottom) / 2;
+        top = midY - h / 2; bottom = midY + h / 2;
+      }
+      if (left < 0) { right -= left; left = 0; }
+      if (right > W) { left -= (right - W); right = W; }
+      if (top < 0) { bottom -= top; top = 0; }
+      if (bottom > H) { top -= (bottom - H); bottom = H; }
+      left = clamp(left, 0, W); right = clamp(right, 0, W);
+      top = clamp(top, 0, H); bottom = clamp(bottom, 0, H);
+    }
+
+    c.x = left; c.y = top; c.w = Math.max(MIN_CROP, right - left); c.h = Math.max(MIN_CROP, bottom - top);
+  }
+
+  function setRectFromDrag(anchor, nat) {
+    var left = Math.min(anchor.x, nat.x), right = Math.max(anchor.x, nat.x);
+    var top = Math.min(anchor.y, nat.y), bottom = Math.max(anchor.y, nat.y);
+    var w = Math.max(MIN_CROP, right - left), h = Math.max(MIN_CROP, bottom - top);
+    if (state.cropAspect) {
+      if (w / state.cropAspect >= h) { h = w / state.cropAspect; } else { w = h * state.cropAspect; }
+    }
+    w = Math.min(w, state.naturalW); h = Math.min(h, state.naturalH);
+    var x = nat.x >= anchor.x ? anchor.x : anchor.x - w;
+    var y = nat.y >= anchor.y ? anchor.y : anchor.y - h;
+    state.crop = { x: clamp(x, 0, state.naturalW - w), y: clamp(y, 0, state.naturalH - h), w: w, h: h };
+  }
+
+  function applyCropAspect(aspect) {
+    var c = state.crop;
+    var cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+    var w = c.w, h = c.h;
+    if (w / aspect >= h) { h = w / aspect; } else { w = h * aspect; }
+    var s = Math.min(1, state.naturalW / w, state.naturalH / h);
+    w *= s; h *= s;
+    state.crop = {
+      x: clamp(cx - w / 2, 0, state.naturalW - w),
+      y: clamp(cy - h / 2, 0, state.naturalH - h),
+      w: w, h: h
+    };
+  }
+
+  function setRatio(key) {
+    document.querySelectorAll(".ir-ratiobtn").forEach(function (b) {
+      b.classList.toggle("on", b.getAttribute("data-ratio") === key);
+    });
+    state.cropAspect = RATIOS[key];
+    if (state.cropAspect && state.img) { applyCropAspect(state.cropAspect); }
+  }
+
+  /* ---------- pointer drag ---------- */
+  canvas.addEventListener("pointerdown", function (e) {
+    if (!state.img) { return; }
+    e.preventDefault();
+    var p = toStage(e);
+    var hit = hitTest(p);
+    canvas.setPointerCapture(e.pointerId);
+    if (hit === "move") {
+      state.drag = { mode: "move", startX: p.x, startY: p.y, cropStart: { x: state.crop.x, y: state.crop.y } };
+    } else if (hit === "new") {
+      var nat0 = toNatural(p);
+      state.drag = { mode: "new", anchor: nat0 };
+      state.crop = { x: nat0.x, y: nat0.y, w: 0, h: 0 };
+    } else {
+      state.drag = { mode: "resize", handle: hit };
+    }
+    render();
+  });
+  canvas.addEventListener("pointermove", function (e) {
+    if (!state.drag || !state.img) { return; }
+    var p = toStage(e);
+    if (state.drag.mode === "move") {
+      var dx = (p.x - state.drag.startX) / state.imgScaleX;
+      var dy = (p.y - state.drag.startY) / state.imgScaleY;
+      state.crop.x = clamp(state.drag.cropStart.x + dx, 0, state.naturalW - state.crop.w);
+      state.crop.y = clamp(state.drag.cropStart.y + dy, 0, state.naturalH - state.crop.h);
+    } else if (state.drag.mode === "new") {
+      setRectFromDrag(state.drag.anchor, toNatural(p));
+    } else if (state.drag.mode === "resize") {
+      resizeFromHandle(state.drag.handle, toNatural(p));
+    }
+    syncOutputsFromCrop();
+    render();
+  });
+  function endDrag() { state.drag = null; }
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+
+  document.querySelectorAll(".ir-ratiobtn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      setRatio(btn.getAttribute("data-ratio"));
+      syncOutputsFromCrop();
+      render();
+    });
+  });
+  el.irReset.addEventListener("click", function () { resetCrop(); render(); });
+
+  /* ---------- output width / height ---------- */
+  function syncOutputsFromCrop() {
+    if (document.activeElement === el.irWidth || document.activeElement === el.irHeight) { return; }
+    state.out.w = Math.max(1, Math.round(state.crop.w));
+    state.out.h = Math.max(1, Math.round(state.crop.h));
+    state.lockRatio = state.out.w / state.out.h;
+    el.irWidth.value = state.out.w;
+    el.irHeight.value = state.out.h;
+    scheduleEstimate();
+  }
+  el.irWidth.addEventListener("input", function () {
+    state.out.w = clampInt(el.irWidth.value, 1, 10000);
+    if (el.irLock.checked) {
+      state.out.h = clampInt(Math.round(state.out.w / state.lockRatio), 1, 10000);
+      el.irHeight.value = state.out.h;
+    }
+    scheduleEstimate();
+  });
+  el.irHeight.addEventListener("input", function () {
+    state.out.h = clampInt(el.irHeight.value, 1, 10000);
+    if (el.irLock.checked) {
+      state.out.w = clampInt(Math.round(state.out.h * state.lockRatio), 1, 10000);
+      el.irWidth.value = state.out.w;
+    }
+    scheduleEstimate();
+  });
+  el.irLock.addEventListener("change", function () {
+    if (el.irLock.checked && state.out.h) { state.lockRatio = state.out.w / state.out.h; }
+  });
+
+  /* ---------- format, quality, effort ---------- */
+  var FORMATS = {
+    png:  { label: "PNG",     ext: "png",  mime: "image/png",  lossy: false, effort: true },
+    jpeg: { label: "JPEG",    ext: "jpg",  mime: "image/jpeg", lossy: true,  effort: false },
+    webp: { label: "WebP",    ext: "webp", mime: "image/webp", lossy: true,  effort: true },
+    avif: { label: "AVIF",    ext: "avif", mime: "image/avif", lossy: true,  effort: true },
+    jxl:  { label: "JPEG XL", ext: "jxl",  mime: "image/jxl",  lossy: true,  effort: true }
+  };
+  /* Low, Normal and High effort per codec. Normal is each codec's own
+     default, except OxiPNG's: its level 2 took 27 s on a 12 MP photo for no
+     gain over level 1 (16 s), and PNG is what a new image encodes to first.
+     High stops short of the slowest settings, which take minutes on a large
+     photo and save little more. MozJPEG has no such knob here. */
+  function codecOptions(fmt) {
+    var q = state.quality[fmt], e = state.effort[fmt];
+    if (fmt === "png") { return { level: [0, 1, 3][e] }; }
+    if (fmt === "jpeg") { return { quality: q }; }
+    if (fmt === "webp") { return { quality: q, method: [2, 4, 6][e] }; }
+    if (fmt === "avif") { return { quality: q, speed: [8, 6, 4][e] }; }
+    return { quality: q, effort: [3, 7, 8][e] };
+  }
+  function syncFormatControls() {
+    var f = FORMATS[state.format];
+    el.irQualityWrap.classList.toggle("ir-off", !f.lossy);
+    el.irEffortWrap.classList.toggle("ir-off", !f.effort);
+    document.querySelectorAll(".ir-effbtn").forEach(function (b) {
+      b.classList.toggle("on", +b.getAttribute("data-eff") === state.effort[state.format]);
+    });
+    if (f.lossy) {
+      el.irQuality.value = state.quality[state.format];
+      el.irQualityVal.textContent = state.quality[state.format];
+    }
+  }
+  document.querySelectorAll(".ir-fmtbtn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll(".ir-fmtbtn").forEach(function (b) { b.classList.remove("on"); });
+      btn.classList.add("on");
+      state.format = btn.getAttribute("data-fmt");
+      syncFormatControls();
+      scheduleEstimate();
+    });
+  });
+  document.querySelectorAll(".ir-effbtn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll(".ir-effbtn").forEach(function (b) { b.classList.remove("on"); });
+      btn.classList.add("on");
+      state.effort[state.format] = clampInt(btn.getAttribute("data-eff"), 0, 2);
+      scheduleEstimate();
+    });
+  });
+  el.irQuality.addEventListener("input", function () {
+    state.quality[state.format] = clampInt(el.irQuality.value, 1, 100);
+    el.irQualityVal.textContent = state.quality[state.format];
+    scheduleEstimate();
+  });
+
+  /* ---------- the encoder worker ----------
+     jSquash's codecs run in assets/js/image-encode-worker.js. Only one job is
+     wanted at a time: a newer request supersedes the old one, and if the old
+     one is already inside the codec the worker is thrown away, because wasm
+     cannot be interrupted. The next worker loads its codec from cache. */
+  var worker = null, job = null, jobSeq = 0;
+  function dropWorker() {
+    if (worker) { worker.terminate(); worker = null; }
+  }
+  function startWorker() {
+    worker = new Worker("/assets/js/image-encode-worker.js", { type: "module" });
+    worker.onmessage = function (e) {
+      var d = e.data;
+      if (!job || d.id !== job.id) { return; }
+      if (d.stage) { job.stage = d.stage; job.onStage(d.stage); return; }
+      var j = job; job = null;
+      if (d.ok) { j.resolve(d.buf); } else { j.reject(new Error(d.error)); }
+    };
+    worker.onerror = function (e) {
+      var j = job; job = null;
+      dropWorker();
+      if (j) { j.reject(new Error((e && e.message) || "The encoder did not start.")); }
+    };
+  }
+  function encodeInWorker(fmt, pixels, opts, onStage) {
+    if (job) {
+      var old = job; job = null;
+      if (old.stage === "encoding") { dropWorker(); }
+      old.reject({ stale: true });
+    }
+    if (!worker) { startWorker(); }
+    return new Promise(function (resolve, reject) {
+      job = { id: ++jobSeq, stage: "", resolve: resolve, reject: reject, onStage: onStage };
+      worker.postMessage({ id: job.id, fmt: fmt, opts: opts, width: pixels.width, height: pixels.height,
+                           buf: pixels.data.buffer }, [pixels.data.buffer]);
+    });
+  }
+
+  /* ---------- render to an offscreen canvas + encode ----------
+     Always redraws from the original loaded image element, never from the
+     on-screen preview canvas, so preview resolution never limits export
+     quality. The crop is cut at full resolution first, then pica scales it
+     with a proper filter; the browser's own drawImage scaling is bilinear at
+     best and shimmers on big reductions. JPEG has no alpha, so the result
+     goes onto white. Scratch canvases are emptied as soon as they are read,
+     since iOS counts their memory against a small budget until collected. */
+  var resizer = window.pica({ features: ["js", "wasm", "ww"] });
+  function freeCanvas(c) { c.width = 0; c.height = 0; }
+  function scaleCrop() {
+    var src = document.createElement("canvas");
+    src.width = Math.max(1, Math.round(state.crop.w)); src.height = Math.max(1, Math.round(state.crop.h));
+    src.getContext("2d").drawImage(state.img, state.crop.x, state.crop.y, state.crop.w, state.crop.h, 0, 0, src.width, src.height);
+    var scaled = document.createElement("canvas");
+    scaled.width = state.out.w; scaled.height = state.out.h;
+    return resizer.resize(src, scaled, { filter: "lanczos3" }).then(function () {
+      freeCanvas(src);
+      return scaled;
+    }, function (err) { freeCanvas(src); freeCanvas(scaled); throw err; });
+  }
+  function onWhite(canvas) {
+    var c = document.createElement("canvas");
+    c.width = canvas.width; c.height = canvas.height;
+    var cx = c.getContext("2d");
+    cx.fillStyle = "#fff";
+    cx.fillRect(0, 0, c.width, c.height);
+    cx.drawImage(canvas, 0, 0);
+    return c;
+  }
+  function pixelsOf(canvas, flatten) {
+    var c = flatten ? onWhite(canvas) : canvas;
+    var data = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+    if (c !== canvas) { freeCanvas(c); }
+    return data;
+  }
+  /* the browser's own PNG and JPEG encoders, kept for when the wasm one fails */
+  function browserEncode(canvas, fmt) {
+    var c = fmt === "jpeg" ? onWhite(canvas) : canvas;
+    return new Promise(function (resolve, reject) {
+      c.toBlob(function (blob) {
+        if (c !== canvas) { freeCanvas(c); }
+        if (blob) { resolve(blob); } else { reject(new Error("The browser could not encode it.")); }
+      }, FORMATS[fmt].mime, fmt === "jpeg" ? state.quality.jpeg / 100 : undefined);
+    });
+  }
+
+  function resultKey() {
+    var f = FORMATS[state.format], c = state.crop;
+    return [state.imgSeq, c.x, c.y, c.w, c.h, state.out.w, state.out.h, state.format,
+            f.lossy ? state.quality[state.format] : "", f.effort ? state.effort[state.format] : ""].join("|");
+  }
+  function describe(r) {
+    var s = r.w + " × " + r.h + " · " + formatBytes(r.blob.size);
+    if (state.fileSize) {
+      var d = 1 - r.blob.size / state.fileSize, pct = Math.round(Math.abs(d) * 100);
+      s += " · " + (pct === 0 ? "same size as the original"
+                              : pct + "% " + (d > 0 ? "smaller" : "larger") + " than the original");
+    }
+    return s;
+  }
+
+  /* One promise per settings key: the live size readout and Download share
+     it, so a click while an encode is running waits for that encode. */
+  var pending = null;
+  function resultFor(key) {
+    if (state.last && state.last.key === key) { return Promise.resolve(state.last); }
+    if (pending && pending.key === key) { return pending.promise; }
+    var fmt = state.format, f = FORMATS[fmt], opts = codecOptions(fmt);
+    var w = state.out.w, h = state.out.h, t0 = performance.now();
+    var current = function () { return pending && pending.key === key; };
+    el.irStatus.textContent = "Encoding " + f.label + "…";
+
+    var p = scaleCrop().then(function (scaled) {
+      if (!current()) { freeCanvas(scaled); throw { stale: true }; }
+      if (fmt === "png" && state.effort.png === 0) {
+        return browserEncode(scaled, fmt).then(function (blob) {
+          freeCanvas(scaled);
+          return { blob: blob, encoder: "browser" };
+        });
+      }
+      var pixels = pixelsOf(scaled, fmt === "jpeg");
+      return encodeInWorker(fmt, pixels, opts, function (stage) {
+        if (!current()) { return; }
+        el.irStatus.textContent = stage === "loading" ? "Loading the " + f.label + " encoder…"
+                                                      : "Encoding " + f.label + "…";
+      }).then(function (buf) {
+        freeCanvas(scaled);
+        return { blob: new Blob([buf], { type: f.mime }), encoder: "jsquash" };
+      }, function (err) {
+        if ((err && err.stale) || (fmt !== "png" && fmt !== "jpeg")) { freeCanvas(scaled); throw err; }
+        return browserEncode(scaled, fmt).then(function (blob) {
+          freeCanvas(scaled);
+          return { blob: blob, encoder: "browser" };
+        });
+      });
+    }).then(function (r) {
+      var res = { key: key, format: fmt, blob: r.blob, encoder: r.encoder, w: w, h: h,
+                  ms: Math.round(performance.now() - t0) };
+      state.last = res;
+      if (current()) { pending = null; }
+      return res;
+    });
+    pending = { key: key, promise: p };
+    p.catch(function () { if (current()) { pending = null; } });
+    return p;
+  }
+  function failed(err, key) {
+    if ((err && err.stale) || key !== resultKey()) { return; }
+    el.irStatus.textContent = "Could not encode that as " + FORMATS[state.format].label +
+      (err && err.message ? ": " + err.message : ".");
+  }
+
+  var scheduleEstimate = Tool.debounce(function () {
+    if (!state.img) { return; }
+    var key = resultKey();
+    resultFor(key).then(function (r) {
+      if (r.key === resultKey()) { el.irStatus.textContent = describe(r); }
+    }, function (err) { failed(err, key); });
+  }, 300);
+
+  el.irDownload.addEventListener("click", function () {
+    if (!state.img) { return; }
+    var key = resultKey();
+    resultFor(key).then(function (r) {
+      /* In a SayerOS window the picture goes into Pictures rather than out to
+         the browser's downloads folder, so the viewer next to it can open it.
+         Anywhere else this downloads exactly as before. */
+      var name = "image-" + r.w + "x" + r.h + "." + FORMATS[r.format].ext;
+      var said = describe(r);
+      el.irStatus.textContent = said;
+      window.OSFS.saveFile(r.blob, name, "/Pictures").then(function (res) {
+        el.irStatus.textContent = said + (res.saved ? " · saved to " + res.path : "");
+      });
+    }, function (err) { failed(err, key); });
+  });
+
+  /* ---------- input paths: file picker, drag-and-drop, paste ---------- */
+  el.irDrop.addEventListener("click", function () { el.irFile.click(); });
+  el.irFile.addEventListener("change", function () { loadFile(el.irFile.files[0]); el.irFile.value = ""; });
+
+  el.irDrop.addEventListener("dragover", function (e) { e.preventDefault(); el.irDrop.classList.add("drag"); });
+  el.irDrop.addEventListener("dragleave", function () { el.irDrop.classList.remove("drag"); });
+  el.irDrop.addEventListener("drop", function (e) {
+    e.preventDefault();
+    el.irDrop.classList.remove("drag");
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) { loadFile(e.dataTransfer.files[0]); }
+  });
+
+  window.addEventListener("paste", function (e) {
+    var items = e.clipboardData && e.clipboardData.items;
+    if (!items) { return; }
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf("image/") === 0) {
+        var file = items[i].getAsFile();
+        if (file) { loadFile(file); e.preventDefault(); return; }
+      }
+    }
+  });
+
+  window.addEventListener("resize", Tool.debounce(layoutCanvas, 120));
+})();
+</script>

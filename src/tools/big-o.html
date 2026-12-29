@@ -1,0 +1,732 @@
+<!--
+title: Big O · sayer
+desc: Growth classes plotted against n, with the points where they cross.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Big O</h1>
+      </div>
+    </header>
+
+    <style>
+      .bo-classes { display: grid; gap: 10px;
+                    grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); }
+      .bo-cls { display: flex; align-items: center; gap: 8px; min-width: 0; }
+      .bo-chip { flex: 1; min-width: 0; text-align: left; font: inherit; font-size: 13px;
+                 display: flex; align-items: center; gap: 9px;
+                 padding: 9px 13px; border-radius: 999px; cursor: pointer;
+                 color: var(--text-3); background: rgba(255,255,255,.07);
+                 border: 1px solid transparent;
+                 transition: color .2s var(--ease), background-color .2s var(--ease); }
+      .bo-chip:hover { color: var(--text-2); background: rgba(255,255,255,.09); }
+      .bo-chip.on { color: var(--text); background: rgba(255,255,255,.13);
+                    border-color: transparent; }
+      .bo-dot { width: 11px; height: 11px; border-radius: 3px; flex: none; opacity: .35; }
+      .bo-chip.on .bo-dot { opacity: 1; }
+      .bo-mul { flex: none; font-size: 12px; color: var(--text-3); }
+      input.bo-coef { flex: none; width: 66px; padding: 9px 8px; text-align: center; }
+
+      .bo-presets { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 16px; }
+      .bo-preset { font: inherit; font-size: 12.5px; padding: 7px 13px; border-radius: 999px;
+                   cursor: pointer; color: var(--text-2);
+                   background: rgba(255,255,255,.07); border: 1px solid transparent; }
+      .bo-preset:hover { color: var(--text); background: rgba(255,255,255,.11); }
+
+      .bo-axis { display: flex; gap: 2px; padding: 3px; border-radius: var(--r-md);
+                 background: rgba(255,255,255,.06); border: 1px solid transparent; }
+      .bo-axis button { border: none; background: none; color: var(--text-3); cursor: pointer;
+                        font: inherit; font-size: 13px; padding: 8px 14px; border-radius: 999px; }
+      .bo-axis button.on { color: #000; background-color: #f5f5f7; }
+
+      canvas.bo-canvas { width: 100%; display: block; }
+
+      .bo-glabel { font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+                   color: var(--text-3); margin-bottom: 11px; }
+      .bo-cross { display: grid; gap: 8px; }
+      /* not a flex row: the gap would land between every word */
+      .bo-line { font-size: 13.5px; line-height: 1.65; color: var(--text-2); }
+      .bo-line b { font-weight: 500; color: var(--text); }
+      .bo-line i { font-style: normal; color: var(--text-3); }
+      .bo-none { font-size: 13px; color: var(--text-3); }
+
+      /* The table is wider than a phone. It scrolls in here, and the page never does. */
+      .bo-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 4px; }
+      table.bo { width: 100%; min-width: 430px; border-collapse: collapse; font-size: 13px;
+                 font-variant-numeric: tabular-nums; }
+      table.bo th { text-align: right; font-weight: 500; color: var(--text-3); font-size: 11px;
+                    letter-spacing: .1em; text-transform: uppercase;
+                    padding: 0 0 9px 18px; white-space: nowrap; }
+      table.bo th:first-child, table.bo td:first-child { text-align: left; padding-left: 0; }
+      table.bo td { text-align: right; padding: 8px 0 8px 18px; white-space: nowrap;
+                    border-top: 1px solid rgba(255,255,255,.07);
+                    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      table.bo td.bo-name { font-family: inherit; color: var(--text); }
+      table.bo tr.off td { color: var(--text-3); opacity: .55; }
+      .bo-flag { font-family: inherit; font-size: 11px; color: #e8a33d; margin-left: 8px; }
+
+      .bo-fit { display: grid; gap: 8px; margin-top: 14px; }
+      textarea.bo-data { min-height: 96px; }
+
+      /* a finger needs more than the pointer sizes above */
+      @media (hover: none) {
+        .bo-chip, .bo-preset { min-height: 40px; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="bo-glabel">Growth classes</div>
+        <div class="bo-classes" id="classes"></div>
+        <div class="bo-presets" id="presets">
+          <button class="bo-preset" type="button" data-p="reset">Reset</button>
+          <button class="bo-preset" type="button" data-p="sorts">Insertion against merge</button>
+          <button class="bo-preset" type="button" data-p="all">All eight, log axis</button>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-row">
+          <div style="flex:1; min-width:150px">
+            <label class="t-label" for="nMax">Largest n</label>
+            <input class="t-field t-mono" id="nMax" type="number" min="2" max="1000000000"
+                   value="100" autocomplete="off">
+          </div>
+          <div style="flex:none">
+            <span class="t-label">Vertical axis</span>
+            <div class="bo-axis" id="axis" role="group" aria-label="Vertical axis scale">
+              <button type="button" data-a="linear" aria-pressed="false">Linear</button>
+              <button type="button" data-a="log" class="on" aria-pressed="true">Logarithmic</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel" style="padding:0; overflow:hidden">
+        <canvas class="bo-canvas" id="plot" aria-label="Growth curves for the selected complexity classes."></canvas>
+      </div>
+      <p class="t-note" id="plotNote" style="margin:0"></p>
+
+      <div class="t-panel">
+        <div class="bo-glabel">Crossover points</div>
+        <div class="bo-cross" id="cross"></div>
+      </div>
+
+      <div class="t-panel">
+        <div class="bo-glabel">Operations at one size</div>
+        <div class="t-row" style="align-items:flex-end">
+          <div style="flex:1; min-width:140px">
+            <label class="t-label" for="nAt">Value of n</label>
+            <input class="t-field t-mono" id="nAt" type="number" min="1" max="1000000000"
+                   value="20" autocomplete="off">
+          </div>
+          <button class="t-copy" id="copyTable" type="button" style="margin-bottom:9px">Copy table</button>
+        </div>
+        <div class="bo-wrap"><table class="bo" id="table"></table></div>
+        <p class="t-note" style="margin-top:12px" id="tableNote"></p>
+      </div>
+
+      <div class="t-panel">
+        <div class="bo-glabel">Match a measured count</div>
+        <p class="t-note" style="margin:0 0 11px">
+          One measurement per line: n, then the operation count.
+        </p>
+        <textarea class="t-field t-mono bo-data" id="data" spellcheck="false"
+                  aria-label="Measured operation counts">64 2016
+128 8128
+256 32640</textarea>
+        <div class="bo-fit" id="fit"></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- everything is held as log10 of the value ----------
+     2^n passes what a double can hold at n = 1024 and n! at n = 171, so a page
+     that stores the value first and takes logs later has already lost the top
+     of its own graph to Infinity. Each class therefore reports log10 of its
+     size, which stays an ordinary small number however far out you go, and the
+     plain value is only worked out where it is known to fit. */
+  var LOG10_2 = Math.log10(2);
+  var DOUBLE_MAX_LOG10 = 308.2547;   /* log10 of 1.7976931348623157e308 */
+
+  /* Lanczos, so log10(n!) is available for a fractional n as well as a whole
+     one. The curve is drawn at pixel spacing, not at integers. */
+  function logGamma(z) {
+    var g = [676.5203681218851, -1259.1392167224028, 771.32342877765313,
+             -176.61502916214059, 12.507343278686905, -0.13857109526572012,
+             9.9843695780195716e-6, 1.5056327351493116e-7];
+    if (z < 0.5) { return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1 - z); }
+    z -= 1;
+    var x = 0.99999999999980993;
+    for (var i = 0; i < g.length; i++) { x += g[i] / (z + i + 1); }
+    var t = z + g.length - 0.5;
+    return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+  }
+  function log10Fact(n) {
+    if (n < 0) { return 0; }
+    if (n <= 1) { return 0; }
+    /* a straight sum is exact to the last place for the sizes anyone types,
+       and it costs nothing below a few thousand */
+    if (n <= 4096 && n === Math.round(n)) {
+      var s = 0;
+      for (var k = 2; k <= n; k++) { s += Math.log10(k); }
+      return s;
+    }
+    return logGamma(n + 1) / Math.LN10;
+  }
+  function log2(n) { return Math.log2 ? Math.log2(n) : Math.log(n) / Math.LN2; }
+  /* log10 of log2(n), floored so n = 1 does not send the curve to minus infinity */
+  function log10OfLog(n) { return Math.log10(Math.max(log2(n), 1e-12)); }
+
+  var CLASSES = [
+    { id: "one",   name: "O(1)",        html: "O(1)",                   form: "1",
+      plain: "1",        colour: "#f5f5f7",
+      log: function () { return 0; },
+      val: function () { return 1; },
+      big: function () { return 1n; } },
+    { id: "logn",  name: "O(log n)",    html: "O(log&nbsp;n)",          form: "log<sub>2</sub> n",
+      plain: "log2 n",   colour: "#5ac8fa",
+      log: log10OfLog,
+      val: function (n) { return log2(n); },
+      big: null },
+    { id: "n",     name: "O(n)",        html: "O(n)",                   form: "n",
+      plain: "n",        colour: "#0a84ff",
+      log: function (n) { return Math.log10(n); },
+      val: function (n) { return n; },
+      big: function (n) { return BigInt(n); } },
+    { id: "nlogn", name: "O(n log n)",  html: "O(n&nbsp;log&nbsp;n)",   form: "n log<sub>2</sub> n",
+      plain: "n log2 n", colour: "#30d158",
+      log: function (n) { return Math.log10(n) + log10OfLog(n); },
+      val: function (n) { return n * log2(n); },
+      big: null },
+    { id: "n2",    name: "O(n^2)",      html: "O(n<sup>2</sup>)",       form: "n<sup>2</sup>",
+      plain: "n^2",      colour: "#e8a33d",
+      log: function (n) { return 2 * Math.log10(n); },
+      val: function (n) { return n * n; },
+      big: function (n) { return BigInt(n) * BigInt(n); } },
+    { id: "n3",    name: "O(n^3)",      html: "O(n<sup>3</sup>)",       form: "n<sup>3</sup>",
+      plain: "n^3",      colour: "#ff9f0a",
+      log: function (n) { return 3 * Math.log10(n); },
+      val: function (n) { return n * n * n; },
+      big: function (n) { return BigInt(n) * BigInt(n) * BigInt(n); } },
+    { id: "exp",   name: "O(2^n)",      html: "O(2<sup>n</sup>)",       form: "2<sup>n</sup>",
+      plain: "2^n",      colour: "#ff453a",
+      log: function (n) { return n * LOG10_2; },
+      val: function (n) { return Math.pow(2, n); },
+      big: function (n) { return 2n ** BigInt(n); } },
+    { id: "fact",  name: "O(n!)",       html: "O(n!)",                  form: "n!",
+      plain: "n!",       colour: "#bf5af2",
+      log: log10Fact,
+      val: function (n) { var v = 1; for (var i = 2; i <= n; i++) { v *= i; } return v; },
+      big: function (n) { var v = 1n; for (var i = 2n; i <= BigInt(n); i++) { v *= i; } return v; } }
+  ];
+  var BY_ID = {};
+  CLASSES.forEach(function (c) { BY_ID[c.id] = c; });
+
+  var state = {
+    on: { one: true, logn: true, n: true, nlogn: true, n2: true },
+    coef: {},
+    nMax: 100,
+    nAt: 20,
+    axis: "log"
+  };
+  CLASSES.forEach(function (c) { state.coef[c.id] = 1; });
+
+  /* ---------- formatting ----------
+     Every number here can be astronomical, so nothing is ever printed straight
+     from a double without checking it survived the trip. */
+  function group(s) {
+    var neg = s[0] === "-"; if (neg) { s = s.slice(1); }
+    var out = "";
+    for (var i = 0; i < s.length; i++) {
+      if (i && (s.length - i) % 3 === 0) { out += ","; }
+      out += s[i];
+    }
+    return (neg ? "-" : "") + out;
+  }
+  function sci(log10v) {
+    if (!isFinite(log10v)) { return log10v < 0 ? "0" : "beyond counting"; }
+    var e = Math.floor(log10v), m = Math.pow(10, log10v - e);
+    if (m >= 9.99995) { m /= 10; e += 1; }
+    var mant = m.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+    return mant + "e" + (e < 0 ? "" : "+") + e;
+  }
+  function fmtOps(log10v, big, dbl) {
+    if (big !== null && big !== undefined) {
+      var s = big.toString();
+      if (s.length <= 17) { return group(s); }
+    }
+    if (isFinite(dbl) && Math.abs(dbl) < 1e15) {
+      var r = Math.round(dbl);
+      if (Math.abs(dbl - r) < 1e-6 * Math.max(1, Math.abs(dbl))) { return group(String(r)); }
+      return String(Number(dbl.toPrecision(6)));
+    }
+    return sci(log10v);
+  }
+  var YEAR = 31557600;
+  var UNITS = [[1e-9, "ns"], [1e-6, "µs"], [1e-3, "ms"], [1, "s"],
+               [60, "min"], [3600, "hours"], [86400, "days"], [YEAR, "years"]];
+  function sig(v) {
+    if (v >= 1e6) { return sci(Math.log10(v)); }
+    return String(Number(v.toPrecision(3)));
+  }
+  function fmtTime(log10s) {
+    if (!isFinite(log10s)) { return log10s < 0 ? "0 s" : "-"; }
+    if (log10s > 290) { return sci(log10s - Math.log10(YEAR)) + " years"; }
+    var s = Math.pow(10, log10s), pick = UNITS[0];
+    for (var i = 0; i < UNITS.length; i++) { if (s >= UNITS[i][0]) { pick = UNITS[i]; } }
+    return sig(s / pick[0]) + " " + pick[1];
+  }
+  function fmtN(n) {
+    return n >= 1e7 ? sci(Math.log10(n)) : group(String(Math.round(n)));
+  }
+
+  /* the size of a class at n, all three ways of saying it */
+  function sizeAt(c, n) {
+    var k = state.coef[c.id];
+    var log10v = Math.log10(k) + c.log(n);
+    var big = null;
+    /* the exact integer is only worth having when it will be printed in full,
+       and only when the constant is a whole number too */
+    if (c.big && Number.isInteger(k) && k > 0 && log10v < 17 && Number.isInteger(n)) {
+      try { big = BigInt(k) * c.big(n); } catch (e) { big = null; }
+    }
+    var dbl = log10v < 300 ? k * c.val(n) : Infinity;
+    return { log10: log10v, big: big, dbl: dbl };
+  }
+
+  /* ---------- crossovers ----------
+     Scanned rather than solved. n is a whole number of items, so the honest
+     answer is the first whole n where the order flips, and a formula for it
+     would only exist for some of these pairs anyway. */
+  function logAt(c, n) { return Math.log10(state.coef[c.id]) + c.log(n); }
+  /* +1 while a is clearly the larger, -1 while b is, 0 while they are level.
+     Level is a case in its own right: 100n and n squared meet exactly at
+     n = 100, and 100 is the answer to give, not the 101 where one of them
+     finally pulls ahead by a whole operation. */
+  function sgn(a, b, n) {
+    var d = logAt(a, n) - logAt(b, n);
+    if (!isFinite(d)) { d = 0; }
+    return d > 1e-12 ? 1 : (d < -1e-12 ? -1 : 0);
+  }
+  /* the smallest whole n in (lo, hi] where pred stops holding */
+  function firstFalse(pred, lo, hi) {
+    while (hi - lo > 1) {
+      var mid = Math.floor((lo + hi) / 2);
+      if (pred(mid)) { lo = mid; } else { hi = mid; }
+    }
+    return hi;
+  }
+  function samples(nMax) {
+    var lim = Math.min(nMax, 1000000000), ns = [];
+    /* up to 20000 every n is tried, which is exact. Past that the walk is
+       coarser and the bracket it lands in is closed by halving, so the n that
+       comes back is still the first whole one. */
+    if (lim <= 20000) {
+      for (var n = 1; n <= lim; n++) { ns.push(n); }
+      return ns;
+    }
+    ns.push(1);
+    var hi = Math.log10(lim), pts = 1600;
+    for (var i = 1; i <= pts; i++) {
+      var v = Math.round(Math.pow(10, hi * i / pts));
+      if (v > ns[ns.length - 1]) { ns.push(v); }
+    }
+    return ns;
+  }
+
+  function crossings(a, b, nMax) {
+    var ns = samples(nMax), hits = [];
+    var last = 0;          /* sign of whichever one is established as larger */
+    var lastN = ns[0];     /* the last n where that was still true */
+    var pending = null;    /* where the lead was lost, before anyone took it */
+    for (var i = 0; i < ns.length; i++) {
+      var n = ns[i], s = sgn(a, b, n);
+      if (s !== 0 && s === last) { lastN = n; pending = null; continue; }
+      if (last === 0) {
+        if (s === 0) { continue; }        /* still level, nobody has led yet */
+        /* Curves that begin level and separate are not listed. At n = 1 half
+           of these classes are equal to 1, so every pair of them would report
+           a crossing at n = 2 and bury the one worth reading. */
+        last = s; lastN = n; pending = null; continue;
+      }
+      if (pending === null) {
+        var held = last;
+        pending = firstFalse(function (m) { return sgn(a, b, m) === held; }, lastN, n);
+      }
+      /* a touch that goes back the way it came is not an overtake, so the
+         crossing is only recorded once the other one is properly in front */
+      if (s !== 0) {
+        hits.push({ n: pending, winner: s > 0 ? a : b, loser: s > 0 ? b : a });
+        last = s; lastN = n; pending = null;
+      }
+    }
+    return hits;
+  }
+
+  /* ---------- the plot ---------- */
+  var cv = document.getElementById("plot");
+  var ctx = cv.getContext("2d");
+  var noteEl = document.getElementById("plotNote");
+  var lastCross = [];
+
+  function niceStep(target) {
+    var pow = Math.pow(10, Math.floor(Math.log10(target)));
+    var n = target / pow;
+    return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * pow;
+  }
+
+  function draw() {
+    var chosen = CLASSES.filter(function (c) { return state.on[c.id]; });
+    var r = cv.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var W = Math.max(280, Math.round(r.width) || 320);
+    var H = W < 460 ? 240 : 310;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+
+    var padL = W < 460 ? 46 : 58, padR = 12, padT = 14, padB = 28;
+    var pw = W - padL - padR, ph = H - padT - padB;
+    var nMax = state.nMax;
+
+    var topLog = 0;
+    chosen.forEach(function (c) {
+      var v = logAt(c, nMax);
+      if (isFinite(v) && v > topLog) { topLog = v; }
+    });
+
+    var loLog = -0.5, hiLog = Math.max(1, Math.ceil(topLog));
+    function xOf(n) { return padL + (n - 1) / Math.max(1, nMax - 1) * pw; }
+    function yFrac(v) {
+      if (!isFinite(v)) { return v > 0 ? 1 : 0; }
+      if (state.axis === "log") {
+        return Math.max(0, Math.min(1, (v - loLog) / (hiLog - loLog)));
+      }
+      var d = v - topLog;
+      return d < -320 ? 0 : Math.max(0, Math.min(1, Math.pow(10, d)));
+    }
+    function yOf(v) { return padT + ph - yFrac(v) * ph; }
+
+    ctx.font = "10.5px -apple-system, sans-serif";
+    ctx.strokeStyle = "rgba(255,255,255,.07)"; ctx.lineWidth = 1;
+    ctx.fillStyle = "rgba(161,161,166,.9)";
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+
+    if (state.axis === "log") {
+      var decades = hiLog;
+      var dstep = Math.max(1, Math.ceil(decades / 6));
+      for (var d = 0; d <= decades; d += dstep) {
+        var y = yOf(d);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        ctx.fillText(d < 5 ? group(String(Math.round(Math.pow(10, d)))) : "1e+" + d, padL - 7, y);
+      }
+    } else {
+      var ticks = [];
+      if (topLog <= 15) {
+        var top = Math.pow(10, topLog);
+        var st = niceStep(top / 4) || 1;
+        for (var t = 0; t <= top * 1.0001; t += st) { ticks.push(t); }
+      } else {
+        [0, 0.25, 0.5, 0.75, 1].forEach(function (f) { ticks.push(f); });
+      }
+      ticks.forEach(function (t) {
+        var lv = topLog <= 15 ? (t > 0 ? Math.log10(t) : -Infinity)
+                              : (t > 0 ? topLog + Math.log10(t) : -Infinity);
+        var y = yOf(lv);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        var label = t === 0 ? "0"
+          : topLog <= 15 ? (t >= 1e6 ? sci(Math.log10(t)) : group(String(Math.round(t))))
+          : sci(topLog + Math.log10(t));
+        ctx.fillText(label, padL - 7, y);
+      });
+    }
+
+    /* the curves, sampled at pixel spacing so the shape is the shape */
+    chosen.forEach(function (c) {
+      ctx.strokeStyle = c.colour; ctx.lineWidth = 2; ctx.beginPath();
+      for (var px = 0; px <= pw; px++) {
+        var n = 1 + px / pw * (nMax - 1);
+        var y = yOf(logAt(c, n));
+        if (px === 0) { ctx.moveTo(padL, y); } else { ctx.lineTo(padL + px, y); }
+      }
+      ctx.stroke();
+    });
+
+    /* a ring at every crossover, which is the point of the page */
+    lastCross.forEach(function (h) {
+      if (h.n < 1 || h.n > nMax) { return; }
+      var x = xOf(h.n), y = yOf(logAt(h.winner, h.n));
+      ctx.beginPath(); ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#000"; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = "#f5f5f7"; ctx.stroke();
+    });
+
+    ctx.strokeStyle = "rgba(255,255,255,.3)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, padT + ph); ctx.lineTo(W - padR, padT + ph); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, padT + ph); ctx.stroke();
+
+    /* labelled on round numbers rather than on quarters of the range, so the
+       axis reads 20, 40, 60 and not 26, 51, 75 */
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "rgba(161,161,166,.9)";
+    ctx.fillText("1", padL, H - 9);
+    var xstep = niceStep(Math.max(1, (nMax - 1) / 4));
+    for (var nv = xstep; nv <= nMax + xstep * 0.001; nv += xstep) {
+      var lx = xOf(Math.min(nv, nMax));
+      if (lx - padL < 26) { continue; }
+      ctx.fillText(fmtN(Math.min(nv, nMax)), Math.min(W - 18, lx), H - 9);
+    }
+    ctx.textAlign = "left";
+
+    noteEl.textContent = state.axis === "log"
+      ? "Each gridline is a power of ten, so a straight line means steady growth and a steeper line means a faster class. O(1) is flat because it does not care how big n is."
+      : "The linear axis presses everything below the fastest curve flat against the bottom. That is honest, and it is also why the log axis exists.";
+  }
+
+  /* ---------- panels ---------- */
+  var crossEl = document.getElementById("cross");
+  var tableEl = document.getElementById("table");
+  var tableNote = document.getElementById("tableNote");
+  /* the two notes explain the chart and the table; they live in the (i) and
+     keep updating there */
+  function toInfo() { if (window.SiteInfo) { SiteInfo.put(noteEl); SiteInfo.put(tableNote); } }
+  if (window.SiteInfo) { toInfo(); } else { document.addEventListener("DOMContentLoaded", toInfo); }
+  var fitEl = document.getElementById("fit");
+  var lastTable = [];
+
+  function renderCross() {
+    var chosen = CLASSES.filter(function (c) { return state.on[c.id]; });
+    lastCross = [];
+    for (var i = 0; i < chosen.length; i++) {
+      for (var j = i + 1; j < chosen.length; j++) {
+        crossings(chosen[i], chosen[j], state.nMax).forEach(function (h) {
+          if (h.n >= 2) { lastCross.push(h); }
+        });
+      }
+    }
+    lastCross.sort(function (a, b) { return a.n - b.n; });
+
+    if (!lastCross.length) {
+      crossEl.innerHTML = '<p class="bo-none">Nothing overtakes anything between n = 1 and n = ' +
+        fmtN(state.nMax) + ". Widen the range, or change a constant.</p>";
+      return;
+    }
+    crossEl.innerHTML = lastCross.map(function (h) {
+      var s = sizeAt(h.winner, h.n);
+      var ops = fmtOps(s.log10, s.big, s.dbl);
+      return '<div class="bo-line"><span style="color:' + h.winner.colour + '">' +
+        h.winner.html + "</span> passes <span style=\"color:" + h.loser.colour + '">' +
+        h.loser.html + '</span> at <b>n = ' + fmtN(h.n) + "</b>, <i>both near " +
+        ops + " operation" + (ops === "1" ? "" : "s") + "</i></div>";
+    }).join("");
+  }
+
+  function renderTable() {
+    var n = state.nAt;
+    var rows = CLASSES.map(function (c) {
+      var s = sizeAt(c, n);
+      var ops = fmtOps(s.log10, s.big, s.dbl);
+      var over = s.log10 > DOUBLE_MAX_LOG10;
+      return {
+        id: c.id, name: c.name, html: c.html, form: c.form, plain: c.plain,
+        on: !!state.on[c.id], log10: s.log10, ops: ops, overflows: over,
+        time: fmtTime(s.log10 - 9)
+      };
+    });
+    lastTable = rows;
+    tableEl.innerHTML =
+      "<tr><th>Class</th><th>Formula</th><th>Operations at n = " + fmtN(n) +
+      "</th><th>Time at 10<sup>9</sup>/s</th></tr>" +
+      rows.map(function (r) {
+        return '<tr class="' + (r.on ? "" : "off") + '"><td class="bo-name">' + r.html +
+          "</td><td>" + r.form + "</td><td>" + r.ops +
+          (r.overflows ? '<span class="bo-flag">past double range</span>' : "") +
+          "</td><td>" + r.time + "</td></tr>";
+      }).join("");
+
+    var big = rows.filter(function (r) { return r.overflows; });
+    tableNote.textContent = big.length
+      ? "A double stops counting at about 1.8e308, which n! passes at n = 171 and 2^n at n = 1024. The values above that point are worked out in logarithms and printed in standard form, so they are marked rather than shown as infinity."
+      : "One operation per nanosecond is roughly what a single core manages, so the last column is a fair back of the envelope.";
+  }
+
+  function tableText() {
+    var lines = ["n = " + state.nAt,
+                 "Class\tFormula\tOperations\tTime at 1e9 per second"];
+    lastTable.forEach(function (r) {
+      lines.push(r.name + "\t" + r.plain + "\t" + r.ops +
+        (r.overflows ? " (past double range)" : "") + "\t" + r.time);
+    });
+    return lines.join("\n");
+  }
+
+  /* ---------- matching a measured count ----------
+     A constant is fitted to each class in log space, which is a straight line
+     fit, and the class whose points sit closest to that line wins. */
+  function renderFit() {
+    var pts = [];
+    document.getElementById("data").value.split("\n").forEach(function (raw) {
+      var m = raw.trim().match(/^(-?[\d.eE+]+)[\s,]+(-?[\d.eE+]+)$/);
+      if (!m) { return; }
+      var n = parseFloat(m[1]), ops = parseFloat(m[2]);
+      if (isFinite(n) && isFinite(ops) && n >= 1 && ops > 0) { pts.push({ n: n, ops: ops }); }
+    });
+    if (pts.length < 2) {
+      fitEl.innerHTML = '<p class="bo-none">Two lines or more, and the shape gives itself away.</p>';
+      return;
+    }
+    var fits = CLASSES.map(function (c) {
+      var res = [], ok = true;
+      pts.forEach(function (p) {
+        var g = c.log(p.n);
+        if (!isFinite(g)) { ok = false; return; }
+        res.push(Math.log10(p.ops) - g);
+      });
+      if (!ok || !res.length) { return null; }
+      var mean = res.reduce(function (a, b) { return a + b; }, 0) / res.length;
+      var v = res.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / res.length;
+      return { c: c, k: Math.pow(10, mean), rms: Math.sqrt(v) };
+    }).filter(Boolean).sort(function (a, b) { return a.rms - b.rms; });
+
+    fitEl.innerHTML = fits.slice(0, 3).map(function (f, i) {
+      var factor = Math.pow(10, f.rms);
+      return '<div class="bo-line"><span style="color:' + f.c.colour + '">' + f.c.html +
+        "</span>" + (i === 0 ? " <b>closest</b>" : "") + " <i>about " +
+        String(Number(f.k.toPrecision(3))) + " &times; " + f.c.plain +
+        ", spread within a factor of " + factor.toFixed(2) + "</i></div>";
+    }).join("");
+  }
+
+  /* ---------- wiring ---------- */
+  var classesEl = document.getElementById("classes");
+  classesEl.innerHTML = CLASSES.map(function (c) {
+    return '<div class="bo-cls">' +
+      '<button class="bo-chip' + (state.on[c.id] ? " on" : "") + '" type="button" data-id="' + c.id +
+      '" aria-pressed="' + (!!state.on[c.id]) + '">' +
+      '<span class="bo-dot" style="background:' + c.colour + '"></span>' +
+      "<span>" + c.html + "</span></button>" +
+      '<span class="bo-mul" aria-hidden="true">&times;</span>' +
+      '<input class="t-field t-mono bo-coef" type="number" step="any" min="0" value="1" ' +
+      'data-coef="' + c.id + '" aria-label="Constant in front of ' + c.name + '">' +
+      "</div>";
+  }).join("");
+
+  function refresh() {
+    renderCross();
+    renderTable();
+    draw();
+    renderFit();
+    window.__bigODebug = {
+      classes: CLASSES.filter(function (c) { return state.on[c.id]; })
+        .map(function (c) { return c.id; }),
+      coefficients: JSON.parse(JSON.stringify(state.coef)),
+      nRange: { from: 1, to: state.nMax },
+      axis: state.axis,
+      nAt: state.nAt,
+      crossovers: lastCross.map(function (h) {
+        return { at: h.n, winner: h.winner.name, loser: h.loser.name };
+      }),
+      table: lastTable.map(function (r) {
+        return { id: r.id, name: r.name, selected: r.on, operations: r.ops,
+                 log10: r.log10, overflowsDouble: r.overflows, time: r.time };
+      })
+    };
+  }
+
+  classesEl.addEventListener("click", function (e) {
+    var b = e.target.closest(".bo-chip");
+    if (!b) { return; }
+    var id = b.dataset.id;
+    state.on[id] = !state.on[id];
+    b.classList.toggle("on", !!state.on[id]);
+    b.setAttribute("aria-pressed", String(!!state.on[id]));
+    refresh();
+  });
+  /* Every constant is read back on each keystroke, not only the one that fired
+     the event: the debounce collapses two quick edits into one call, and a
+     handler that trusted the event would quietly drop the earlier field. */
+  function readCoefs() {
+    CLASSES.forEach(function (c) {
+      var el = classesEl.querySelector('[data-coef="' + c.id + '"]');
+      var v = parseFloat(el.value);
+      state.coef[c.id] = isFinite(v) && v > 0 ? v : 1;
+    });
+  }
+  classesEl.addEventListener("input", Tool.debounce(function (e) {
+    if (!e.target.closest("[data-coef]")) { return; }
+    readCoefs();
+    refresh();
+  }, 140));
+
+  document.getElementById("nMax").addEventListener("input", Tool.debounce(function (e) {
+    var v = Math.round(parseFloat(e.target.value));
+    state.nMax = isFinite(v) ? Math.max(2, Math.min(1e9, v)) : 100;
+    refresh();
+  }, 160));
+  document.getElementById("nAt").addEventListener("input", Tool.debounce(function (e) {
+    var v = Math.round(parseFloat(e.target.value));
+    state.nAt = isFinite(v) ? Math.max(1, Math.min(1e9, v)) : 20;
+    refresh();
+  }, 160));
+  document.getElementById("data").addEventListener("input", Tool.debounce(renderFit, 200));
+
+  document.getElementById("axis").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) { return; }
+    state.axis = b.dataset.a;
+    document.querySelectorAll("#axis button").forEach(function (x) {
+      var on = x === b;
+      x.classList.toggle("on", on);
+      x.setAttribute("aria-pressed", String(on));
+    });
+    refresh();
+  });
+
+  function setAll(on) { CLASSES.forEach(function (c) { state.on[c.id] = !!on[c.id]; }); }
+  function syncControls() {
+    CLASSES.forEach(function (c) {
+      var chip = classesEl.querySelector('.bo-chip[data-id="' + c.id + '"]');
+      chip.classList.toggle("on", !!state.on[c.id]);
+      chip.setAttribute("aria-pressed", String(!!state.on[c.id]));
+      classesEl.querySelector('[data-coef="' + c.id + '"]').value = state.coef[c.id];
+    });
+    document.getElementById("nMax").value = state.nMax;
+    document.getElementById("nAt").value = state.nAt;
+    document.querySelectorAll("#axis button").forEach(function (x) {
+      var on = x.dataset.a === state.axis;
+      x.classList.toggle("on", on);
+      x.setAttribute("aria-pressed", String(on));
+    });
+  }
+
+  document.getElementById("presets").addEventListener("click", function (e) {
+    var b = e.target.closest(".bo-preset");
+    if (!b) { return; }
+    CLASSES.forEach(function (c) { state.coef[c.id] = 1; });
+    if (b.dataset.p === "reset") {
+      setAll({ one: 1, logn: 1, n: 1, nlogn: 1, n2: 1 });
+      state.nMax = 100; state.nAt = 20; state.axis = "log";
+    } else if (b.dataset.p === "sorts") {
+      /* insertion sort averages about n squared over four comparisons, and
+         merge sort about n log n with a second pass for the copying. Both
+         constants are rough, which is the invitation to change them. */
+      setAll({ nlogn: 1, n2: 1 });
+      state.coef.n2 = 0.25; state.coef.nlogn = 2;
+      state.nMax = 200; state.nAt = 64; state.axis = "linear";
+    } else {
+      setAll({ one: 1, logn: 1, n: 1, nlogn: 1, n2: 1, n3: 1, exp: 1, fact: 1 });
+      state.nMax = 40; state.nAt = 20; state.axis = "log";
+    }
+    syncControls();
+    refresh();
+  });
+
+  Tool.copy(document.getElementById("copyTable"), tableText);
+  window.addEventListener("resize", Tool.debounce(draw, 160));
+  refresh();
+})();
+</script>

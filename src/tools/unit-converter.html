@@ -1,0 +1,164 @@
+<!--
+title: Unit Converter · sayer
+desc: Length, mass, temperature, speed and volume, metric and imperial.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Unit Converter</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label" for="cat">Category</label>
+        <select class="t-field" id="cat">
+          <option value="length">Length</option>
+          <option value="mass">Mass</option>
+          <option value="temperature">Temperature</option>
+          <option value="speed">Speed</option>
+          <option value="volume">Volume</option>
+        </select>
+
+        <div class="t-grid2" style="margin-top:14px">
+          <div>
+            <label class="t-label" for="fromVal">Value</label>
+            <input class="t-field t-mono" id="fromVal" type="number" value="1" inputmode="decimal">
+          </div>
+          <div>
+            <label class="t-label" for="fromUnit">From</label>
+            <select class="t-field" id="fromUnit"></select>
+          </div>
+        </div>
+
+        <div class="t-row" style="justify-content:center; margin:12px 0">
+          <button class="btn" id="swap" type="button" aria-label="Swap units">&#8645; Swap</button>
+        </div>
+
+        <div class="t-grid2">
+          <div>
+            <label class="t-label" for="toVal">Result</label>
+            <input class="t-field t-mono" id="toVal" type="text" readonly>
+          </div>
+          <div>
+            <label class="t-label" for="toUnit">To</label>
+            <select class="t-field" id="toUnit"></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label">All units</label>
+        <div id="allOut" class="t-wrap" style="margin-top:0; gap:8px"></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* factor = multiply by this to reach the base unit of the category */
+  var CATS = {
+    length: { base: "m", units: {
+      mm: 0.001, cm: 0.01, m: 1, km: 1000,
+      "in": 0.0254, ft: 0.3048, yd: 0.9144, mi: 1609.344
+    } },
+    mass: { base: "kg", units: {
+      mg: 1e-6, g: 0.001, kg: 1, t: 1000,
+      oz: 0.028349523125, lb: 0.45359237, st: 6.35029318
+    } },
+    speed: { base: "m/s", units: {
+      "m/s": 1, "km/h": 1 / 3.6, mph: 0.44704, knot: 0.514444, "ft/s": 0.3048
+    } },
+    volume: { base: "L", units: {
+      mL: 0.001, L: 1, "m3": 1000,
+      "gal (US)": 3.785411784, "qt (US)": 0.946352946, "pt (US)": 0.473176473,
+      "fl oz (US)": 0.0295735295625
+    } }
+  };
+
+  var catEl = document.getElementById("cat");
+  var fromValEl = document.getElementById("fromVal");
+  var fromUnitEl = document.getElementById("fromUnit");
+  var toValEl = document.getElementById("toVal");
+  var toUnitEl = document.getElementById("toUnit");
+  var allOut = document.getElementById("allOut");
+
+  function tempToBase(v, u) {
+    if (u === "C") { return v; }
+    if (u === "F") { return (v - 32) * 5 / 9; }
+    if (u === "K") { return v - 273.15; }
+  }
+  function tempFromBase(c, u) {
+    if (u === "C") { return c; }
+    if (u === "F") { return c * 9 / 5 + 32; }
+    if (u === "K") { return c + 273.15; }
+  }
+
+  function unitNames(cat) {
+    if (cat === "temperature") { return ["C", "F", "K"]; }
+    return Object.keys(CATS[cat].units);
+  }
+
+  function fillSelects() {
+    var cat = catEl.value;
+    var names = unitNames(cat);
+    [fromUnitEl, toUnitEl].forEach(function (sel, i) {
+      sel.innerHTML = "";
+      names.forEach(function (n) {
+        var o = document.createElement("option");
+        o.value = n; o.textContent = n;
+        sel.appendChild(o);
+      });
+      sel.selectedIndex = i === 0 ? 0 : Math.min(1, names.length - 1);
+    });
+  }
+
+  function convert(v, cat, from, to) {
+    if (cat === "temperature") { return tempFromBase(tempToBase(v, from), to); }
+    var u = CATS[cat].units;
+    return (v * u[from]) / u[to];
+  }
+
+  function fmt(n) {
+    if (!isFinite(n)) { return "-"; }
+    if (Math.abs(n) >= 1e9 || (Math.abs(n) < 1e-6 && n !== 0)) { return n.toExponential(4); }
+    var r = Math.round(n * 1e6) / 1e6;
+    return String(r);
+  }
+
+  function render() {
+    var cat = catEl.value;
+    var v = parseFloat(fromValEl.value);
+    if (isNaN(v)) { v = 0; }
+    var from = fromUnitEl.value, to = toUnitEl.value;
+    var result = convert(v, cat, from, to);
+    toValEl.value = fmt(result);
+
+    allOut.innerHTML = "";
+    unitNames(cat).forEach(function (u) {
+      if (u === from) { return; }
+      var row = document.createElement("div");
+      row.className = "t-out";
+      var val = fmt(convert(v, cat, from, u));
+      row.innerHTML = '<span class="v">' + val + " " + u + '</span><button class="t-copy" type="button">Copy</button>';
+      allOut.appendChild(row);
+      Tool.copy(row.querySelector(".t-copy"), function () { return val; });
+    });
+  }
+
+  catEl.addEventListener("change", function () { fillSelects(); render(); });
+  [fromValEl, fromUnitEl, toUnitEl].forEach(function (el) {
+    el.addEventListener("input", render);
+    el.addEventListener("change", render);
+  });
+  document.getElementById("swap").addEventListener("click", function () {
+    var fi = fromUnitEl.selectedIndex, ti = toUnitEl.selectedIndex;
+    fromUnitEl.selectedIndex = ti; toUnitEl.selectedIndex = fi;
+    render();
+  });
+
+  fillSelects();
+  render();
+})();
+</script>

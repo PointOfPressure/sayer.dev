@@ -1,0 +1,591 @@
+<!--
+title: Not found · sayer
+desc: There is no page at this address.
+-->
+    <style>
+      /* Full bleed, behind the page, and the layout below keeps it clear of
+         the nav, the footer and the buttons: Chromium draws a hard black
+         rectangle where a backdrop-filter meets a WebGL canvas, so the object
+         is placed to never pass under one rather than to survive it. */
+      .nf-canvas { position: fixed; inset: 0; width: 100%; height: 100%;
+                   display: block; z-index: -1; cursor: grab; touch-action: none; }
+      .nf-canvas:active { cursor: grabbing; }
+      .no-webgl .nf-canvas { display: none; }
+      
+      /* the furniture must not swallow the drag, so only the parts you can
+         actually use take pointer events */
+      .page { pointer-events: none; }
+      .nav, .foot, .nf-copy, .nf-canvas { pointer-events: auto; }
+
+      /* the object and the message share one screen, so the copy block takes
+         whatever the nav and the footer leave. JS trims this to the exact
+         figure; the CSS is what a browser without it gets. */
+      .nf { display: flex; align-items: flex-end;
+            min-height: calc(100vh - 268px);
+            min-height: calc(100svh - 268px); }
+      .nf-copy { width: max-content; max-width: 100%; padding-bottom: clamp(4px, 3vh, 26px); }
+
+      /* one screen means the footer keeps its material but not the whole
+         page-bottom breathing room it gets on a page you scroll */
+      footer.shell { padding: clamp(28px, 6vw, 72px) 0 24px; }
+
+      .nf-code { margin: 0; font-size: 12px; letter-spacing: .24em;
+                 text-transform: uppercase; color: var(--text-3);
+                 font-variant-numeric: tabular-nums; }
+      .nf-copy h1 { margin: 13px 0 0; font-weight: 600; line-height: 1.1; max-width: 13ch;
+                    font-size: clamp(1.7rem, 4.2vw, 2.8rem); letter-spacing: -.045em; }
+      .nf-ways { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+
+      @media (min-width: 900px) {
+        .nf { align-items: center; min-height: calc(100vh - 210px); min-height: calc(100svh - 210px); }
+        .nf-copy { padding-bottom: 0; }
+      }
+
+      /* No WebGL: the same object, held still, drawn in the material itself.
+         One flat fill, one hairline, one lit top edge. */
+      .nf-still { display: none; position: fixed; z-index: -1;
+                  left: 50%; top: 34%; width: min(62vw, 34vh);
+                  aspect-ratio: 1; border-radius: 50%;
+                  transform: translate(-50%, -50%) rotate(-12deg) scaleY(0.68);
+                  border: clamp(18px, 6vw, 40px) solid var(--mat);
+                  border-top-color: var(--mat-hover);
+                  box-shadow: 0 0 0 1px var(--mat-edge),
+                              inset 0 0 0 1px var(--mat-edge),
+                              0 -1px 0 var(--mat-edge-hi),
+                              0 0 70px var(--mat); }
+      .no-webgl .nf-still { display: block; }
+      @media (min-width: 900px) {
+        .nf-still { left: 67%; top: 50%; width: min(38vw, 52vh); }
+      }
+    </style>
+
+    <canvas class="nf-canvas" id="nfCanvas" aria-hidden="true"></canvas>
+    <div class="nf-still" aria-hidden="true"></div>
+
+    <div class="nf">
+      <div class="nf-copy">
+        <p class="nf-code">404</p>
+        <h1>There is no page at this address.</h1>
+        <div class="nf-ways">
+          <a class="btn btn-primary" href="/">Home</a>
+          <a class="btn" href="/games">Games</a>
+          <a class="btn" href="/tools">Tools</a>
+        </div>
+      </div>
+    </div>
+
+<script>
+/* One raymarched solid, refracted twice, lit from one panel above.
+   The shape is a ring with a triangular section that twists as it goes round,
+   so there is always a new edge sweeping through the light. Everything about
+   how it moves lives in JS; the shader only draws the pose it is handed. */
+(function () {
+  "use strict";
+
+  var cv = document.getElementById("nfCanvas");
+  if (!cv) { return; }
+
+  /* One screen, no scrollbar: the copy block gets exactly what the nav and the
+     footer leave, whatever those measure today. This runs whether or not the
+     object does, so the page composes even with no WebGL at all. */
+  var wrap = document.querySelector(".nf");
+  function fit() {
+    if (!wrap) { return; }
+    var doc = document.documentElement;
+    var others = doc.scrollHeight - wrap.offsetHeight;
+    wrap.style.minHeight = Math.max(180, window.innerHeight - others) + "px";
+    /* if it still does not fit, at bigger text sizes say, the object gives
+       vertical swipes back to the page rather than eating them */
+    cv.style.touchAction = doc.scrollHeight > window.innerHeight + 2 ? "pan-y" : "none";
+  }
+  var onResize = fit;
+  fit();
+  window.addEventListener("resize", function () { onResize(); });
+  window.addEventListener("load", function () { onResize(); });
+
+  var gl = null;
+  try {
+    gl = cv.getContext("webgl", { antialias: false, alpha: false, depth: false, stencil: false });
+  } catch (err) { gl = null; }
+  if (!gl) { document.documentElement.classList.add("no-webgl"); return; }
+
+  var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  var VS =
+    "attribute vec2 p;\n" +
+    "void main(){ gl_Position = vec4(p, 0.0, 1.0); }";
+
+  var FS =
+    "precision highp float;\n" +
+    "uniform vec2  uRes;\n" +
+    "uniform vec2  uCtr;\n" +   /* where on screen the object sits */
+    "uniform float uZoom;\n" +
+    "uniform float uT;\n" +
+    "uniform float uTw;\n" +    /* twist phase: the edges crawl round the ring */
+    "uniform mat3  uRot;\n" +   /* view space to object space */
+    "uniform float uE;\n" +     /* ripple amplitude */
+    "uniform vec3  uImp;\n" +   /* where it was pushed, in object space */
+    "uniform float uWv;\n" +
+    "uniform float uStep;\n" +
+
+    "mat2 rot2(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }\n" +
+
+    "float sdTri(vec2 p, float r){\n" +
+    "  const float k = 1.7320508;\n" +
+    "  p.x = abs(p.x) - r;\n" +
+    "  p.y = p.y + r / k;\n" +
+    "  if (p.x + k * p.y > 0.0) { p = vec2(p.x - k * p.y, -k * p.x - p.y) * 0.5; }\n" +
+    "  p.x -= clamp(p.x, -2.0 * r, 0.0);\n" +
+    "  return -length(p) * sign(p.y);\n" +
+    "}\n" +
+
+    /* A ring whose section is a rounded triangle, rotated by two thirds of a
+       turn on the way round. Two thirds of a turn and three faces land back on
+       the same face at the seam, so the solid closes with no join. The section
+       also swells and thins as a wave running round the ring. */
+    "float map(vec3 p){\n" +
+    "  vec3 q = uRot * p;\n" +
+    "  float a = atan(q.z, q.x);\n" +
+    "  vec2 c = vec2(length(q.xz) - 1.06, q.y);\n" +
+    "  c = rot2(a * 0.6666667 + uTw) * c;\n" +
+    "  float s = 0.255 + 0.05 * sin(2.0 * a - uT * 0.21);\n" +
+    "  float d = sdTri(c, s) - 0.05;\n" +
+    "  if (uE > 0.002) {\n" +
+    "    float l = length(q - uImp);\n" +
+    "    d += uE * 0.034 * sin(l * 8.0 - uWv) * exp(-l * 1.15);\n" +
+    "  }\n" +
+    "  return d;\n" +
+    "}\n" +
+
+    /* One broad panel above and slightly in front, a dim rim from behind, and
+       almost nothing else. Light from above is the whole lighting model here. */
+    "float env(vec3 rd){\n" +
+    "  float k  = dot(rd, vec3( 0.0918,  0.9181, 0.3856));\n" +
+    "  float ka = dot(rd, vec3(-0.9728,  0.0,    0.2316));\n" +
+    "  float kb = dot(rd, vec3( 0.2126, -0.3964, 0.8931));\n" +
+    "  float panel = smoothstep(0.50, 0.12, abs(ka)) * smoothstep(0.34, 0.04, abs(kb))\n" +
+    "              * smoothstep(0.0, 0.30, k);\n" +
+    /* a dark floor, a bright line where it meets the wall, and a gradient up
+       into the light: the glass has to have a room to carry */
+    "  float sky   = smoothstep(-0.05, 0.85, rd.y);\n" +
+    "  float horiz = smoothstep(0.09, 0.0, abs(rd.y + 0.02));\n" +
+    "  float rim   = smoothstep(0.45, 0.99, dot(rd, vec3(-0.82, 0.19, -0.54)));\n" +
+    "  return 0.025 + panel * 1.30 + sky * 0.20 + horiz * 0.22 + rim * 0.12;\n" +
+    "}\n" +
+
+    "vec3 nrm(vec3 p){\n" +
+    "  vec2 k = vec2(1.0, -1.0);\n" +
+    "  float e = 0.0016;\n" +
+    "  return normalize(k.xyy * map(p + k.xyy * e) + k.yyx * map(p + k.yyx * e) +\n" +
+    "                   k.yxy * map(p + k.yxy * e) + k.xxx * map(p + k.xxx * e));\n" +
+    "}\n" +
+
+    "float march(vec3 ro, vec3 rd, float t, float tmax, out float glow){\n" +
+    "  glow = 0.0;\n" +
+    "  float res = -1.0;\n" +
+    "  for (int i = 0; i < 84; i++) {\n" +
+    "    float d = map(ro + rd * t);\n" +
+    "    glow = max(glow, 1.0 - smoothstep(0.0, 0.30, d));\n" +
+    "    if (d < 0.0013) { res = t; break; }\n" +
+    "    t += max(d * uStep, 0.004);\n" +
+    "    if (t > tmax) { break; }\n" +
+    "  }\n" +
+    "  return res;\n" +
+    "}\n" +
+
+    /* inside the solid the field is negative, so the sign flips to find the exit */
+    "float marchIn(vec3 ro, vec3 rd){\n" +
+    "  float t = 0.03;\n" +
+    "  for (int i = 0; i < 32; i++) {\n" +
+    "    float d = -map(ro + rd * t);\n" +
+    "    if (d < 0.0018) { break; }\n" +
+    "    t += max(d * 0.85, 0.013);\n" +
+    "    if (t > 5.0) { break; }\n" +
+    "  }\n" +
+    "  return t;\n" +
+    "}\n" +
+
+    "void main(){\n" +
+    "  vec2 sp = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;\n" +
+    "  vec2 uv = (sp - uCtr) * uZoom;\n" +
+    "  vec3 ro = vec3(0.0, 0.0, 4.30);\n" +
+    "  vec3 rd = normalize(vec3(uv, -1.55));\n" +
+    "  vec3 col = vec3(0.0);\n" +
+    "  float glow = 0.0;\n" +
+
+    /* nothing outside the bounding sphere is worth a march, which is what
+       keeps a full screen canvas cheap: only the object pays */
+    "  float b = dot(ro, rd);\n" +
+    "  float h = b * b - (dot(ro, ro) - 3.1684);\n" +
+    "  if (h > 0.0) {\n" +
+    "    h = sqrt(h);\n" +
+    "    float t = march(ro, rd, max(-b - h, 0.0), -b + h, glow);\n" +
+    "    if (t > 0.0) {\n" +
+    "      vec3 p = ro + rd * t;\n" +
+    "      vec3 n = nrm(p);\n" +
+    "      float f = 0.045 + 0.955 * pow(1.0 - max(dot(n, -rd), 0.0), 5.0);\n" +
+
+    /* One path through the solid at the middle index, then the exit ray is
+       nudged per channel. Three full marches cost three times as much and give
+       a rainbow; the nudge gives the hairline of colour real glass shows at
+       this thickness. */
+    "      float ior = 1.47;\n" +
+    "      vec3 rin = refract(rd, n, 1.0 / ior);\n" +
+    "      vec3 pin = p + rin * 0.02;\n" +
+    "      float ti = marchIn(pin, rin);\n" +
+    "      vec3 pe = pin + rin * ti;\n" +
+    "      vec3 ne = -nrm(pe);\n" +
+    "      vec3 rout = refract(rin, ne, ior);\n" +
+    "      if (dot(rout, rout) < 0.001) { rout = reflect(rin, ne); }\n" +
+    "      rout = normalize(rout);\n" +
+    "      vec3 sprd = normalize(cross(rout, ne)) * 0.016;\n" +
+    "      vec3 tr = vec3(env(normalize(rout - sprd)), env(rout), env(normalize(rout + sprd)));\n" +
+    /* Beer's law: thick glass carries less light, which is what stops it
+       reading as plastic */
+    "      tr *= exp(-vec3(0.88, 0.80, 0.71) * ti);\n" +
+    "      float lum = dot(tr, vec3(0.299, 0.587, 0.114));\n" +
+    "      tr = mix(vec3(lum), tr, 0.32) * 2.15;\n" +
+    /* what is reflected off the front face, weighted properly, is most of what
+       makes glass read as glass rather than as a white edge painted on */
+    "      col = mix(tr, vec3(env(reflect(rd, n))), f);\n" +
+    "      col += vec3(pow(max(dot(reflect(-vec3(0.0918, 0.9181, 0.3856), n), -rd), 0.0), 220.0)) * 1.15;\n" +
+    "      col += vec3(smoothstep(0.45, 0.99, n.y)) * 0.13;\n" +
+    "    } else {\n" +
+    "      col += vec3(glow * glow * 0.05);\n" +
+    "    }\n" +
+    "  }\n" +
+
+    "  col = col / (1.0 + col * 0.28);\n" +
+    "  col = pow(max(col, 0.0), vec3(0.88));\n" +
+    /* a near black gradient bands on any decent screen without this */
+    "  float dth = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.545);\n" +
+    "  gl_FragColor = vec4(col + (dth - 0.5) / 255.0, 1.0);\n" +
+    "}";
+
+  function sh(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s));
+      return null;
+    }
+    return s;
+  }
+
+  var vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS), prog = null;
+  if (vs && fs) {
+    prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(prog));
+      prog = null;
+    }
+  }
+  if (!prog) { document.documentElement.classList.add("no-webgl"); return; }
+  gl.useProgram(prog);
+
+  var buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  var aP = gl.getAttribLocation(prog, "p");
+  gl.enableVertexAttribArray(aP);
+  gl.vertexAttribPointer(aP, 2, gl.FLOAT, false, 0, 0);
+
+  var U = {
+    res:  gl.getUniformLocation(prog, "uRes"),
+    ctr:  gl.getUniformLocation(prog, "uCtr"),
+    zoom: gl.getUniformLocation(prog, "uZoom"),
+    t:    gl.getUniformLocation(prog, "uT"),
+    tw:   gl.getUniformLocation(prog, "uTw"),
+    rot:  gl.getUniformLocation(prog, "uRot"),
+    e:    gl.getUniformLocation(prog, "uE"),
+    imp:  gl.getUniformLocation(prog, "uImp"),
+    wv:   gl.getUniformLocation(prog, "uWv"),
+    step: gl.getUniformLocation(prog, "uStep")
+  };
+
+  /* ---------- where the object sits ----------
+     The copy owns its column and the object takes the room that is left, so
+     the two are laid out against each other rather than stacked by luck. */
+  var copy = document.querySelector(".nf-copy");
+  var RPROJ = 0.60;                       /* projected radius at zoom 1 */
+  /* the silhouette is about half again as wide as it is tall once the pose
+     turns, so every fit below budgets for the wide axis */
+  var WIDE = 1.52;
+  var ctrX = 0.30, ctrY = 0.0, zoom = 1.2;
+
+  function layout() {
+    fit();
+    var w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) { return; }
+    var box = copy ? copy.getBoundingClientRect() : null;
+    var cx, cy, r;
+    if (!box || !box.height) {
+      cx = w * 0.5; cy = h * 0.42; r = Math.min(w, h) * 0.33 / WIDE;
+    } else if (w >= 900) {
+      /* it takes the room to the right of the copy, but never drifts off on
+         its own: on a very wide screen it stays alongside the sentence rather
+         than sitting in the far corner. Fit the wide axis, not the radius:
+         dragging turns the long side of the ring across the screen, and
+         fitting r alone let it run off the edge and get sliced by the canvas. */
+      var left = box.right + 34;
+      var span = Math.max(140, w - left);
+      cy = h * 0.5;
+      r = Math.min(span / (2 * WIDE), h * 0.40);
+      cx = left + span * 0.5;
+      var half = r * WIDE + 10;
+      cx = Math.min(Math.max(cx, left + half), w - half);
+    } else {
+      /* the ring is half again as wide as it is tall at these poses, so the
+         band it is given is not simply its diameter */
+      var top = 84;
+      var bot = Math.max(top + 96, box.top - 16);
+      cx = w * 0.5;
+      cy = (top + bot) * 0.5;
+      r = Math.min((w * 0.94) / (2 * WIDE), (bot - top) * 0.68);
+    }
+    ctrX = (cx - w * 0.5) / h;
+    ctrY = (h * 0.5 - cy) / h;
+    zoom = RPROJ * h / Math.max(40, r);
+  }
+
+  /* ---------- pose ----------
+     Row major, view space to object space: the inverse of yaw, pitch, roll. */
+  var rm = new Float32Array(9), tmpA = new Float32Array(9), tmpB = new Float32Array(9);
+  var colm = new Float32Array(9);
+
+  function mul(a, bm, o) {
+    for (var i = 0; i < 3; i++) {
+      for (var j = 0; j < 3; j++) {
+        o[i * 3 + j] = a[i * 3] * bm[j] + a[i * 3 + 1] * bm[3 + j] + a[i * 3 + 2] * bm[6 + j];
+      }
+    }
+    return o;
+  }
+
+  function buildRot(yaw, pitch, roll) {
+    var c = Math.cos(-yaw), s = Math.sin(-yaw);
+    tmpA[0] = c; tmpA[1] = 0; tmpA[2] = s;
+    tmpA[3] = 0; tmpA[4] = 1; tmpA[5] = 0;
+    tmpA[6] = -s; tmpA[7] = 0; tmpA[8] = c;
+    c = Math.cos(-pitch); s = Math.sin(-pitch);
+    tmpB[0] = 1; tmpB[1] = 0; tmpB[2] = 0;
+    tmpB[3] = 0; tmpB[4] = c; tmpB[5] = -s;
+    tmpB[6] = 0; tmpB[7] = s; tmpB[8] = c;
+    mul(tmpA, tmpB, rm);
+    c = Math.cos(-roll); s = Math.sin(-roll);
+    tmpB[0] = c; tmpB[1] = -s; tmpB[2] = 0;
+    tmpB[3] = s; tmpB[4] = c; tmpB[5] = 0;
+    tmpB[6] = 0; tmpB[7] = 0; tmpB[8] = 1;
+    tmpA.set(rm);
+    mul(tmpA, tmpB, rm);
+    for (var i = 0; i < 3; i++) {
+      for (var j = 0; j < 3; j++) { colm[i * 3 + j] = rm[j * 3 + i]; }
+    }
+  }
+
+  /* ---------- state ---------- */
+  var clock = 0, yaw = 0.95, pitch = 0.92, roll = 0;
+  var yawV = 0, pitchV = 0, drift = 1, twist = 0;
+  var energy = 0, wave = 0;
+  var impX = 0, impY = 0, impZ = 1.2;
+  var dragging = false, lastX = 0, lastY = 0;
+  var lastAct = 0, running = false, rafId = 0, prev = 0;
+  var dprCap = 1.5, warm = 18, samples = 0, accT = 0, slow = 0, minDt = 1;
+
+  function resize(force) {
+    var dpr = Math.min(window.devicePixelRatio || 1, dprCap);
+    var w = Math.max(1, Math.round(cv.clientWidth * dpr));
+    var h = Math.max(1, Math.round(cv.clientHeight * dpr));
+    if (force || cv.width !== w || cv.height !== h) {
+      cv.width = w; cv.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+  }
+
+  function draw() {
+    resize(false);
+    gl.uniform2f(U.res, cv.width, cv.height);
+    gl.uniform2f(U.ctr, ctrX, ctrY);
+    gl.uniform1f(U.zoom, zoom);
+    gl.uniform1f(U.t, clock);
+    gl.uniform1f(U.tw, twist);
+    gl.uniformMatrix3fv(U.rot, false, colm);
+    gl.uniform1f(U.e, energy);
+    gl.uniform3f(U.imp, impX, impY, impZ);
+    gl.uniform1f(U.wv, wave);
+    gl.uniform1f(U.step, 0.74 - 0.14 * Math.min(1, energy));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function step(dt, now) {
+    /* Left alone it glides to a stop and the loop shuts down. Driven off wall
+       clock rather than off dt, so a slow machine parks at the same moment a
+       fast one does instead of running the whole settle in slow motion. */
+    var idle = (now - lastAct) / 1000;
+    if (idle < 12) {
+      drift += (1 - drift) * Math.min(1, dt * 6.0);
+    } else {
+      var f = Math.min(1, (idle - 12) / 4.5);
+      drift = Math.min(drift, 1 - f * f * (3 - 2 * f));
+    }
+
+    clock += dt * drift;
+    twist = clock * 0.085;
+
+    yawV *= Math.exp(-1.5 * dt);
+    pitchV *= Math.exp(-1.9 * dt);
+    yaw += (yawV + 0.10 * drift) * dt;
+    pitch += pitchV * dt;
+
+    /* Two frequencies that do not divide into each other, so the pose drifts
+       without ever coming back round to where it was. */
+    var tgt = 0.92 + 0.22 * Math.sin(clock * 0.0731) + 0.10 * Math.sin(clock * 0.1279);
+    pitch += (tgt - pitch) * Math.min(1, dt * 0.5) * drift;
+    pitch = Math.max(0.20, Math.min(1.42, pitch));
+    roll = (0.11 * Math.sin(clock * 0.0533) + 0.06 * Math.sin(clock * 0.0911)) * drift;
+
+    energy *= Math.exp(-1.75 * dt);
+    wave += dt * 7.0;
+  }
+
+  function atRest() {
+    return drift <= 0 && energy < 0.004 &&
+           Math.abs(yawV) < 0.006 && Math.abs(pitchV) < 0.006;
+  }
+
+  /* The canvas is full screen, so it has to earn its frames: drop resolution
+     rather than drop below the display's own rate. */
+  function meter(dt) {
+    if (warm > 0) { warm--; return; }
+    if (dt < minDt && dt > 0.004) { minDt = dt; }
+    accT += dt; samples++;
+    if (samples < 40) { return; }
+    var avg = accT / samples;
+    accT = 0; samples = 0;
+    /* minDt is the display's own interval, so a 30Hz panel is not mistaken
+       for a machine that cannot keep up */
+    if (avg > Math.max(0.024, minDt * 1.7) && dprCap > 0.76) {
+      slow++;
+      if (slow >= 2 || avg > 0.040) {
+        slow = 0;
+        dprCap = dprCap > 1.1 ? 1.0 : 0.75;
+        resize(true);
+      }
+    } else { slow = 0; }
+  }
+
+  function loop(now) {
+    if (!running) { return; }
+    rafId = requestAnimationFrame(loop);
+    var raw = (now - prev) / 1000;
+    prev = now;
+    if (!(raw > 0)) { raw = 0.016; }
+    /* the step is capped so a stall cannot jump the pose, but the meter gets
+       the real figure or it would never notice a machine struggling */
+    var dt = raw > 0.05 ? 0.05 : raw;
+    step(dt, now);
+    meter(raw);
+    buildRot(yaw, pitch, roll);
+    draw();
+    if (atRest()) { running = false; cancelAnimationFrame(rafId); rafId = 0; }
+  }
+
+  function start() {
+    if (running || reduced || document.hidden) { return; }
+    running = true;
+    prev = (window.performance ? performance.now() : Date.now());
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function stop() {
+    running = false;
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  }
+
+  function wake() {
+    lastAct = (window.performance ? performance.now() : Date.now());
+    if (!reduced) { start(); }
+  }
+
+  /* ---------- the push ----------
+     The ripple starts where the surface was actually touched, and travels out
+     from there, so a drag reads as something arriving rather than the whole
+     shape wobbling. */
+  function setImpact(clientX, clientY) {
+    var r = cv.getBoundingClientRect();
+    if (!r.height) { return; }
+    var sx = ((clientX - r.left) - r.width * 0.5) / r.height;
+    var sy = (r.height * 0.5 - (clientY - r.top)) / r.height;
+    var dx = (sx - ctrX) * zoom, dy = (sy - ctrY) * zoom, dz = -1.55;
+    var il = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+    dx *= il; dy *= il; dz *= il;
+    var t = -4.30 * dz;
+    var px = dx * t, py = dy * t, pz = 4.30 + dz * t;
+    var pl = Math.sqrt(px * px + py * py + pz * pz);
+    var RR = 1.25;
+    if (pl < RR) {
+      var back = Math.sqrt(RR * RR - pl * pl);
+      px -= dx * back; py -= dy * back; pz -= dz * back;
+    } else if (pl > 0) {
+      var k = RR / pl;
+      px *= k; py *= k; pz *= k;
+    }
+    impX = rm[0] * px + rm[1] * py + rm[2] * pz;
+    impY = rm[3] * px + rm[4] * py + rm[5] * pz;
+    impZ = rm[6] * px + rm[7] * py + rm[8] * pz;
+  }
+
+  if (!reduced) {
+    cv.addEventListener("pointerdown", function (e) {
+      dragging = true;
+      lastX = e.clientX; lastY = e.clientY;
+      setImpact(e.clientX, e.clientY);
+      try { cv.setPointerCapture(e.pointerId); } catch (err) { /* not fatal */ }
+      wake();
+    });
+    /* on window too: if pointer capture was refused, the release can land
+       anywhere and the drag must still end */
+    window.addEventListener("pointerup", function () { dragging = false; });
+    window.addEventListener("pointercancel", function () { dragging = false; });
+    window.addEventListener("pointermove", function (e) {
+      if (dragging) {
+        var dx = e.clientX - lastX, dy = e.clientY - lastY;
+        lastX = e.clientX; lastY = e.clientY;
+        yawV += dx * 0.011;
+        pitchV += dy * 0.010;
+        energy = Math.min(1, energy + Math.min(0.42, Math.sqrt(dx * dx + dy * dy) / 130));
+        setImpact(e.clientX, e.clientY);
+      }
+      wake();
+    }, { passive: true });
+    window.addEventListener("keydown", wake);
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { stop(); } else { wake(); }
+  });
+
+  onResize = function () {
+    layout();
+    if (reduced) { buildRot(yaw, pitch, roll); draw(); } else { wake(); }
+  };
+
+  layout();
+
+  if (reduced) {
+    /* a pose worth holding: the ring three quarters on, one face to the light */
+    clock = 6.2; twist = 0.53; yaw = 0.95; pitch = 0.90; roll = 0.06;
+    buildRot(yaw, pitch, roll);
+    draw();
+  } else {
+    buildRot(yaw, pitch, roll);
+    draw();
+    wake();
+  }
+
+})();
+</script>

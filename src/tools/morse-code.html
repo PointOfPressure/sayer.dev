@@ -1,0 +1,156 @@
+<!--
+title: Morse Code · sayer
+desc: Text to Morse and back, with audio playback.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Morse Code</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-grid2">
+        <div class="t-panel">
+          <label class="t-label" for="text">Text</label>
+          <textarea id="text" class="t-field" style="min-height:120px"></textarea>
+        </div>
+        <div class="t-panel">
+          <label class="t-label" for="morse">Morse</label>
+          <textarea id="morse" class="t-field t-mono" style="min-height:120px"></textarea>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-grid2">
+          <div>
+            <label class="t-label" for="wpm">Speed: <span id="wpmVal">18</span> WPM</label>
+            <input id="wpm" class="t-field" type="range" min="5" max="40" value="18" />
+          </div>
+          <div>
+            <label class="t-label">&nbsp;</label>
+            <button class="btn btn-primary" id="play" type="button" data-icon="play">Play morse</button>
+          </div>
+        </div>
+        <p class="t-note" id="note" style="margin-top:10px"></p>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var MAP = {
+    A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", F: "..-.", G: "--.", H: "....",
+    I: "..", J: ".---", K: "-.-", L: ".-..", M: "--", N: "-.", O: "---", P: ".--.",
+    Q: "--.-", R: ".-.", S: "...", T: "-", U: "..-", V: "...-", W: ".--", X: "-..-",
+    Y: "-.--", Z: "--..", 0: "-----", 1: ".----", 2: "..---", 3: "...--", 4: "....-",
+    5: ".....", 6: "-....", 7: "--...", 8: "---..", 9: "----.",
+    ".": ".-.-.-", ",": "--..--", "?": "..--..", "'": ".----.", "!": "-.-.--",
+    "/": "-..-.", "(": "-.--.", ")": "-.--.-", "&": ".-...", ":": "---...",
+    ";": "-.-.-.", "=": "-...-", "+": ".-.-.", "-": "-....-", "_": "..--.-", '"': ".-..-.",
+    "@": ".--.-."
+  };
+  var REV = {};
+  Object.keys(MAP).forEach(function (k) { REV[MAP[k]] = k; });
+
+  function textToMorse(text) {
+    var skipped = false;
+    var words = text.trim().toUpperCase().split(/\s+/).filter(Boolean).map(function (word) {
+      return word.split("").map(function (ch) {
+        if (MAP[ch]) { return MAP[ch]; }
+        skipped = true;
+        return null;
+      }).filter(Boolean).join(" ");
+    });
+    return { out: words.join(" / "), skipped: skipped };
+  }
+
+  function morseToText(morse) {
+    var skipped = false;
+    var words = morse.trim().split(/\s*\/\s*/).filter(Boolean).map(function (word) {
+      return word.trim().split(/\s+/).filter(Boolean).map(function (tok) {
+        if (REV[tok]) { return REV[tok]; }
+        skipped = true;
+        return "?";
+      }).join("");
+    });
+    return { out: words.join(" "), skipped: skipped };
+  }
+
+  var textEl = document.getElementById("text");
+  var morseEl = document.getElementById("morse");
+  var note = document.getElementById("note");
+  var wpmEl = document.getElementById("wpm");
+  var wpmVal = document.getElementById("wpmVal");
+  var syncing = false;
+
+  function fromText() {
+    if (syncing) { return; }
+    syncing = true;
+    var r = textToMorse(textEl.value);
+    morseEl.value = r.out;
+    note.textContent = r.skipped ? "Some characters have no morse equivalent and were skipped." : "";
+    syncing = false;
+  }
+  function fromMorse() {
+    if (syncing) { return; }
+    syncing = true;
+    var r = morseToText(morseEl.value);
+    textEl.value = r.out;
+    note.textContent = r.skipped ? "Some tokens weren't recognised and show as ?." : "";
+    syncing = false;
+  }
+
+  textEl.addEventListener("input", Tool.debounce(fromText, 100));
+  morseEl.addEventListener("input", Tool.debounce(fromMorse, 100));
+
+  wpmEl.addEventListener("input", function () { wpmVal.textContent = wpmEl.value; });
+
+  var ctx = null;
+  document.getElementById("play").addEventListener("click", function () {
+    var morse = morseEl.value.trim();
+    if (!morse) { return; }
+    if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+    if (ctx.state === "suspended") { ctx.resume(); }
+
+    var wpm = parseInt(wpmEl.value, 10);
+    var dot = 1.2 / wpm;
+    var gain = ctx.createGain();
+    var osc = ctx.createOscillator();
+    osc.frequency.value = 600;
+    osc.type = "sine";
+    osc.connect(gain); gain.connect(ctx.destination);
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+
+    function beep(start, dur) {
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(0.28, start + 0.004);
+      gain.gain.setValueAtTime(0.28, Math.max(start + 0.004, start + dur - 0.004));
+      gain.gain.linearRampToValueAtTime(0, start + dur);
+    }
+
+    var t = ctx.currentTime + 0.15;
+    var words = morse.split(/\s*\/\s*/).filter(Boolean);
+    words.forEach(function (word, wi) {
+      var letters = word.trim().split(/\s+/).filter(Boolean);
+      letters.forEach(function (letter, li) {
+        for (var i = 0; i < letter.length; i++) {
+          var sym = letter[i];
+          var dur = sym === "-" ? dot * 3 : dot;
+          beep(t, dur);
+          t += dur;
+          if (i < letter.length - 1) { t += dot; }
+        }
+        if (li < letters.length - 1) { t += dot * 3; }
+      });
+      if (wi < words.length - 1) { t += dot * 7; }
+    });
+
+    osc.start(ctx.currentTime);
+    osc.stop(t + 0.1);
+  });
+
+  textEl.value = "SAYER";
+  fromText();
+})();
+</script>

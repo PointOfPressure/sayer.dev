@@ -1,0 +1,75 @@
+/* sayer.pages.dev over CircuitVerse. The colours are the "Sayer" theme added
+   in the source; this is the shape: rounded fills instead of outlined boxes,
+   pills for buttons and tabs, plain-case headings, the system font, and no
+   accounts (no login menu, no saving to circuitverse.org, no bug report). */
+.useMenuBtn, .quick-btn-save-online, .report-sidebar { display: none !important; }
+html, body, #app, .v-application { background: #000 !important; }
+body, button, input, select, textarea, .v-application, .navbar, .panel-header, .dropdown-menu {
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, system-ui, sans-serif !important; }
+
+/* the bar along the top: no logo (the page names it), no fill */
+nav.navbar { background: transparent !important; box-shadow: none !important; border: 0 !important; }
+.navbar-brand, .logo, nav.navbar img { display: none !important; }
+.navbar .nav-link, .navbar .dropdown-toggle, .navbar a, .projectName { color: #f5f5f7 !important; font-weight: 500 !important; }
+.dropdown-menu, #contextMenu { background: #0a0a0b !important; border: 1px solid #1c1c1f !important; border-radius: 14px !important;
+  box-shadow: 0 18px 50px rgba(0,0,0,.7) !important; padding: 6px !important; }
+.dropdown-menu .dropdown-item, #contextMenu li { border-radius: 9px !important; color: #f5f5f7 !important; }
+.dropdown-menu .dropdown-item:hover, #contextMenu li:hover { background: rgba(255,255,255,.08) !important; }
+
+/* circuit tabs: pills, the open one white */
+#tabsBar { background: transparent !important; border: 0 !important; padding: 4px 8px !important; }
+#tabsBar .circuits, #tabsBar .toolbarButton, #tabsBar button { border: 0 !important; border-radius: 999px !important;
+  background: rgba(255,255,255,.08) !important; color: #f5f5f7 !important; }
+#tabsBar .circuits.current { background: #f5f5f7 !important; }
+#tabsBar .circuits.current .circuitName, #tabsBar .circuits.current * { color: #000 !important; }
+
+/* every panel: one rounded fill, no outline, no inner lines */
+.draggable-panel, .moduleProperty, .elementPanel, .layoutElementPanel, #moduleProperty, .noSelect.defaultCursor.draggable-panel,
+.timing-diagram-panel, .testbench-manual-panel, #Help {
+  border: 0 !important; border-radius: 18px !important; background: #0e0e10 !important; box-shadow: 0 10px 40px rgba(0,0,0,.6) !important; }
+.panel-header { background: transparent !important; color: #f5f5f7 !important; text-transform: none !important;
+  letter-spacing: -.01em !important; font-weight: 600 !important; font-size: 14px !important; border: 0 !important; }
+.panel-body, .panel-body * { border-color: transparent !important; }
+.panel-header .minimize, .panel-header .maximize, .panel-header img { opacity: .85; }
+.v-expansion-panel, .v-expansion-panel-title, .v-expansion-panel-text { background: transparent !important; color: #f5f5f7 !important; }
+.v-expansion-panel-title__overlay { background: #fff !important; }
+.v-expansion-panel::after { border: 0 !important; }
+
+/* fields and buttons: fills */
+input, select, textarea, .form-control, .objectPropertyAttribute, .search-input, #projname, #circname {
+  border: 0 !important; background: rgba(255,255,255,.07) !important; color: #f5f5f7 !important; border-radius: 10px !important; box-shadow: none !important; }
+input:focus, select:focus, .form-control:focus { background: rgba(255,255,255,.11) !important; outline: none !important; }
+.panelButton, .btn, button.btn-primary, .custom-btn--primary, .custom-btn--secondary, .custom-btn--tertiary {
+  border: 0 !important; border-radius: 999px !important; background: rgba(255,255,255,.1) !important; color: #f5f5f7 !important;
+  box-shadow: none !important; font-weight: 500 !important; }
+.panelButton:hover, .btn:hover { background: rgba(255,255,255,.16) !important; }
+.slider { background: rgba(255,255,255,.2) !important; }
+input:checked + .slider { background: #0a84ff !important; }
+
+/* the icon row over the board */
+.quick-btn { border: 0 !important; background: #0e0e10 !important; border-radius: 999px !important; box-shadow: none !important; }
+
+/* the first-run tour, if opened from Help */
+#driver-popover-item { background: #0e0e10 !important; color: #f5f5f7 !important; border-radius: 16px !important;
+  border: 1px solid #26262b !important; box-shadow: 0 18px 50px rgba(0,0,0,.7) !important; }
+#driver-popover-item .driver-popover-title, #driver-popover-item .driver-popover-description { color: #f5f5f7 !important; font-family: inherit !important; }
+#driver-popover-item .driver-popover-tip { display: none !important; }
+#driver-popover-item button, #driver-popover-item .driver-close-btn, #driver-popover-item .driver-prev-btn,
+#driver-popover-item .driver-next-btn { background: rgba(255,255,255,.09) !important; color: #f5f5f7 !important;
+  border: 0 !important; border-radius: 999px !important; text-shadow: none !important; font-family: inherit !important; padding: 6px 14px !important; }
+#driver-popover-item .driver-next-btn { background: #f5f5f7 !important; color: #000 !important; }
+*::-webkit-scrollbar { width: 0; height: 0; } * { scrollbar-width: none; }
+/* switches: white when on, like the site */
+.slider { background-color: rgba(255,255,255,.16) !important; }
+input:checked + .slider { background-color: #f5f5f7 !important; }
+input:checked + .slider:before { background-color: #000 !important; }
+/* phones: round buttons are dark fills, no frame round the toolbar or the panels */
+.v-btn.v-btn--elevated { background: rgba(28,28,31,.94) !important; color: #f5f5f7 !important; box-shadow: none !important; }
+.quick-btn-mobile { border: 0 !important; background: transparent !important; }
+.v-field__outline > * { border-color: transparent !important; }
+.v-field { background: rgba(255,255,255,.07) !important; border-radius: 12px !important; }
+.v-divider { border-color: transparent !important; background: transparent !important; }
+.v-navigation-drawer { border: 0 !important; }
+div[style*="background"]:has(> .v-expansion-panels), .v-expansion-panels { border: 0 !important; }
+#contextMenu { border: 0 !important; border-radius: 14px !important; background: #161618 !important; overflow: hidden; }
+nav.v-navigation-drawer.v-navigation-drawer { border-width: 0 !important; }

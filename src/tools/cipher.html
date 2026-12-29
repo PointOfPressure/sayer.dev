@@ -1,0 +1,165 @@
+<!--
+title: Cipher · sayer
+desc: Caesar, Atbash, Vigenère, ROT13 and Base64, encode or decode.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Cipher</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="t-grid2">
+          <div>
+            <label class="t-label" for="scheme">Scheme</label>
+            <select id="scheme" class="t-field">
+              <option value="caesar">Caesar shift</option>
+              <option value="atbash">Atbash</option>
+              <option value="vigenere">Vigenère</option>
+              <option value="rot13">ROT13</option>
+              <option value="base64">Base64</option>
+            </select>
+          </div>
+          <div id="keyWrap">
+            <label class="t-label" id="keyLabel" for="key">Shift (0-25)</label>
+            <input id="key" class="t-field" value="3" />
+          </div>
+        </div>
+
+        <label class="t-label" style="margin-top:12px" for="in">Text</label>
+        <textarea id="in" class="t-field t-mono"></textarea>
+
+        <div class="t-row" style="margin-top:12px">
+          <button class="btn btn-primary" id="encode" type="button">Encode</button>
+          <button class="btn" id="decode" type="button">Decode</button>
+        </div>
+        <p class="t-err" id="err" style="display:none; margin-top:10px"></p>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label">Result</label>
+        <div id="out"></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var A = "abcdefghijklmnopqrstuvwxyz";
+
+  function shiftChar(ch, n) {
+    var isUpper = ch >= "A" && ch <= "Z";
+    var isLower = ch >= "a" && ch <= "z";
+    if (!isUpper && !isLower) { return ch; }
+    var base = isUpper ? 65 : 97;
+    var code = ch.charCodeAt(0) - base;
+    return String.fromCharCode(((code + n) % 26 + 26) % 26 + base);
+  }
+
+  function caesar(text, shift) {
+    return text.split("").map(function (ch) { return shiftChar(ch, shift); }).join("");
+  }
+
+  function atbash(text) {
+    return text.split("").map(function (ch) {
+      var isUpper = ch >= "A" && ch <= "Z";
+      var isLower = ch >= "a" && ch <= "z";
+      if (!isUpper && !isLower) { return ch; }
+      var base = isUpper ? 65 : 97;
+      return String.fromCharCode(base + (25 - (ch.charCodeAt(0) - base)));
+    }).join("");
+  }
+
+  function vigenere(text, key, decode) {
+    key = key.replace(/[^a-zA-Z]/g, "");
+    if (!key.length) { throw new Error("Vigenère needs a keyword of letters."); }
+    var ki = 0;
+    return text.split("").map(function (ch) {
+      var isUpper = ch >= "A" && ch <= "Z";
+      var isLower = ch >= "a" && ch <= "z";
+      if (!isUpper && !isLower) { return ch; }
+      var k = key[ki % key.length].toLowerCase();
+      /* a is a shift of zero. The + 1 that used to be here made the tool
+         self-consistent and incompatible with every other Vigenère on earth:
+         it decoded its own output and nothing else. */
+      var n = A.indexOf(k);
+      ki++;
+      return shiftChar(ch, decode ? -n : n);
+    }).join("");
+  }
+
+  function b64encode(text) {
+    var bytes = new TextEncoder().encode(text);
+    var bin = "";
+    bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+    return btoa(bin);
+  }
+  function b64decode(text) {
+    var bin = atob(text.trim());
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) { bytes[i] = bin.charCodeAt(i); }
+    return new TextDecoder().decode(bytes);
+  }
+
+  var scheme = document.getElementById("scheme");
+  var key = document.getElementById("key");
+  var keyLabel = document.getElementById("keyLabel");
+  var keyWrap = document.getElementById("keyWrap");
+  var input = document.getElementById("in");
+  var err = document.getElementById("err");
+  var setOut = Tool.out(document.getElementById("out"), "result");
+
+  var KEY_CFG = {
+    caesar: { show: true, label: "Shift (0-25)", value: "3" },
+    atbash: { show: false },
+    vigenere: { show: true, label: "Keyword", value: "sayer" },
+    rot13: { show: false },
+    base64: { show: false }
+  };
+
+  function syncKeyField() {
+    var cfg = KEY_CFG[scheme.value];
+    keyWrap.style.visibility = cfg.show ? "visible" : "hidden";
+    if (cfg.show) { keyLabel.textContent = cfg.label; if (!key.dataset.touched) { key.value = cfg.value; } }
+  }
+  key.addEventListener("input", function () { key.dataset.touched = "1"; run(); });
+  scheme.addEventListener("change", function () { key.dataset.touched = ""; syncKeyField(); run(); });
+
+  function run() {
+    var mode = run.mode || "encode";
+    var text = input.value;
+    err.style.display = "none";
+    try {
+      var result;
+      switch (scheme.value) {
+        case "caesar": {
+          var n = parseInt(key.value, 10);
+          if (isNaN(n)) { throw new Error("Shift must be a number."); }
+          result = caesar(text, mode === "decode" ? -n : n);
+          break;
+        }
+        case "atbash": result = atbash(text); break;
+        case "vigenere": result = vigenere(text, key.value, mode === "decode"); break;
+        case "rot13": result = caesar(text, 13); break;
+        case "base64": result = mode === "decode" ? b64decode(text) : b64encode(text); break;
+      }
+      setOut(result);
+    } catch (e) {
+      err.style.display = "block";
+      err.textContent = e.message;
+      setOut("-");
+    }
+  }
+
+  document.getElementById("encode").addEventListener("click", function () { run.mode = "encode"; run(); });
+  document.getElementById("decode").addEventListener("click", function () { run.mode = "decode"; run(); });
+  input.addEventListener("input", Tool.debounce(run, 100));
+
+  syncKeyField();
+  input.value = "Meet me at midnight, sayer.";
+  run.mode = "encode";
+  run();
+})();
+</script>

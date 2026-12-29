@@ -1,0 +1,723 @@
+<!--
+title: Files · sayer
+desc: File browser for the SayerOS desktop.
+keys: none
+scripts: <link rel="stylesheet" href="/assets/css/os-apps.css" /><script src="/assets/js/os-fs.js"></script>
+-->
+<!-- The drawings this page uses are chosen at runtime, one per kind of file,
+     so build.mjs cannot see them in the markup and would ship none of them.
+     Naming them here is what puts them in the page's sprite:
+     href="#pi-files" href="#pi-viewer" href="#pi-notes" href="#pi-file-signatures" -->
+    <header class="g-head">
+      <div>
+        <h1>Files</h1>
+        <p>Drag files in from your computer, or between folders.</p>
+      </div>
+    </header>
+
+    <div class="ap ap-stage ap-cols3" id="app">
+      <nav class="ap-side" id="side" aria-label="Folders"></nav>
+
+      <div class="ap-main">
+        <div class="ap-bar">
+          <button class="ap-b icon" id="up" type="button" title="Up one folder" aria-label="Up one folder"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-up"></use></svg></button>
+          <div class="ap-crumb" id="crumb" aria-label="Where you are"></div>
+          <span class="ap-sp"></span>
+          <input class="ap-in" id="filter" type="search" placeholder="Filter" aria-label="Filter this folder" style="width:120px">
+          <button class="ap-b icon" id="mkdir" type="button" title="New folder (ctrl N)" aria-label="New folder"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-plus"></use></svg></button>
+          <button class="ap-b icon" id="ren" type="button" title="Rename (F2)" aria-label="Rename"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-pencil"></use></svg></button>
+          <button class="ap-b icon" id="del" type="button" title="Delete (del)" aria-label="Delete"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-trash"></use></svg></button>
+          <button class="ap-b icon" id="view" type="button" title="List or grid" aria-label="List or grid"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-grid"></use></svg></button>
+        </div>
+
+        <div class="ap-scroll" id="scroll">
+          <div class="ap-list" id="list" role="listbox" aria-multiselectable="true" aria-label="This folder"></div>
+        </div>
+
+        <div class="ap-note">
+          <span id="count">nothing here</span>
+          <span class="ap-sp"></span>
+          <button class="ap-b" id="imp" type="button">Import a zip</button>
+          <button class="ap-b" id="exp" type="button">Export all</button>
+        </div>
+      </div>
+
+      <aside class="ap-det" id="det" aria-label="Details"></aside>
+
+      <input type="file" id="pick" multiple hidden>
+      <input type="file" id="pickzip" accept=".zip,application/zip" hidden>
+    </div>
+
+<script>
+/* Files: the desktop's own browser over assets/js/os-fs.js.
+
+   Two things make this an application and not a listing. The first is that
+   opening a file is a decision it does not make alone: it works out which app
+   knows the type and posts {os:"open", app, path} up to the shell, which
+   opens that app in its own window and hands it the path. A file nothing on
+   this desktop can read is handed to the browser as a download instead, which
+   is the honest answer rather than a viewer full of bytes.
+
+   The second is that it is driven from the keyboard end to end. Arrows walk
+   the folder, shift extends, Enter opens, F2 renames, Delete puts something in
+   the Trash, ctrl N makes a folder, Backspace goes up, and typing a letter
+   jumps to the first name that starts with it. Nothing here needs a pointer.
+
+   Delete is a move to /Trash, so one keystroke never loses anything. Emptying
+   the Trash is the deletion, and that one asks. */
+(function () {
+  "use strict";
+
+  var FS = window.OSFS;
+  var app = document.getElementById("app");
+  var sideEl = document.getElementById("side");
+  var listEl = document.getElementById("list");
+  var scrollEl = document.getElementById("scroll");
+  var crumbEl = document.getElementById("crumb");
+  var detEl = document.getElementById("det");
+  var countEl = document.getElementById("count");
+  var filterEl = document.getElementById("filter");
+  var pick = document.getElementById("pick");
+  var pickZip = document.getElementById("pickzip");
+
+  var K_VIEW = "sayer:os:files:view";
+  var K_CWD = "sayer:os:files:cwd";
+
+  var cwd = "/";
+  var rows = [];              /* what is drawn, after the filter */
+  var sel = [];               /* paths, in the order they were picked */
+  var cursor = -1;            /* the row the keyboard is on */
+  var grid = false;
+  var thumbs = {};            /* path to object url, for the pictures on screen */
+
+  function read(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+  function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function inFrame() { try { return window.top !== window; } catch (e) { return true; } }
+  function toShell(m) {
+    if (!inFrame()) { return false; }
+    try { parent.postMessage(m, location.origin); return true; } catch (e) { return false; }
+  }
+  function when(ms) {
+    if (!ms) { return "unknown"; }
+    var d = new Date(ms);
+    return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) +
+      " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+
+  /* one drawing per kind, from the site's own set */
+  function symOf(n) {
+    if (n.dir) { return n.path === FS.TRASH ? "ic-trash" : "pi-files"; }
+    if (FS.isImage(n.mime, n.name)) { return "pi-viewer"; }
+    if (FS.isText(n.mime, n.name)) { return "pi-notes"; }
+    return "pi-file-signatures";
+  }
+  function iconHtml(sym, cls) {
+    return '<svg class="' + (cls || (sym.indexOf("pi-") === 0 ? "pi" : "ic")) +
+           '" aria-hidden="true" focusable="false"><use href="#' + sym + '"></use></svg>';
+  }
+  /* what it is, in one line. The extension is already in the name, so it is
+     only said when there is no type to say instead. */
+  function kindOf(n) {
+    if (n.dir) { return "Folder"; }
+    if (n.mime) { return n.mime; }
+    var e = FS.extname(n.name);
+    return e ? e.toUpperCase() + " file" : "File";
+  }
+
+  /* ---------- the rail on the left ---------- */
+  function paintSide() {
+    return FS.list("/").then(function (top) {
+      var html = '<div class="ap-h">Places</div>';
+      html += navHtml("/", "Home", "ic-home", null);
+      var seen = {};
+      top.forEach(function (n) { if (n.dir) { seen[n.path] = 1; } });
+      var order = FS.DEFAULTS.filter(function (p) { return seen[p]; })
+        .concat(top.filter(function (n) { return n.dir && FS.DEFAULTS.indexOf(n.path) < 0 && n.path !== FS.TRASH; })
+          .map(function (n) { return n.path; }));
+      order.forEach(function (p) { html += navHtml(p, FS.basename(p), "pi-files", null); });
+      if (seen[FS.TRASH]) {
+        html += '<div class="ap-h">Bin</div>' + navHtml(FS.TRASH, "Trash", "ic-trash", null);
+      }
+      sideEl.innerHTML = html;
+    });
+  }
+  function navHtml(path, label, sym, note) {
+    return '<button class="ap-nav' + (path === cwd ? " on" : "") + '" type="button" data-go="' +
+      esc(path) + '">' + iconHtml(sym) + "<b>" + esc(label) + "</b>" +
+      (note ? "<i>" + esc(note) + "</i>" : "") + "</button>";
+  }
+
+  /* ---------- the breadcrumb ---------- */
+  function paintCrumb() {
+    var parts = cwd.split("/").filter(Boolean);
+    var at = "", html = '<button type="button" data-go="/">Home</button>';
+    parts.forEach(function (seg) {
+      at += "/" + seg;
+      html += '<i aria-hidden="true">/</i><button type="button" data-go="' + esc(at) + '">' + esc(seg) + "</button>";
+    });
+    crumbEl.innerHTML = html;
+    document.getElementById("up").disabled = cwd === "/";
+    /* the Trash gets one control no other folder wants, and it is only there
+       while you are looking at the Trash */
+    var note = document.querySelector(".ap-note");
+    if (cwd === FS.TRASH) {
+      if (trashBtn.parentNode !== note) { note.insertBefore(trashBtn, document.getElementById("imp")); }
+    } else if (trashBtn.parentNode) { trashBtn.remove(); }
+  }
+  var trashBtn = document.createElement("button");
+  trashBtn.type = "button";
+  trashBtn.className = "ap-b";
+  trashBtn.textContent = "Empty the Trash";
+
+  /* ---------- the folder ---------- */
+  function dropThumbs() {
+    for (var k in thumbs) { if (Object.prototype.hasOwnProperty.call(thumbs, k)) { URL.revokeObjectURL(thumbs[k]); } }
+    thumbs = {};
+  }
+
+  function paintList() {
+    var q = filterEl.value.trim().toLowerCase();
+    return FS.list(cwd).then(function (all) {
+      rows = q ? all.filter(function (n) { return n.name.toLowerCase().indexOf(q) >= 0; }) : all;
+      dropThumbs();
+      listEl.classList.toggle("grid", grid);
+      if (!rows.length) {
+        listEl.innerHTML = '<div class="ap-empty"><b>' +
+          (q ? "Nothing matches that." : "This folder is empty.") + "</b>" +
+          (q ? "Clear the filter to see what is here." :
+               "Drop a file in from your computer, or save one from any app on this desktop.") + "</div>";
+      } else {
+        listEl.innerHTML = rows.map(rowHtml).join("");
+        paintThumbs();
+      }
+      var files = rows.filter(function (n) { return !n.dir; }).length;
+      var dirs = rows.length - files;
+      countEl.textContent = rows.length
+        ? dirs + (dirs === 1 ? " folder, " : " folders, ") + files + (files === 1 ? " file" : " files")
+        : "nothing here";
+      /* a selection that pointed at something no longer in this folder */
+      sel = sel.filter(function (p) { return rows.some(function (n) { return n.path === p; }); });
+      if (cursor >= rows.length) { cursor = rows.length - 1; }
+      paintSel();
+      paintDetails();
+    });
+  }
+
+  function rowHtml(n, i) {
+    return '<button class="ap-row" type="button" role="option" aria-selected="false"' +
+      ' tabindex="-1" draggable="true" data-i="' + i + '" data-path="' + esc(n.path) + '"' +
+      (n.dir ? ' data-dir="1"' : "") + ' title="' + esc(n.name) + '">' +
+      iconHtml(symOf(n)) + "<b>" + esc(n.name) + "</b>" +
+      "<i>" + (n.dir ? "" : FS.fmtBytes(n.size)) + "</i></button>";
+  }
+
+  /* A picture is drawn as itself in the listing, which is the whole reason to
+     open a folder of them. Only the ones on screen, and the urls are given
+     back the moment the folder changes. */
+  function paintThumbs() {
+    rows.forEach(function (n, i) {
+      if (n.dir || !FS.isImage(n.mime, n.name) || n.size > 8 * 1024 * 1024) { return; }
+      FS.read(n.path).then(function (b) {
+        var el = listEl.querySelector('[data-i="' + i + '"]');
+        if (!el || el.getAttribute("data-path") !== n.path) { return; }
+        var url = URL.createObjectURL(b);
+        thumbs[n.path] = url;
+        var img = document.createElement("img");
+        img.className = "ap-thumb";
+        img.alt = "";
+        img.src = url;
+        var old = el.querySelector(".pi, .ic, .ap-thumb");
+        if (old) { el.replaceChild(img, old); }
+      }, function () {});
+    });
+  }
+
+  function paintSel() {
+    var els = listEl.querySelectorAll(".ap-row");
+    for (var i = 0; i < els.length; i++) {
+      var on = sel.indexOf(els[i].getAttribute("data-path")) >= 0;
+      els[i].classList.toggle("on", on);
+      els[i].setAttribute("aria-selected", on ? "true" : "false");
+      els[i].tabIndex = i === cursor ? 0 : -1;
+    }
+  }
+  function focusCursor() {
+    var el = listEl.querySelector('[data-i="' + cursor + '"]');
+    if (el) { el.focus(); el.scrollIntoView({ block: "nearest" }); }
+  }
+
+  function nodeAt(path) {
+    for (var i = 0; i < rows.length; i++) { if (rows[i].path === path) { return rows[i]; } }
+    return null;
+  }
+
+  /* ---------- the details pane ---------- */
+  function paintDetails() {
+    if (sel.length > 1) {
+      var bytes = 0;
+      sel.forEach(function (p) { var n = nodeAt(p); if (n) { bytes += n.size || 0; } });
+      detEl.innerHTML = "<h3>" + sel.length + " things</h3><p class=\"kind\">" +
+        FS.fmtBytes(bytes) + " between them</p>";
+      return;
+    }
+    var n = sel.length ? nodeAt(sel[0]) : null;
+    if (!n) {
+      detEl.innerHTML = '<div class="ap-empty"><b>Nothing picked</b>Choose something to see what it is.</div>';
+      return;
+    }
+    var html = "";
+    if (!n.dir && FS.isImage(n.mime, n.name) && thumbs[n.path]) {
+      html += '<img class="prev" alt="" src="' + esc(thumbs[n.path]) + '">';
+    }
+    html += "<h3>" + esc(n.name) + '</h3><p class="kind">' + esc(kindOf(n)) + "</p>";
+    html += "<dl>";
+    if (!n.dir) { html += "<dt>Size</dt><dd>" + FS.fmtBytes(n.size) + "</dd>"; }
+    html += "<dt>Changed</dt><dd>" + esc(when(n.modified)) + "</dd>";
+    html += "<dt>Made</dt><dd>" + esc(when(n.created)) + "</dd>";
+    html += "<dt>Where</dt><dd>" + esc(n.parent) + "</dd>";
+    html += "</dl>";
+    html += '<div class="acts">' +
+      '<button class="ap-b go" type="button" data-act="open">Open</button>' +
+      '<button class="ap-b" type="button" data-act="rename">Rename</button>' +
+      (n.dir ? "" : '<button class="ap-b" type="button" data-act="save">Save a copy</button>') +
+      '<button class="ap-b" type="button" data-act="del">' +
+      (FS.inside(FS.TRASH, n.path) ? "Delete" : "To the Trash") + "</button></div>";
+    detEl.innerHTML = html;
+  }
+
+  /* ---------- moving about ---------- */
+  function go(path) {
+    cwd = FS.normalise(path);
+    put(K_CWD, cwd);
+    sel = [];
+    cursor = -1;
+    filterEl.value = "";
+    paintCrumb();
+    return Promise.all([paintSide(), paintList()]);
+  }
+
+  /* opening: the shell is told which app knows the type, and a file nothing
+     here reads is handed to the browser instead */
+  function open(n) {
+    if (!n) { return; }
+    if (n.dir) { go(n.path); return; }
+    var which = FS.appFor(n);
+    if (!which) {
+      FS.read(n.path).then(function (b) { FS.download(b, n.name); });
+      return;
+    }
+    if (toShell({ os: "open", app: which, path: n.path })) { return; }
+    /* on its own address there is no shell to ask, so the app's own page is
+       where this goes */
+    location.href = "/" + which + "/#" + encodeURI(n.path);
+  }
+
+  /* ---------- the one field that asks for a name ---------- */
+  function ask(title, value, label) {
+    return new Promise(function (resolve) {
+      var box = document.createElement("div");
+      box.className = "ap-ask";
+      box.innerHTML = '<form><h3>' + esc(title) + '</h3>' +
+        '<input class="ap-in" type="text" aria-label="' + esc(title) + '">' +
+        '<div class="row"><button class="ap-b" type="button" data-no="1">Cancel</button>' +
+        '<button class="ap-b go" type="submit">' + esc(label || "Do it") + "</button></div></form>";
+      app.appendChild(box);
+      var field = box.querySelector("input");
+      field.value = value || "";
+      field.focus();
+      var dot = (value || "").lastIndexOf(".");
+      if (dot > 0) { field.setSelectionRange(0, dot); } else { field.select(); }
+      function close(v) { box.remove(); resolve(v); }
+      box.querySelector("form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        close(field.value.trim() || null);
+      });
+      box.querySelector("[data-no]").addEventListener("click", function () { close(null); });
+      box.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(null); }
+      });
+      box.addEventListener("pointerdown", function (e) { if (e.target === box) { close(null); } });
+    });
+  }
+
+  function fail(e) {
+    countEl.textContent = String((e && e.message) || e);
+  }
+
+  function newFolder() {
+    ask("New folder", "", "Make it").then(function (name) {
+      if (!name) { return; }
+      return FS.uniquePath(FS.join(cwd, FS.safeName(name)))
+        .then(FS.mkdir).then(function (st) { sel = [st.path]; });
+    }).catch(fail);
+  }
+
+  function rename() {
+    if (sel.length !== 1) { return; }
+    var n = nodeAt(sel[0]);
+    if (!n) { return; }
+    ask("Rename", n.name, "Rename").then(function (name) {
+      if (!name || name === n.name) { return; }
+      var to = FS.join(n.parent, FS.safeName(name));
+      return FS.move(n.path, to).then(function () { sel = [to]; });
+    }).catch(fail);
+  }
+
+  trashBtn.addEventListener("click", function () { emptyTrash(); });
+
+  function del() {
+    if (!sel.length) { return; }
+    var permanent = sel.every(function (p) { return FS.inside(FS.TRASH, p); });
+    var go2 = permanent
+      ? Promise.resolve(window.confirm(sel.length === 1
+          ? "Delete this for good?" : "Delete these " + sel.length + " for good?"))
+      : Promise.resolve(true);
+    go2.then(function (yes) {
+      if (!yes) { return; }
+      var list = sel.slice();
+      sel = [];
+      return list.reduce(function (chain, p) {
+        return chain.then(function () { return permanent ? FS.remove(p) : FS.trash(p); });
+      }, Promise.resolve());
+    }).catch(fail);
+  }
+
+  function emptyTrash() {
+    if (!window.confirm("Empty the Trash? Nothing in it comes back.")) { return; }
+    FS.emptyTrash().catch(fail);
+  }
+
+  /* ---------- what came in from the real computer ---------- */
+  function take(files, into) {
+    var dir = into || cwd;
+    return Array.prototype.slice.call(files).reduce(function (chain, f) {
+      return chain.then(function () {
+        return FS.uniquePath(FS.join(dir, FS.safeName(f.name)))
+          .then(function (p) { return FS.write(p, f, f.type || FS.mimeFor(f.name)); });
+      });
+    }, Promise.resolve()).catch(fail);
+  }
+
+  /* ---------- wiring ---------- */
+  document.getElementById("up").addEventListener("click", function () { go(FS.dirname(cwd)); });
+  document.getElementById("mkdir").addEventListener("click", newFolder);
+  document.getElementById("ren").addEventListener("click", rename);
+  document.getElementById("del").addEventListener("click", del);
+  document.getElementById("view").addEventListener("click", function () {
+    grid = !grid;
+    put(K_VIEW, grid ? "grid" : "list");
+    this.classList.toggle("on", grid);
+    paintList();
+  });
+  filterEl.addEventListener("input", function () { cursor = -1; paintList(); });
+  filterEl.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { filterEl.value = ""; paintList(); }
+    if (e.key === "ArrowDown" || e.key === "Enter") {
+      e.preventDefault();
+      cursor = 0;
+      paintSel();
+      focusCursor();
+    }
+  });
+
+  sideEl.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-go]");
+    if (b) { go(b.getAttribute("data-go")); }
+  });
+  crumbEl.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-go]");
+    if (b) { go(b.getAttribute("data-go")); }
+  });
+
+  detEl.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]");
+    if (!b) { return; }
+    var a = b.getAttribute("data-act");
+    if (a === "open") { open(nodeAt(sel[0])); }
+    else if (a === "rename") { rename(); }
+    else if (a === "del") { del(); }
+    else if (a === "save") {
+      var n = nodeAt(sel[0]);
+      if (n) { FS.read(n.path).then(function (bl) { FS.download(bl, n.name); }); }
+    }
+  });
+
+  document.getElementById("exp").addEventListener("click", function () {
+    countEl.textContent = "writing the zip";
+    FS.exportZip("/").then(function (b) {
+      FS.download(b, "sayeros-files-" + new Date().toISOString().slice(0, 10) + ".zip");
+      countEl.textContent = FS.fmtBytes(b.size) + " written";
+    }, fail);
+  });
+  document.getElementById("imp").addEventListener("click", function () { pickZip.click(); });
+  pickZip.addEventListener("change", function () {
+    if (!pickZip.files.length) { return; }
+    var f = pickZip.files[0];
+    countEl.textContent = "reading " + f.name;
+    FS.importZip(f, cwd).then(function (n) {
+      countEl.textContent = n + (n === 1 ? " thing" : " things") + " came in";
+      pickZip.value = "";
+    }, fail);
+  });
+  pick.addEventListener("change", function () {
+    take(pick.files).then(function () { pick.value = ""; });
+  });
+
+  /* ---------- the list: pointer ---------- */
+  listEl.addEventListener("click", function (e) {
+    var b = e.target.closest(".ap-row");
+    if (!b) { return; }
+    var i = parseInt(b.getAttribute("data-i"), 10);
+    var path = b.getAttribute("data-path");
+    if (e.shiftKey && cursor >= 0) {
+      var a = Math.min(cursor, i), z = Math.max(cursor, i);
+      sel = rows.slice(a, z + 1).map(function (n) { return n.path; });
+    } else if (e.ctrlKey || e.metaKey) {
+      var k = sel.indexOf(path);
+      if (k >= 0) { sel.splice(k, 1); } else { sel.push(path); }
+      cursor = i;
+    } else {
+      sel = [path];
+      cursor = i;
+    }
+    paintSel();
+    paintDetails();
+  });
+  listEl.addEventListener("dblclick", function (e) {
+    var b = e.target.closest(".ap-row");
+    if (b) { open(nodeAt(b.getAttribute("data-path"))); }
+  });
+  listEl.addEventListener("contextmenu", function (e) {
+    /* the shell draws the desktop's menus; this one has none of its own, and
+       the browser's is not the answer inside a window */
+    if (inFrame()) { e.preventDefault(); }
+  });
+
+  /* ---------- the list: keyboard ---------- */
+  function cols() {
+    if (!grid) { return 1; }
+    var els = listEl.querySelectorAll(".ap-row");
+    if (els.length < 2) { return 1; }
+    var top = els[0].getBoundingClientRect().top, n = 0;
+    for (var i = 0; i < els.length; i++) {
+      if (Math.abs(els[i].getBoundingClientRect().top - top) > 4) { break; }
+      n++;
+    }
+    return Math.max(1, n);
+  }
+  function moveTo(i, extend) {
+    if (!rows.length) { return; }
+    var was = cursor;
+    cursor = Math.max(0, Math.min(rows.length - 1, i));
+    if (extend && was >= 0) {
+      var a = Math.min(was, cursor), z = Math.max(was, cursor);
+      sel = rows.slice(a, z + 1).map(function (n) { return n.path; });
+    } else {
+      sel = [rows[cursor].path];
+    }
+    paintSel();
+    paintDetails();
+    focusCursor();
+  }
+  var typed = "", typedAt = 0;
+  listEl.addEventListener("keydown", function (e) {
+    var n = cols();
+    if (e.key === "ArrowDown") { e.preventDefault(); moveTo(cursor < 0 ? 0 : cursor + n, e.shiftKey); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); moveTo(cursor - n, e.shiftKey); }
+    else if (e.key === "ArrowRight" && grid) { e.preventDefault(); moveTo(cursor + 1, e.shiftKey); }
+    else if (e.key === "ArrowLeft" && grid) { e.preventDefault(); moveTo(cursor - 1, e.shiftKey); }
+    else if (e.key === "Home") { e.preventDefault(); moveTo(0, e.shiftKey); }
+    else if (e.key === "End") { e.preventDefault(); moveTo(rows.length - 1, e.shiftKey); }
+    else if (e.key === "Enter") { e.preventDefault(); open(rows[cursor]); }
+    else if (e.key === "F2") { e.preventDefault(); rename(); }
+    else if (e.key === "Delete") { e.preventDefault(); del(); }
+    else if (e.key === "Backspace" || (e.altKey && e.key === "ArrowLeft")) { e.preventDefault(); go(FS.dirname(cwd)); }
+    else if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) {
+      e.preventDefault();
+      sel = rows.map(function (r) { return r.path; });
+      paintSel();
+      paintDetails();
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      /* type a letter and it jumps to the next name that starts with it */
+      var now = Date.now();
+      typed = now - typedAt < 900 ? typed + e.key.toLowerCase() : e.key.toLowerCase();
+      typedAt = now;
+      for (var i = 1; i <= rows.length; i++) {
+        var k = (cursor + (typed.length > 1 ? 0 : i)) % rows.length;
+        if (rows[k].name.toLowerCase().indexOf(typed) === 0) { moveTo(k, false); break; }
+      }
+    }
+  });
+  /* the shortcuts that work anywhere in the app, not only on a row */
+  app.addEventListener("keydown", function (e) {
+    if (app.querySelector(".ap-ask")) { return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key === "n" || e.key === "N")) { e.preventDefault(); newFolder(); }
+    else if ((e.ctrlKey || e.metaKey) && (e.key === "f" || e.key === "F")) { e.preventDefault(); filterEl.focus(); filterEl.select(); }
+  });
+
+  /* ---------- the rubber band ---------- */
+  var band = null;
+  scrollEl.addEventListener("pointerdown", function (e) {
+    if (e.button !== 0 || e.target.closest(".ap-row")) { return; }
+    if (!e.ctrlKey && !e.metaKey) { sel = []; paintSel(); paintDetails(); }
+    var host = scrollEl.getBoundingClientRect();
+    band = { x: e.clientX - host.left + scrollEl.scrollLeft,
+             y: e.clientY - host.top + scrollEl.scrollTop,
+             base: sel.slice(), el: null, pid: e.pointerId };
+    try { scrollEl.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  scrollEl.addEventListener("pointermove", function (e) {
+    if (!band) { return; }
+    var host = scrollEl.getBoundingClientRect();
+    var x = e.clientX - host.left + scrollEl.scrollLeft;
+    var y = e.clientY - host.top + scrollEl.scrollTop;
+    if (!band.el) {
+      if (Math.abs(x - band.x) < 4 && Math.abs(y - band.y) < 4) { return; }
+      band.el = document.createElement("div");
+      band.el.className = "ap-band";
+      scrollEl.appendChild(band.el);
+    }
+    var L = Math.min(x, band.x), T = Math.min(y, band.y);
+    var W = Math.abs(x - band.x), H = Math.abs(y - band.y);
+    band.el.style.left = L + "px"; band.el.style.top = T + "px";
+    band.el.style.width = W + "px"; band.el.style.height = H + "px";
+    var hit = band.base.slice();
+    var els = listEl.querySelectorAll(".ap-row");
+    for (var i = 0; i < els.length; i++) {
+      var r = els[i].getBoundingClientRect();
+      var rx = r.left - host.left + scrollEl.scrollLeft, ry = r.top - host.top + scrollEl.scrollTop;
+      if (rx < L + W && rx + r.width > L && ry < T + H && ry + r.height > T) {
+        var p = els[i].getAttribute("data-path");
+        if (hit.indexOf(p) < 0) { hit.push(p); }
+      }
+    }
+    sel = hit;
+    paintSel();
+  });
+  function endBand() {
+    if (!band) { return; }
+    if (band.el) { band.el.remove(); }
+    try { scrollEl.releasePointerCapture(band.pid); } catch (err) {}
+    band = null;
+    paintDetails();
+  }
+  scrollEl.addEventListener("pointerup", endBand);
+  scrollEl.addEventListener("pointercancel", endBand);
+
+  /* ---------- dragging: within the filesystem, and in from outside ---------- */
+  listEl.addEventListener("dragstart", function (e) {
+    var b = e.target.closest(".ap-row");
+    if (!b) { return; }
+    var path = b.getAttribute("data-path");
+    if (sel.indexOf(path) < 0) { sel = [path]; paintSel(); }
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", sel.join("\n"));
+    e.dataTransfer.setData("application/x-sayer-paths", sel.join("\n"));
+  });
+
+  function paths(dt) {
+    var s = dt.getData("application/x-sayer-paths") || "";
+    if (!s) { s = dt.getData("text/plain") || ""; }
+    return s.split("\n").filter(function (p) { return p.charAt(0) === "/"; });
+  }
+  function moveInto(list, dir) {
+    return list.reduce(function (chain, p) {
+      return chain.then(function () {
+        if (FS.dirname(p) === FS.normalise(dir) || FS.inside(p, dir)) { return null; }
+        return FS.uniquePath(FS.join(dir, FS.basename(p))).then(function (to) { return FS.move(p, to); });
+      });
+    }, Promise.resolve()).catch(fail);
+  }
+
+  function overFolder(e) {
+    var b = e.target.closest ? e.target.closest("[data-dir], [data-go]") : null;
+    return b ? (b.getAttribute("data-go") || b.getAttribute("data-path")) : null;
+  }
+  function allowDrop(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = e.dataTransfer.types &&
+      Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0 ? "copy" : "move";
+  }
+  [listEl, sideEl].forEach(function (host) {
+    host.addEventListener("dragover", function (e) {
+      allowDrop(e);
+      var into = overFolder(e);
+      var was = host.querySelectorAll(".drop");
+      for (var i = 0; i < was.length; i++) { was[i].classList.remove("drop"); }
+      if (into) {
+        var b = e.target.closest("[data-dir], [data-go]");
+        if (b) { b.classList.add("drop"); }
+      }
+    });
+    host.addEventListener("dragleave", function () {
+      var was = host.querySelectorAll(".drop");
+      for (var i = 0; i < was.length; i++) { was[i].classList.remove("drop"); }
+    });
+    host.addEventListener("drop", function (e) {
+      e.preventDefault();
+      var was = host.querySelectorAll(".drop");
+      for (var i = 0; i < was.length; i++) { was[i].classList.remove("drop"); }
+      var into = overFolder(e) || cwd;
+      if (e.dataTransfer.files && e.dataTransfer.files.length) { take(e.dataTransfer.files, into); return; }
+      var list = paths(e.dataTransfer);
+      if (list.length) { moveInto(list, into); }
+    });
+  });
+  /* a file dropped on the empty part of the pane lands in the folder on
+     screen, and the pane says so while the pointer is over it */
+  scrollEl.addEventListener("dragover", function (e) {
+    allowDrop(e);
+    scrollEl.classList.add("drop");
+  });
+  scrollEl.addEventListener("dragleave", function (e) {
+    if (e.target === scrollEl) { scrollEl.classList.remove("drop"); }
+  });
+  scrollEl.addEventListener("drop", function (e) {
+    scrollEl.classList.remove("drop");
+    if (e.target.closest(".ap-row")) { return; }
+    e.preventDefault();
+    if (e.dataTransfer.files && e.dataTransfer.files.length) { take(e.dataTransfer.files, cwd); return; }
+    var list = paths(e.dataTransfer);
+    if (list.length) { moveInto(list, cwd); }
+  });
+
+  /* ---------- another window changed something ---------- */
+  FS.watch(function () {
+    paintSide();
+    paintList();
+  });
+
+  /* ---------- start ---------- */
+  grid = read(K_VIEW, "list") === "grid";
+  document.getElementById("view").classList.toggle("on", grid);
+  var start = (location.hash || "").replace(/^#/, "");
+  start = start ? decodeURI(start) : read(K_CWD, "/");
+
+  FS.ready().then(function () {
+    return FS.stat(start).then(function (s) {
+      return go(s && s.dir ? s.path : (s ? s.parent : "/"));
+    }, function () { return go("/"); });
+  }).catch(fail);
+
+  window.addEventListener("hashchange", function () {
+    var p = decodeURI((location.hash || "").replace(/^#/, ""));
+    if (p) { go(p); }
+  });
+
+  /* a window dragged narrow folds its rails away */
+  /* two steps, measured against the app's own box rather than the viewport,
+     because in a window the viewport is the desktop */
+  function narrow() {
+    var w = app.clientWidth;
+    app.classList.toggle("narrow", w < 900);
+    app.classList.toggle("tiny", w < 560);
+  }
+  if (window.ResizeObserver) { new ResizeObserver(narrow).observe(app); }
+  window.addEventListener("resize", narrow);
+  narrow();
+})();
+</script>

@@ -1,0 +1,290 @@
+<!--
+title: Cryptex · sayer
+desc: Six ciphers in order: Caesar, Atbash, base64, Vigenère, binary, then all five stacked.
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/jukebox.js" defer></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Cryptex</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="jukebox" data-jukebox="ambient"></div>
+
+    <div class="cx-wrap" data-os-stage>
+      <div id="stageList" class="cx-list"></div>
+      <div class="g-controls">
+        <button class="btn" id="resetBtn" type="button">Reset progress</button>
+      </div>
+    </div>
+
+<style>
+  /* A cryptex is a stack of rings, so the stages are drawn as one: a numbered
+     rail with a spine running through it. Only the ring you are working on
+     opens into a panel. The rest stay quiet rows, because a locked stage has
+     nothing to say and shouldn't occupy a card to say it.
+     Also positioned so the shared fullscreen button, which is absolute,
+     anchors here; this page has no .g-stage to hang it on. */
+  .cx-wrap { margin-top: 6px; max-width: 820px; position: relative; }
+  .cx-wrap:fullscreen { background-color: #000; padding: 32px; overflow-y: auto;
+                        max-width: none; }
+  .cx-wrap:fullscreen .cx-list { max-width: 820px; }
+
+  .cx-list { display: grid; gap: 2px; }
+
+  .cx-stage { display: grid; grid-template-columns: 34px 1fr; gap: 0 18px;
+              align-items: center; position: relative; padding: 5px 0; }
+  /* the spine, drawn by each ring down into the gap below it */
+  .cx-stage::after { content: ""; position: absolute; left: 17px; top: 44px; bottom: -3px;
+                     width: 1px; background-color: var(--mat-edge); }
+  .cx-stage:last-child::after { display: none; }
+  .cx-stage.solved::after { background-color: rgba(255,255,255,.32); }
+  .cx-stage.current { align-items: start; padding: 8px 0 10px; }
+  .cx-stage.current::after { top: 52px; }
+
+  /* the ring */
+  .cx-num { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+            font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-3);
+            background-color: #000; border: 1px solid var(--mat-edge);
+            position: relative; z-index: 1;
+            transition: box-shadow .3s var(--ease), border-color .3s var(--ease); }
+  .cx-stage.current .cx-num { color: var(--text); border-color: rgba(255,255,255,.45);
+                              box-shadow: 0 0 0 5px rgba(255,255,255,.05); }
+  .cx-stage.solved .cx-num { background-color: #f5f5f7; color: #000; border-color: transparent;
+                             font-size: 13px; }
+
+  .cx-body { min-width: 0; }
+  /* only the current ring is a panel */
+  .cx-stage.current .cx-body { padding: 18px 20px 19px; border-radius: var(--r-md);
+                               background-color: var(--mat); border: 1px solid var(--mat-edge-hi);
+                               box-shadow: inset 0 1px 0 var(--mat-lip), var(--mat-shadow); }
+
+  .cx-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .cx-title { margin: 0; font-size: 14px; font-weight: 550; letter-spacing: -.02em;
+              color: var(--text-2); }
+  .cx-stage.locked .cx-title { color: var(--text-3); }
+  .cx-stage.current .cx-title { color: var(--text); font-size: 1.05rem; font-weight: 600;
+                                letter-spacing: -.03em; }
+  .cx-lock { flex: none; color: var(--text-3); display: block; width: 15px; height: 15px; }
+  .cx-num .ic { width: 15px; height: 15px; vertical-align: 0; }
+
+  /* the decoded word, kept as a receipt on the solved rows */
+  .cx-plain { flex: none; max-width: 34ch; overflow: hidden; text-overflow: ellipsis;
+              white-space: nowrap; padding: 3px 11px; border-radius: var(--r-pill);
+              background-color: rgba(255,255,255,.06); border: 1px solid var(--mat-edge);
+              font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+              font-size: 12px; letter-spacing: .09em; color: var(--text); }
+
+  .cx-method { margin: 7px 0 0; color: var(--text-2); font-size: 13.5px; line-height: 1.6;
+               max-width: 64ch; }
+
+  /* the ciphertext is the point of the page, so it gets the weight */
+  .cx-cipher { margin-top: 15px; padding: 15px 17px; border-radius: var(--r-sm);
+               background-color: rgba(255,255,255,.05); border: 1px solid transparent;
+               font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+               font-size: 14px; letter-spacing: .06em; line-height: 1.75;
+               word-break: break-all; color: #f5f5f7; }
+
+  /* input and button read as one control, not two things stranded apart */
+  .cx-row { margin-top: 14px; display: flex; align-items: center; gap: 6px;
+            padding: 5px 5px 5px 6px; border-radius: var(--r-pill);
+            background-color: rgba(255,255,255,.06); border: 1px solid transparent;
+            transition: border-color .3s var(--ease), background-color .3s var(--ease); }
+  .cx-row:focus-within { border-color: transparent;
+                         background-color: rgba(255,255,255,.06); }
+  .cx-row input { flex: 1; min-width: 0; padding: 9px 13px; border: 0; outline: none;
+                  background: transparent; color: var(--text); font: inherit; font-size: 14.5px;
+                  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                  letter-spacing: .06em; text-transform: uppercase; }
+  .cx-row input::placeholder { color: var(--text-3); letter-spacing: -.01em;
+                               text-transform: none;
+                               font-family: -apple-system, system-ui, sans-serif; }
+  .cx-row .btn { flex: none; padding: 10px 21px; font-size: 14px; }
+
+  .cx-msg { margin: 10px 0 0; font-size: 13px; min-height: 1.2em; }
+  .cx-msg.bad { color: #ff6b60; }
+  .cx-msg.good { color: var(--text-2); }
+
+  .cx-final { margin-top: 22px; margin-left: 52px; padding: 26px; border-radius: var(--r-lg);
+              background-color: var(--mat); border: 1px solid var(--mat-edge-hi);
+              box-shadow: inset 0 1px 0 var(--mat-lip), var(--mat-shadow); }
+  .cx-final h2 { margin: 0 0 8px; font-size: 1.3rem; }
+  .cx-final p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.6; }
+
+  @media (max-width: 560px) {
+    .cx-stage { grid-template-columns: 26px 1fr; gap: 0 13px; }
+    .cx-stage::after { left: 13px; }
+    .cx-num { width: 26px; height: 26px; font-size: 11px; }
+    .cx-stage::after { top: 36px; }
+    .cx-stage.current::after { top: 42px; }
+    .cx-final { margin-left: 0; }
+  }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  Shell.fullscreen(document.querySelector(".cx-wrap"), { hotkey: false });
+  Sfx.use();
+
+  function caesar(s, n) {
+    n = ((n % 26) + 26) % 26;
+    return s.replace(/[A-Z]/g, function (c) {
+      return String.fromCharCode((c.charCodeAt(0) - 65 + n) % 26 + 65);
+    });
+  }
+  function atbash(s) {
+    return s.replace(/[A-Z]/g, function (c) { return String.fromCharCode(90 - (c.charCodeAt(0) - 65)); });
+  }
+  function vigenere(s, key, decode) {
+    key = key.toUpperCase();
+    var i = 0;
+    return s.replace(/[A-Z]/g, function (c) {
+      var k = key.charCodeAt(i % key.length) - 65;
+      i++;
+      var shift = decode ? -k : k;
+      return String.fromCharCode(((c.charCodeAt(0) - 65 + shift) % 26 + 26) % 26 + 65);
+    });
+  }
+  function toBinary(s) {
+    var out = [];
+    for (var i = 0; i < s.length; i++) { out.push(s.charCodeAt(i).toString(2).padStart(8, "0")); }
+    return out.join(" ");
+  }
+  function fromBinary(s) {
+    return s.trim().split(/\s+/).map(function (b) { return String.fromCharCode(parseInt(b, 2)); }).join("");
+  }
+  function norm(s) { return s.toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+
+  var KEY = "sayer:cryptex:stage";
+  function getProgress() { try { return parseInt(localStorage.getItem(KEY) || "0", 10) || 0; } catch (e) { return 0; } }
+  function setProgress(n) { try { localStorage.setItem(KEY, String(n)); } catch (e) {} }
+
+  var LOCK_SVG = '<svg class="ic cx-lock" aria-hidden="true" focusable="false"><use href="#ic-lock"></use></svg>';
+
+  var CX_KEYWORD = "LOCK";
+  var FINAL_PLAIN = "ALL SIX ARE OPEN. THERE WAS NO SECRET, JUST GOOD DECODING. NICE WORK.";
+  var finalCipher = (function () {
+    var t = caesar(FINAL_PLAIN, 4);
+    t = atbash(t);
+    t = vigenere(t, CX_KEYWORD, false);
+    t = toBinary(t);
+    return btoa(t);
+  })();
+
+  var STAGES = [
+    {
+      title: "Caesar cipher",
+      method: "Every letter is shifted forward by 7. Shift each letter back 7 to read it.",
+      plain: "SIGNAL",
+      cipher: caesar("SIGNAL", 7)
+    },
+    {
+      title: "Atbash cipher",
+      method: "The alphabet is mirrored: A↔Z, B↔Y, and so on. Mirror it back.",
+      plain: "REVERSE",
+      cipher: atbash("REVERSE")
+    },
+    {
+      title: "Base64",
+      method: "Standard base64 encoding. Any base64 decoder will open it.",
+      plain: "UNLOCKED",
+      cipher: btoa("UNLOCKED")
+    },
+    {
+      title: "Vigenère cipher",
+      method: "Keyword-shifted, keyword is LOCK. Each letter is shifted by the matching keyword letter's position (A=0). Subtract it back.",
+      plain: "PROGRESS",
+      cipher: vigenere("PROGRESS", "LOCK", false)
+    },
+    {
+      title: "Binary",
+      method: "8 bits per character, standard ASCII, space-separated.",
+      plain: "OPEN",
+      cipher: toBinary("OPEN")
+    },
+    {
+      title: "Combined",
+      method: "Everything above, stacked in one pass, in this order: Caesar +4, then Atbash, then Vigenère (keyword LOCK), then binary, then base64. Reverse them in the opposite order: base64 → binary → Vigenère → Atbash → Caesar −4.",
+      plain: FINAL_PLAIN,
+      cipher: finalCipher
+    }
+  ];
+
+  var listEl = document.getElementById("stageList");
+  var setStage = Shell.stat(document.getElementById("stats"), "Stage");
+  var setSolved = Shell.stat(document.getElementById("stats"), "Solved");
+
+  function render() {
+    var progress = getProgress();
+    setStage(Math.min(progress + 1, STAGES.length) + " / " + STAGES.length);
+    setSolved(progress);
+    listEl.innerHTML = "";
+
+    for (var i = 0; i < STAGES.length; i++) {
+      (function (i) {
+        var s = STAGES[i];
+        var solved = i < progress;
+        var locked = i > progress;
+        var div = document.createElement("div");
+        div.className = "cx-stage " + (solved ? "solved" : locked ? "locked" : "current");
+
+        /* the ring: a number while it is ahead of you, a tick once it is behind */
+        var html = '<div class="cx-num">' + (solved ? '<svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-check"></use></svg>' : (i + 1)) + '</div><div class="cx-body">';
+
+        html += '<div class="cx-top"><h3 class="cx-title">Stage ' + (i + 1) + ': ' + s.title + '</h3>';
+        if (locked) { html += LOCK_SVG; }
+        else if (solved) { html += '<span class="cx-plain">' + s.plain + '</span>'; }
+        html += '</div>';
+
+        if (!locked && !solved) {
+          html += '<p class="cx-method">' + s.method + '</p>';
+          html += '<div class="cx-cipher">' + s.cipher + '</div>';
+          html += '<div class="cx-row"><input type="text" placeholder="Type the decoded text" id="in' + i + '" autocomplete="off" spellcheck="false">' +
+            '<button class="btn btn-primary" type="button" id="go' + i + '">Unlock</button></div>' +
+            '<p class="cx-msg" id="msg' + i + '"></p>';
+        }
+
+        div.innerHTML = html + '</div>';
+        listEl.appendChild(div);
+
+        if (!locked && !solved) {
+          var input = div.querySelector("#in" + i);
+          var btn = div.querySelector("#go" + i);
+          var msg = div.querySelector("#msg" + i);
+          function tryIt() {
+            if (norm(input.value) === norm(s.plain)) {
+              setProgress(i + 1);
+              Sfx.play("win");
+              msg.textContent = "Correct.";
+              msg.className = "cx-msg good";
+              render();
+            } else {
+              Sfx.play("error");
+              msg.textContent = "Not it. Check the method above and try again.";
+              msg.className = "cx-msg bad";
+            }
+          }
+          btn.addEventListener("click", tryIt);
+          input.addEventListener("keydown", function (e) { if (e.key === "Enter") { tryIt(); } });
+        }
+      })(i);
+    }
+
+    if (progress >= STAGES.length) {
+      var fin = document.createElement("div");
+      fin.className = "cx-final";
+      fin.innerHTML = "<h2>Open</h2><p>" + FINAL_PLAIN + "</p>";
+      listEl.appendChild(fin);
+    }
+  }
+
+  document.getElementById("resetBtn").addEventListener("click", function () {
+    setProgress(0);
+    render();
+  });
+
+  render();
+})();
+</script>

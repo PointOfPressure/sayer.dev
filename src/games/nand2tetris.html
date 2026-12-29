@@ -1,0 +1,1292 @@
+<!--
+title: Nand to Tetris · sayer
+desc: Build a computer from NAND gates up: chips in HDL, the CPU, the assembler and the VM, with the course's own tests.
+scripts: <script src="/assets/js/tool.js"></script>
+keys: none
+-->
+    <header class="g-head">
+      <div>
+        <h1>Nand to Tetris</h1>
+        <p class="x-notes">Your HDL and assembly are kept on this device, one copy per file. Start again puts a file back to the course's version.</p>
+        <p class="x-notes">Click the CPU screen, or tap it, to type into the keyboard register.</p>
+        <p class="x-credits">Simulator engine: the <a href="https://github.com/nand2tetris/web-ide" target="_blank" rel="noopener">nand2tetris web IDE</a> by David Souther and contributors, MIT. Course and project files by Noam Nisan and Shimon Schocken.</p>
+      </div>
+    </header>
+
+    <div class="n2-tabs" role="tablist" aria-label="Tool">
+      <button class="btn n2-tab" type="button" role="tab" data-tab="hw" aria-selected="true">Chips</button>
+      <button class="btn n2-tab" type="button" role="tab" data-tab="cpu" aria-selected="false">CPU</button>
+      <button class="btn n2-tab" type="button" role="tab" data-tab="asm" aria-selected="false">Assembler</button>
+      <button class="btn n2-tab" type="button" role="tab" data-tab="vm" aria-selected="false">VM</button>
+    </div>
+
+    <p class="n2-boot" id="boot">Loading the simulator</p>
+
+    <!-- ===== hardware simulator ===== -->
+    <div class="n2-view" id="v-hw" hidden>
+      <div class="n2-bar">
+        <select id="hwProj" class="t-field n2-sel" aria-label="Project"></select>
+        <select id="hwChip" class="t-field n2-sel" aria-label="Chip"></select>
+        <button class="btn" id="hwBuiltin" type="button" aria-pressed="false">Builtin</button>
+        <button class="btn" id="hwRevert" type="button">Start again</button>
+        <span class="n2-status" id="hwStatus" aria-live="polite"></span>
+      </div>
+      <div class="n2-cols">
+        <div class="n2-ed" id="hwEd"></div>
+        <div class="t-panel n2-pins">
+          <div class="n2-ph">
+            <span class="t-label">Pins</span>
+            <span class="n2-clock" id="hwTime"></span>
+          </div>
+          <div id="hwPins"></div>
+          <div class="n2-row" id="hwClockRow">
+            <button class="btn" id="hwTick" type="button">Tick</button>
+            <button class="btn" id="hwCycle" type="button">Tick and tock</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="n2-bar n2-tbar">
+        <button class="btn btn-primary" id="hwRun" type="button">Run test</button>
+        <button class="btn" id="hwStep" type="button">Step</button>
+        <button class="btn" id="hwReset" type="button">Reset</button>
+        <select id="hwTest" class="t-field n2-sel" aria-label="Test script" hidden></select>
+        <label class="n2-speed">Speed <input type="range" id="hwSpeed" min="1" max="5" step="1" value="5" aria-label="Test speed"></label>
+        <span class="n2-status" id="hwTStatus" aria-live="polite"></span>
+      </div>
+      <div class="n2-tests">
+        <div class="t-panel n2-cp"><span class="t-label">Script</span><div class="n2-code" id="hwTst"></div></div>
+        <div class="t-panel n2-cp"><span class="t-label">Output</span><div class="n2-code" id="hwOut"></div></div>
+        <div class="t-panel n2-cp"><span class="t-label">Compare</span><div class="n2-code" id="hwCmp"></div></div>
+      </div>
+    </div>
+
+    <!-- ===== CPU emulator ===== -->
+    <div class="n2-view" id="v-cpu" hidden>
+      <div class="n2-bar">
+        <select id="cpuProg" class="t-field n2-sel" aria-label="Program"></select>
+        <button class="btn" id="cpuOpen" type="button">Open file</button>
+        <input type="file" id="cpuFile" accept=".asm,.hack,text/plain" hidden>
+        <span class="n2-status" id="cpuStatus" aria-live="polite"></span>
+      </div>
+      <div class="n2-cpu">
+        <div class="n2-scol">
+          <div class="n2-screen" id="cpuScreenBox">
+            <canvas id="cpuScreen" width="512" height="256" tabindex="0" aria-label="Screen, 512 by 256. Focus it to type."></canvas>
+            <input class="n2-kb" id="cpuKb" type="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-hidden="true" tabindex="-1">
+          </div>
+          <div class="n2-bar n2-cbar">
+            <button class="btn btn-primary" id="cpuRun" type="button">Run</button>
+            <button class="btn" id="cpuStep" type="button">Step</button>
+            <button class="btn" id="cpuReset" type="button">Reset</button>
+            <button class="btn" id="cpuClear" type="button">Clear RAM</button>
+            <label class="n2-speed">Speed <input type="range" id="cpuSpeed" min="1" max="6" step="1" value="6" aria-label="Speed"></label>
+          </div>
+          <div class="g-stats n2-regs">
+            <div class="g-stat"><span>PC</span><b id="cpuPC">0</b></div>
+            <div class="g-stat"><span>A</span><b id="cpuA">0</b></div>
+            <div class="g-stat"><span>D</span><b id="cpuD">0</b></div>
+            <div class="g-stat"><span>Key</span><b id="cpuKey">0</b></div>
+          </div>
+        </div>
+        <div class="t-panel n2-mem">
+          <div class="n2-ph">
+            <span class="t-label">ROM</span>
+            <select id="cpuRomFmt" class="t-field n2-mini" aria-label="ROM format">
+              <option value="asm">Assembly</option><option value="bin">Binary</option><option value="dec">Decimal</option>
+            </select>
+          </div>
+          <div class="n2-vl" id="cpuRom"></div>
+        </div>
+        <div class="t-panel n2-mem">
+          <div class="n2-ph">
+            <span class="t-label">RAM</span>
+            <select id="cpuRamFmt" class="t-field n2-mini" aria-label="RAM format">
+              <option value="dec">Decimal</option><option value="hex">Hex</option><option value="bin">Binary</option>
+            </select>
+          </div>
+          <div class="n2-vl" id="cpuRam"></div>
+          <div class="n2-jump">
+            <button class="btn n2-sm" type="button" data-jump="0">0</button>
+            <button class="btn n2-sm" type="button" data-jump="16384">Screen</button>
+            <button class="btn n2-sm" type="button" data-jump="24576">Keyboard</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== assembler ===== -->
+    <div class="n2-view" id="v-asm" hidden>
+      <div class="n2-bar">
+        <select id="asmFile" class="t-field n2-sel" aria-label="File"></select>
+        <button class="btn btn-primary" id="asmToCpu" type="button">Run in CPU</button>
+        <button class="btn" id="asmSave" type="button">Save .hack</button>
+        <button class="btn" id="asmRevert" type="button">Start again</button>
+        <span class="n2-status" id="asmStatus" aria-live="polite"></span>
+      </div>
+      <div class="n2-asm">
+        <div class="n2-ed" id="asmEd"></div>
+        <div class="n2-ed n2-hack" id="asmOut" aria-label="Machine code"><div class="n2-gut" id="asmOutGut"></div><div class="n2-hack-in" id="asmOutText"></div></div>
+      </div>
+      <div class="t-panel n2-syms">
+        <span class="t-label">Symbols</span>
+        <div class="n2-symlist" id="asmSyms"></div>
+      </div>
+    </div>
+
+    <!-- ===== VM emulator ===== -->
+    <div class="n2-view" id="v-vm" hidden>
+      <div class="n2-bar">
+        <select id="vmProg" class="t-field n2-sel" aria-label="Program"></select>
+        <button class="btn btn-primary" id="vmRun" type="button">Run test</button>
+        <button class="btn" id="vmStep" type="button">Step</button>
+        <button class="btn" id="vmReset" type="button">Reset</button>
+        <label class="n2-speed">Speed <input type="range" id="vmSpeed" min="1" max="5" step="1" value="3" aria-label="Test speed"></label>
+        <span class="n2-status" id="vmTStatus" aria-live="polite"></span>
+      </div>
+      <div class="n2-vmg">
+        <div class="t-panel n2-cp"><span class="t-label">Program</span><div class="n2-code n2-tall" id="vmCode"></div></div>
+        <div class="t-panel n2-cp">
+          <span class="t-label">Stack</span>
+          <div class="n2-code n2-tall" id="vmStack"></div>
+        </div>
+        <div class="t-panel n2-cp">
+          <span class="t-label">Segments</span>
+          <div class="n2-code n2-tall" id="vmSegs"></div>
+        </div>
+      </div>
+      <div class="n2-tests">
+        <div class="t-panel n2-cp"><span class="t-label">Script</span><div class="n2-code" id="vmTst"></div></div>
+        <div class="t-panel n2-cp"><span class="t-label">Output</span><div class="n2-code" id="vmOut"></div></div>
+        <div class="t-panel n2-cp"><span class="t-label">Compare</span><div class="n2-code" id="vmCmp"></div></div>
+      </div>
+    </div>
+
+<style>
+  .n2-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 18px; }
+  .n2-tab[aria-selected="true"] { background-color: #f5f5f7; color: #000; border-color: transparent; }
+  .n2-tab[aria-selected="true"]:hover { background-color: #fff; }
+  .n2-boot { margin: 0; font-size: 14px; color: var(--text); }
+  .n2-boot.bad { color: #ff6b60; }
+  .n2-view[hidden] { display: none; }
+
+  .n2-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; min-width: 0; }
+  .n2-tbar { margin-top: 16px; }
+  .n2-cbar { margin: 0; }
+  .n2-bar select.n2-sel { width: auto; min-width: 0; max-width: 100%; padding: 10px 36px 10px 14px; font-size: 14px; }
+  .n2-bar select[hidden] { display: none; }
+  .n2-status { font-size: 13.5px; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+  .n2-status.ok { color: #5ad07a; }
+  .n2-status.bad { color: #ff6b60; }
+  .btn[aria-pressed="true"] { background-color: #f5f5f7; color: #000; border-color: transparent; }
+  .btn[disabled] { opacity: .45; cursor: default; }
+  .n2-speed { display: inline-flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--text); }
+  .n2-speed input { width: 110px; }
+
+  /* the editor: a textarea with a gutter laid over its left edge, the same
+     font and line height in both so the numbers line up without measuring */
+  .n2-ed { position: relative; display: flex; min-width: 0; border-radius: 14px; overflow: hidden;
+           background-color: rgba(255,255,255,.04); border: 1px solid var(--mat-edge);
+           transition: border-color .25s var(--ease); }
+  .n2-ed:focus-within { border-color: rgba(255,255,255,.28); }
+  .n2-ed textarea, .n2-gut, .n2-hack-in { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                         font-size: 13.5px; line-height: 1.55; padding: 12px 0; margin: 0; box-sizing: border-box; }
+  .n2-gut { position: absolute; top: 0; bottom: 0; left: 0; width: 46px; text-align: right; color: var(--text);
+            user-select: none; -webkit-user-select: none; white-space: pre; overflow: hidden; pointer-events: none;
+            background-color: rgba(255,255,255,.03); }
+  .n2-gut span { display: block; padding-right: 10px; min-height: 1.55em; }
+  .n2-gut span.bad { color: #ff8a80; background: rgba(255,107,96,.16); }
+  .n2-ed textarea { flex: 1; min-width: 0; width: 100%; height: 440px; padding-left: 58px; padding-right: 12px;
+                    border: 0; background: none; color: var(--text); resize: vertical; outline: none;
+                    white-space: pre; overflow: auto; tab-size: 4; -moz-tab-size: 4; }
+  .n2-ed textarea[readonly] { cursor: default; }
+
+  .n2-cols { display: grid; gap: 14px; }
+  @media (min-width: 960px) { .n2-cols { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; } }
+
+  .n2-ph { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; min-height: 30px; }
+  .n2-ph .t-label { margin: 0; }
+  .n2-clock { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+  .n2-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  .n2-row[hidden] { display: none; }
+
+  /* pins: a name and its value, one per row; a one-bit input is a switch, a
+     bus is a number field over its bits, and every bit can be flipped */
+  .n2-pins { padding: 18px 20px 20px; }
+  /* one grid per group, rows flattened into it, so names, values and bits
+     line up in columns down the panel */
+  .n2-pgroup { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); column-gap: 14px; align-items: center; }
+  .n2-pgroup + .n2-pgroup { margin-top: 14px; }
+  .n2-pgh { grid-column: 1 / -1; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text); margin: 0 0 4px; }
+  .n2-pin { display: contents; }
+  .n2-pn, .n2-pv, .n2-bits { padding: 5px 0; }
+  .n2-pn { min-width: 56px; font: 13.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); overflow-wrap: anywhere; }
+  .n2-pn small { font-size: 11.5px; margin-left: 4px; }
+  .n2-pv { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .n2-b1 { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; min-width: 44px; height: 30px; padding: 0 12px;
+           border-radius: 999px; border: 0; cursor: pointer; color: var(--text); background-color: rgba(255,255,255,.08);
+           transition: background-color .15s var(--ease), color .15s var(--ease); }
+  .n2-b1.on { background-color: #f5f5f7; color: #000; }
+  .n2-b1:disabled { cursor: default; }
+  .n2-num { width: 92px; padding: 5px 11px; border-radius: 10px; font: 13.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+            color: var(--text); background-color: rgba(255,255,255,.06); border: 1px solid transparent; }
+  .n2-num:focus { outline: none; border-color: rgba(255,255,255,.28); }
+  .n2-numv { font: 13.5px ui-monospace, SFMono-Regular, Menlo, monospace; min-width: 56px; color: var(--text); }
+  .n2-bits { display: flex; gap: 2px; flex-wrap: nowrap; }
+  .n2-bit { width: 17px; height: 24px; padding: 0; border: 0; border-radius: 5px; font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+            color: var(--text); background-color: rgba(255,255,255,.07); cursor: pointer; }
+  .n2-bit.on { background-color: #f5f5f7; color: #000; }
+  .n2-bit:disabled { cursor: default; }
+  .n2-bits .n2-bit:nth-child(4n):not(:last-child) { margin-right: 4px; }
+  .n2-more { grid-column: 1 / -1; font-size: 13px; color: var(--text); margin: 4px 0 0; }
+
+  /* tests: the script, what the chip printed and what it should have */
+  .n2-tests { display: grid; gap: 14px; }
+  @media (min-width: 960px) { .n2-tests { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .n2-cp { padding: 16px 18px 18px; min-width: 0; }
+  .n2-code { position: relative; height: 300px; overflow: auto; overscroll-behavior: contain;
+             font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); white-space: pre; }
+  .n2-code.n2-tall { height: 420px; }
+  .n2-ln { padding: 0 6px; border-radius: 6px; min-height: 1.6em; }
+  .n2-ln.on { background-color: rgba(255,255,255,.13); }
+  .n2-ln.bad { background-color: rgba(255,107,96,.2); color: #ffb3ab; }
+  .n2-ln.hd { font-weight: 600; margin-top: 6px; }
+  .n2-ln.hd:first-child { margin-top: 0; }
+
+  /* CPU */
+  .n2-cpu { display: grid; gap: 14px; }
+  @media (min-width: 700px) { .n2-cpu { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .n2-scol { grid-column: 1 / -1; } }
+  @media (min-width: 1180px) { .n2-cpu { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); align-items: start; } .n2-scol { grid-column: auto; } }
+  .n2-scol { min-width: 0; display: grid; gap: 12px; align-content: start; }
+  .n2-screen { position: relative; border-radius: var(--r-lg); overflow: hidden; background-color: var(--mat); border: 1px solid var(--mat-edge); }
+  .n2-screen canvas { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; image-rendering: pixelated; touch-action: manipulation; cursor: text; }
+  .n2-screen canvas:focus { outline: none; }
+  .n2-screen.typing { border-color: rgba(255,255,255,.4); }
+  .n2-kb { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; pointer-events: none; }
+  .n2-regs .g-stat b { font-variant-numeric: tabular-nums; }
+  .n2-mem { padding: 16px 16px 14px; min-width: 0; }
+  .n2-mini { width: auto !important; padding: 6px 30px 6px 11px !important; font-size: 12.5px !important; border-radius: 10px !important; }
+  .n2-vl { position: relative; height: 420px; overflow: auto; overscroll-behavior: contain;
+           font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+  .n2-vl-sp { width: 1px; }
+  .n2-vr { position: absolute; top: 0; left: 0; right: 0; height: 22px; line-height: 22px; display: flex; gap: 12px; padding: 0 8px;
+           border-radius: 6px; white-space: nowrap; }
+  .n2-vr .a { width: 46px; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+  .n2-vr .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .n2-vr.on { background-color: rgba(255,255,255,.13); }
+  .n2-vr.ed { cursor: text; }
+  .n2-vr.ed:hover { background-color: rgba(255,255,255,.06); }
+  .n2-vr.on.ed:hover { background-color: rgba(255,255,255,.16); }
+  .n2-cell { position: absolute; left: 62px; right: 8px; height: 22px; padding: 0 6px; border-radius: 6px; z-index: 2;
+             font: inherit; color: #000; background: #f5f5f7; border: 0; outline: none; }
+  .n2-jump { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .btn.n2-sm { padding: 7px 13px; font-size: 13px; }
+
+  /* assembler: source and machine code side by side, line for line */
+  .n2-asm { display: grid; gap: 14px; }
+  @media (min-width: 760px) { .n2-asm { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .n2-hack { height: 440px; }
+  .n2-hack-in { flex: 1; min-width: 0; padding-left: 58px; padding-right: 12px; overflow: auto; overscroll-behavior: contain;
+                white-space: pre; color: var(--text); }
+  .n2-hack-in div { min-height: 1.55em; }
+  .n2-hack-in .bad { color: #ff8a80; }
+  .n2-syms { margin-top: 14px; padding: 16px 18px 18px; }
+  .n2-symlist { font: 12.5px/1.8 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text);
+                display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 18px; }
+  .n2-symlist span { display: flex; justify-content: space-between; gap: 10px; min-width: 0; }
+  .n2-symlist span b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+
+  /* VM */
+  .n2-vmg { display: grid; gap: 14px; margin-bottom: 14px; }
+  @media (min-width: 960px) { .n2-vmg { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); } }
+
+  @media (max-width: 700px) {
+    .n2-ed textarea { height: 320px; font-size: 14px; }
+    .n2-gut { font-size: 14px; }
+    .n2-hack { height: 320px; }
+    .n2-hack-in { font-size: 14px; }
+    .n2-code { height: 220px; }
+    .n2-code.n2-tall { height: 300px; }
+    .n2-vl { height: 300px; }
+    .n2-bar select.n2-sel { flex: 1 1 140px; }
+    .n2-speed { flex: 1 1 100%; }
+    .n2-speed input { flex: 1; width: auto; }
+    .n2-status { flex: 1 1 100%; }
+    .t-panel.n2-pins { padding: 16px; }
+    .n2-pgroup { grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; }
+    .n2-bits { grid-column: 1 / -1; padding-top: 0; }
+    .n2-bits:empty { display: none; }
+    /* four tabs, and four controls, on one line of a phone */
+    .n2-tabs .btn, .n2-bar .btn { padding: 11px 16px; font-size: 14px; }
+    .n2-tabs { gap: 6px; }
+    .n2-bar { gap: 8px; }
+  }
+  @media (hover: none) {
+    .n2-b1 { height: 36px; min-width: 52px; }
+    .n2-bit { height: 30px; }
+    .n2-vr { height: 26px; line-height: 26px; }
+    .n2-cell { height: 26px; }
+  }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+  var store = {
+    get: function (k) { try { return localStorage.getItem("n2t:" + k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem("n2t:" + k, v); } catch (e) {} },
+    del: function (k) { try { localStorage.removeItem("n2t:" + k); } catch (e) {} }
+  };
+  var N = null;
+  var views = {};
+  var current = "hw";
+
+  function setStatus(el, text, kind) {
+    el.textContent = text || "";
+    el.classList.toggle("ok", kind === "ok");
+    el.classList.toggle("bad", kind === "bad");
+  }
+  function errText(e) { return (e && (e.message || e.shortMessage)) || String(e); }
+  function signed16(v) { v &= 0xffff; return v & 0x8000 ? v - 0x10000 : v; }
+  function bin16(v) { return (v & 0xffff).toString(2).padStart(16, "0"); }
+  function hex16(v) { return "0x" + (v & 0xffff).toString(16).toUpperCase().padStart(4, "0"); }
+  function lineOf(text, idx) { var n = 1; for (var i = 0; i < idx && i < text.length; i++) { if (text.charCodeAt(i) === 10) { n++; } } return n; }
+  /* keep a row inside its scroller without moving the page */
+  function keepVisible(box, el) {
+    if (!el) { return; }
+    var top = el.offsetTop, h = el.offsetHeight;
+    if (top < box.scrollTop + 4) { box.scrollTop = Math.max(0, top - 24); }
+    else if (top + h > box.scrollTop + box.clientHeight - 4) { box.scrollTop = top + h - box.clientHeight + 24; }
+  }
+
+  /* ---------- the editor ---------- */
+  function Editor(host, onChange) {
+    host.innerHTML = '<div class="n2-gut" aria-hidden="true"></div>' +
+      '<textarea spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>';
+    var gut = host.firstChild, ta = host.lastChild, count = -1, bad = 0;
+    function nums(force) {
+      var n = 1;
+      for (var i = 0; i < ta.value.length; i++) { if (ta.value.charCodeAt(i) === 10) { n++; } }
+      if (n !== count || force) {
+        count = n;
+        var h = "";
+        for (var j = 1; j <= n; j++) { h += j === bad ? '<span class="bad">' + j + "</span>" : "<span>" + j + "</span>"; }
+        gut.innerHTML = h + "<span></span><span></span>";
+      }
+      gut.scrollTop = ta.scrollTop;
+    }
+    ta.addEventListener("input", function () { nums(); if (onChange) { onChange(ta.value); } });
+    ta.addEventListener("scroll", function () { gut.scrollTop = ta.scrollTop; if (api.onScroll) { api.onScroll(ta.scrollTop); } });
+    ta.addEventListener("keydown", function (e) {
+      if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !ta.readOnly) {
+        e.preventDefault();
+        if (!document.execCommand || !document.execCommand("insertText", false, "    ")) {
+          ta.setRangeText("    ", ta.selectionStart, ta.selectionEnd, "end");
+          ta.dispatchEvent(new Event("input"));
+        }
+      }
+    });
+    var api = {
+      ta: ta,
+      get value() { return ta.value; },
+      set: function (v) { ta.value = v; nums(true); ta.scrollTop = 0; },
+      mark: function (line) { if ((line || 0) !== bad) { bad = line || 0; nums(true); } },
+      readOnly: function (v) { ta.readOnly = !!v; },
+      onScroll: null
+    };
+    return api;
+  }
+
+  /* ---------- a read-only list of lines with a marked row ---------- */
+  function Lines(host) {
+    var n = 0, on = [], bad = -1;
+    function row(i) { return host.children[i]; }
+    return {
+      set: function (text) {
+        var ls = text ? text.replace(/\n$/, "").split("\n") : [];
+        var h = "";
+        for (var i = 0; i < ls.length; i++) { h += '<div class="n2-ln">' + (esc(ls[i]) || " ") + "</div>"; }
+        host.innerHTML = h; n = ls.length; on = []; bad = -1; host.scrollTop = 0;
+      },
+      /* output only ever grows during a run, so new rows are appended */
+      grow: function (text) {
+        var ls = text ? text.replace(/\n$/, "").split("\n") : [];
+        if (ls.length < n) { this.set(text); return; }
+        var h = "";
+        for (var i = n; i < ls.length; i++) { h += '<div class="n2-ln">' + (esc(ls[i]) || " ") + "</div>"; }
+        if (h) { host.insertAdjacentHTML("beforeend", h); n = ls.length; host.scrollTop = host.scrollHeight; }
+      },
+      html: function (h) { host.innerHTML = h; n = host.children.length; on = []; bad = -1; },
+      mark: function (from, to) {
+        for (var i = 0; i < on.length; i++) { var r = row(on[i]); if (r) { r.classList.remove("on"); } }
+        on = [];
+        if (from == null) { return; }
+        for (var k = from; k <= (to == null ? from : to); k++) { var e = row(k); if (e) { e.classList.add("on"); on.push(k); } }
+        keepVisible(host, row(from));
+      },
+      bad: function (i) {
+        if (bad >= 0 && row(bad)) { row(bad).classList.remove("bad"); }
+        bad = i == null ? -1 : i;
+        if (bad >= 0 && row(bad)) { row(bad).classList.add("bad"); keepVisible(host, row(bad)); }
+      },
+      get length() { return n; }
+    };
+  }
+
+  /* ---------- a virtual list for 32K words of memory ---------- */
+  function VList(host, count, text, onEdit) {
+    var H = matchMedia("(hover: none)").matches ? 26 : 22;
+    var sp = document.createElement("div"); sp.className = "n2-vl-sp"; sp.style.height = count * H + "px";
+    host.appendChild(sp);
+    var pool = [], mark = -1, cell = null;
+    function draw() {
+      var first = Math.max(0, Math.floor(host.scrollTop / H) - 2);
+      var n = Math.ceil(host.clientHeight / H) + 5;
+      while (pool.length < n) {
+        var r = document.createElement("div"); r.className = "n2-vr" + (onEdit ? " ed" : "");
+        r.innerHTML = '<span class="a"></span><span class="v"></span>';
+        host.appendChild(r); pool.push(r);
+      }
+      for (var i = 0; i < pool.length; i++) {
+        var idx = first + i, r2 = pool[i];
+        if (idx >= count) { r2.style.display = "none"; continue; }
+        r2.style.display = "";
+        if (r2._i !== idx) { r2._i = idx; r2.style.transform = "translateY(" + idx * H + "px)"; r2.firstChild.textContent = idx; }
+        var t = text(idx);
+        if (r2._t !== t) { r2._t = t; r2.lastChild.textContent = t; }
+        var m = idx === mark;
+        if (r2._m !== m) { r2._m = m; r2.classList.toggle("on", m); }
+      }
+    }
+    host.addEventListener("scroll", draw, { passive: true });
+    if (onEdit) {
+      host.addEventListener("click", function (e) {
+        var r = e.target.closest(".n2-vr");
+        if (!r || r._i == null || cell) { return; }
+        var idx = r._i;
+        cell = document.createElement("input");
+        cell.className = "n2-cell"; cell.value = text(idx); cell.inputMode = "numeric";
+        cell.style.top = idx * H + "px";
+        host.appendChild(cell); cell.focus(); cell.select();
+        var done = false;
+        var finish = function (commit) {
+          if (done) { return; } done = true;
+          if (commit) { onEdit(idx, cell.value); }
+          cell.remove(); cell = null; draw();
+        };
+        cell.addEventListener("keydown", function (k) {
+          if (k.key === "Enter") { finish(true); } else if (k.key === "Escape") { finish(false); }
+          k.stopPropagation();
+        });
+        cell.addEventListener("blur", function () { finish(true); });
+      });
+    }
+    return {
+      draw: draw,
+      mark: function (i, follow) {
+        mark = i;
+        if (follow) {
+          var top = i * H;
+          if (top < host.scrollTop || top + H > host.scrollTop + host.clientHeight) { host.scrollTop = Math.max(0, top - host.clientHeight / 3); }
+        }
+        draw();
+      },
+      go: function (i) { host.scrollTop = i * H; draw(); }
+    };
+  }
+
+  /* ---------- speed: steps a second for each notch of a slider ---------- */
+  function Pacer(rates) {
+    var acc = 0, last = 0;
+    return {
+      start: function () { acc = 1; last = 0; },
+      /* how many steps this frame may take; Infinity means "as many as fit" */
+      quota: function (ts, level) {
+        var rate = rates[level - 1];
+        if (rate === Infinity) { return Infinity; }
+        var dt = last ? Math.min(100, ts - last) : 16; last = ts;
+        acc += rate * dt / 1000;
+        var n = Math.floor(acc); acc -= n;
+        return n;
+      }
+    };
+  }
+
+  /* ---------- compare files ---------- */
+  function cells(line) { return line.trim().replace(/^\||\|$/g, "").split("|").map(function (c) { return c.trim(); }); }
+  function rowDiffers(o, c) {
+    var a = cells(o), b = cells(c);
+    if (a.length !== b.length) { return true; }
+    for (var i = 0; i < a.length; i++) { if (!/^\*+$/.test(b[i]) && a[i] !== b[i]) { return true; } }
+    return false;
+  }
+  function rowsOf(text) { return (text || "").split("\n").filter(function (l) { return l.trim() !== ""; }); }
+
+  /* ---------- a test script runner, shared by the chips and the VM ---------- */
+  function TestUI(opt) {
+    var script = Lines(opt.tst), out = Lines(opt.out), cmpv = Lines(opt.cmp);
+    var pacer = Pacer([3, 15, 60, 1000, Infinity]);
+    var test = null, tstText = "", cmpText = "", running = false, finished = false, busy = false;
+    var shownCmp = null;
+    function stopped() {
+      running = false;
+      opt.run.textContent = opt.runLabel || "Run test";
+    }
+    function markScript() {
+      var s = test && test.currentStep && test.currentStep.span;
+      if (s && !finished) { script.mark(lineOf(tstText, s.start) - 1, lineOf(tstText, Math.max(s.start, s.end - 1)) - 1); }
+      else { script.mark(null); }
+    }
+    function render() {
+      if (!test) { return; }
+      if (cmpText !== shownCmp) { shownCmp = cmpText; cmpv.set(cmpText); }
+      out.grow(test.log());
+      markScript();
+      opt.refresh();
+    }
+    /* compare what has been printed so far; the first bad row stops the run,
+       the way the course's own simulators do */
+    function check(final) {
+      var o = rowsOf(test.log()), c = rowsOf(cmpText);
+      if (!c.length) {
+        if (final) { setStatus(opt.status, "Done", "ok"); }
+        return true;
+      }
+      for (var i = 0; i < o.length && i < c.length; i++) {
+        if (rowDiffers(o[i], c[i])) {
+          render();
+          out.bad(i); cmpv.bad(i);
+          setStatus(opt.status, "Line " + (i + 1) + " differs from the compare file", "bad");
+          return false;
+        }
+      }
+      if (final) {
+        if (o.length < c.length) { setStatus(opt.status, "Ended after " + o.length + " of " + c.length + " lines", "bad"); return false; }
+        setStatus(opt.status, "Passed", "ok");
+      }
+      return true;
+    }
+    async function stepOnce() {
+      if (!test || finished) { return true; }
+      try {
+        var done = await test.step();
+        if (!check(done)) { finished = true; return true; }
+        if (done) { finished = true; }
+        return done;
+      } catch (e) {
+        finished = true;
+        setStatus(opt.status, errText(e), "bad");
+        return true;
+      }
+    }
+    async function frame(ts) {
+      if (!running) { return; }
+      var t0 = performance.now(), n = pacer.quota(ts, +opt.speed.value), end = false;
+      busy = true;
+      while (n-- > 0 && performance.now() - t0 < 12) {
+        end = await stepOnce();
+        if (end || !running) { break; }
+      }
+      busy = false;
+      render();
+      if (end || finished) { stopped(); return; }
+      if (running) { requestAnimationFrame(frame); }
+    }
+    var api = {
+      /* a new script, or the same one again from the top */
+      load: async function () {
+        stopped();
+        while (busy) { await new Promise(function (r) { setTimeout(r, 5); }); }
+        finished = false; cmpText = ""; shownCmp = null;
+        setStatus(opt.status, "");
+        var r = await opt.build(function (cmpFile) { cmpText = cmpFile || ""; });
+        test = r && r.test;
+        tstText = (r && r.tst) || "";
+        script.set(tstText); out.set(""); cmpv.set(r && r.cmp || ""); shownCmp = r && r.cmp || "";
+        if (r && r.cmp) { cmpText = r.cmp; }
+        if (r && r.error) { setStatus(opt.status, r.error, "bad"); test = null; }
+        markScript();
+        opt.refresh();
+      },
+      stop: stopped,
+      get running() { return running; }
+    };
+    opt.run.addEventListener("click", async function () {
+      if (running) { stopped(); return; }
+      if (!test) { return; }
+      if (finished) { await api.load(); if (!test) { return; } }
+      running = true; opt.run.textContent = "Stop";
+      setStatus(opt.status, "Running");
+      pacer.start();
+      requestAnimationFrame(frame);
+    });
+    opt.step.addEventListener("click", async function () {
+      if (running || busy || !test) { return; }
+      if (finished) { await api.load(); if (!test) { return; } }
+      busy = true;
+      if (!opt.status.classList.contains("bad")) { setStatus(opt.status, ""); }
+      await stepOnce();
+      busy = false;
+      render();
+    });
+    opt.reset.addEventListener("click", function () { api.load(); });
+    return api;
+  }
+
+  /* ======================= Chips ======================= */
+  function HW() {
+    var projSel = $("hwProj"), chipSel = $("hwChip"), status = $("hwStatus");
+    var builtinBtn = $("hwBuiltin"), pinsHost = $("hwPins"), timeEl = $("hwTime"), testSel = $("hwTest");
+    var PROJECTS = ["01", "02", "03", "05"];
+    var flat = {};
+    Object.keys(N.FILES).forEach(function (p) {
+      (function walk(tree, dir) {
+        Object.keys(tree).forEach(function (k) {
+          if (typeof tree[k] === "string") { flat[dir + "/" + k] = tree[k]; } else { walk(tree[k], dir + "/" + k); }
+        });
+      })(N.FILES[p], "/projects/" + p);
+    });
+    var fs = new N.FileSystem(new N.RecordFileSystemAdapter(flat));
+    var clock = N.Clock.get();
+    var project = "01", name = "", chip = null, builtin = false, compiled = "", refs = [];
+
+    PROJECTS.forEach(function (p) {
+      var o = document.createElement("option"); o.value = p; o.textContent = "Project " + (+p); projSel.appendChild(o);
+    });
+    function chipsOf(p) { return N.CHIP_PROJECTS[p].filter(function (c) { return N.FILES[p][c + ".hdl"] != null; }); }
+    function testsOf(p, c) {
+      return Object.keys(N.FILES[p]).filter(function (f) {
+        if (!/\.tst$/.test(f)) { return false; }
+        var b = f.replace(/\.tst$/, "");
+        return b === c || b.indexOf(c + "-") === 0 || (c === "Computer" && /^Computer/.test(b));
+      }).map(function (f) { return f.replace(/\.tst$/, ""); });
+    }
+    var dir = function () { return "/projects/" + project; };
+    var key = function () { return "hdl:" + project + "/" + name; };
+    var hdlNow = function () { var s = store.get(key()); return s == null ? N.FILES[project][name + ".hdl"] : s; };
+
+    var ed = Editor($("hwEd"), Tool.debounce(function (v) {
+      if (builtin) { return; }
+      if (v === N.FILES[project][name + ".hdl"]) { store.del(key()); } else { store.set(key(), v); }
+      flat[dir() + "/" + name + ".hdl"] = v;
+      compile().then(function () { tests.load(); });
+    }, 250));
+
+    async function makeChip() {
+      if (builtin) {
+        var b = await N.getBuiltinChip(name);
+        if (N.isErr(b)) { return { error: errText(N.Err(b)) }; }
+        return { chip: N.Ok(b) };
+      }
+      var src = ed.value;
+      var r;
+      try { r = await N.parseHdl(src, dir(), name, fs); } catch (e) { return { error: errText(e) }; }
+      if (N.isErr(r)) { var e2 = N.Err(r); return { error: errText(e2), line: e2.span && e2.span.line }; }
+      return { chip: N.Ok(r) };
+    }
+    function adopt(next) {
+      var keep = {};
+      if (chip) { for (var it of chip.ins) { keep[it[0]] = it[1].busVoltage; } chip.remove(); }
+      chip = next;
+      clock.reset();
+      chip.reset();
+      for (var it2 of chip.ins) { if (keep[it2[0]] != null) { it2[1].busVoltage = keep[it2[0]]; } }
+      chip.eval();
+      buildPins();
+    }
+    async function compile() {
+      var r = await makeChip();
+      if (r.error) {
+        ed.mark(r.line || 0);
+        setStatus(status, r.error, "bad");
+        return false;
+      }
+      ed.mark(0);
+      adopt(r.chip);
+      if (builtin) { setStatus(status, "Builtin " + name); }
+      else if (!chip.parts.length) { setStatus(status, "No parts yet"); }
+      else { setStatus(status, "Compiled", "ok"); }
+      return true;
+    }
+
+    /* ---- pins ---- */
+    function pinsOf(set) { var a = []; for (var it of set) { a.push(it[1]); } return a; }
+    function buildPins() {
+      refs = [];
+      var h = "";
+      var groups = [["In", pinsOf(chip.ins), true], ["Out", pinsOf(chip.outs), false]];
+      var internal = pinsOf(chip.pins).filter(function (p) { return p.name !== "true" && p.name !== "false"; });
+      if (internal.length) { groups.push(["Internal", internal.slice(0, 48), false]); }
+      groups.forEach(function (g, gi) {
+        if (!g[1].length) { return; }
+        h += '<div class="n2-pgroup"><p class="n2-pgh">' + g[0] + "</p>";
+        g[1].forEach(function (p, pi) {
+          var id = gi + "-" + pi;
+          h += '<div class="n2-pin" data-p="' + id + '"><span class="n2-pn">' + esc(p.name) + (p.width > 1 ? "<small>[" + p.width + "]</small>" : "") + '</span><span class="n2-pv">';
+          if (p.width === 1) {
+            h += '<button class="n2-b1" type="button"' + (g[2] ? "" : " disabled") + ' aria-label="' + esc(p.name) + '">0</button>';
+          } else {
+            h += g[2] ? '<input class="n2-num" type="text" inputmode="numeric" aria-label="' + esc(p.name) + '">' : '<span class="n2-numv"></span>';
+          }
+          h += '</span><span class="n2-bits">';
+          for (var b = p.width > 1 ? p.width - 1 : -1; b >= 0; b--) { h += '<button class="n2-bit" type="button" data-b="' + b + '"' + (g[2] ? "" : " disabled") + ">0</button>"; }
+          h += "</span></div>";
+          refs.push({ id: id, pin: p, input: g[2] });
+        });
+        if (g[0] === "Internal" && internal.length > 48) { h += '<p class="n2-more">and ' + (internal.length - 48) + " more</p>"; }
+        h += "</div>";
+      });
+      pinsHost.innerHTML = h;
+      refs.forEach(function (r) {
+        var row = pinsHost.querySelector('[data-p="' + r.id + '"]');
+        r.b1 = row.querySelector(".n2-b1"); r.num = row.querySelector(".n2-num, .n2-numv");
+        r.bits = row.querySelectorAll(".n2-bit"); r.last = null;
+        if (!r.input) { return; }
+        if (r.b1) { r.b1.addEventListener("click", function () { r.pin.busVoltage = r.pin.busVoltage ? 0 : 1; poke(); }); }
+        r.bits.forEach(function (bt) {
+          bt.addEventListener("click", function () { r.pin.busVoltage = r.pin.busVoltage ^ (1 << +bt.dataset.b); poke(); });
+        });
+        if (r.num && r.num.tagName === "INPUT") {
+          var commit = function () {
+            var s = r.num.value.trim(), v;
+            if (/^-?\d+$/.test(s)) { v = parseInt(s, 10); }
+            else if (/^0x[0-9a-f]+$/i.test(s)) { v = parseInt(s, 16); }
+            else if (/^(0b|%B)?[01]+$/i.test(s)) { v = parseInt(s.replace(/^(0b|%B)/i, ""), 2); }
+            if (v == null || isNaN(v)) { r.last = null; refreshPins(); return; }
+            r.pin.busVoltage = v & ((1 << r.pin.width) - 1); poke();
+          };
+          r.num.addEventListener("change", commit);
+          r.num.addEventListener("keydown", function (e) { if (e.key === "Enter") { commit(); r.num.blur(); } });
+        }
+      });
+      $("hwClockRow").hidden = !chip.clocked;
+      timeEl.hidden = !chip.clocked;
+      refreshPins();
+    }
+    function poke() { chip.eval(); refreshPins(); }
+    function refreshPins() {
+      for (var i = 0; i < refs.length; i++) {
+        var r = refs[i], v = r.pin.busVoltage;
+        if (v === r.last) { continue; }
+        r.last = v;
+        if (r.b1) { r.b1.textContent = v ? "1" : "0"; r.b1.classList.toggle("on", !!v); continue; }
+        var shown = r.pin.width === 16 ? signed16(v) : v;
+        if (r.num.tagName === "INPUT") { if (document.activeElement !== r.num) { r.num.value = shown; } } else { r.num.textContent = shown; }
+        for (var b = 0; b < r.bits.length; b++) {
+          var on = (v >> (+r.bits[b].dataset.b)) & 1;
+          r.bits[b].textContent = on; r.bits[b].classList.toggle("on", !!on);
+        }
+      }
+      if (chip && chip.clocked) {
+        timeEl.textContent = "Time " + clock.toString();
+        $("hwTick").textContent = clock.isHigh ? "Tock" : "Tick";
+      }
+    }
+    $("hwTick").addEventListener("click", function () { chip.eval(); clock.toggle(); refreshPins(); });
+    $("hwCycle").addEventListener("click", function () {
+      chip.eval(); if (clock.isHigh) { clock.tock(); } else { clock.tick(); chip.eval(); clock.tock(); }
+      refreshPins();
+    });
+
+    /* ---- tests ---- */
+    var tests = TestUI({
+      tst: $("hwTst"), out: $("hwOut"), cmp: $("hwCmp"), status: $("hwTStatus"),
+      run: $("hwRun"), step: $("hwStep"), reset: $("hwReset"), speed: $("hwSpeed"),
+      refresh: refreshPins,
+      build: async function (setCmp) {
+        var tname = testSel.value || name;
+        var tst = N.FILES[project][tname + ".tst"];
+        if (tst == null) { return { error: "No test script for " + name }; }
+        if (!chip) { return { tst: tst, error: "Fix the HDL first" }; }
+        var parsed = N.TST.parse(tst);
+        if (N.isErr(parsed)) { return { tst: tst, error: errText(N.Err(parsed)) }; }
+        var made = N.ChipTest.from(N.Ok(parsed), {
+          dir: dir(),
+          setStatus: function () {},
+          loadAction: async function () {
+            var r = await makeChip();
+            if (r.error) { throw new Error(r.error); }
+            adopt(r.chip);
+            return chip;
+          },
+          compareTo: function (f) { setCmp(N.FILES[project][f] || ""); }
+        });
+        if (N.isErr(made)) { return { tst: tst, error: errText(N.Err(made)) }; }
+        clock.reset();
+        chip.reset();
+        refreshPins();
+        var t = N.Ok(made).with(chip).reset();
+        t.setFileSystem(fs);
+        return { test: t, tst: tst, cmp: N.FILES[project][tname + ".cmp"] || "" };
+      }
+    });
+
+    async function openChip(c) {
+      tests.stop();
+      name = c;
+      store.set("chip", project + "/" + name);
+      builtin = false; builtinBtn.setAttribute("aria-pressed", "false"); ed.readOnly(false);
+      ed.set(hdlNow());
+      var ts = testsOf(project, name);
+      testSel.innerHTML = ts.map(function (t) { return '<option value="' + esc(t) + '">' + esc(t) + ".tst</option>"; }).join("");
+      testSel.hidden = ts.length < 2;
+      if (chip) { chip.remove(); chip = null; }
+      pinsHost.innerHTML = "";
+      await compile();
+      await tests.load();
+    }
+    function openProject(p, c) {
+      project = p; projSel.value = p;
+      var list = chipsOf(p);
+      chipSel.innerHTML = list.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + "</option>"; }).join("");
+      var pick = list.indexOf(c) >= 0 ? c : list[0];
+      chipSel.value = pick;
+      return openChip(pick);
+    }
+    projSel.addEventListener("change", function () { openProject(projSel.value); });
+    chipSel.addEventListener("change", function () { openChip(chipSel.value); });
+    testSel.addEventListener("change", function () { tests.load(); });
+    builtinBtn.addEventListener("click", async function () {
+      tests.stop();
+      builtin = !builtin;
+      builtinBtn.setAttribute("aria-pressed", String(builtin));
+      ed.readOnly(builtin);
+      await compile();
+      await tests.load();
+    });
+    $("hwRevert").addEventListener("click", async function () {
+      var orig = N.FILES[project][name + ".hdl"];
+      if (ed.value !== orig && !confirm("Put " + name + ".hdl back to the course's version? Your HDL for it goes.")) { return; }
+      store.del(key()); flat[dir() + "/" + name + ".hdl"] = orig;
+      builtin = false; builtinBtn.setAttribute("aria-pressed", "false"); ed.readOnly(false);
+      ed.set(orig);
+      await compile();
+      await tests.load();
+    });
+    /* everyone's own HDL is what a test's part lookups read, too */
+    Object.keys(flat).forEach(function (f) {
+      var m = f.match(/^\/projects\/(\d\d)\/(\w+)\.hdl$/);
+      if (m) { var s = store.get("hdl:" + m[1] + "/" + m[2]); if (s != null) { flat[f] = s; } }
+    });
+
+    var last = (store.get("chip") || "01/Not").split("/");
+    return {
+      start: function () { return openProject(PROJECTS.indexOf(last[0]) >= 0 ? last[0] : "01", last[1]); },
+      stop: function () { tests.stop(); }
+    };
+  }
+
+  /* ======================= CPU ======================= */
+  var KEYS = { Enter: 128, Backspace: 129, ArrowLeft: 130, ArrowUp: 131, ArrowRight: 132, ArrowDown: 133,
+               Home: 134, End: 135, PageUp: 136, PageDown: 137, Insert: 138, Delete: 139, Escape: 140 };
+  function hackKey(e) {
+    if (KEYS[e.key]) { return KEYS[e.key]; }
+    var f = /^F(\d\d?)$/.exec(e.key); if (f && +f[1] >= 1 && +f[1] <= 12) { return 140 + +f[1]; }
+    if (e.key && e.key.length === 1) { var c = e.key.charCodeAt(0); if (c >= 32 && c < 127) { return c; } }
+    return 0;
+  }
+
+  /* the assembler's files, shared with the CPU's program list */
+  var ASM_FILES = [["04", "Mult.asm"], ["04", "Fill.asm"], ["06", "Add.asm"], ["06", "Max.asm"], ["06", "MaxL.asm"], ["06", "Rect.asm"], ["06", "RectL.asm"]];
+  function asmOrig(p, f) { var t = N.FILES[p]; return p === "04" ? t[f.replace(".asm", "")][f] : t[f]; }
+  function asmNow(p, f) { var s = store.get("asm:" + p + "/" + f); return s == null ? asmOrig(p, f) : s; }
+  /* assemble; every instruction keeps the source line it came from */
+  function assemble(src) {
+    var r = N.ASM.parse(src);
+    if (N.isErr(r)) { var e = N.Err(r); return { error: errText(e), line: e.span && e.span.line }; }
+    var asm = N.Ok(r), syms = [];
+    var f = N.ASM.passes.fillLabel(asm, function (n, v, isVar) { syms.push([n, v, isVar]); });
+    if (N.isErr(f)) { var e2 = N.Err(f); return { error: errText(e2), line: e2.span && e2.span.line }; }
+    var words = [], lines = [];
+    for (var i = 0; i < asm.instructions.length; i++) {
+      var ins = asm.instructions[i];
+      if (ins.type === "L") { continue; }
+      var w = N.ASM.passes.emit({ instructions: [ins] })[0];
+      words.push(w); lines.push(ins.span ? ins.span.line : 0);
+    }
+    return { words: words, lines: lines, syms: syms };
+  }
+
+  function CPUView() {
+    var progSel = $("cpuProg"), status = $("cpuStatus"), canvas = $("cpuScreen"), kb = $("cpuKb");
+    var ctx = canvas.getContext("2d"), img = ctx.createImageData(512, 256), px = new Uint32Array(img.data.buffer);
+    var ON = 0xffffffff, OFF = 0xff100e0e;  /* little-endian ABGR: white, and the panel's own near-black */
+    var cpu = new N.CPU({ ROM: new N.ROM() }), running = false, romFmt = "asm", ramFmt = "dec", halted = false;
+    var pacer = Pacer([3, 30, 600, 20000, 300000, Infinity]);
+    var extra = []; /* opened files */
+    var dis = {};
+    function disasm(w) {
+      w &= 0xffff;
+      if (dis[w] != null) { return dis[w]; }
+      var s; try { s = w & 0x8000 ? N.disasm(w) : "@" + w; } catch (e) { s = bin16(w); }
+      return (dis[w] = s);
+    }
+    function fmt(v, f) { return f === "bin" ? bin16(v) : f === "hex" ? hex16(v) : String(signed16(v)); }
+    var rom = VList($("cpuRom"), 32768, function (i) { var w = cpu.ROM.get(i); return romFmt === "asm" ? disasm(w) : fmt(w, romFmt); });
+    var ram = VList($("cpuRam"), 24577, function (i) { return fmt(cpu.RAM.get(i), ramFmt); }, function (i, s) {
+      s = s.trim(); var v;
+      if (/^-?\d+$/.test(s)) { v = parseInt(s, 10); } else if (/^0x[0-9a-f]+$/i.test(s)) { v = parseInt(s, 16); } else if (/^[01]{16}$/.test(s)) { v = parseInt(s, 2); }
+      if (v != null && !isNaN(v)) { cpu.RAM.set(i, v); draw(true); }
+    });
+    $("cpuRomFmt").addEventListener("change", function (e) { romFmt = e.target.value; rom.draw(); });
+    $("cpuRamFmt").addEventListener("change", function (e) { ramFmt = e.target.value; ram.draw(); });
+    document.querySelectorAll("[data-jump]").forEach(function (b) { b.addEventListener("click", function () { ram.go(+b.dataset.jump); }); });
+
+    function drawScreen() {
+      var p = 0;
+      for (var a = 16384; a < 24576; a++) {
+        var w = cpu.RAM.get(a);
+        for (var b = 0; b < 16; b++) { px[p++] = (w >> b) & 1 ? ON : OFF; }
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+    function draw(follow) {
+      $("cpuPC").textContent = cpu.PC; $("cpuA").textContent = signed16(cpu.A); $("cpuD").textContent = signed16(cpu.D);
+      $("cpuKey").textContent = cpu.RAM.get(24576);
+      rom.mark(cpu.PC, follow); ram.mark(cpu.A & 0x7fff, false);
+      drawScreen();
+    }
+    /* a program that has finished sits in "(END) @END 0;JMP"; a run stops there */
+    function atEnd() {
+      var pc = cpu.PC, a = cpu.ROM.get(pc) & 0xffff, j = cpu.ROM.get(pc + 1) & 0xffff;
+      return a === pc && j === 0xea87;
+    }
+    function stop(msg) {
+      running = false; $("cpuRun").textContent = "Run";
+      if (msg) { setStatus(status, msg); }
+      draw(true);
+    }
+    function frame(ts) {
+      if (!running) { return; }
+      var n = pacer.quota(ts, +$("cpuSpeed").value), t0 = performance.now(), i = 0;
+      while (n > 0) {
+        var chunk = Math.min(n, 2000);
+        for (var k = 0; k < chunk; k++) {
+          cpu.tick();
+          if (atEnd()) { stop("Stopped at the end loop"); return; }
+        }
+        n -= chunk; i += chunk;
+        if (performance.now() - t0 > 9) { break; }
+      }
+      draw(true);
+      requestAnimationFrame(frame);
+    }
+    $("cpuRun").addEventListener("click", function () {
+      if (running) { stop(""); return; }
+      if (cpu.ROM.isEmpty()) { setStatus(status, "The ROM is empty", "bad"); return; }
+      running = true; this.textContent = "Stop"; setStatus(status, "Running");
+      pacer.start(); requestAnimationFrame(frame);
+    });
+    $("cpuStep").addEventListener("click", function () { if (running) { return; } cpu.tick(); setStatus(status, ""); draw(true); });
+    $("cpuReset").addEventListener("click", function () { if (running) { stop(""); } cpu.reset(); setStatus(status, "PC, A and D are 0"); draw(true); });
+    $("cpuClear").addEventListener("click", function () { cpu.RAM.reset(); setStatus(status, "RAM cleared"); draw(false); ram.draw(); });
+
+    /* example inputs, so the course's samples do something visible when run */
+    var PRESET = { "06/Rect.asm": [[0, 64]], "06/RectL.asm": [[0, 64]], "06/Max.asm": [[0, 3], [1, 5]], "06/MaxL.asm": [[0, 3], [1, 5]] };
+    function loadWords(words, label, preset) {
+      if (running) { stop(""); }
+      var keepRam = cpu.RAM;
+      cpu = new N.CPU({ ROM: new N.ROM(new Int16Array(words)), RAM: keepRam });
+      cpu.RAM.reset();
+      var msg = label + ", " + words.length + " instructions";
+      if (preset) { preset.forEach(function (p) { cpu.RAM.set(p[0], p[1]); }); msg += ", " + preset.map(function (p) { return "RAM[" + p[0] + "] = " + p[1]; }).join(", "); }
+      setStatus(status, msg);
+      rom.go(0); draw(true);
+    }
+    async function pick(v) {
+      store.set("cpu", v);
+      if (v === "pong") {
+        setStatus(status, "Loading Pong");
+        try {
+          var P = await import("/assets/js/vendor/n2t/pong.js");
+          var w = []; for (var i = 0; i < P.PONG.length; i += 4) { w.push(parseInt(P.PONG.substr(i, 4), 16)); }
+          loadWords(w, "Pong");
+        } catch (e) { setStatus(status, "Pong did not load", "bad"); }
+        return;
+      }
+      if (v.indexOf("file:") === 0) { var x = extra[+v.slice(5)]; loadWords(x.words, x.name); return; }
+      var parts = v.split("/"), r = assemble(asmNow(parts[0], parts[1]));
+      if (r.error) { setStatus(status, parts[1] + ": " + r.error, "bad"); return; }
+      if (!r.words.length) { setStatus(status, parts[1] + " has no instructions yet. Write it in the Assembler", "bad"); cpu = new N.CPU({ ROM: new N.ROM() }); draw(true); return; }
+      loadWords(r.words, parts[1], PRESET[v]);
+    }
+    function fillProgs() {
+      var h = '<optgroup label="Project 6">';
+      ASM_FILES.forEach(function (f) { if (f[0] === "06" && !/L\.asm$/.test(f[1])) { h += '<option value="06/' + f[1] + '">' + f[1] + "</option>"; } });
+      h += '<option value="pong">Pong.hack</option></optgroup><optgroup label="Project 4">';
+      ASM_FILES.forEach(function (f) { if (f[0] === "04") { h += '<option value="04/' + f[1] + '">' + f[1] + "</option>"; } });
+      h += "</optgroup>";
+      if (extra.length) { h += '<optgroup label="Opened">' + extra.map(function (x, i) { return '<option value="file:' + i + '">' + esc(x.name) + "</option>"; }).join("") + "</optgroup>"; }
+      progSel.innerHTML = h;
+    }
+    progSel.addEventListener("change", function () { pick(progSel.value); });
+    $("cpuOpen").addEventListener("click", function () { $("cpuFile").click(); });
+    $("cpuFile").addEventListener("change", async function () {
+      var file = this.files[0]; this.value = "";
+      if (!file) { return; }
+      var text = await file.text(), words;
+      if (/\.hack$/i.test(file.name) || /^[01\s]+$/.test(text)) {
+        words = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+        if (!words.every(function (l) { return /^[01]{16}$/.test(l); })) { setStatus(status, file.name + " is not Hack machine code", "bad"); return; }
+        words = words.map(function (l) { return parseInt(l, 2); });
+      } else {
+        var r = assemble(text);
+        if (r.error) { setStatus(status, file.name + ": " + r.error, "bad"); return; }
+        words = r.words;
+      }
+      extra.push({ name: file.name, words: words });
+      fillProgs(); progSel.value = "file:" + (extra.length - 1);
+      loadWords(words, file.name);
+    });
+
+    /* the keyboard register: held key in, released key out */
+    function setKey(c) { cpu.RAM.set(24576, c); $("cpuKey").textContent = c; }
+    canvas.addEventListener("keydown", function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) { return; }
+      var c = hackKey(e); if (!c) { return; }
+      /* the page's own F for fullscreen must not fire while typing into the machine */
+      e.preventDefault(); e.stopPropagation(); setKey(c);
+    });
+    canvas.addEventListener("keyup", function () { setKey(0); });
+    canvas.addEventListener("focus", function () { $("cpuScreenBox").classList.add("typing"); });
+    canvas.addEventListener("blur", function () { $("cpuScreenBox").classList.remove("typing"); setKey(0); });
+    /* a phone has no keys to press on a canvas, so a tap raises its keyboard
+       through an input nobody sees; each character is held for a moment */
+    var touch = matchMedia("(hover: none)").matches, kbT = 0;
+    canvas.addEventListener("click", function () { if (touch) { kb.focus(); } });
+    kb.addEventListener("focus", function () { $("cpuScreenBox").classList.add("typing"); });
+    kb.addEventListener("blur", function () { $("cpuScreenBox").classList.remove("typing"); setKey(0); });
+    kb.addEventListener("keydown", function (e) { var c = hackKey(e); if (c && c >= 128) { e.preventDefault(); setKey(c); clearTimeout(kbT); kbT = setTimeout(function () { setKey(0); }, 150); } });
+    kb.addEventListener("input", function () {
+      var s = kb.value; kb.value = "";
+      if (!s) { return; }
+      var c = s.charCodeAt(s.length - 1); if (c >= 32 && c < 127) { setKey(c); clearTimeout(kbT); kbT = setTimeout(function () { setKey(0); }, 150); }
+    });
+
+    fillProgs();
+    var startWith = store.get("cpu") || "06/Rect.asm";
+    var known = Array.prototype.some.call(progSel.options, function (o) { return o.value === startWith; });
+    progSel.value = known ? startWith : "06/Rect.asm";
+    var started = false;
+    return {
+      show: function () { if (!started) { started = true; pick(progSel.value); } else { draw(false); } rom.draw(); ram.draw(); },
+      stop: function () { if (running) { stop(""); } },
+      load: function (words, label) {
+        extra.push({ name: label, words: words });
+        fillProgs(); progSel.value = "file:" + (extra.length - 1);
+        started = true;
+        loadWords(words, label);
+      }
+    };
+  }
+
+  /* ======================= Assembler ======================= */
+  function ASMView() {
+    var fileSel = $("asmFile"), status = $("asmStatus"), outText = $("asmOutText"), outGut = $("asmOutGut"), symsEl = $("asmSyms");
+    var cur = null, result = null;
+    fileSel.innerHTML = '<optgroup label="Project 4">' +
+      ASM_FILES.filter(function (f) { return f[0] === "04"; }).map(function (f) { return '<option value="04/' + f[1] + '">' + f[1] + "</option>"; }).join("") +
+      '</optgroup><optgroup label="Project 6">' +
+      ASM_FILES.filter(function (f) { return f[0] === "06"; }).map(function (f) { return '<option value="06/' + f[1] + '">' + f[1] + "</option>"; }).join("") +
+      "</optgroup>";
+    var ed = Editor($("asmEd"), Tool.debounce(function (v) {
+      var p = cur.split("/");
+      if (v === asmOrig(p[0], p[1])) { store.del("asm:" + cur); } else { store.set("asm:" + cur, v); }
+      run();
+    }, 200));
+    ed.onScroll = function (y) { outText.scrollTop = y; outGut.scrollTop = y; };
+    outText.addEventListener("scroll", function () { outGut.scrollTop = outText.scrollTop; });
+    function run() {
+      var src = ed.value, n = src.split("\n").length;
+      result = assemble(src);
+      var rows = new Array(n).fill(""), gut = new Array(n).fill("");
+      if (result.error) {
+        ed.mark(result.line || 0);
+        setStatus(status, result.error, "bad");
+      } else {
+        ed.mark(0);
+        for (var i = 0; i < result.words.length; i++) {
+          var l = result.lines[i] - 1;
+          if (l >= 0 && l < n) { rows[l] = bin16(result.words[i]); gut[l] = String(i); }
+        }
+        setStatus(status, result.words.length ? result.words.length + " instructions" : "No instructions yet", result.words.length ? "ok" : "");
+      }
+      outText.innerHTML = rows.map(function (r) { return "<div>" + (r || " ") + "</div>"; }).join("") + "<div> </div><div> </div>";
+      outGut.innerHTML = gut.map(function (g) { return "<span>" + (g || " ") + "</span>"; }).join("") + "<span></span><span></span>";
+      outText.scrollTop = ed.ta.scrollTop; outGut.scrollTop = ed.ta.scrollTop;
+      var syms = result.syms || [];
+      symsEl.innerHTML = syms.length ? syms.map(function (s) { return "<span><b>" + esc(s[0]) + "</b>" + s[1] + "</span>"; }).join("") : "<span>None</span>";
+    }
+    function open(v) {
+      cur = v; store.set("asmFile", v); fileSel.value = v;
+      var p = v.split("/");
+      ed.set(asmNow(p[0], p[1]));
+      run();
+    }
+    fileSel.addEventListener("change", function () { open(fileSel.value); });
+    $("asmRevert").addEventListener("click", function () {
+      var p = cur.split("/"), orig = asmOrig(p[0], p[1]);
+      if (ed.value !== orig && !confirm("Put " + p[1] + " back to the course's version? Your code in it goes.")) { return; }
+      store.del("asm:" + cur); ed.set(orig); run();
+    });
+    $("asmToCpu").addEventListener("click", function () {
+      if (!result || result.error) { return; }
+      if (!result.words.length) { setStatus(status, "Nothing to run yet", "bad"); return; }
+      showTab("cpu");
+      views.cpu.load(result.words.slice(), cur.split("/")[1]);
+    });
+    $("asmSave").addEventListener("click", function () {
+      if (!result || result.error || !result.words.length) { return; }
+      var blob = new Blob([result.words.map(bin16).join("\n") + "\n"], { type: "text/plain" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = cur.split("/")[1].replace(/\.asm$/, ".hack");
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    });
+    var started = false;
+    return {
+      show: function () {
+        if (started) { var p = cur.split("/"); if (ed.value !== asmNow(p[0], p[1])) { open(cur); } return; }
+        started = true;
+        var v = store.get("asmFile");
+        open(ASM_FILES.some(function (f) { return f[0] + "/" + f[1] === v; }) ? v : "04/Mult.asm");
+      },
+      stop: function () {}
+    };
+  }
+
+  /* ======================= VM ======================= */
+  function VMView() {
+    var progSel = $("vmProg"), code = Lines($("vmCode")), stackEl = $("vmStack"), segEl = $("vmSegs");
+    var PROGS = [];
+    ["07", "08"].forEach(function (p) { Object.keys(N.FILES[p]).forEach(function (n) { PROGS.push([p, n]); }); });
+    progSel.innerHTML = ["07", "08"].map(function (p) {
+      return '<optgroup label="Project ' + (+p) + '">' + PROGS.filter(function (x) { return x[0] === p; }).map(function (x) {
+        return '<option value="' + p + "/" + x[1] + '">' + x[1] + "</option>";
+      }).join("") + "</optgroup>";
+    }).join("");
+    var project = "07", name = "SimpleAdd", vm = null, lineMap = [];
+    function files() { return N.FILES[project][name]; }
+    /* every .vm file in the folder, one listing, each file's lines offset so
+       the VM's line numbers point into it */
+    function build() {
+      var D = files(), names = Object.keys(D).filter(function (f) { return /\.vm$/.test(f); }).sort(function (a, b) { return a === "Sys.vm" ? -1 : b === "Sys.vm" ? 1 : a < b ? -1 : 1; });
+      var parsed = [], html = "", offset = 0, row = 0;
+      lineMap = [];
+      for (var i = 0; i < names.length; i++) {
+        var src = D[names[i]].replace(/\s+$/, "");
+        var r = N.VM.parse(src);
+        if (N.isErr(r)) { throw new Error(names[i] + ": " + errText(N.Err(r))); }
+        var ins = N.Ok(r).instructions;
+        ins.forEach(function (x) { if (x.span && x.span.line != null) { x.span.line += offset; } });
+        parsed.push({ name: names[i].replace(/\.vm$/, ""), instructions: ins });
+        if (names.length > 1) { html += '<div class="n2-ln hd">' + esc(names[i]) + "</div>"; row++; }
+        var ls = src.split("\n");
+        for (var k = 0; k < ls.length; k++) { lineMap[offset + k + 1] = row++; html += '<div class="n2-ln">' + (esc(ls[k]) || " ") + "</div>"; }
+        offset += ls.length;
+      }
+      code.html(html);
+      var b = N.Vm.buildFromFiles(parsed);
+      if (N.isErr(b)) { throw new Error(errText(N.Err(b))); }
+      var v = N.Ok(b); v.reset();
+      return v;
+    }
+    function refresh() {
+      if (!vm) { return; }
+      var ln = vm.derivedLine();
+      code.mark(lineMap[ln] != null ? lineMap[ln] : null);
+      var R = function (i) { return signed16(vm.RAM.get(i)); };
+      var sp = vm.RAM.get(0) & 0xffff, h = "";
+      for (var a = Math.max(256, sp - 400); a < sp && a < 2048; a++) { h += '<div class="n2-ln">' + String(a).padStart(4) + "  " + R(a) + "</div>"; }
+      if (sp > 256) { h += '<div class="n2-ln on">' + String(sp).padStart(4) + "  &lt;- SP</div>"; } else { h += '<div class="n2-ln">' + String(sp).padStart(4) + "  &lt;- SP</div>"; }
+      stackEl.innerHTML = h; stackEl.scrollTop = stackEl.scrollHeight;
+      var s = "";
+      var line = function (k, v) { s += '<div class="n2-ln">' + k.padEnd(9) + v + "</div>"; };
+      line("SP", R(0)); line("LCL", R(1)); line("ARG", R(2)); line("THIS", R(3)); line("THAT", R(4));
+      var frame = null;
+      try { var st = vm.vmStack(); frame = st[st.length - 1]; } catch (e) {}
+      if (frame) {
+        s += '<div class="n2-ln hd">' + esc(frame.fn && frame.fn.name !== "__implicit" ? frame.fn.name : "Top level") + "</div>";
+        var vals = function (fv) { return fv && fv.values && fv.values.length ? fv.values.map(function (x) { return signed16(x); }).join(" ") : "-"; };
+        line("local", vals(frame.locals)); line("argument", vals(frame.args));
+      }
+      var temp = []; for (var t = 5; t < 13; t++) { temp.push(R(t)); }
+      s += '<div class="n2-ln hd">Memory</div>';
+      line("temp", temp.join(" "));
+      var sc = vm.getStaticCount(), stat = [];
+      for (var q = 0; q < sc && q < 64; q++) { stat.push(R(16 + q)); }
+      line("static", stat.length ? stat.join(" ") : "-");
+      segEl.innerHTML = s;
+    }
+    var tests = TestUI({
+      tst: $("vmTst"), out: $("vmOut"), cmp: $("vmCmp"), status: $("vmTStatus"),
+      run: $("vmRun"), step: $("vmStep"), reset: $("vmReset"), speed: $("vmSpeed"),
+      refresh: refresh,
+      build: async function (setCmp) {
+        var D = files(), tf = Object.keys(D).filter(function (f) { return /VME\.tst$/.test(f); })[0];
+        try { vm = build(); } catch (e) { vm = null; return { error: errText(e) }; }
+        if (!tf) { return { error: "No VM test for " + name }; }
+        var tst = D[tf], parsed = N.TST.parse(tst);
+        if (N.isErr(parsed)) { return { tst: tst, error: errText(N.Err(parsed)) }; }
+        var made = N.VMTest.from(N.Ok(parsed), {
+          dir: "/projects/" + project + "/" + name + "/" + tf,
+          doEcho: function () {},
+          doLoad: async function () { vm = build(); return vm; },
+          compareTo: function (f) { setCmp(D[f] || ""); }
+        });
+        if (N.isErr(made)) { return { tst: tst, error: errText(N.Err(made)) }; }
+        var t = N.Ok(made); t.vm = vm;
+        return { test: t, tst: tst, cmp: "" };
+      }
+    });
+    function open(v) {
+      var p = v.split("/"); project = p[0]; name = p[1]; progSel.value = v; store.set("vm", v);
+      tests.load();
+    }
+    progSel.addEventListener("change", function () { open(progSel.value); });
+    var started = false;
+    return {
+      show: function () {
+        if (started) { return; } started = true;
+        var v = store.get("vm");
+        open(PROGS.some(function (x) { return x[0] + "/" + x[1] === v; }) ? v : "07/SimpleAdd");
+      },
+      stop: function () { tests.stop(); }
+    };
+  }
+
+  /* ---------- tabs ---------- */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".n2-tab"));
+  function showTab(name) {
+    if (views[current] && current !== name) { views[current].stop(); }
+    current = name;
+    tabs.forEach(function (t) {
+      var on = t.dataset.tab === name;
+      t.setAttribute("aria-selected", String(on));
+      $("v-" + t.dataset.tab).hidden = !on;
+    });
+    store.set("tab", name);
+    if (views[name] && views[name].show) { views[name].show(); }
+  }
+  tabs.forEach(function (t) { t.addEventListener("click", function () { showTab(t.dataset.tab); }); });
+
+  import("/assets/js/vendor/n2t/n2t.js").then(function (mod) {
+    N = mod;
+    $("boot").remove();
+    var hw = HW();
+    views.hw = { show: function () {}, stop: hw.stop };
+    views.cpu = CPUView();
+    views.asm = ASMView();
+    views.vm = VMView();
+    var tab = store.get("tab");
+    showTab(views[tab] ? tab : "hw");
+    return hw.start();
+  }).catch(function (e) {
+    var b = $("boot");
+    if (b) { b.textContent = "The simulator did not load: " + errText(e); b.classList.add("bad"); }
+    if (window.console) { console.error(e); }
+  });
+})();
+</script>

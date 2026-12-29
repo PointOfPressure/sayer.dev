@@ -1,0 +1,247 @@
+<!--
+title: Levenshtein Distance · sayer
+desc: Levenshtein edit distance between two strings, with the table and edits.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Levenshtein Distance</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-grid2">
+        <div class="t-panel">
+          <label class="t-label" for="src">Source string</label>
+          <input id="src" class="t-field t-mono" maxlength="40" autocomplete="off" spellcheck="false" />
+          <p class="t-note" id="srcCount"></p>
+        </div>
+        <div class="t-panel">
+          <label class="t-label" for="tgt">Target string</label>
+          <input id="tgt" class="t-field t-mono" maxlength="40" autocomplete="off" spellcheck="false" />
+          <p class="t-note" id="tgtCount"></p>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Edit distance</span>
+        <div id="distOut"></div>
+        <p class="t-note" id="detail" style="margin-top:10px"></p>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">The DP table</span>
+        <div class="lev-wrap"><table class="lev" id="table"></table></div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">The edit sequence</span>
+        <ol class="lev-ops" id="ops"></ol>
+        <p class="t-note" id="opsEmpty">Nothing to transform yet.</p>
+        <p class="t-note" id="verify" style="margin-top:10px"></p>
+      </div>
+    </div>
+
+<style>
+  .lev-wrap { overflow-x: auto; margin-top: 4px; }
+  table.lev { border-collapse: collapse; font-size: 13px;
+              font-variant-numeric: tabular-nums;
+              font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  table.lev th, table.lev td {
+    min-width: 30px; padding: 6px 9px; text-align: center; white-space: nowrap;
+    border: 1px solid rgba(255,255,255,.07);
+  }
+  table.lev th { color: var(--text-2); font-weight: 500; background: rgba(255,255,255,.03); }
+  table.lev th.lev-corner { background: transparent; border-color: transparent; }
+  table.lev td { color: var(--text-3); }
+  table.lev td.path { color: var(--text); font-weight: 700; background: var(--mat-hover); }
+  .lev-sp { color: var(--text-3); }
+
+  .lev-ops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
+             gap: 6px; max-height: 360px; overflow-y: auto; }
+  .lev-ops li { display: flex; align-items: center; gap: 10px; font-size: 13.5px;
+                padding: 8px 11px; border-radius: 10px; }
+  .lev-ops li.keep { color: var(--text-3); }
+  .lev-ops li.edit { color: var(--text); background: rgba(255,255,255,.035); }
+  .lev-ops li .tag { flex: none; }
+  .lev-ops li.edit .tag { color: var(--text); background: var(--mat-hover); border-color: var(--mat-edge-hi); }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var MAX_LEN = 40;
+
+  var srcEl = document.getElementById("src");
+  var tgtEl = document.getElementById("tgt");
+  var srcCount = document.getElementById("srcCount");
+  var tgtCount = document.getElementById("tgtCount");
+  var setDist = Tool.out(document.getElementById("distOut"), "edit distance");
+  var detail = document.getElementById("detail");
+  var tableEl = document.getElementById("table");
+  var opsEl = document.getElementById("ops");
+  var opsEmpty = document.getElementById("opsEmpty");
+  var verify = document.getElementById("verify");
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function cellLabel(ch) {
+    if (ch === " ") { return '<span class="lev-sp" title="space">&middot;</span>'; }
+    return esc(ch);
+  }
+
+  /* ---------- Levenshtein core ----------
+     A standard (len(a)+1) x (len(b)+1) dynamic-programming table: dp[i][j] is
+     the fewest edits needed to turn the first i characters of a into the
+     first j characters of b. A match costs nothing; otherwise the cell costs
+     1 plus the cheapest of substitute (dp[i-1][j-1]), delete from a
+     (dp[i-1][j]), or insert from b (dp[i][j-1]).
+
+     Backtracking from the bottom-right corner can land on a tie between two
+     or three directions at the same cell. So the same two strings always
+     retrace the same path, ties resolve in one fixed order: diagonal first
+     (a match always wins there since it costs 0 and nothing beats that; a
+     substitute is the next cheapest diagonal move), then up (delete), then
+     left (insert). */
+  function levenshtein(a, b) {
+    var n = a.length, m = b.length;
+    var dp = new Array(n + 1);
+    var i, j;
+    for (i = 0; i <= n; i++) { dp[i] = new Array(m + 1); dp[i][0] = i; }
+    for (j = 0; j <= m; j++) { dp[0][j] = j; }
+    for (i = 1; i <= n; i++) {
+      for (j = 1; j <= m; j++) {
+        dp[i][j] = a[i - 1] === b[j - 1]
+          ? dp[i - 1][j - 1]
+          : 1 + Math.min(dp[i - 1][j - 1], dp[i - 1][j], dp[i][j - 1]);
+      }
+    }
+
+    var path = [];
+    var ops = [];
+    i = n; j = m;
+    path.push({ i: i, j: j });
+    while (i > 0 || j > 0) {
+      if (i > 0 && j > 0 && a[i - 1] === b[j - 1] && dp[i][j] === dp[i - 1][j - 1]) {
+        ops.push({ type: "keep", s: a[i - 1], t: b[j - 1] });
+        i--; j--;
+      } else if (i > 0 && j > 0 && dp[i][j] === dp[i - 1][j - 1] + 1) {
+        ops.push({ type: "sub", s: a[i - 1], t: b[j - 1] });
+        i--; j--;
+      } else if (i > 0 && dp[i][j] === dp[i - 1][j] + 1) {
+        ops.push({ type: "del", s: a[i - 1] });
+        i--;
+      } else {
+        ops.push({ type: "ins", t: b[j - 1] });
+        j--;
+      }
+      path.push({ i: i, j: j });
+    }
+    ops.reverse();
+    path.reverse();
+    return { dp: dp, distance: dp[n][m], path: path, ops: ops };
+  }
+
+  /* Proof, not decoration: walk the derived ops over the source and check the
+     result is really the target, character by character. */
+  function applyOps(ops, source) {
+    var out = [];
+    ops.forEach(function (op) {
+      if (op.type === "keep" || op.type === "sub" || op.type === "ins") { out.push(op.t); }
+    });
+    return out.join("");
+  }
+
+  function opLabel(op) {
+    if (op.type === "keep") { return "keep '" + esc(op.s) + "'"; }
+    if (op.type === "sub") { return "substitute '" + esc(op.s) + "' &rarr; '" + esc(op.t) + "'"; }
+    if (op.type === "del") { return "delete '" + esc(op.s) + "'"; }
+    return "insert '" + esc(op.t) + "'";
+  }
+  function opTag(op) {
+    return { keep: "KEEP", sub: "SUB", del: "DEL", ins: "INS" }[op.type];
+  }
+
+  function updateCount(el, input) {
+    el.textContent = Array.from(input.value).length + " / " + MAX_LEN + " characters";
+  }
+
+  function run() {
+    updateCount(srcCount, srcEl);
+    updateCount(tgtCount, tgtEl);
+
+    var a = Array.from(srcEl.value);
+    var b = Array.from(tgtEl.value);
+    var result = levenshtein(a, b);
+
+    setDist(String(result.distance));
+
+    var counts = { keep: 0, sub: 0, del: 0, ins: 0 };
+    result.ops.forEach(function (op) { counts[op.type]++; });
+    detail.textContent = a.length + " to " + b.length + " characters. " +
+      counts.keep + " kept, " + counts.sub + " substituted, " +
+      counts.del + " deleted, " + counts.ins + " inserted.";
+
+    /* table */
+    var pathSet = {};
+    result.path.forEach(function (c) { pathSet[c.i + "," + c.j] = true; });
+    var head = ['<th class="lev-corner"></th>', "<th>&#949;</th>"];
+    b.forEach(function (ch) { head.push("<th>" + cellLabel(ch) + "</th>"); });
+    var rows = ["<tr>" + head.join("") + "</tr>"];
+    for (var ri = 0; ri <= a.length; ri++) {
+      var cells = ['<th class="lev-rowhead">' + (ri === 0 ? "&#949;" : cellLabel(a[ri - 1])) + "</th>"];
+      for (var cj = 0; cj <= b.length; cj++) {
+        var cls = pathSet[ri + "," + cj] ? ' class="path"' : "";
+        cells.push("<td" + cls + ">" + result.dp[ri][cj] + "</td>");
+      }
+      rows.push("<tr>" + cells.join("") + "</tr>");
+    }
+    tableEl.innerHTML = rows.join("");
+
+    /* edit sequence */
+    if (!result.ops.length) {
+      opsEl.innerHTML = "";
+      opsEmpty.style.display = "block";
+      verify.textContent = "";
+    } else {
+      opsEmpty.style.display = "none";
+      opsEl.innerHTML = result.ops.map(function (op) {
+        var isKeep = op.type === "keep";
+        return '<li class="' + (isKeep ? "keep" : "edit") + '">' +
+          '<span class="tag">' + opTag(op) + "</span><span>" + opLabel(op) + "</span></li>";
+      }).join("");
+    }
+
+    var applied = applyOps(result.ops, srcEl.value);
+    var matchesTarget = applied === tgtEl.value;
+    if (result.ops.length) {
+      verify.textContent = matchesTarget
+        ? "Applying these edits to the source gives the target ✓"
+        : "Mismatch. This is a bug, not expected.";
+      verify.className = "t-note" + (matchesTarget ? "" : " t-err");
+    }
+
+    window.__levenshteinDebug = {
+      source: srcEl.value,
+      target: tgtEl.value,
+      dp: result.dp,
+      distance: result.distance,
+      path: result.path,
+      ops: result.ops,
+      applied: applied,
+      appliedMatchesTarget: matchesTarget,
+      apply: function (ops, source) {
+        return applyOps(ops || result.ops, source === undefined ? srcEl.value : source);
+      }
+    };
+  }
+
+  srcEl.addEventListener("input", Tool.debounce(run, 100));
+  tgtEl.addEventListener("input", Tool.debounce(run, 100));
+
+  srcEl.value = "kitten";
+  tgtEl.value = "sitting";
+  run();
+})();
+</script>

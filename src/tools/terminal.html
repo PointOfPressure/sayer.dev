@@ -1,0 +1,415 @@
+<!--
+title: Terminal · sayer
+desc: A shell with pipes and globs, plus a real Linux VM.
+scripts: <link rel="stylesheet" href="/assets/js/vendor/xterm/xterm.css" /><script src="/assets/js/tool.js"></script><script src="/assets/js/vendor/xterm/xterm.min.js"></script><script src="/assets/js/vendor/xterm/addon-fit.min.js"></script><script src="/assets/js/vendor/xterm/addon-webgl.min.js"></script><script src="/assets/js/term/core.js"></script><script src="/assets/js/term/os-linux.js"></script><script src="/assets/js/term/os-macos.js"></script><script src="/assets/js/term/os-windows.js"></script><script src="/assets/js/term/os-real.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Terminal</h1>
+        <p>Pick a system and type <kbd>help</kbd>.</p>
+      </div>
+    </header>
+
+    <style>
+      /* ---- picker bar ---- */
+      .tm-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+      .tm-seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: var(--r-pill);
+                background-color: rgba(255,255,255,.07); border: 1px solid transparent; }
+      .tm-seg button { font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+                color: var(--text-3); background: none; border: none; padding: 7px 15px;
+                border-radius: var(--r-pill);
+                transition: color .3s var(--ease), background-color .3s var(--ease); }
+      .tm-seg button:hover { color: var(--text); background-color: var(--mat-hover); }
+      .tm-seg button.on { color: var(--black); background-color: var(--text); }
+      .tm-bar select.t-field { width: auto; padding: 8px 34px 8px 14px; font-size: 13px;
+                               border-radius: var(--r-pill); background-position: right 13px center; }
+      .tm-spacer { flex: 1 1 auto; }
+      .tm-icon { display: inline-flex; align-items: center; gap: 7px; }
+
+      /* ---- the window ---- */
+      .tm-win { padding: 0; overflow: hidden; }
+      .tm-title { display: flex; align-items: center; gap: 10px; padding: 11px 14px;
+                  border-bottom: 1px solid transparent;
+                  background-color: rgba(255,255,255,.03);
+                  box-shadow: inset 0 1px 0 var(--mat-lip); }
+      .tm-dots { display: flex; gap: 6px; flex: none; }
+      .tm-dots i { width: 10px; height: 10px; border-radius: 50%;
+                   border: 1px solid var(--mat-edge-hi); background-color: rgba(255,255,255,.06); }
+      .tm-dots i:first-child { background-color: var(--term-accent, var(--text)); opacity: .55; border-color: transparent; }
+      .tm-name { flex: 1; min-width: 0; text-align: center; font-size: 12.5px; color: var(--text-3);
+                 white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+                 font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .tm-gear { flex: none; }
+
+      /* ---- the screen ----
+         xterm.js draws it. The padded box is black edge to edge, and the box
+         inside it has no padding, because that is the one the fit addon measures. */
+      .term { position: relative; }
+      .term-scroll { height: clamp(300px, 56vh, 600px); padding: 14px 6px 10px 16px;
+                     background-color: var(--black); }
+      .term-scroll[hidden] { display: none; }
+      .term-x { width: 100%; height: 100%; }
+      .term .xterm .xterm-viewport { background-color: var(--black); }
+      /* 16px stops iOS zooming the page when the keyboard comes up */
+      .term .xterm .xterm-helper-textarea { font-size: 16px; }
+
+      /* Fill the window and fullscreen: the window takes what is left under the
+         bar, and the terminal takes all of the window. */
+      .t-wrap.t-max, .t-wrap:fullscreen { display: flex; flex-direction: column; }
+      .t-wrap.t-max > .tm-win, .t-wrap:fullscreen > .tm-win { flex: 1 1 0px; min-height: 220px;
+                                                            display: flex; flex-direction: column; }
+      .t-wrap.t-max .term, .t-wrap:fullscreen .term { flex: 1 1 0px; min-height: 0; }
+      .t-wrap.t-max .term-scroll, .t-wrap:fullscreen .term-scroll { height: 100%; }
+
+      /* ---- what the real machine costs ----
+         Over the window rather than beside it, the same way the pager is, so
+         reading the price never moves the thing you are reading it about. */
+      .term-real { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center;
+                   justify-content: center; padding: 22px;
+                   background-color: var(--black); }
+      .term-real[hidden] { display: none; }
+      /* .btn sets its own display, so the attribute alone does not hide one; the
+         same goes for the note under the window. Named here rather than globally,
+         which is how the other pages in this repo deal with it. */
+      .term-real .btn[hidden], .t-note[hidden] { display: none; }
+      .tr-box { max-width: 46ch; }
+      .tr-h { font-size: 16px; font-weight: 600; margin: 0 0 10px; }
+      .tr-p { font-size: 13.5px; line-height: 1.55; color: var(--text-2); margin: 0 0 10px; }
+      .tr-p.tr-dim { color: var(--text-3); font-size: 12.5px; }
+      .tr-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      .tr-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+      /* ---- settings ---- */
+      .tm-set { display: none; }
+      .tm-set.open { display: block; }
+      .tm-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+      .tm-grid label.t-label { margin-bottom: 7px; }
+      .tm-grid input[type=range] { width: 100%; accent-color: var(--text); }
+      .tm-val { font-size: 12px; color: var(--text-3); }
+
+      @media (max-width: 560px) {
+        .tm-seg button { padding: 7px 11px; font-size: 12.5px; }
+        .term-scroll { height: clamp(260px, 52vh, 460px); padding: 11px 4px 8px 12px; }
+        .tm-name { font-size: 11.5px; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel tm-bar">
+        <div class="tm-seg" id="osPick" role="group" aria-label="Operating system"></div>
+        <select class="t-field" id="variantPick" aria-label="Variant" style="display:none"></select>
+        <select class="t-field" id="shellPick" aria-label="Shell" style="display:none"></select>
+        <span class="tm-spacer"></span>
+        <button class="btn" id="setBtn" type="button" aria-expanded="false">Settings</button>
+      </div>
+
+      <div class="t-panel tm-set" id="setPanel">
+        <div class="tm-grid">
+          <div>
+            <label class="t-label" for="fontRange">Font size <span class="tm-val" id="fontVal"></span></label>
+            <input type="range" id="fontRange" min="11" max="20" step="0.5">
+          </div>
+          <div>
+            <label class="t-label" for="cursorPick">Cursor</label>
+            <select class="t-field" id="cursorPick">
+              <option value="block">Block</option>
+              <option value="bar">Bar</option>
+              <option value="underline">Underline</option>
+            </select>
+          </div>
+          <div>
+            <label class="t-label" for="scrollPick">Scrollback</label>
+            <select class="t-field" id="scrollPick">
+              <option value="500">500 lines</option>
+              <option value="2000">2000 lines</option>
+              <option value="5000">5000 lines</option>
+              <option value="20000">20000 lines</option>
+            </select>
+          </div>
+          <div>
+            <label class="t-label">This filesystem</label>
+            <button class="btn" id="resetFs" type="button">Reset filesystem</button>
+          </div>
+          <div id="realBox" hidden>
+            <label class="t-label">The real machine</label>
+            <div class="tr-row">
+              <button class="btn" id="saveReal" type="button">Save it</button>
+              <button class="btn" id="rebootReal" type="button">Reboot</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel tm-win" data-os-stage>
+        <div class="tm-title">
+          <span class="tm-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="tm-name" id="winTitle">terminal</span>
+          <span class="tm-gear" style="width:52px"></span>
+        </div>
+        <div id="term" class="term" data-raw-keys></div>
+      </div>
+
+      <p class="t-note">
+        <kbd>Tab</kbd> completes, <kbd>Up</kbd> recalls, <kbd>Ctrl</kbd>+<kbd>C</kbd> interrupts,
+        <kbd>Ctrl</kbd>+<kbd>L</kbd> clears. Long output opens a pager: <kbd>space</kbd>,
+        <kbd>b</kbd>, <kbd>/</kbd> to search, <kbd>q</kbd> to leave.
+      </p>
+      <p class="t-note" id="realNote" hidden>
+        On the real machine every key goes to the guest; <kbd>Esc</kbd> releases the keyboard. Inside the guest, <kbd>Ctrl</kbd>+<kbd>[</kbd> is <kbd>Esc</kbd>.
+      </p>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+
+  var host = document.getElementById("term");
+  var osPick = document.getElementById("osPick");
+  var variantPick = document.getElementById("variantPick");
+  var shellPick = document.getElementById("shellPick");
+  var winTitle = document.getElementById("winTitle");
+  var setBtn = document.getElementById("setBtn");
+  var setPanel = document.getElementById("setPanel");
+  var fontRange = document.getElementById("fontRange");
+  var fontVal = document.getElementById("fontVal");
+  var cursorPick = document.getElementById("cursorPick");
+  var scrollPick = document.getElementById("scrollPick");
+  var resetBtn = document.getElementById("resetFs");
+  var realBox = document.getElementById("realBox");
+  var realNote = document.getElementById("realNote");
+  var saveReal = document.getElementById("saveReal");
+  var rebootReal = document.getElementById("rebootReal");
+
+  function get(k, fallback) {
+    try { var v = localStorage.getItem(k); return v === null ? fallback : v; }
+    catch (e) { return fallback; }
+  }
+  function set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+
+  if (!window.Term || typeof window.Terminal !== "function") {
+    host.textContent = window.Term ? "xterm.js did not load. /assets/js/vendor/xterm/ is missing."
+      : "The terminal engine did not load. /assets/js/term/core.js is missing.";
+    host.style.padding = "18px";
+    return;
+  }
+
+  var systems = Term.systems();
+  var wantOs = get("sayer:term:os", systems.length ? systems[0].id : "");
+  var wantVariant = get("sayer:term:variant", "");
+  var wantShell = get("sayer:term:shell", "");
+
+  var font = parseFloat(get("sayer:term:font", "13.5")) || 13.5;
+  var cursor = get("sayer:term:cursor", "block");
+  var scrollback = parseInt(get("sayer:term:scrollback", "2000"), 10) || 2000;
+
+  var api = Term.boot(host, {
+    os: wantOs, variant: wantVariant, shell: wantShell, scrollback: scrollback,
+    fontSize: font, cursor: cursor
+  });
+
+  fontRange.value = font;
+  fontVal.textContent = font + "px";
+  cursorPick.value = cursor;
+  scrollPick.value = String(scrollback);
+
+  /* ---- pickers ---- */
+
+  function buildOsButtons(activeId) {
+    osPick.textContent = "";
+    if (!systems.length) {
+      var warn = document.createElement("span");
+      warn.className = "t-note";
+      warn.style.padding = "6px 10px";
+      warn.textContent = "No systems loaded";
+      osPick.appendChild(warn);
+      return;
+    }
+    systems.forEach(function (def) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = def.name || def.id;
+      b.className = def.id === activeId ? "on" : "";
+      b.addEventListener("click", function () {
+        if (def.id === api.state().os) { api.focus(); return; }
+        var v = get("sayer:term:variant:" + def.id, "");
+        var s = get("sayer:term:shell:" + def.id, "");
+        switchTo(def.id, v, s);
+      });
+      osPick.appendChild(b);
+    });
+  }
+
+  function currentDef(id) {
+    for (var i = 0; i < systems.length; i++) { if (systems[i].id === id) { return systems[i]; } }
+    return null;
+  }
+
+  function buildSubPickers(state) {
+    var def = currentDef(state.os);
+    var variants = def && def.variants && def.variants.length ? def.variants : null;
+    if (variants) {
+      variantPick.style.display = "";
+      variantPick.textContent = "";
+      variants.forEach(function (v) {
+        var o = document.createElement("option");
+        o.value = v.id;
+        o.textContent = v.name || v.id;
+        if (v.id === state.variant) { o.selected = true; }
+        variantPick.appendChild(o);
+      });
+    } else {
+      variantPick.style.display = "none";
+    }
+
+    var shells = def && def.shells && def.shells.length > 1 ? def.shells : null;
+    if (shells) {
+      shellPick.style.display = "";
+      shellPick.textContent = "";
+      shells.forEach(function (s) {
+        var o = document.createElement("option");
+        o.value = s;
+        o.textContent = s;
+        if (s === state.shell) { o.selected = true; }
+        shellPick.appendChild(o);
+      });
+    } else {
+      shellPick.style.display = "none";
+    }
+  }
+
+  function switchTo(osId, variantId, shellId) {
+    api.setOS(osId, variantId, shellId);
+    var st = api.state();
+    set("sayer:term:os", st.os);
+    set("sayer:term:variant", st.variant || "");
+    set("sayer:term:shell", st.shell || "");
+    set("sayer:term:variant:" + st.os, st.variant || "");
+    set("sayer:term:shell:" + st.os, st.shell || "");
+    api.focus();
+  }
+
+  variantPick.addEventListener("change", function () {
+    var st = api.state();
+    switchTo(st.os, variantPick.value, st.shell);
+  });
+  shellPick.addEventListener("change", function () {
+    var st = api.state();
+    switchTo(st.os, st.variant, shellPick.value);
+  });
+
+  api.on("os", function (info) {
+    var st = api.state();
+    buildOsButtons(st.os);
+    buildSubPickers(st);
+    showRealControls(st);
+    /* an OS may tint the window; with no theme the CSS falls back to the site's text colour */
+    var accent = (info.os.theme && info.os.theme.accent) || "";
+    document.querySelector(".tm-win").style.setProperty("--term-accent", accent);
+    setTitle(st);
+  });
+  api.on("cwd", function () { setTitle(api.state()); });
+  /* The real machine names its own window: a shell that sets a title sets this one,
+     and before it has booted the title says so rather than inventing a path. */
+  api.on("title", function () { setTitle(api.state()); });
+
+  /* a shell switched from inside the terminal (powershell, cmd, chsh) has to move the
+     dropdown too, or it sits there claiming a shell that is no longer running */
+  api.on("shell", function (info) {
+    var st = api.state();
+    buildSubPickers(st);
+    setTitle(st);
+    set("sayer:term:shell", info.shell);
+    set("sayer:term:shell:" + st.os, info.shell);
+  });
+
+  function setTitle(st) {
+    winTitle.textContent = st.title;
+  }
+
+  /* The two controls that only mean anything on the real one. Hidden rather than
+     disabled on the other three, because a greyed Reboot on a shell that cannot be
+     rebooted is a question nobody asked. */
+  function showRealControls(st) {
+    var on = st.os === "real" && !!window.TermReal;
+    realBox.hidden = !on;
+    realNote.hidden = !on;
+  }
+
+  buildOsButtons(api.state().os);
+  buildSubPickers(api.state());
+  showRealControls(api.state());
+  setTitle(api.state());
+
+  /* ---- settings ---- */
+
+  setBtn.addEventListener("click", function () {
+    var open = setPanel.classList.toggle("open");
+    setBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (!open) { api.focus(); }
+  });
+
+  fontRange.addEventListener("input", function () {
+    var v = parseFloat(fontRange.value);
+    fontVal.textContent = v + "px";
+    api.setFontSize(v);
+    set("sayer:term:font", String(v));
+    /* a character grid is sized in characters, so a font change is a resize */
+    if (window.TermReal) { TermReal.refit(); }
+  });
+
+  saveReal.addEventListener("click", function () {
+    if (!window.TermReal) { return; }
+    var old = saveReal.textContent;
+    saveReal.textContent = "Saving";
+    TermReal.save().then(function (ok) {
+      saveReal.textContent = ok ? "Saved" : "Nothing to save";
+      setTimeout(function () { saveReal.textContent = old; }, 1600);
+    });
+  });
+
+  rebootReal.addEventListener("click", function () {
+    if (window.TermReal) { TermReal.reboot(); }
+  });
+
+  cursorPick.addEventListener("change", function () {
+    api.setCursor(cursorPick.value);
+    set("sayer:term:cursor", cursorPick.value);
+    api.focus();
+  });
+
+  scrollPick.addEventListener("change", function () {
+    var n = parseInt(scrollPick.value, 10);
+    api.setScrollback(n);
+    set("sayer:term:scrollback", String(n));
+    api.focus();
+  });
+
+  var armed = 0;
+  resetBtn.addEventListener("click", function () {
+    if (!armed) {
+      armed = setTimeout(function () {
+        armed = 0;
+        resetBtn.textContent = "Reset filesystem";
+        resetBtn.classList.remove("btn-primary");
+      }, 4000);
+      resetBtn.textContent = "Click again to erase";
+      resetBtn.classList.add("btn-primary");
+      return;
+    }
+    clearTimeout(armed);
+    armed = 0;
+    resetBtn.textContent = "Reset filesystem";
+    resetBtn.classList.remove("btn-primary");
+    api.resetFs();
+    api.focus();
+  });
+
+  /* Keep the terminal usable with a keyboard alone: the panel takes focus on click,
+     and the page does not steal it back. */
+  window.addEventListener("beforeunload", function () {
+    try { api.term.session.fs.flush(); api.term.session.saveHistory(); } catch (e) { /* nothing to save */ }
+  });
+
+  setTimeout(function () { api.focus(); }, 60);
+})();
+</script>

@@ -1,0 +1,245 @@
+/* The console's frame, and the interface over it.
+
+   Written against .cs-stage the way doom.html is written against .dm-stage
+   and the arcade against .dz-stage: site.css's fullscreen rules only ever
+   match .g-stage, and this frame holds an emulator's own subtree rather
+   than a canvas of its own.
+
+   Everything under .cs-screen belongs to EmulatorJS. Its stylesheet is
+   entirely .ejs_-prefixed, with no reset and no element selectors, so it
+   can be loaded into the page without a shadow root and without touching
+   anything round it, which was checked before it was relied on: 199 rules,
+   every one of them scoped. What is left to do here is switch its interface
+   off and stop it stretching the picture. */
+
+/* ---- the frame ---- */
+/* 16:10, not 4:3. The frame is a fixed box that the picture is letterboxed
+   inside, so its shape is the page's choice rather than any machine's, and
+   at the shell's full width a 4:3 box is 840px tall: taller than the window
+   under the header, so the frame could never be seen whole. */
+.cs-stage { position: relative; background: #000; border-radius: var(--r-lg);
+            border: 1px solid var(--mat-edge); overflow: hidden; aspect-ratio: 16 / 10; }
+/* On a phone the frame is 390px wide, and at 16:10 that is 244px tall: a
+   Game Boy screen would not fit twice over. 4:3 gives 292 and it does.
+   Fullscreen, which turns the frame, is where a phone actually plays. */
+@media (max-width: 640px) {
+  .cs-stage { margin-inline: calc(50% - 50vw); border-radius: 0; border-inline: 0;
+              aspect-ratio: 4 / 3; }
+}
+/* With nothing running the frame holds a page, not a picture, and 16:10 is
+   not enough room for it: the first screen is 529px of content and a phone's
+   frame is 244px tall. */
+.cs-stage.cs-idle { aspect-ratio: auto; min-height: min(74vh, 620px); }
+.cs-screen { position: absolute; inset: 0; }
+.cs-screen:focus, .cs-screen:focus-visible { outline: none; }
+
+/* Fullscreen: the frame takes the display and the picture is centred in it
+   by the same rules that centre it in the frame. Both of game.js's paths
+   land here, the native one and the CSS stand-in, and .cs-stage's own
+   position:relative would otherwise beat the stand-in. */
+.cs-stage.g-full { aspect-ratio: auto; border-radius: 0; border: 0; margin-inline: 0; }
+.cs-stage.g-full-css { position: fixed; inset: 0; }
+.cs-stage:hover .g-fs, .cs-stage .g-fs:focus-visible, .cs-stage.g-full .g-fs { opacity: 1; }
+.cs-stage .g-rot > /* With nothing running the frame holds a page, not a picture, and 16:10 is
+   not enough room for it: the first screen is 529px of content and a phone's
+   frame is 244px tall. */
+.cs-stage.cs-idle { aspect-ratio: auto; min-height: min(74vh, 620px); }
+.cs-screen { position: absolute; inset: 0; }
+
+/* ---- EmulatorJS, with its interface off ----
+   Its bar, its right-click menu, its settings panel, its start button, its
+   own virtual pad and its loading text are all replaced by the page's, so
+   none of them are allowed to appear even for the frame before ours does. */
+.cs-screen .ejs_menu_bar, .cs-screen .ejs_context_menu, .cs-screen .ejs_settings_parent,
+.cs-screen .ejs_start_button, .cs-screen .ejs_start_button_border,
+.cs-screen .ejs_popup_container, .cs-screen .ejs_cheat_parent, .cs-screen .ejs_volume_parent,
+.cs-screen .ejs_message, .cs-screen .ejs_loading_text, .cs-screen .ejs_ad_iframe,
+/* and its own on-screen pad, which is the one that hides in the wrong
+   place: it is built in setVirtualGamepad under .ejs_virtualGamepad_parent,
+   not under any of the .ejs_virtual* names in its stylesheet, and it only
+   appears on a touch screen in fullscreen. It was still there, a grey cross
+   and a round B over the top of the page's own pad, until a phone
+   screenshot in fullscreen showed both sets at once. */
+.cs-screen .ejs_virtual, .cs-screen .ejs_virtualGamepad_parent {
+  display: none !important;
+}
+/* The picture. Its own rule is width:100%;height:100%, which stretches a
+   160 by 144 Game Boy screen into whatever shape the frame happens to be
+   and then smooths it. console-ui.js sets the size in whole pixels, so all
+   this has to do is get out of the way and keep the pixels square. */
+.cs-screen .ejs_canvas { width: auto; height: auto; image-rendering: pixelated;
+                         image-rendering: crisp-edges; display: block; }
+/* The picture is centred by its container, and the container changes name
+   the moment the core starts: EmulatorJS swaps .ejs_game for
+   .ejs_canvas_parent in startGame, so a rule written against only the first
+   one stops applying exactly when there is something to centre. */
+.cs-screen .ejs_game, .cs-screen .ejs_canvas_parent {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; background: #000 !important; }
+.cs-screen .ejs_parent { background: #000; }
+
+/* ---- the CRT ----
+   Off by default, and a choice rather than a house style. One dark line per
+   emulated scanline (--line is set from the core's real height, so it stays
+   true when a game changes resolution), a faint aperture grille across it,
+   and a corner falloff. It sits over the picture only, never over the
+   frame's black bands. */
+.cs-crt { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+          pointer-events: none; z-index: 3; mix-blend-mode: normal; }
+.cs-crt[hidden] { display: none; }
+.cs-crt::before { content: ""; position: absolute; inset: 0;
+                  background: repeating-linear-gradient(to bottom,
+                    rgba(0,0,0,.26) 0, rgba(0,0,0,.26) calc(var(--line) * .38),
+                    rgba(0,0,0,0) calc(var(--line) * .38), rgba(0,0,0,0) var(--line)); }
+.cs-crt::after { content: ""; position: absolute; inset: 0;
+                 background:
+                   repeating-linear-gradient(to right,
+                     rgba(255,80,80,.055) 0 1px, rgba(80,255,120,.055) 1px 2px, rgba(90,120,255,.055) 2px 3px),
+                   radial-gradient(120% 120% at 50% 50%, rgba(0,0,0,0) 58%, rgba(0,0,0,.42) 100%); }
+
+/* ---- the veil ----
+   The whole first impression. One job at a time: the introduction, the
+   shelf, the question, the boot ROM, the progress, the failure. */
+.cs-veil { position: absolute; inset: 0; z-index: 7; overflow: auto;
+           background: rgba(0,0,0,.94);
+           display: grid; place-items: center; padding: 26px 20px; }
+.cs-veil[hidden] { display: none; }
+.cs-pane[hidden] { display: none; }
+.cs-pane { width: 100%; max-width: 640px; text-align: center; }
+.cs-pane h2 { margin: 0 0 10px; font-size: clamp(1.35rem, 3vw, 1.95rem); letter-spacing: -.03em; }
+.cs-pane p { margin: 0 auto 16px; max-width: 52ch; color: var(--text-2);
+             font-size: 14px; line-height: 1.65; }
+.cs-pane p.cs-quiet { color: var(--text-3); font-size: 12.5px; }
+.cs-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+/* the machines, on the first screen: the breadth is the point, so it is
+   shown rather than described */
+.cs-grid { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center;
+           margin: 18px auto 0; max-width: 560px; }
+.cs-chip { font-size: 11.5px; color: var(--text-3); padding: 3px 9px; border-radius: var(--r-pill);
+           border: 1px solid transparent; background-color: rgba(255,255,255,.06); white-space: nowrap; }
+
+/* ---- the shelf ---- */
+.cs-shelf { display: grid; gap: 12px; margin-top: 4px;
+            grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+.cs-tile-wrap { position: relative; }
+.cs-tile { display: block; width: 100%; text-align: left; padding: 0 0 10px; cursor: pointer;
+           background: none; border: 0; color: inherit; font: inherit; border-radius: 14px;
+           transition: transform .22s var(--ease); }
+.cs-tile:hover { box-shadow: 0 0 22px -6px rgba(255,255,255,.2); }
+.cs-tile:focus-visible { outline: 2px solid #0a84ff; outline-offset: 3px; }
+.cs-tile b { display: block; margin-top: 8px; font-size: 13px; font-weight: 500;
+             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-tile span { display: block; font-size: 11.5px; color: var(--text-3); }
+.cs-art { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden;
+          border-radius: 12px; background-color: rgba(255,255,255,.05);
+          border: 1px solid var(--mat-edge); }
+.cs-art img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.cs-art-blank { font-size: 11px; color: var(--text-3); letter-spacing: .06em; padding: 0 8px;
+                text-align: center; }
+.cs-tile-add .cs-art { border-style: dashed; }
+.cs-tile-add .cs-art .ic { width: 22px; height: 22px; color: var(--text-3); }
+.cs-bin { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; opacity: 0;
+          transition: opacity .2s var(--ease); }
+.cs-bin .ic { width: 15px; height: 15px; }
+.cs-tile-wrap:hover .cs-bin, .cs-bin:focus-visible { opacity: 1; }
+@media (hover: none) { .cs-bin { opacity: 1; } }
+
+/* the question, when a file could be more than one machine */
+.cs-choices { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+              max-height: 46vh; overflow: auto; margin-top: 6px; }
+.cs-choice { text-align: left; padding: 9px 12px; cursor: pointer; border-radius: 12px;
+             background-color: rgba(255,255,255,.04); border: 1px solid var(--mat-edge);
+             color: inherit; font: inherit; }
+.cs-choice:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+.cs-choice b { display: block; font-size: 13px; font-weight: 500; }
+.cs-choice span { display: block; font-size: 11px; color: var(--text-3); }
+
+/* the progress bar. The core download has no length the page can read, so
+   it sweeps rather than fills, and where motion is off it sits half full,
+   which still says working. */
+.cs-bar { height: 4px; width: min(320px, 70vw); margin: 16px auto 0; border-radius: 2px;
+          background: rgba(255,255,255,.12); overflow: hidden; position: relative; }
+.cs-bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: #f5f5f7;
+            animation: csSweep 1.2s linear infinite; }
+@keyframes csSweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+/* while a file is over the page, the frame says it will catch it */
+body.cs-dragging .cs-stage { box-shadow: inset 0 0 0 2px #0a84ff; }
+
+/* ---- the transport row ---- */
+.cs-transport { display: inline-flex; gap: 6px; }
+.cs-transport[hidden] { display: none; }
+.g-ib.cs-on { color: #000; background-color: #f5f5f7; border-color: transparent; }
+.g-ib:disabled { opacity: .35; cursor: default; }
+
+/* ---- the tool row, under the frame ---- */
+.cs-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.cs-tools[hidden] { display: none; }
+.btn-sm { padding: 6px 12px; font-size: 12.5px; border-radius: 10px; }
+.btn-sm .ic { width: 15px; height: 15px; }
+
+/* ---- the sheets ----
+   Saves, controls and the picture. Over the frame rather than under the
+   page, because they belong to the machine that is running. */
+.cs-sheet { position: absolute; inset: auto 0 0; z-index: 9; max-height: 82%; overflow: auto;
+            padding: 18px 20px 20px; text-align: left;
+            background-color: rgba(12,12,14,.94); border-top: 1px solid var(--mat-edge);
+            backdrop-filter: var(--mat-blur); -webkit-backdrop-filter: var(--mat-blur); }
+.cs-sheet[hidden] { display: none; }
+.cs-sheet h3 { margin: 0; font-size: 14px; font-weight: 500; letter-spacing: -.01em; }
+.cs-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+                 margin-bottom: 12px; }
+.cs-sheet p { margin: 0 0 12px; font-size: 12.5px; color: var(--text-3); line-height: 1.6; }
+.cs-sheet .cs-actions { justify-content: flex-start; }
+
+.cs-slot { display: flex; align-items: center; gap: 8px; padding: 7px 0;
+           border-top: 1px solid var(--mat-edge); }
+.cs-slot:first-child { border-top: 0; }
+.cs-slot-name { flex: 1; min-width: 0; }
+.cs-slot-name b { display: block; font-size: 12.5px; font-weight: 500; }
+.cs-slot-name span { display: block; font-size: 11px; color: var(--text-3); }
+.cs-slot .g-ib { width: 30px; height: 30px; }
+.cs-slot .g-ib .ic { width: 15px; height: 15px; }
+
+.cs-keys { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.cs-key { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; }
+.cs-key > span { font-size: 12.5px; color: var(--text-2); }
+.cs-bind { min-width: 84px; font-variant-numeric: tabular-nums; }
+.cs-bind.cs-grab { background-color: #f5f5f7; color: #000; border-color: transparent; }
+
+.cs-field { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 12.5px; }
+.cs-field select { flex: 0 0 auto; }
+.cs-field label { color: var(--text-2); }
+
+/* ---- the pad ----
+   #tpad and the .tpad-* names are site.css's, so the sticky slot, the
+   fullscreen bands and the row moving out of the way all come free. Only
+   the cluster is this page's: a column of keys is right for a game with one
+   fire button and wrong for a PlayStation, so the buttons wrap into a grid
+   whose width follows how many the machine has. */
+#tpad.cs-pad .tpad-buttons { display: grid; grid-auto-rows: min-content; gap: 6px;
+                             align-content: end; justify-content: end;
+                             grid-template-columns: repeat(2, 1fr); }
+#tpad.cs-pad .cs-cluster-1, #tpad.cs-pad .cs-cluster-2 { grid-template-columns: 1fr; }
+#tpad.cs-pad .tpad-btn { min-width: 60px; min-height: 44px; font-size: 12px; padding: 0 4px;
+                         line-height: 1.15; }
+.g-full #tpad.cs-pad .tpad-btn { min-width: 56px; min-height: 40px; }
+/* room for two columns of keys and no more: the band is what the picture is
+   kept out of, and every pixel of it is a pixel of Game Boy */
+.g-full.has-tpad.has-tpad-btns { --tpad-r: 136px; }
+
+/* ---- what the page says under the frame ---- */
+.cs-h { margin: 26px 0 0; font-size: 15px; font-weight: 500; letter-spacing: -.01em; }
+.cs-note { margin-top: 22px; font-size: 12.5px; color: var(--text-3); line-height: 1.7; max-width: 70ch; }
+.cs-note a { color: var(--text-2); }
+.cs-table { display: grid; gap: 0; margin-top: 12px; }
+.cs-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(110px, 1fr) minmax(140px, 1.4fr) minmax(120px, 1fr);
+          gap: 8px; padding: 7px 0; border-top: 1px solid var(--mat-edge);
+          font-size: 12.5px; color: var(--text-3); }
+.cs-row b { font-weight: 500; color: var(--text-2); }
+.cs-ext { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 11.5px; word-break: break-word; }
+@media (max-width: 640px) {
+  .cs-row { grid-template-columns: 1fr 1fr; }
+  .cs-row .cs-ext, .cs-row .cs-bios { grid-column: span 2; }
+}

@@ -1,0 +1,362 @@
+[
+ {
+  "id": "late-night-radio",
+  "genre": "chill",
+  "genreName": "Chill and lofi",
+  "title": "Late Night Radio",
+  "artist": "Kevin MacLeod",
+  "seconds": 264,
+  "file": "/music/chill/late-night-radio.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "study-and-relax",
+  "genre": "chill",
+  "genreName": "Chill and lofi",
+  "title": "Study And Relax",
+  "artist": "Kevin MacLeod",
+  "seconds": 223,
+  "file": "/music/chill/study-and-relax.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "chill-wave",
+  "genre": "chill",
+  "genreName": "Chill and lofi",
+  "title": "Chill Wave",
+  "artist": "Kevin MacLeod",
+  "seconds": 240,
+  "file": "/music/chill/chill-wave.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "a-cup-of-tea",
+  "genre": "chill",
+  "genreName": "Chill and lofi",
+  "title": "A cup of tea",
+  "artist": "Tad",
+  "seconds": 169,
+  "file": "/music/chill/a-cup-of-tea.mp3",
+  "licence": "CC0 1.0"
+ },
+ {
+  "id": "chill-lofi-inspired",
+  "genre": "chill",
+  "genreName": "Chill and lofi",
+  "title": "Chill lofi inspired",
+  "artist": "omfgdude",
+  "seconds": 123,
+  "file": "/music/chill/chill-lofi-inspired.mp3",
+  "licence": "CC0 1.0"
+ },
+ {
+  "id": "bossa-antigua",
+  "genre": "jazz",
+  "genreName": "Jazz",
+  "title": "Bossa Antigua",
+  "artist": "Kevin MacLeod",
+  "seconds": 283,
+  "file": "/music/jazz/bossa-antigua.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "backbay-lounge",
+  "genre": "jazz",
+  "genreName": "Jazz",
+  "title": "Backbay Lounge",
+  "artist": "Kevin MacLeod",
+  "seconds": 267,
+  "file": "/music/jazz/backbay-lounge.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "lobby-time",
+  "genre": "jazz",
+  "genreName": "Jazz",
+  "title": "Lobby Time",
+  "artist": "Kevin MacLeod",
+  "seconds": 193,
+  "file": "/music/jazz/lobby-time.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "cool-vibes",
+  "genre": "jazz",
+  "genreName": "Jazz",
+  "title": "Cool Vibes",
+  "artist": "Kevin MacLeod",
+  "seconds": 218,
+  "file": "/music/jazz/cool-vibes.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "hard-boiled",
+  "genre": "jazz",
+  "genreName": "Jazz",
+  "title": "Hard Boiled",
+  "artist": "Kevin MacLeod",
+  "seconds": 181,
+  "file": "/music/jazz/hard-boiled.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "bach-goldberg-aria",
+  "genre": "classical",
+  "genreName": "Classical",
+  "title": "Bach: Goldberg Variations, BWV 988, Aria",
+  "artist": "Shelley Katz, piano",
+  "seconds": 292,
+  "file": "/music/classical/bach-goldberg-aria.mp3",
+  "licence": "Public domain"
+ },
+ {
+  "id": "chopin-nocturne-op9-no2",
+  "genre": "classical",
+  "genreName": "Classical",
+  "title": "Chopin: Nocturne in E flat major, Op. 9 No. 2",
+  "artist": "Musopen Chopin project, piano",
+  "seconds": 277,
+  "file": "/music/classical/chopin-nocturne-op9-no2.mp3",
+  "licence": "CC0 1.0"
+ },
+ {
+  "id": "grieg-morning",
+  "genre": "classical",
+  "genreName": "Classical",
+  "title": "Grieg: Peer Gynt Suite No. 1, Morning Mood",
+  "artist": "Czech National Symphony Orchestra",
+  "seconds": 229,
+  "file": "/music/classical/grieg-morning.mp3",
+  "licence": "Public domain"
+ },
+ {
+  "id": "schubert-d664-andante",
+  "genre": "classical",
+  "genreName": "Classical",
+  "title": "Schubert: Piano Sonata in A major, D. 664, Andante",
+  "artist": "Paul Pitman, piano",
+  "seconds": 291,
+  "file": "/music/classical/schubert-d664-andante.mp3",
+  "licence": "Public domain"
+ },
+ {
+  "id": "haydn-lark-adagio",
+  "genre": "classical",
+  "genreName": "Classical",
+  "title": "Haydn: String Quartet in D major, Op. 64 No. 5 (Lark), Adagio cantabile",
+  "artist": "Musopen String Quartet",
+  "seconds": 292,
+  "file": "/music/classical/haydn-lark-adagio.mp3",
+  "licence": "Public domain"
+ },
+ {
+  "id": "floating-cities",
+  "genre": "ambient",
+  "genreName": "Ambient",
+  "title": "Floating Cities",
+  "artist": "Kevin MacLeod",
+  "seconds": 184,
+  "file": "/music/ambient/floating-cities.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "immersed",
+  "genre": "ambient",
+  "genreName": "Ambient",
+  "title": "Immersed",
+  "artist": "Kevin MacLeod",
+  "seconds": 249,
+  "file": "/music/ambient/immersed.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "frozen-star",
+  "genre": "ambient",
+  "genreName": "Ambient",
+  "title": "Frozen Star",
+  "artist": "Kevin MacLeod",
+  "seconds": 221,
+  "file": "/music/ambient/frozen-star.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "ossuary-5-rest",
+  "genre": "ambient",
+  "genreName": "Ambient",
+  "title": "Ossuary 5 - Rest",
+  "artist": "Kevin MacLeod",
+  "seconds": 236,
+  "file": "/music/ambient/ossuary-5-rest.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "november-snow",
+  "genre": "ambient",
+  "genreName": "Ambient",
+  "title": "November Snow",
+  "artist": "The Cynic Project",
+  "seconds": 350,
+  "file": "/music/ambient/november-snow.mp3",
+  "licence": "CC0 1.0"
+ },
+ {
+  "id": "neon-laser-horizon",
+  "genre": "synthwave",
+  "genreName": "Synthwave",
+  "title": "Neon Laser Horizon",
+  "artist": "Kevin MacLeod",
+  "seconds": 179,
+  "file": "/music/synthwave/neon-laser-horizon.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "newer-wave",
+  "genre": "synthwave",
+  "genreName": "Synthwave",
+  "title": "Newer Wave",
+  "artist": "Kevin MacLeod",
+  "seconds": 175,
+  "file": "/music/synthwave/newer-wave.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "cloud-dancer",
+  "genre": "synthwave",
+  "genreName": "Synthwave",
+  "title": "Cloud Dancer",
+  "artist": "Kevin MacLeod",
+  "seconds": 220,
+  "file": "/music/synthwave/cloud-dancer.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "ethernight-club",
+  "genre": "synthwave",
+  "genreName": "Synthwave",
+  "title": "Ethernight Club",
+  "artist": "Kevin MacLeod",
+  "seconds": 306,
+  "file": "/music/synthwave/ethernight-club.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "midnight-drive",
+  "genre": "synthwave",
+  "genreName": "Synthwave",
+  "title": "Midnight Drive",
+  "artist": "congusbongus",
+  "seconds": 204,
+  "file": "/music/synthwave/midnight-drive.mp3",
+  "licence": "CC0 1.0"
+ },
+ {
+  "id": "ganymede",
+  "genre": "synthwave",
+  "genreName": "Synthwave",
+  "title": "Ganymede",
+  "artist": "congusbongus",
+  "seconds": 183,
+  "file": "/music/synthwave/ganymede.mp3",
+  "licence": "CC0 1.0"
+ },
+ {
+  "id": "virtutes-instrumenti",
+  "genre": "orchestral",
+  "genreName": "Orchestral",
+  "title": "Virtutes Instrumenti",
+  "artist": "Kevin MacLeod",
+  "seconds": 262,
+  "file": "/music/orchestral/virtutes-instrumenti.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "angevin",
+  "genre": "orchestral",
+  "genreName": "Orchestral",
+  "title": "Angevin",
+  "artist": "Kevin MacLeod",
+  "seconds": 281,
+  "file": "/music/orchestral/angevin.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "lord-of-the-land",
+  "genre": "orchestral",
+  "genreName": "Orchestral",
+  "title": "Lord of the Land",
+  "artist": "Kevin MacLeod",
+  "seconds": 187,
+  "file": "/music/orchestral/lord-of-the-land.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "teller-of-the-tales",
+  "genre": "orchestral",
+  "genreName": "Orchestral",
+  "title": "Teller of the Tales",
+  "artist": "Kevin MacLeod",
+  "seconds": 212,
+  "file": "/music/orchestral/teller-of-the-tales.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "undaunted",
+  "genre": "orchestral",
+  "genreName": "Orchestral",
+  "title": "Undaunted",
+  "artist": "Kevin MacLeod",
+  "seconds": 213,
+  "file": "/music/orchestral/undaunted.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "pixelland",
+  "genre": "chiptune",
+  "genreName": "Chiptune",
+  "title": "Pixelland",
+  "artist": "Kevin MacLeod",
+  "seconds": 234,
+  "file": "/music/chiptune/pixelland.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "bit-shift",
+  "genre": "chiptune",
+  "genreName": "Chiptune",
+  "title": "Bit Shift",
+  "artist": "Kevin MacLeod",
+  "seconds": 192,
+  "file": "/music/chiptune/bit-shift.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "8bit-dungeon-level",
+  "genre": "chiptune",
+  "genreName": "Chiptune",
+  "title": "8bit Dungeon Level",
+  "artist": "Kevin MacLeod",
+  "seconds": 217,
+  "file": "/music/chiptune/8bit-dungeon-level.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "canon-in-d-for-8-bit-synths",
+  "genre": "chiptune",
+  "genreName": "Chiptune",
+  "title": "Canon In D For 8 Bit Synths",
+  "artist": "Kevin MacLeod",
+  "seconds": 195,
+  "file": "/music/chiptune/canon-in-d-for-8-bit-synths.mp3",
+  "licence": "CC BY 4.0"
+ },
+ {
+  "id": "chiptune-adventures-stage-1",
+  "genre": "chiptune",
+  "genreName": "Chiptune",
+  "title": "Chiptune Adventures: Stage 1",
+  "artist": "Juhani Junkala",
+  "seconds": 41,
+  "file": "/music/chiptune/chiptune-adventures-stage-1.mp3",
+  "licence": "CC0 1.0"
+ }
+]

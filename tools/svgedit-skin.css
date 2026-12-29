@@ -1,0 +1,25 @@
+/* sayer.pages.dev over svg-path-editor: true black, system font, one white
+   accent, fills not outlines, no grey text. Its own theme is untouched beneath. */
+html, body, .mat-app-background { background: #000 !important; color: #f5f5f7 !important; }
+body, .mat-typography, .mdc-button, .mat-mdc-button, input, select, textarea, .mat-mdc-tooltip {
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, system-ui, sans-serif !important; }
+.left-column { background: #0e0e10 !important; }
+.left-column .title { background: transparent !important; color: #f5f5f7 !important; font-weight: 600; letter-spacing: .02em; }
+.footer { display: none !important; }
+.mat-mdc-button, .mat-flat-button, .mat-mdc-unelevated-button, .mdc-fab, .mat-mdc-fab, .mat-mdc-mini-fab,
+.left-column-close, .mat-mdc-icon-button { box-shadow: none !important; }
+.mat-mdc-unelevated-button:not(:disabled), .mat-flat-button, .mdc-fab, .mat-mdc-mini-fab, .left-column-close {
+  background-color: rgba(255,255,255,.09) !important; color: #f5f5f7 !important; }
+.mat-mdc-menu-trigger.mat-mdc-mini-fab, .mat-mdc-fab.mat-primary, .mat-mdc-mini-fab.mat-primary {
+  background-color: #f5f5f7 !important; color: #000 !important; }
+.mdc-checkbox__background { border-color: rgba(255,255,255,.55) !important; }
+.mdc-checkbox__native-control:checked ~ .mdc-checkbox__background { background-color: #f5f5f7 !important; border-color: #f5f5f7 !important; }
+.mdc-checkbox__checkmark { color: #000 !important; }
+.panel-info, .mdc-floating-label, .mat-mdc-form-field-label, label, .mat-mdc-floating-label { color: #ededf0 !important; }
+.type-token { color: #fff !important; }
+.mdc-text-field--filled:not(.mdc-text-field--disabled) { background-color: rgba(255,255,255,.07) !important; }
+.mdc-line-ripple::before, .mdc-line-ripple::after { border-bottom-color: transparent !important; }
+.mat-mdc-menu-panel, .mat-mdc-select-panel { background: #0a0a0b !important; }
+.drawings svg { background: #000 !important; }
+button.mdc-fab.mdc-fab--mini:not(.mat-mdc-menu-trigger) { background-color: #1c1c1f !important; color: #f5f5f7 !important; --mdc-fab-container-color: #1c1c1f; --mat-mdc-fab-color: #f5f5f7; }
+button.mdc-fab.mdc-fab--mini:not(.mat-mdc-menu-trigger) .mat-icon, button.mdc-fab.mdc-fab--mini:not(.mat-mdc-menu-trigger) img { filter: none; color: #f5f5f7 !important; }

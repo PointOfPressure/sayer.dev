@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- The page tools/os-wire.mjs boots each machine in, and nothing else.
+     Deliberately not /games/os.html: what is being measured is what v86
+     pulls for one machine, and a real page would add its own requests to
+     the count. The screen container is visible because the harness takes a
+     picture of it afterwards, which is the only way to tell a machine that
+     booted from one that downloaded the same bytes and hung. -->
+<meta charset="utf-8">
+<title>wire probe</title>
+<div id="screen_container">
+  <div style="white-space:pre;font:14px monospace;line-height:14px"></div>
+  <canvas></canvas>
+</div>
+<script src="/os/v86/libv86.js"></script>
+<script>
+window.probe = { started: 0, booted: false, error: null };
+window.boot = async function (opts) {
+  const o = Object.assign({}, opts, {
+    wasm_path: "/os/v86/v86.wasm",
+    screen_container: document.getElementById("screen_container"),
+    autostart: true,
+    disable_speaker: true
+  });
+  const fix = u => (u && u.url ? { ...u, url: "/os/" + u.url } : u);
+  for (const k of ["hda", "hdb", "fda", "cdrom", "bios", "vga_bios", "multiboot", "bzimage", "initrd"]) {
+    if (o[k]) { o[k] = fix(o[k]); }
+  }
+  if (o.state) { o.initial_state = { url: "/os/" + o.state }; delete o.state; }
+  /* a state too big for one file arrives as pieces and is put back together
+     here, which is the same thing the real page would have to do */
+  if (o.stateParts) {
+    const pieces = await Promise.all(o.stateParts.map(p => fetch("/os/" + p).then(r => r.arrayBuffer())));
+    const all = new Uint8Array(o.stateBytes);
+    let at = 0;
+    for (const p of pieces) { all.set(new Uint8Array(p), at); at += p.byteLength; }
+    o.initial_state = { buffer: all.buffer };
+    delete o.stateParts; delete o.stateBytes;
+  }
+  window.probe.started = Date.now();
+  try {
+    window.emu = new V86(o);
+    window.emu.add_listener("emulator-ready", () => { window.probe.booted = true; });
+  } catch (e) { window.probe.error = String(e); }
+};
+</script>

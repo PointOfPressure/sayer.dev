@@ -1,0 +1,1345 @@
+<!--
+title: Pendulum · sayer
+desc: Double and triple pendulums, plus a chaos fan of hundreds.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Double pendulum</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" tabindex="0"
+              aria-label="The pendulum. Drag a bob and let go to swing it. Tap elsewhere to pause. R restarts, C clears the trace."></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="playBtn" type="button">Pause</button>
+      <button class="btn" id="restartBtn" type="button">Restart</button>
+      <button class="btn" id="fanBtn" type="button" aria-pressed="false">Chaos fan</button>
+      <button class="btn" id="clearBtn" type="button">Clear trace</button>
+      <button class="btn" id="pngBtn" type="button">Save image</button>
+
+      <div class="pd-seg" role="group" aria-label="How many arms" id="arms">
+        <button type="button" data-n="2" class="on">Two arms</button>
+        <button type="button" data-n="3">Three arms</button>
+      </div>
+
+      <div class="pd-row" id="presets"></div>
+
+      <div class="pd-panel">
+        <span class="pd-h">The arms</span>
+        <div class="pd-grid" id="armKnobs"></div>
+        <div class="pd-grid" id="worldKnobs"></div>
+        <div id="setup"></div>
+        <p class="pd-cap" id="physNote" hidden></p>
+      </div>
+
+      <details class="pd-more" id="more">
+        <summary>Trace and fan<span class="pd-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="pd-more-in">
+          <div class="pd-sec">
+            <span class="pd-h">The trace</span>
+            <div class="pd-grid" id="traceKnobs"></div>
+            <label class="pd-check"><input type="checkbox" id="keep"> Keep the whole drawing</label>
+          </div>
+          <div class="pd-sec">
+            <span class="pd-h">The fan</span>
+            <div class="pd-grid" id="fanKnobs"></div>
+            <label class="pd-sel">How many
+              <select id="fanSize">
+                <option value="-1">Automatic</option>
+                <option value="24">24</option>
+                <option value="64">64</option>
+                <option value="160">160</option>
+                <option value="350">350</option>
+                <option value="500">500</option>
+                <option value="700">700</option>
+                <option value="1000">1000</option>
+              </select>
+            </label>
+            <p class="pd-cap" id="fanNote">Copies start within the spread of each other. The corner panel plots how far apart their tips are, on a log scale.</p>
+          </div>
+        </div>
+      </details>
+
+      <p class="pd-note" id="note" hidden></p>
+    </div>
+    <div class="g-keys">Drag a bob and let go to throw it &middot; tap elsewhere to pause or resume &middot; <kbd>R</kbd> restarts from the last release, <kbd>C</kbd> clears the trace &middot; <kbd>F</kbd> fullscreen</div>
+
+<style>
+  /* A pendulum is a circle of reach around one point, so the picture is
+     three by two on a desktop with the plot in the room down one side, and
+     square on a phone where the width is the only size there is. The width
+     cap keeps the whole circle above the fold on a short window; a swing that
+     leaves the screen at the bottom is a swing you cannot see. */
+  .g-stage { box-shadow: inset 0 1px 0 var(--mat-lip);
+             --stage-w: min(1120px, calc((100vh - 300px) * 1.5)); }
+  .g-stage canvas { aspect-ratio: 3 / 2; touch-action: none; cursor: grab;
+                    background-color: #000; }
+  .g-stage canvas.pd-hold { cursor: grabbing; }
+  @media (max-width: 640px) {
+    .g-stage canvas { aspect-ratio: 1 / 1; }
+    /* the turned fullscreen frame is landscape, so the picture goes back to
+       its desktop shape there rather than sitting square in a wide box */
+    .g-stage.g-full canvas { aspect-ratio: 3 / 2; }
+  }
+
+  .pd-seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 3px;
+            border-radius: 999px; row-gap: 3px;
+            background-color: var(--mat); border: 1px solid var(--mat-edge); }
+  .pd-seg button { border: none; background: none; color: var(--text-3); cursor: pointer;
+                   font: inherit; font-size: 13.5px; padding: 8px 16px; border-radius: 999px;
+                   transition: color .2s var(--ease), background-color .2s var(--ease); }
+  .pd-seg button.on { color: #000; background-color: #f5f5f7; }
+  .pd-seg button:not(.on):hover { color: var(--text); }
+
+  .pd-sel { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); }
+  .pd-sel select { padding: 10px 34px 10px 13px; font-size: 13.5px; border-radius: var(--r-sm); }
+  .pd-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; }
+  .pd-grid { width: 100%; display: grid; gap: 12px 24px; min-width: 0;
+             grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); }
+  .pd-s { display: grid; gap: 1px; min-width: 0; max-width: 460px; }
+  .pd-l { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+          font-size: 12px; color: var(--text-2); }
+  .pd-v { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .btn.pd-mini { padding: 9px 16px; font-size: 13px; }
+  /* the chosen preset and a switched-on fan borrow the primary button's
+     solid, so what is running is readable without a second row of state */
+  .btn.pd-on, .btn[aria-pressed="true"] { background-color: #f5f5f7; color: #000; border-color: transparent; box-shadow: none; }
+  .btn.pd-on:hover, .btn[aria-pressed="true"]:hover { background-color: #ffffff; border-color: transparent; }
+  .pd-note { width: 100%; margin: 4px 0 0; font-size: 13px; color: var(--text-3); line-height: 1.6; }
+  .pd-check { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+
+  .pd-panel { width: 100%; min-width: 0; border-radius: var(--r-lg); padding: 18px;
+              background-color: var(--mat); border: 1px solid var(--mat-edge);
+              box-shadow: inset 0 1px 0 var(--mat-lip);
+              display: grid; gap: 12px; }
+  .pd-h { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .pd-cap { margin: 0; font-size: 12.5px; color: var(--text-3); line-height: 1.7; max-width: 68ch; }
+  #setup .t-out { font-size: 12.5px; padding: 11px 13px; }
+
+  .pd-more { width: 100%; margin-top: 2px; min-width: 0; }
+  .pd-more summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+                     list-style: none; padding: 10px 2px; font-size: 13px; color: var(--text-2);
+                     transition: color .22s var(--ease); }
+  .pd-more summary::-webkit-details-marker { display: none; }
+  .pd-more summary:hover { color: var(--text); }
+  .pd-chev { font-size: 10px; transition: transform .22s var(--ease); }
+  .pd-more[open] .pd-chev { transform: rotate(180deg); }
+  .pd-more-in { display: grid; gap: 20px; padding: 4px 0 6px; min-width: 0; }
+  .pd-sec { display: grid; gap: 9px; min-width: 0; }
+
+  /* [hidden] is one attribute selector and loses to any rule that sets
+     display, which .g-stat does; the fan's two readouts come and go */
+  .g-stat[hidden], .pd-s[hidden] { display: none; }
+</style>
+
+<script>
+/* Two rods, or three, on hinges. Nothing here is random: the same numbers in
+   give the same swing out, every time, to the last digit. And still, two of
+   them started a millionth of a degree apart are doing different things
+   within a few seconds. This page is that fact drawn.
+
+   The physics is the general chain. For n point masses on n massless rods,
+   with theta_i the angle of rod i from straight down and M_ij the mass
+   hanging from the lower of the two joints i and j, the Lagrangian gives
+
+       sum_j M_ij l_i l_j cos(theta_i - theta_j) theta_j''
+     + sum_j M_ij l_i l_j sin(theta_i - theta_j) theta_j'^2
+     + M_ii g l_i sin(theta_i) = 0
+
+   for each i, which is a small symmetric positive definite system A a = b
+   for the angular accelerations. It is solved by elimination every time the
+   derivative is asked for, and the two arm case is written out by hand
+   because the fan asks for that derivative a few hundred thousand times a
+   second. Integration is fourth order Runge-Kutta at a fixed step of 1/960 s,
+   sixteen of them to a frame at sixty hertz. That step was chosen by
+   measuring: over a minute of a high release the energy of a double moves by
+   about one part in a hundred million and a triple by a few parts in ten
+   million, which is below anything the page could show, so nothing fancier
+   than RK4 was needed. The energy and its drift since the last release are
+   in the stats, and the same number in words under the sliders, so the claim
+   can be checked rather than taken. */
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("c");
+  var ctx = cv.getContext("2d");
+  var noteEl = document.getElementById("note");
+  var statsHost = document.getElementById("stats");
+  var setArmsStat = Shell.stat(statsHost, "Arms");
+  var setEnergyStat = Shell.stat(statsHost, "Energy");
+  var setDriftStat = Shell.stat(statsHost, "Drift");
+  var setFanStat = Shell.stat(statsHost, "Fan");
+  var fanStatEl = statsHost.lastElementChild;
+  var setSpreadStat = Shell.stat(statsHost, "Spread");
+  var spreadStatEl = statsHost.lastElementChild;
+  var setFpsStat = Shell.stat(statsHost, "FPS");
+  fanStatEl.hidden = true; spreadStatEl.hidden = true;
+
+  var coarse = !!(window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
+  var DEG = Math.PI / 180;
+  var SUB = 16;               /* physics steps per sixtieth of a second */
+  var H = 1 / 960;            /* the fixed step, in seconds */
+  var MAXFAN = 1000;
+
+  /* ---------------- the chain ----------------
+     One System holds the parameters and the scratch space, and any number of
+     states run through it: the fan is a few hundred states sharing one
+     System. A state is [theta_0..theta_n-1, omega_0..omega_n-1]. */
+  function System(n) {
+    this.n = n;
+    this.m = new Float64Array(n); this.l = new Float64Array(n);
+    this.cm = new Float64Array(n);
+    this.mm = new Float64Array(n * n);
+    this.g = 9.81; this.damp = 0;
+    this.c = new Float64Array(n); this.s = new Float64Array(n);
+    this.A = new Float64Array(n * n); this.b = new Float64Array(n);
+    this.k1 = new Float64Array(2 * n); this.k2 = new Float64Array(2 * n);
+    this.k3 = new Float64Array(2 * n); this.k4 = new Float64Array(2 * n);
+    this.tmp = new Float64Array(2 * n);
+    for (var i = 0; i < n; i++) { this.m[i] = 1; this.l[i] = 1; }
+    this.refresh();
+  }
+  /* cm[i] is everything hanging from joint i, and mm[i][j] the product that
+     multiplies every cosine and sine in the equations; both change only when
+     a slider does */
+  System.prototype.refresh = function () {
+    var n = this.n, acc = 0, i, j;
+    for (i = n - 1; i >= 0; i--) { acc += this.m[i]; this.cm[i] = acc; }
+    for (i = 0; i < n; i++) {
+      for (j = 0; j < n; j++) { this.mm[i * n + j] = this.cm[i > j ? i : j] * this.l[i] * this.l[j]; }
+    }
+    var L = 0, Er = 0;
+    for (i = 0; i < n; i++) { L += this.l[i]; Er += this.cm[i] * this.l[i]; }
+    this.L = L;
+    this.rest = -this.g * Er;     /* energy hanging straight down at rest */
+    this.range = 2 * this.g * Er; /* from hanging to balanced upright */
+  };
+  System.prototype.deriv = function (y, out) {
+    var n = this.n, mm = this.mm, cm = this.cm, l = this.l, g = this.g;
+    if (n === 2) {
+      var c0 = Math.cos(y[0]), s0 = Math.sin(y[0]), c1 = Math.cos(y[1]), s1 = Math.sin(y[1]);
+      var w0 = y[2], w1 = y[3];
+      var c01 = c0 * c1 + s0 * s1, s01 = s0 * c1 - c0 * s1;
+      var a00 = mm[0], a01 = mm[1] * c01, a11 = mm[3];
+      var b0 = -mm[1] * s01 * w1 * w1 - cm[0] * g * l[0] * s0;
+      var b1 = mm[1] * s01 * w0 * w0 - cm[1] * g * l[1] * s1;
+      if (this.damp > 0) { b0 -= this.damp * a00 * w0; b1 -= this.damp * a11 * w1; }
+      var det = a00 * a11 - a01 * a01;
+      out[0] = w0; out[1] = w1;
+      out[2] = (b0 * a11 - a01 * b1) / det;
+      out[3] = (a00 * b1 - a01 * b0) / det;
+      return;
+    }
+    var c = this.c, s = this.s, A = this.A, b = this.b, i, j, k;
+    for (i = 0; i < n; i++) { c[i] = Math.cos(y[i]); s[i] = Math.sin(y[i]); }
+    for (i = 0; i < n; i++) {
+      var oi = y[n + i], bi = -cm[i] * g * l[i] * s[i], ci = c[i], si = s[i];
+      for (j = 0; j < n; j++) {
+        var m2 = mm[i * n + j], oj = y[n + j];
+        A[i * n + j] = m2 * (ci * c[j] + si * s[j]);
+        bi -= m2 * (si * c[j] - ci * s[j]) * oj * oj;
+      }
+      if (this.damp > 0) { bi -= this.damp * mm[i * n + i] * oi; }
+      b[i] = bi;
+      out[i] = oi;
+    }
+    /* elimination without pivoting: the matrix is a kinetic energy, so it is
+       symmetric positive definite and the pivots are never small */
+    for (k = 0; k < n; k++) {
+      var p = A[k * n + k];
+      for (i = k + 1; i < n; i++) {
+        var f = A[i * n + k] / p;
+        for (j = k; j < n; j++) { A[i * n + j] -= f * A[k * n + j]; }
+        b[i] -= f * b[k];
+      }
+    }
+    for (i = n - 1; i >= 0; i--) {
+      var v = b[i];
+      for (j = i + 1; j < n; j++) { v -= A[i * n + j] * out[n + j]; }
+      out[n + i] = v / A[i * n + i];
+    }
+  };
+  System.prototype.rk4 = function (y, h) {
+    var n2 = 2 * this.n, k1 = this.k1, k2 = this.k2, k3 = this.k3, k4 = this.k4, t = this.tmp, i;
+    this.deriv(y, k1);
+    for (i = 0; i < n2; i++) { t[i] = y[i] + 0.5 * h * k1[i]; }
+    this.deriv(t, k2);
+    for (i = 0; i < n2; i++) { t[i] = y[i] + 0.5 * h * k2[i]; }
+    this.deriv(t, k3);
+    for (i = 0; i < n2; i++) { t[i] = y[i] + h * k3[i]; }
+    this.deriv(t, k4);
+    for (i = 0; i < n2; i++) { y[i] += h / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]); }
+  };
+  System.prototype.energy = function (y) {
+    var n = this.n, c = this.c, s = this.s, cm = this.cm, l = this.l, mm = this.mm, T = 0, V = 0, i, j;
+    for (i = 0; i < n; i++) { c[i] = Math.cos(y[i]); s[i] = Math.sin(y[i]); }
+    for (i = 0; i < n; i++) {
+      V -= this.g * cm[i] * l[i] * c[i];
+      for (j = 0; j < n; j++) {
+        T += 0.5 * mm[i * n + j] * (c[i] * c[j] + s[i] * s[j]) * y[n + i] * y[n + j];
+      }
+    }
+    return T + V;
+  };
+  /* the tip of the last arm, in metres from the pivot, y downward */
+  System.prototype.tip = function (y, out) {
+    var x = 0, yy = 0;
+    for (var i = 0; i < this.n; i++) { x += this.l[i] * Math.sin(y[i]); yy += this.l[i] * Math.cos(y[i]); }
+    out[0] = x; out[1] = yy;
+  };
+
+  /* ---------------- state ---------------- */
+  var n = 2;
+  var sys = new System(n);
+  var Y = new Float64Array(2 * n);       /* the one you can grab */
+  var F = [];                            /* the fan, states beside it */
+  var fanOn = false, fanN = 0;
+  var spread = 1e-5;                     /* radians, end to end across the fan */
+  var paused = false;
+  var E0 = 0, simT = 0, fanT = 0;
+  var start = null;                      /* what Restart goes back to */
+  var activePreset = -1;
+  var halfLife = 2.5, keep = false;
+
+  var PRESETS = [
+    { id: "classic", name: "Classic double", n: 2, th: [135 * DEG, 135 * DEG], l: [1, 1], m: [1, 1] },
+    { id: "alive", name: "Triple, alive", n: 3, th: [160 * DEG, 140 * DEG, 100 * DEG], l: [1, 0.7, 0.5], m: [1.2, 0.5, 0.25] },
+    { id: "rocks", name: "Just rocks", n: 2, th: [22 * DEG, 40 * DEG], l: [1, 0.7], m: [1, 0.6] },
+    { id: "fan", name: "Chaos fan", n: 2, th: [120 * DEG, 130 * DEG], l: [1, 1], m: [1, 1], fan: true, spread: 1e-5 },
+    /* balanced on end, to one part in a billion. That is enough: the upright
+       is unstable, the error doubles every tenth of a second or so, and three
+       seconds later the whole stack comes down */
+    { id: "hold", name: "Hold it up", n: 3, th: [Math.PI - 1e-9, Math.PI - 1e-9, Math.PI - 1e-9], l: [1, 0.8, 0.6], m: [1, 0.8, 0.6] }
+  ];
+
+  function wrapPi(a) { return a - 2 * Math.PI * Math.round(a / (2 * Math.PI)); }
+  function fmtNum(v, d) { return (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toFixed(d); }
+  function fmtLen(m) {
+    if (!(m > 0)) { return "0"; }
+    if (m >= 1) { return fmtNum(m, 2) + " m"; }
+    if (m >= 0.01) { return fmtNum(m * 100, 1) + " cm"; }
+    if (m >= 1e-3) { return fmtNum(m * 1e3, 2) + " mm"; }
+    if (m >= 1e-6) { return fmtNum(m * 1e6, m >= 1e-5 ? 1 : 2) + " µm"; }
+    return fmtNum(m * 1e9, 1) + " nm";
+  }
+  function fmtDrift(x) {
+    var a = Math.abs(x);
+    if (a === 0) { return "0"; }
+    if (a >= 1e-3) { return fmtNum(x * 100, 2) + "%"; }
+    return x.toExponential(1);
+  }
+  function fmtDeg(rad) {
+    var d = rad / DEG;
+    if (d >= 1) { return fmtNum(d, 2) + "°"; }
+    return d.toPrecision(2) + "°";
+  }
+
+  /* ---------------- the picture ----------------
+     Screen space is CSS pixels with the pivot at the centre and S pixels to
+     the metre, chosen so the full reach of the chain fits the shorter side.
+     The trace lives on its own canvas at up to twice that, so the on screen
+     copy is downsampled and the saved one is not. */
+  var W = 900, H_ = 600, dpr = 1, S = 100, needFit = true;
+  var layer = document.createElement("canvas"), lctx = layer.getContext("2d");
+  var LS = 2, traced = false;
+  function fit() {
+    var r = cv.getBoundingClientRect();
+    W = Math.max(64, r.width || 900); H_ = Math.max(64, r.height || 600);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var bw = Math.round(W * dpr), bh = Math.round(H_ * dpr);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    cv.style.setProperty("--ar", (W / H_).toFixed(5));
+    S = 0.94 * Math.min(W, H_) / 2 / sys.L;
+    resizeLayer();
+    needFit = false;
+  }
+  function resizeLayer() {
+    var ls = Math.min(2, Math.sqrt(4.5e6 / (W * H_)));
+    var lw = Math.round(W * ls), lh = Math.round(H_ * ls);
+    if (layer.width === lw && layer.height === lh) { return; }
+    var old = null;
+    if (traced && layer.width > 0) {
+      old = document.createElement("canvas");
+      old.width = layer.width; old.height = layer.height;
+      old.getContext("2d").drawImage(layer, 0, 0);
+    }
+    layer.width = lw; layer.height = lh; LS = ls;
+    lctx.fillStyle = "#000"; lctx.fillRect(0, 0, lw, lh);
+    if (old) { lctx.drawImage(old, 0, 0, lw, lh); }
+  }
+  function clearTrace() {
+    lctx.globalCompositeOperation = "source-over";
+    lctx.fillStyle = "#000"; lctx.fillRect(0, 0, layer.width, layer.height);
+    traced = false;
+    for (var i = 0; i <= MAXFAN; i++) { tipOk[i] = 0; pathN[i] = 0; }
+  }
+
+  /* where each tip went this frame, so the trace is drawn per step and not
+     as one straight line per frame; index 0 is the lead, then the fan */
+  var PTS = 2 * SUB + 2, drain = 0;
+  var path = new Float32Array((MAXFAN + 1) * PTS * 2);
+  var pathN = new Uint16Array(MAXFAN + 1);
+  var lastTip = new Float32Array((MAXFAN + 1) * 2);
+  var tipOk = new Uint8Array(MAXFAN + 1);
+  var tipTmp = new Float64Array(2);
+  function recordTip(idx, y) {
+    var k = pathN[idx];
+    if (k >= PTS) { return; }
+    sys.tip(y, tipTmp);
+    var o = (idx * PTS + k) * 2;
+    path[o] = tipTmp[0]; path[o + 1] = tipTmp[1];
+    pathN[idx] = k + 1;
+  }
+  function forgetPaths() {
+    for (var i = 0; i <= fanN; i++) { pathN[i] = 0; tipOk[i] = 0; }
+  }
+
+  var fanColour = [];
+  function rampColours() {
+    fanColour = [];
+    for (var k = 0; k < fanN; k++) {
+      var hue = fanN > 1 ? 300 * k / (fanN - 1) : 0;
+      fanColour.push("hsl(" + hue.toFixed(1) + ",92%,60%)");
+    }
+  }
+
+  /* ---------------- the fan ----------------
+     Every copy is the lead plus a tiny offset on every angle, evenly spaced
+     across the spread, so the lead sits in the middle of its own fan. */
+  function buildFan(N) {
+    fanN = Math.max(0, Math.min(MAXFAN, N | 0));
+    F = [];
+    for (var k = 0; k < fanN; k++) { F.push(new Float64Array(2 * n)); }
+    rampColours();
+    seedFan();
+  }
+  function seedFan() {
+    for (var k = 0; k < fanN; k++) {
+      var d = fanN > 1 ? spread * (k / (fanN - 1) - 0.5) : 0;
+      var y = F[k];
+      for (var i = 0; i < n; i++) { y[i] = Y[i] + d; y[n + i] = Y[n + i]; }
+    }
+    fanT = 0;
+    divN = 0; divRate = 0; divNow = 0;
+    forgetPaths();
+  }
+  /* fewer copies keep a spread that has already grown; more can only start
+     again, since a copy invented between two that have parted is not one
+     that started a whisker away */
+  function resizeFan(N) {
+    N = Math.max(0, Math.min(MAXFAN, N | 0));
+    if (N === fanN) { return; }
+    if (N < fanN && fanN > 1) {
+      var keepF = [];
+      for (var k = 0; k < N; k++) { keepF.push(F[Math.round(k * (fanN - 1) / Math.max(1, N - 1))]); }
+      F = keepF; fanN = N; rampColours(); forgetPaths();
+      return;
+    }
+    buildFan(N);
+  }
+
+  /* the spread of the tips, root mean square distance from their mean, kept
+     as a series since the fan began for the plot in the corner */
+  var divT = new Float32Array(4096), divV = new Float32Array(4096), divN = 0, divEvery = 1, divTick = 0;
+  var divNow = 0, divRate = 0;
+  var divLog = [];
+  function measureFan() {
+    if (fanN < 2) { return; }
+    var mx = 0, my = 0, k, o;
+    for (k = 0; k < fanN; k++) {
+      o = (k + 1) * 2;
+      if (!tipOk[k + 1]) { return; }
+      mx += lastTip[o]; my += lastTip[o + 1];
+    }
+    mx /= fanN; my /= fanN;
+    var v = 0;
+    for (k = 0; k < fanN; k++) {
+      o = (k + 1) * 2;
+      var dx = lastTip[o] - mx, dy = lastTip[o + 1] - my;
+      v += dx * dx + dy * dy;
+    }
+    divNow = Math.sqrt(v / fanN);
+    if (++divTick < divEvery) { return; }
+    divTick = 0;
+    if (divN >= divT.length) {
+      /* the series is thinned rather than truncated: the start is where
+         the flat part is, and that is the half of the story */
+      for (var i = 0; i < divN / 2; i++) { divT[i] = divT[2 * i]; divV[i] = divV[2 * i]; }
+      divN = (divN / 2) | 0; divEvery *= 2;
+    }
+    divT[divN] = fanT; divV[divN] = divNow; divN++;
+    /* the rate: a straight line through the last second of the log of the
+       spread, while it is still growing and not yet the size of the chain */
+    divRate = 0;
+    if (divNow > 1e-7 && divNow < 0.35 * sys.L) {
+      var t0 = fanT - 1, sx = 0, sy = 0, sxx = 0, sxy = 0, cnt = 0;
+      for (var j = divN - 1; j >= 0 && divT[j] >= t0; j--) {
+        if (!(divV[j] > 0)) { continue; }
+        var lx = divT[j], ly = Math.log(divV[j]);
+        sx += lx; sy += ly; sxx += lx * lx; sxy += lx * ly; cnt++;
+      }
+      if (cnt >= 8) {
+        var den = cnt * sxx - sx * sx;
+        if (den > 0) { divRate = (cnt * sxy - sx * sy) / den; }
+      }
+    }
+  }
+
+  /* ---------------- stepping ---------------- */
+  function advance(nSub) {
+    for (var s = 0; s < nSub; s++) {
+      sys.rk4(Y, H);
+      recordTip(0, Y);
+      if (fanOn) {
+        var odd = s & 1;
+        for (var k = 0; k < fanN; k++) {
+          sys.rk4(F[k], H);
+          if (odd) { recordTip(k + 1, F[k]); }
+        }
+      }
+    }
+  }
+
+  /* ---------------- the trace ---------------- */
+  function paintTrace(el) {
+    if (!paused && !keep) {
+      /* fade by a fraction that makes the half life come out in seconds
+         whatever the display's rate. The multiply alone leaves a floor: a
+         value the fade cannot move because the step is under half a unit,
+         which on black reads as a grey ghost of every path ever drawn. Two
+         difference passes with one unit take two off anything at two or
+         more and leave zero and one where they were, so the floor drains
+         away and the black underneath never flickers. Every third frame is
+         plenty: the worst ghost the multiply can leave is under twenty
+         units and is gone inside a second. */
+      var f = 1 - Math.pow(0.5, el / halfLife);
+      lctx.globalCompositeOperation = "source-over";
+      lctx.fillStyle = "rgba(0,0,0," + f.toFixed(4) + ")";
+      lctx.fillRect(0, 0, layer.width, layer.height);
+      if (++drain >= 3) {
+        drain = 0;
+        lctx.globalCompositeOperation = "difference";
+        lctx.fillStyle = "#010101";
+        lctx.fillRect(0, 0, layer.width, layer.height);
+        lctx.fillRect(0, 0, layer.width, layer.height);
+        lctx.globalCompositeOperation = "source-over";
+      }
+    }
+    lctx.lineCap = "round"; lctx.lineJoin = "round";
+    var cx = W / 2 * LS, cy = H_ / 2 * LS, sc = S * LS;
+    var last = fanOn ? fanN : 0;
+    for (var idx = last; idx >= 0; idx--) {
+      var k = pathN[idx];
+      if (!k) { continue; }
+      var o = idx * PTS * 2, lo = idx * 2;
+      lctx.beginPath();
+      if (tipOk[idx]) { lctx.moveTo(cx + lastTip[lo] * sc, cy + lastTip[lo + 1] * sc); }
+      else { lctx.moveTo(cx + path[o] * sc, cy + path[o + 1] * sc); }
+      for (var i = 0; i < k; i++) { lctx.lineTo(cx + path[o + i * 2] * sc, cy + path[o + i * 2 + 1] * sc); }
+      if (idx === 0) {
+        lctx.strokeStyle = fanOn ? "rgba(255,255,255,.55)" : "rgba(255,178,84,.92)";
+        lctx.lineWidth = 1.7 * LS;
+      } else {
+        lctx.strokeStyle = fanColour[idx - 1];
+        lctx.lineWidth = 1.05 * LS;
+      }
+      lctx.stroke();
+      lastTip[lo] = path[o + (k - 1) * 2]; lastTip[lo + 1] = path[o + (k - 1) * 2 + 1];
+      tipOk[idx] = 1;
+      pathN[idx] = 0;
+      traced = true;
+    }
+  }
+
+  /* ---------------- drawing ---------------- */
+  var px = new Float64Array(9), py = new Float64Array(9);
+  function positionsOf(y) {
+    var x = 0, yy = 0;
+    px[0] = 0; py[0] = 0;
+    for (var i = 0; i < n; i++) {
+      x += sys.l[i] * Math.sin(y[i]); yy += sys.l[i] * Math.cos(y[i]);
+      px[i + 1] = x; py[i + 1] = yy;
+    }
+  }
+  function bobR(i, scale) { return scale * Math.min(W, H_) * (0.007 + 0.012 * Math.cbrt(sys.m[i])); }
+  function drawChain(c, y, cx, cy, sc, scale, lead) {
+    positionsOf(y);
+    var i;
+    c.lineCap = "round"; c.lineJoin = "round";
+    c.beginPath();
+    c.moveTo(cx, cy);
+    for (i = 1; i <= n; i++) { c.lineTo(cx + px[i] * sc, cy + py[i] * sc); }
+    c.strokeStyle = lead ? "rgba(236,238,244,.82)" : "rgba(236,238,244,.5)";
+    c.lineWidth = (lead ? 2.4 : 1.6) * scale;
+    c.stroke();
+    for (i = 0; i < n; i++) {
+      var r = bobR(i, scale), bx = cx + px[i + 1] * sc, by = cy + py[i + 1] * sc;
+      c.beginPath(); c.arc(bx, by, r, 0, Math.PI * 2);
+      c.fillStyle = (hold && grabbed === i + 1) ? "#ffd27a" : "#f5f5f7";
+      c.fill();
+      c.lineWidth = 1.5 * scale; c.strokeStyle = "rgba(0,0,0,.55)"; c.stroke();
+    }
+    /* the pivot: a ring, the one thing that never moves */
+    c.beginPath(); c.arc(cx, cy, 4.2 * scale, 0, Math.PI * 2);
+    c.fillStyle = "#000"; c.fill();
+    c.lineWidth = 1.6 * scale; c.strokeStyle = "rgba(236,238,244,.8)"; c.stroke();
+  }
+  function drawFan(c, cx, cy, sc, scale) {
+    c.lineCap = "round";
+    c.lineWidth = 1 * scale;
+    for (var k = 0; k < fanN; k++) {
+      positionsOf(F[k]);
+      c.beginPath();
+      c.moveTo(cx, cy);
+      for (var i = 1; i <= n; i++) { c.lineTo(cx + px[i] * sc, cy + py[i] * sc); }
+      c.strokeStyle = fanColour[k];
+      c.globalAlpha = 0.28;
+      c.stroke();
+      c.globalAlpha = 1;
+      c.beginPath(); c.arc(cx + px[n] * sc, cy + py[n] * sc, 2.4 * scale, 0, Math.PI * 2);
+      c.fillStyle = fanColour[k]; c.fill();
+    }
+  }
+  function drawInset(c) {
+    var pw = Math.max(150, Math.min(300, W * 0.3)), ph = Math.max(96, Math.min(150, pw * 0.5));
+    var x0 = 12, y0 = H_ - ph - 12;
+    c.fillStyle = "rgba(0,0,0,.5)";
+    c.strokeStyle = "rgba(255,255,255,.12)"; c.lineWidth = 1;
+    roundRect(c, x0, y0, pw, ph, 9); c.fill(); c.stroke();
+    /* eight decades tall, 100 nanometres to ten metres, gridded every one */
+    c.font = "9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    c.textBaseline = "middle";
+    var head = "tips " + fmtLen(divNow) + " apart";
+    var rt = divRate > 0.2 ? "doubling every " + fmtNum(Math.LN2 / divRate, 2) + " s" : fmtNum(fanT, 1) + " s";
+    /* the two readings share a line where the panel is wide enough for
+       both, and stack where a phone's panel is not */
+    var twoLines = c.measureText(head).width + c.measureText(rt).width + 26 > pw;
+    var lo = -7, hi = 1, padL = 8, padR = 8, padT = twoLines ? 34 : 22, padB = 14;
+    var gx = x0 + padL, gw = pw - padL - padR, gy = y0 + padT, gh = ph - padT - padB;
+    var tEnd = Math.max(8, fanT);
+    for (var d = lo; d <= hi; d++) {
+      var yy = gy + gh * (1 - (d - lo) / (hi - lo));
+      c.strokeStyle = (d === -6 || d === -3 || d === 0) ? "rgba(255,255,255,.2)" : "rgba(255,255,255,.07)";
+      c.beginPath(); c.moveTo(gx, yy); c.lineTo(gx + gw, yy); c.stroke();
+      if (d === -6 || d === -3 || d === 0) {
+        c.fillStyle = "#f5f5f7"; c.textAlign = "right";
+        c.fillText(d === -6 ? "1 µm" : d === -3 ? "1 mm" : "1 m", gx + gw - 2, yy - 6);
+      }
+    }
+    if (divN > 1) {
+      c.beginPath();
+      for (var i = 0; i < divN; i++) {
+        var v = divV[i] > 0 ? Math.log(divV[i]) / Math.LN10 : lo;
+        var xx = gx + gw * divT[i] / tEnd;
+        var yv = gy + gh * (1 - Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
+        if (i === 0) { c.moveTo(xx, yv); } else { c.lineTo(xx, yv); }
+      }
+      c.strokeStyle = "#ffffff"; c.lineWidth = 1.5; c.stroke();
+    }
+    c.textAlign = "left"; c.fillStyle = "#f5f5f7";
+    c.fillText(head, x0 + 9, y0 + 10);
+    c.fillStyle = "#f5f5f7";
+    if (twoLines) { c.fillText(rt, x0 + 9, y0 + 22); }
+    else { c.textAlign = "right"; c.fillText(rt, x0 + pw - 9, y0 + 10); }
+    c.textAlign = "left"; c.fillStyle = "#f5f5f7";
+    c.fillText("0 s", gx, y0 + ph - 7);
+    c.textAlign = "right";
+    c.fillText(fmtNum(tEnd, 0) + " s", gx + gw, y0 + ph - 7);
+  }
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.arcTo(x + w, y, x + w, y + r, r);
+    c.lineTo(x + w, y + h - r); c.arcTo(x + w, y + h, x + w - r, y + h, r);
+    c.lineTo(x + r, y + h); c.arcTo(x, y + h, x, y + h - r, r);
+    c.lineTo(x, y + r); c.arcTo(x, y, x + r, y, r);
+    c.closePath();
+  }
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    /* the trace layer is opaque and black where nothing has been drawn, so
+       it is the background as well as the trace: one copy, no fill */
+    ctx.drawImage(layer, 0, 0, W, H_);
+    var cx = W / 2, cy = H_ / 2;
+    if (fanOn && !hold) { drawFan(ctx, cx, cy, S, 1); }
+    drawChain(ctx, Y, cx, cy, S, 1, true);
+    if (fanOn) { drawInset(ctx); }
+    if (paused && !hold) {
+      ctx.font = "12px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      var label = coarse ? "Paused, tap to go on" : "Paused, click to go on";
+      var tw = ctx.measureText(label).width + 22;
+      ctx.fillStyle = "rgba(0,0,0,.5)";
+      roundRect(ctx, 12, 12, tw, 28, 14); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.8)";
+      ctx.fillText(label, 23, 26);
+    }
+  }
+
+  /* ---------------- grabbing ----------------
+     Pick a bob up and the chain follows it: the bobs between it and the
+     pivot are placed by a few passes of the reach-and-retract solver, the
+     ones past it trail along like a rope. The whole chain is kinematic while
+     it is held and the equations wait. Letting go hands the swing the
+     angular rate the finger was giving each arm, read off the last few frames
+     and smoothed over about thirty milliseconds, which is what makes a flick
+     come out as a flick and a held still release come out as a drop. */
+  var hold = false, grabbed = 0, tgtX = 0, tgtY = 0, lastMoveT = 0;
+  var relOm = new Float64Array(8);
+  /* the last sixteen frames of angles while held, for the release: a line
+     through ninety milliseconds of them is the rate the hand was giving each
+     arm, and it is not thrown by one frame that happened to see no event */
+  var HIST = 16, histT = new Float64Array(HIST), histTh = new Float64Array(HIST * 8), histN = 0, histI = 0;
+  var ox = new Float64Array(9), oy = new Float64Array(9);
+  function unit(dx, dy, out) {
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 1e-9) { out[0] = 0; out[1] = 1; return; }
+    out[0] = dx / d; out[1] = dy / d;
+  }
+  var u = new Float64Array(2);
+  function solveHold(el) {
+    var k = grabbed, i, it;
+    positionsOf(Y);
+    for (i = 0; i <= n; i++) { ox[i] = px[i]; oy[i] = py[i]; }
+    var reach = 0;
+    for (i = 0; i < k; i++) { reach += sys.l[i]; }
+    var tx = tgtX, ty = tgtY, d = Math.sqrt(tx * tx + ty * ty);
+    if (d > reach) { tx *= reach / d; ty *= reach / d; }
+    for (it = 0; it < 6; it++) {
+      px[k] = tx; py[k] = ty;
+      for (i = k - 1; i >= 1; i--) {
+        unit(px[i] - px[i + 1], py[i] - py[i + 1], u);
+        px[i] = px[i + 1] + sys.l[i] * u[0]; py[i] = py[i + 1] + sys.l[i] * u[1];
+      }
+      px[0] = 0; py[0] = 0;
+      for (i = 1; i <= k; i++) {
+        unit(px[i] - px[i - 1], py[i] - py[i - 1], u);
+        px[i] = px[i - 1] + sys.l[i - 1] * u[0]; py[i] = py[i - 1] + sys.l[i - 1] * u[1];
+      }
+    }
+    for (i = k + 1; i <= n; i++) {
+      unit(ox[i] - px[i - 1], oy[i] - py[i - 1], u);
+      px[i] = px[i - 1] + sys.l[i - 1] * u[0]; py[i] = py[i - 1] + sys.l[i - 1] * u[1];
+    }
+    var a = 1 - Math.exp(-el / 0.03);
+    for (i = 0; i < n; i++) {
+      var th = Math.atan2(px[i + 1] - px[i], py[i + 1] - py[i]);
+      var dth = wrapPi(th - Y[i]);
+      Y[i] += dth;
+      relOm[i] += a * (dth / el - relOm[i]);
+      Y[n + i] = 0;
+      histTh[histI * 8 + i] = Y[i];
+    }
+    histT[histI] = performance.now();
+    histI = (histI + 1) % HIST;
+    if (histN < HIST) { histN++; }
+    if (fanOn) {
+      for (var f = 0; f < fanN; f++) { F[f].set(Y); }
+    }
+    recordTip(0, Y);
+  }
+  function pointerWorld(e) {
+    var r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left - W / 2) / S, y: (e.clientY - r.top - H_ / 2) / S,
+             sx: e.clientX - r.left, sy: e.clientY - r.top };
+  }
+  function bobAt(sx, sy) {
+    positionsOf(Y);
+    var best = 0, bestD = coarse ? 36 : 24;
+    for (var i = 1; i <= n; i++) {
+      var bx = W / 2 + px[i] * S, by = H_ / 2 + py[i] * S;
+      var d = Math.sqrt((sx - bx) * (sx - bx) + (sy - by) * (sy - by)) - bobR(i - 1, 1);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+  var downX = 0, downY = 0, downT = 0, pid = -1, moved = false;
+  cv.addEventListener("pointerdown", function (e) {
+    if (pid >= 0) { return; }
+    pid = e.pointerId;
+    var p = pointerWorld(e);
+    downX = e.clientX; downY = e.clientY; downT = performance.now(); moved = false;
+    var b = bobAt(p.sx, p.sy);
+    if (b) {
+      hold = true; grabbed = b; tgtX = p.x; tgtY = p.y;
+      lastMoveT = performance.now(); histN = 0; histI = 0;
+      for (var i = 0; i < n; i++) { relOm[i] = 0; }
+      cv.classList.add("pd-hold");
+    }
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    /* stops a drag on the picture scrolling the page under a thumb; the keys
+       listen on the window, so the canvas is not focused on purpose and a
+       touch never draws the keyboard's focus ring */
+    e.preventDefault();
+  });
+  cv.addEventListener("pointermove", function (e) {
+    if (e.pointerId !== pid) { return; }
+    if (Math.abs(e.clientX - downX) > 7 || Math.abs(e.clientY - downY) > 7) { moved = true; }
+    if (hold) {
+      var p = pointerWorld(e);
+      tgtX = p.x; tgtY = p.y;
+      lastMoveT = performance.now();
+    }
+    e.preventDefault();
+  });
+  /* the rate each arm was turning at when the hand let go */
+  function releaseRates(out) {
+    var now = performance.now(), i, k;
+    if (now - lastMoveT > 110) {
+      /* the hand had stopped before it let go, so this is a drop, not a throw */
+      for (i = 0; i < n; i++) { out[i] = 0; }
+      return;
+    }
+    var t0 = now - 90, cnt = 0, sx = 0, sxx = 0;
+    for (k = 0; k < histN; k++) { if (histT[k] >= t0) { cnt++; sx += histT[k]; sxx += histT[k] * histT[k]; } }
+    var den = cnt * sxx - sx * sx;
+    if (cnt < 3 || den <= 0) {
+      for (i = 0; i < n; i++) { out[i] = relOm[i]; }
+      return;
+    }
+    for (i = 0; i < n; i++) {
+      var sy = 0, sxy = 0;
+      for (k = 0; k < histN; k++) {
+        if (histT[k] < t0) { continue; }
+        sy += histTh[k * 8 + i]; sxy += histT[k] * histTh[k * 8 + i];
+      }
+      out[i] = (cnt * sxy - sx * sy) / den * 1000;
+    }
+  }
+  function up(e) {
+    if (e.pointerId !== pid) { return; }
+    pid = -1;
+    if (hold) {
+      hold = false;
+      cv.classList.remove("pd-hold");
+      releaseRates(relOm);
+      for (var i = 0; i < n; i++) { Y[n + i] = relOm[i]; }
+      release(true);
+      if (moved) { setPaused(false); }
+      return;
+    }
+    if (!moved && performance.now() - downT < 450) { setPaused(!paused); }
+  }
+  cv.addEventListener("pointerup", up);
+  cv.addEventListener("pointercancel", up);
+
+  /* ---------------- releases ----------------
+     Anything that starts a new swing goes through here: a preset, a drag
+     let go, a change of arms. The energy at this moment is what drift is
+     measured against, and the state is what Restart goes back to. */
+  function release(byHand) {
+    E0 = sys.energy(Y);
+    simT = 0;
+    start = { n: n, y: Array.prototype.slice.call(Y) };
+    if (byHand) { markPreset(-1); }
+    if (fanOn) { seedFan(); }
+    syncSetup();
+  }
+  function restart() {
+    if (!start || start.n !== n) { release(false); }
+    Y.set(start.y);
+    E0 = sys.energy(Y); simT = 0;
+    clearTrace();
+    if (fanOn) { seedFan(); }
+    setPaused(false);
+  }
+  function setPaused(v) {
+    paused = !!v;
+    playBtn.textContent = paused ? "Resume" : "Pause";
+  }
+
+  /* ---------------- arms ---------------- */
+  function setArms(count, keepState) {
+    count = Math.max(1, Math.min(8, count | 0));
+    if (count === n && keepState !== false) { return; }
+    var old = sys, oldY = Y, oldN = n;
+    n = count;
+    sys = new System(n);
+    sys.g = old.g; sys.damp = old.damp;
+    for (var i = 0; i < n; i++) {
+      if (i < oldN) { sys.l[i] = old.l[i]; sys.m[i] = old.m[i]; }
+      else { sys.l[i] = 0.7; sys.m[i] = 0.6; }
+    }
+    sys.refresh();
+    Y = new Float64Array(2 * n);
+    for (i = 0; i < n; i++) {
+      if (i < oldN) { Y[i] = oldY[i]; Y[n + i] = oldY[oldN + i]; }
+      else { Y[i] = oldY[oldN - 1]; Y[n + i] = 0; }
+    }
+    S = 0.94 * Math.min(W, H_) / 2 / sys.L;
+    buildArmKnobs();
+    syncArmButtons();
+    probeDone = false;
+    if (fanOn) { buildFan(fanSizeNow()); setFanStat(fanN); resetMeter(); }
+    clearTrace();
+    release(false);
+    setArmsStat(n);
+  }
+  function syncArmButtons() {
+    var bs = document.querySelectorAll("#arms button");
+    for (var i = 0; i < bs.length; i++) { bs[i].classList.toggle("on", parseInt(bs[i].dataset.n, 10) === n); }
+  }
+  document.getElementById("arms").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) { return; }
+    markPreset(-1);
+    setArms(parseInt(b.dataset.n, 10));
+  });
+
+  /* ---------------- presets ---------------- */
+  var presetBtns = [];
+  (function buildPresets() {
+    var host = document.getElementById("presets");
+    for (var i = 0; i < PRESETS.length; i++) {
+      (function (p, idx) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "btn pd-mini"; b.textContent = p.name;
+        b.addEventListener("click", function () { applyPreset(idx); });
+        host.appendChild(b);
+        presetBtns.push(b);
+      })(PRESETS[i], i);
+    }
+  })();
+  function markPreset(i) {
+    activePreset = i;
+    for (var k = 0; k < presetBtns.length; k++) { presetBtns[k].classList.toggle("pd-on", k === i); }
+  }
+  function applyPreset(i) {
+    var p = PRESETS[i];
+    if (p.n !== n) { setArms(p.n); }
+    for (var k = 0; k < n; k++) { sys.l[k] = p.l[k]; sys.m[k] = p.m[k]; }
+    sys.g = 9.81; sys.damp = 0;
+    sys.refresh();
+    S = 0.94 * Math.min(W, H_) / 2 / sys.L;
+    for (k = 0; k < n; k++) { Y[k] = p.th[k]; Y[n + k] = 0; }
+    if (p.spread) { spread = p.spread; }
+    setFan(!!p.fan);
+    syncKnobs();
+    clearTrace();
+    release(false);
+    markPreset(i);
+    setPaused(false);
+  }
+
+  /* ---------------- sliders ---------------- */
+  function slider(host, d) {
+    var wrap = document.createElement("div");
+    wrap.className = "pd-s";
+    var lab = document.createElement("label");
+    lab.className = "pd-l";
+    var nm = document.createElement("span"); nm.textContent = d.label;
+    var val = document.createElement("span"); val.className = "pd-v";
+    lab.appendChild(nm); lab.appendChild(val);
+    var inp = document.createElement("input");
+    inp.type = "range";
+    inp.min = d.min; inp.max = d.max; inp.step = d.step;
+    lab.htmlFor = inp.id = "pd-" + d.key;
+    wrap.appendChild(lab); wrap.appendChild(inp);
+    host.appendChild(wrap);
+    var s = { input: inp, out: val, def: d };
+    inp.addEventListener("input", function () { d.set(parseFloat(inp.value)); show(s); });
+    show(s);
+    return s;
+  }
+  function show(s) { s.input.value = s.def.get(); s.out.textContent = s.def.fmt(s.def.get()); }
+  var armKnobs = [], worldKnobs = [], traceKnobs = [], fanKnobs = [];
+  function buildArmKnobs() {
+    var host = document.getElementById("armKnobs");
+    host.innerHTML = "";
+    armKnobs = [];
+    for (var i = 0; i < n; i++) {
+      (function (i) {
+        armKnobs.push(slider(host, {
+          key: "l" + i, label: "Arm " + (i + 1) + " length", min: 0.3, max: 2, step: 0.01,
+          get: function () { return sys.l[i]; },
+          set: function (v) { sys.l[i] = v; paramsChanged(); },
+          fmt: function (v) { return fmtNum(v, 2) + " m"; }
+        }));
+        armKnobs.push(slider(host, {
+          key: "m" + i, label: "Arm " + (i + 1) + " mass", min: 0.2, max: 3, step: 0.05,
+          get: function () { return sys.m[i]; },
+          set: function (v) { sys.m[i] = v; paramsChanged(); },
+          fmt: function (v) { return fmtNum(v, 2) + " kg"; }
+        }));
+      })(i);
+    }
+  }
+  /* a length or a mass changing under a swing changes its energy, so the
+     drift clock starts again from here; the swing itself carries on */
+  function paramsChanged() {
+    sys.refresh();
+    S = 0.94 * Math.min(W, H_) / 2 / sys.L;
+    E0 = sys.energy(Y); simT = 0;
+    markPreset(-1);
+    syncSetup();
+    probeDone = false;
+  }
+  (function buildWorld() {
+    var host = document.getElementById("worldKnobs");
+    worldKnobs.push(slider(host, {
+      key: "g", label: "Gravity", min: 1, max: 25, step: 0.01,
+      get: function () { return sys.g; },
+      set: function (v) { sys.g = v; paramsChanged(); },
+      fmt: function (v) { return fmtNum(v, 2) + " m/s²"; }
+    }));
+    worldKnobs.push(slider(host, {
+      key: "damp", label: "Damping", min: 0, max: 2, step: 0.01,
+      get: function () { return sys.damp; },
+      set: function (v) { sys.damp = v; markPreset(-1); syncSetup(); },
+      fmt: function (v) { return v > 0 ? fmtNum(v, 2) : "off"; }
+    }));
+    host = document.getElementById("traceKnobs");
+    traceKnobs.push(slider(host, {
+      key: "trail", label: "Trail length", min: 0, max: 1000, step: 1,
+      get: function () { return Math.round(1000 * Math.log(halfLife / 0.15) / Math.log(200)); },
+      set: function (v) { halfLife = 0.15 * Math.pow(200, v / 1000); },
+      fmt: function () { return fmtNum(halfLife, halfLife < 1 ? 2 : 1) + " s"; }
+    }));
+    host = document.getElementById("fanKnobs");
+    fanKnobs.push(slider(host, {
+      key: "spread", label: "Spread of the start", min: 0, max: 1000, step: 1,
+      get: function () { return Math.round(1000 * Math.log(spread / 1e-8) / Math.log(1e7)); },
+      set: function (v) { spread = 1e-8 * Math.pow(1e7, v / 1000); markPreset(-1); if (fanOn) { seedFan(); } },
+      fmt: function () { return fmtDeg(spread); }
+    }));
+  })();
+  function syncKnobs() {
+    var all = armKnobs.concat(worldKnobs, traceKnobs, fanKnobs);
+    for (var i = 0; i < all.length; i++) { show(all[i]); }
+  }
+  var keepBox = document.getElementById("keep");
+  keepBox.addEventListener("change", function () { keep = keepBox.checked; });
+
+  var setSetup = Tool.out(document.getElementById("setup"));
+  function syncSetup() {
+    var src = start ? start.y : Y, i;
+    var ths = [], ls = [], ms = [];
+    for (i = 0; i < n; i++) {
+      ths.push(fmtNum(wrapPi(src[i]) / DEG, 1) + "°");
+      ls.push(fmtNum(sys.l[i], 2));
+      ms.push(fmtNum(sys.m[i], 2));
+    }
+    setSetup(n + " arms · " + ths.join(", ") + " · " + ls.join(", ") + " m · " +
+             ms.join(", ") + " kg · g " + fmtNum(sys.g, 2) + (sys.damp > 0 ? " · damping " + fmtNum(sys.damp, 2) : ""));
+  }
+
+  /* ---------------- the fan's size ----------------
+     A device cannot be asked how fast it is, only measured. Before the fan
+     is first shown, the chain is run on the spot for a few frames' worth of
+     steps and timed, and the count is what fits into three and a half
+     milliseconds of that a frame, which leaves the rest of the sixteen for
+     the trace, the drawing and the browser. Then the frame meter holds it: a second of
+     frames arriving late costs a rung and that rung is not offered again,
+     a second of frames at the display's own rate earns one back. */
+  var LEVELS = [1000, 700, 500, 350, 250, 160, 100, 64, 40, 24];
+  var level = 7, bestLevel = 0, wantLevel = -1, probeDone = false;
+  function probe() {
+    var N = 48, states = [], i, k;
+    for (i = 0; i < N; i++) {
+      var y = new Float64Array(2 * n);
+      for (k = 0; k < n; k++) { y[k] = 2 + 0.01 * i + 0.3 * k; y[n + k] = 0.5 * k; }
+      states.push(y);
+    }
+    var best = 1e9;
+    for (var rep = 0; rep < 4; rep++) {
+      var t0 = performance.now();
+      for (i = 0; i < N; i++) { for (k = 0; k < 3 * SUB; k++) { sys.rk4(states[i], H); } }
+      var per = (performance.now() - t0) / (3 * N);
+      if (per < best) { best = per; }
+    }
+    var count = Math.max(24, Math.min(MAXFAN, Math.floor(3.5 / Math.max(best, 1e-4))));
+    var lv = LEVELS.length - 1;
+    for (i = 0; i < LEVELS.length; i++) { if (LEVELS[i] <= count) { lv = i; break; } }
+    probeDone = true;
+    probeMs = best;
+    return Math.max(lv, bestLevel);
+  }
+  var probeMs = 0;
+  /* the count the fan should have right now: the one asked for, or the
+     ladder's rung, measured first if this chain has not been measured yet */
+  function fanSizeNow() {
+    if (wantLevel >= 0) { return wantLevel; }
+    if (!probeDone) { level = probe(); }
+    return LEVELS[level];
+  }
+  function setLevel(i) {
+    i = Math.max(0, Math.min(LEVELS.length - 1, i));
+    level = i;
+    if (fanOn && fanN !== LEVELS[i]) { resizeFan(LEVELS[i]); setFanStat(fanN); }
+  }
+  function fitLevel(t, lock) {
+    var unit = t / LEVELS[level], i = level;
+    while (i > bestLevel && unit * LEVELS[i - 1] < 1 / 68) { i--; }
+    while (i < LEVELS.length - 1 && unit * LEVELS[i] > 1 / 52) { i++; }
+    if (lock) {
+      /* a rung that was measured too slow goes, whatever the model says,
+         and is not offered again */
+      i = Math.max(i, Math.min(LEVELS.length - 1, level + 1));
+      bestLevel = Math.max(bestLevel, level + 1);
+    }
+    setLevel(i);
+  }
+  var seen = 0, accT = 0, samples = 0, minDt = 1, good = 0, late = 0;
+  function resetMeter() { seen = 0; accT = 0; samples = 0; minDt = 1; good = 0; late = 0; }
+  function meter(dt) {
+    if (!fanOn || document.hidden || wantLevel >= 0 || hold) { return; }
+    var k = seen++;
+    if (k < 3) { return; }
+    if (dt > 0.25) { accT = 0; samples = 0; good = 0; late = 0; return; }
+    if (dt < minDt && dt > 0.0015) { minDt = dt; }
+    /* a frame half as long again as the display's own is a dropped one, and
+       an average that hides one in twenty of those is still a stutter */
+    if (dt > Math.min(minDt, 0.034) * 1.5) { late++; }
+    accT += dt; samples++;
+    if (accT < 0.7 && samples < 60) { return; }
+    var avg = accT / samples, lateFrac = late / samples;
+    accT = 0; samples = 0; late = 0;
+    var refresh = Math.min(minDt, 0.034);
+    if (avg > Math.max(1 / 50, refresh * 1.15) || lateFrac > 0.05) {
+      good = 0;
+      fitLevel(avg * (1 + 4 * lateFrac), true);
+    } else if (avg <= minDt * 1.1 && lateFrac < 0.02 && minDt <= 0.020 && level > bestLevel) {
+      if (++good >= 2) { good = 0; setLevel(level - 1); }
+    } else { good = 0; }
+  }
+  var fanSel = document.getElementById("fanSize");
+  fanSel.addEventListener("change", function () {
+    var v = parseInt(fanSel.value, 10);
+    if (!(v > 0)) { wantLevel = -1; resetMeter(); if (fanOn) { setLevel(probe()); } return; }
+    wantLevel = v;
+    if (fanOn) { resizeFan(v); setFanStat(fanN); }
+  });
+
+  function setFan(on) {
+    on = !!on;
+    if (on === fanOn) { return; }
+    fanOn = on;
+    fanBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    fanStatEl.hidden = !on; spreadStatEl.hidden = !on;
+    if (on) {
+      buildFan(fanSizeNow());
+      setFanStat(fanN);
+      resetMeter();
+    } else {
+      F = []; fanN = 0;
+      divN = 0; divNow = 0; divRate = 0;
+    }
+    clearTrace();
+  }
+
+  /* ---------------- buttons and keys ---------------- */
+  var playBtn = document.getElementById("playBtn");
+  var fanBtn = document.getElementById("fanBtn");
+  var pngBtn = document.getElementById("pngBtn");
+  playBtn.addEventListener("click", function () { setPaused(!paused); });
+  document.getElementById("restartBtn").addEventListener("click", restart);
+  document.getElementById("clearBtn").addEventListener("click", clearTrace);
+  fanBtn.addEventListener("click", function () { markPreset(-1); setFan(!fanOn); });
+  window.addEventListener("keydown", function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) { return; }
+    var t = e.target, tag = t && t.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") { return; }
+    if (e.key === " " || e.key === "p" || e.key === "P") { e.preventDefault(); setPaused(!paused); }
+    else if (e.key === "r" || e.key === "R") { restart(); }
+    else if (e.key === "c" || e.key === "C") { clearTrace(); }
+  });
+
+  /* ---------------- saving ----------------
+     The trace layer is already twice the picture; the chain is drawn over it
+     at the same doubling, so the file is the screen at 2x rather than the
+     screen blown up. */
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function stamp() {
+    var d = new Date(), p = function (v) { return (v < 10 ? "0" : "") + v; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function exportPng() {
+    var W2 = Math.round(W * 2), H2 = Math.round(H_ * 2);
+    var oc = document.createElement("canvas");
+    oc.width = W2; oc.height = H2;
+    var c = oc.getContext("2d");
+    c.drawImage(layer, 0, 0, W2, H2);
+    if (fanOn) { drawFan(c, W2 / 2, H2 / 2, S * 2, 2); }
+    drawChain(c, Y, W2 / 2, H2 / 2, S * 2, 2, true);
+    var name = "pendulum-" + (activePreset >= 0 ? PRESETS[activePreset].id : n + "-arms") + "-" + stamp() + ".png";
+    oc.toBlob(function (b) { if (b) { download(b, name); } });
+    return oc;
+  }
+  pngBtn.addEventListener("click", function () { exportPng(); });
+
+  /* ---------------- the frame ---------------- */
+  var raf = 0, prevT = 0, acc = 0;
+  var fpsAcc = 0, fpsN = 0, fpsAt = 0, fpsNow = 0, noteAt = 0;
+  var frameLog = new Float32Array(600), frameLogN = 0, frameLogI = 0;
+  var msPhys = 0, msPaint = 0, msDraw = 0, msN = 0, cost = { physics: 0, trace: 0, draw: 0 };
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    var el = prevT ? (t - prevT) / 1000 : 1 / 60;
+    prevT = t;
+    if (document.hidden) { return; }
+    if (needFit) { fit(); }
+    frameLog[frameLogI] = el; frameLogI = (frameLogI + 1) % frameLog.length;
+    if (frameLogN < frameLog.length) { frameLogN++; }
+
+    /* real time, in whole steps, with at most two frames of catching up:
+       a slow machine gets slow motion rather than a spiral of ever longer
+       frames trying to make up ever more time */
+    var elc = Math.min(el, 0.25), tA = performance.now();
+    if (hold) {
+      solveHold(Math.max(1 / 240, Math.min(elc, 1 / 20)));
+      acc = 0;
+    } else if (!paused) {
+      acc += elc;
+      var nSub = Math.floor(acc / H);
+      if (nSub > 2 * SUB) { nSub = 2 * SUB; acc = 0; } else { acc -= nSub * H; }
+      if (nSub > 0) {
+        advance(nSub);
+        simT += nSub * H;
+        if (fanOn) { fanT += nSub * H; }
+      }
+    } else { acc = 0; }
+
+    var tB = performance.now();
+    paintTrace(elc);
+    if (fanOn && !hold && !paused) { measureFan(); }
+    var tC = performance.now();
+    draw();
+    var tD = performance.now();
+    msPhys += tB - tA; msPaint += tC - tB; msDraw += tD - tC; msN++;
+    meter(el);
+
+    fpsAcc += el; fpsN++;
+    if (t - fpsAt > 400) {
+      fpsAt = t;
+      fpsNow = fpsAcc > 0 ? Math.round(fpsN / fpsAcc) : 0;
+      if (msN) { cost = { physics: msPhys / msN, trace: msPaint / msN, draw: msDraw / msN }; }
+      msPhys = 0; msPaint = 0; msDraw = 0; msN = 0;
+      setFpsStat(fpsNow);
+      fpsAcc = 0; fpsN = 0;
+      var E = sys.energy(Y);
+      setEnergyStat(fmtNum(E - sys.rest, 2) + " J");
+      setDriftStat(fmtDrift((E - E0) / sys.range));
+      if (fanOn) { setSpreadStat(fmtLen(divNow)); }
+    }
+    if (t - noteAt > 900) {
+      noteAt = t;
+      var En = sys.energy(Y);
+      physNote.textContent = "Fourth order Runge-Kutta at " + SUB + " fixed steps a frame, " +
+        fmtNum(H * 1000, 2) + " ms each. Energy above rest " + fmtNum(En - sys.rest, 2) +
+        " J, moved by " + fmtDrift((En - E0) / sys.range) + " of the full range in " +
+        fmtNum(simT, 0) + " s since the last release" + (sys.damp > 0 ? ", with damping taking some of it" : "") + ".";
+    }
+  }
+  var physNote = document.getElementById("physNote");
+
+  /* ---------------- start ---------------- */
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { needFit = true; }).observe(cv);
+  } else {
+    window.addEventListener("resize", function () { needFit = true; });
+  }
+  document.addEventListener("fullscreenchange", function () {
+    needFit = true;
+    requestAnimationFrame(function () { needFit = true; });
+  });
+  setArmsStat(n);
+  buildArmKnobs();
+  syncArmButtons();
+  fit();
+  applyPreset(0);
+  Shell.fullscreen(stage);
+  raf = requestAnimationFrame(frame);
+
+  /* ---------------- the hatch ----------------
+     Enough to drive the page from a test and to check the numbers the page
+     shows against the ones it computes. */
+  window.__pendulumDebug = {
+    get arms() { return n; },
+    get dt() { return H; },
+    get substeps() { return SUB; },
+    get energy() { return sys.energy(Y); },
+    get energyAtStart() { return E0; },
+    get energyRange() { return sys.range; },
+    get drift() { return (sys.energy(Y) - E0) / sys.range; },
+    get driftOfStart() { return E0 !== 0 ? (sys.energy(Y) - E0) / Math.abs(E0) : 0; },
+    get simTime() { return simT; },
+    get fanOn() { return fanOn; },
+    get fanCount() { return fanN; },
+    get fanTime() { return fanT; },
+    get divergence() { return divNow; },
+    get divergenceRate() { return divRate; },
+    get divergenceLog() {
+      var out = [];
+      for (var i = 0; i < divN; i++) { out.push([divT[i], divV[i]]); }
+      return out;
+    },
+    get level() { return level; },
+    get probeMs() { return probeMs; },
+    get fps() { return fpsNow; },
+    /* milliseconds a frame, averaged over the last readout window */
+    get cost() { return cost; },
+    get frameTimes() {
+      var out = [];
+      for (var i = 0; i < frameLogN; i++) { out.push(frameLog[i]); }
+      return out;
+    },
+    get paused() { return paused; },
+    get holding() { return hold; },
+    get state() { return { th: Array.prototype.slice.call(Y, 0, n), om: Array.prototype.slice.call(Y, n) }; },
+    get lengths() { return Array.prototype.slice.call(sys.l); },
+    get masses() { return Array.prototype.slice.call(sys.m); },
+    get gravity() { return sys.g; },
+    get damping() { return sys.damp; },
+    get preset() { return activePreset >= 0 ? PRESETS[activePreset].id : null; },
+    presets: PRESETS.map(function (p) { return { id: p.id, name: p.name, arms: p.n }; }),
+    get halfLife() { return halfLife; },
+    get keep() { return keep; },
+    get scale() { return S; },
+    /* the bobs in CSS pixels on the canvas, for a test that wants to grab one */
+    get bobs() {
+      positionsOf(Y);
+      var out = [];
+      for (var i = 1; i <= n; i++) { out.push({ x: W / 2 + px[i] * S, y: H_ / 2 + py[i] * S }); }
+      return out;
+    },
+    applyPreset: function (id) {
+      for (var i = 0; i < PRESETS.length; i++) { if (PRESETS[i].id === id || i === id) { applyPreset(i); return true; } }
+      return false;
+    },
+    setArms: function (k) { setArms(k); return n; },
+    setFan: function (on) { setFan(on); return fanN; },
+    setPaused: function (v) { setPaused(v); return paused; },
+    setState: function (th, om) {
+      for (var i = 0; i < n; i++) { Y[i] = th[i] || 0; Y[n + i] = (om && om[i]) || 0; }
+      release(false);
+    },
+    restart: restart,
+    clearTrace: clearTrace,
+    /* run the chain on the spot rather than waiting for frames, so a test can
+       measure a minute of drift without sitting through the minute */
+    burn: function (seconds) {
+      var steps = Math.max(1, Math.min(600000, Math.round(seconds / H)));
+      var was = fanOn; fanOn = false;
+      for (var s = 0; s < steps; s++) { sys.rk4(Y, H); }
+      fanOn = was;
+      simT += steps * H;
+      forgetPaths();
+      return sys.energy(Y);
+    },
+    exportPng: exportPng
+  };
+})();
+</script>

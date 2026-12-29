@@ -1,0 +1,680 @@
+<!--
+title: Clicker · sayer
+desc: An incremental game where each machine is fed by the one below.
+ogtitle: Clicker
+scripts: <script src="/assets/js/ck-gen.js"></script><script src="/assets/js/ck-data.js"></script><script src="/assets/js/ck-core.js"></script><script src="/assets/js/ck-route.js"></script><script src="/assets/js/ck-contract.js"></script><script src="/assets/js/ck-mini.js"></script><script src="/assets/js/ck-fx.js"></script><script src="/assets/js/ck-audio.js"></script><script src="/assets/js/ck-play.js"></script><script src="/assets/js/ck-music.js"></script><script src="/assets/js/ck-ui.js"></script><script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head ck-head">
+      <div>
+        <h1>Clicker</h1>
+        <p>Each machine is fed by the one below it. Clicks on the beat count double.</p>
+      </div>
+      <div class="ck-head-act">
+        <button class="btn" id="ckFsBtn" type="button">Fullscreen</button>
+        <span class="ck-head-key"><kbd>F</kbd> fullscreen &middot; <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> buy in tens</span>
+      </div>
+    </header>
+
+    <div class="ck-app" id="ckApp" data-tab="upgrades">
+      <canvas class="ck-fxlayer" id="ckFx" aria-hidden="true"></canvas>
+
+      <section class="ck-left">
+        <div class="ck-count">
+          <b id="ckCount">0</b>
+          <span id="ckCps">0 a second</span>
+        </div>
+
+        <div class="ck-discwrap">
+          <div class="ck-discbox">
+            <div class="ck-pulse" id="ckPulse" aria-hidden="true"></div>
+            <button class="ck-disc" id="ckDisc" type="button" aria-label="Click to make clicks">
+              <span class="ck-face"><b id="ckPer">1</b><small>per click</small></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="ck-chainbox">
+          <p class="ck-chaintx" id="ckChain">no chain</p>
+          <div class="ck-chainbar"><i id="ckChainBar"></i></div>
+        </div>
+
+        <div class="ck-buffs" id="ckBuffs"></div>
+
+        <div class="ck-ticker" id="ckTicker">
+          <p id="ckTickerLine">News: local resident discovers clicking, has not stopped.</p>
+        </div>
+      </section>
+
+      <nav class="ck-tabs" id="ckTabs" aria-label="Game sections"></nav>
+
+      <div class="ck-panes" id="ckPanes">
+        <div class="ck-pane" data-pane="upgrades">
+          <div class="ck-pane-head"><h2>Store</h2><span id="ckUpCount"></span></div>
+          <div class="ck-upgrid" id="ckUpGrid"></div>
+          <p class="ck-note" id="ckOwnCount"></p>
+        </div>
+        <div class="ck-pane" data-pane="jobs" hidden></div>
+        <div class="ck-pane" data-pane="route" hidden></div>
+        <div class="ck-pane" data-pane="achieve" hidden></div>
+        <div class="ck-pane" data-pane="lattice" hidden></div>
+        <div class="ck-pane" data-pane="bench" hidden></div>
+        <div class="ck-pane" data-pane="market" hidden></div>
+        <div class="ck-pane" data-pane="sky" hidden></div>
+        <div class="ck-pane" data-pane="stats" hidden></div>
+        <div class="ck-pane" data-pane="settings" hidden></div>
+      </div>
+
+      <aside class="ck-gencol">
+        <div class="ck-gen-head">
+          <button class="ck-mode" id="ckSellMode" type="button">Buying</button>
+          <div class="ck-bulk" id="ckBulk"></div>
+        </div>
+        <div class="ck-genlist" id="ckGenList"></div>
+      </aside>
+
+      <div class="ck-toasts" id="ckToasts" aria-live="polite"></div>
+      <div class="ck-tip glass" id="ckTip" role="tooltip"></div>
+    </div>
+
+<style>
+  /* One accent, and only where it carries meaning: the system blue site.css
+     already uses for focus. Everything else is light on black, the same glass
+     as every other page. A clicker is all interface, so if the interface goes
+     colourful the game looks like a different site. */
+  .ck-app { --ck-good: #0a84ff; --ck-bad: #e8a33d; }
+
+  .ck-head { align-items: flex-start; }
+  .ck-head-act { display: grid; gap: 8px; justify-items: end; }
+  .ck-head-key { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+  .ck-head-key kbd { margin: 0 1px; }
+
+  /* ===== one column for the whole page =====
+     This game is a dashboard and not a document, so 1120 is too narrow for it:
+     at 1120 the store falls to a single column of cards. It used to answer
+     that by bleeding to 100vw while the header, the rail and the footer stayed
+     in the 1120 column, which at 1600 put the game's edges 470px outside
+     everything else on the page and made the rail read as belonging to a
+     different page. On a 4K screen it was worse: a three thousand pixel
+     dashboard over a 1120 rail.
+
+     So the page has one column, 1560 or the window less its gutters, and
+     everything on the page uses it: the header, the game, the suggestions rail
+     and the footer. The site's nav keeps the site's width, because the nav is
+     the site's and not this page's. Fullscreen is unaffected and is still the
+     way to play it big. */
+  /* Four areas, laid out by the app rather than nested inside each other: the
+     left column, the tab row, the pane under it, and the generator column.
+     The tab row is a sibling of the pane and not its parent, because on a
+     phone the generator column replaces the pane, and when the tabs lived
+     inside the pane's box that swap took the tab bar with it and stranded
+     you on the tab you were already on. */
+  main.shell, footer.shell { width: min(100% - 40px, 1560px); }
+  @media (max-width: 620px) { main.shell, footer.shell { width: calc(100% - 20px); } }
+
+  .ck-app {
+    position: relative; margin: 18px 0 0; width: auto;
+    height: calc(100dvh - 92px); min-height: 620px; max-height: 1100px;
+    padding: 12px; display: grid; gap: 10px 12px;
+    grid-template-columns: 336px minmax(0, 1fr) 372px;
+    grid-template-rows: auto minmax(0, 1fr);
+    background: #000; overflow: hidden; user-select: none; -webkit-user-select: none;
+  }
+  .ck-left   { grid-column: 1; grid-row: 1 / -1; }
+  .ck-tabs   { grid-column: 2; grid-row: 1; }
+  .ck-panes  { grid-column: 2; grid-row: 2; }
+  .ck-gencol { grid-column: 3; grid-row: 1 / -1; }
+  .ck-app:fullscreen { height: 100dvh; max-height: none; margin: 0; padding: 12px; }
+  .ck-fxlayer { position: absolute; inset: 0; width: 100%; height: 100%;
+                pointer-events: none; z-index: 40; }
+  /* The UA rule for [hidden] is display:none at zero specificity, so any
+     class that sets display beats it. This interface hides a lot by setting
+     the attribute, so the rule is restated where it can win. */
+  .ck-app [hidden] { display: none !important; }
+  /* the app disables text selection so fast clicking doesn't highlight half
+     the interface, which then has to be given back anywhere there is text
+     worth copying */
+  .ck-savebox, .ck-stats, .ck-tip { user-select: text; -webkit-user-select: text; }
+  /* Shell.fullscreen appends its own row under the stage with one button in
+     it. This game's control row is the tab bar, which already carries a
+     fullscreen control that cannot scroll off, and the header carries a
+     second; a third on a line of its own under the app was three of them and
+     130px of nothing between the game and the rail. The row goes, the handle
+     it returns stays, because that is what F and both buttons call. */
+  .ck-app .g-fs, main.shell > .g-bar-slot { display: none; }
+
+  /* site.css gives every <section> a 96px top pad, which is right for a
+     document and wrong for a column in an app. */
+  .ck-left, .ck-panes, .ck-gencol {
+    position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+    padding: 0; border-radius: var(--r-md); border: 1px solid var(--mat-edge);
+    background-color: rgba(255,255,255,.028);
+  }
+  .ck-left { padding: 18px 16px 12px; align-items: center; gap: 14px; }
+
+  /* ---------- the counter ---------- */
+  .ck-count { text-align: center; }
+  .ck-count b { display: block; font-size: clamp(1.9rem, 3.1vw, 2.7rem); font-weight: 600;
+                letter-spacing: -.045em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .ck-count span, .ck-face small, .ck-chaintx, .ck-eyebrow {
+    font-size: 10.5px; letter-spacing: .17em; text-transform: uppercase; color: var(--text-3); }
+  .ck-count span { display: block; margin-top: 4px; }
+
+  /* ---------- the disc ----------
+     The press, the tilt and the settle are integrated in JS on the frame loop.
+     site.css flattens every CSS transition to 0.01ms under
+     prefers-reduced-motion, and this site's owner browses with that on, so
+     anything gated behind a CSS transition would simply not exist for him.
+     Reduced motion shortens the travel in JS instead. */
+  .ck-discwrap { flex: 1 1 auto; display: grid; place-items: center; width: 100%; min-height: 0; }
+  .ck-discbox { position: relative; display: grid; place-items: center; width: 100%; }
+  /* The approach ring closes on the disc and lands on the beat. Its scale is
+     set per frame in JS, not by an animation, because site.css collapses CSS
+     animation under prefers-reduced-motion and the beat is information. */
+  .ck-pulse { position: absolute; width: min(232px, 62%); aspect-ratio: 1; border-radius: 50%;
+              border: 1px solid rgba(255,255,255,.5); pointer-events: none; opacity: 0; }
+  .ck-disc {
+    width: min(232px, 62%); aspect-ratio: 1; border-radius: 50%;
+    background-color: rgba(255,255,255,.085); border: 1px solid var(--mat-edge-hi);
+    backdrop-filter: var(--mat-blur); -webkit-backdrop-filter: var(--mat-blur);
+    color: var(--text); font: inherit; cursor: pointer; display: grid; place-items: center;
+    position: relative; touch-action: manipulation; will-change: transform;
+  }
+  .ck-disc:focus-visible { outline: 2px solid var(--ck-good); outline-offset: 8px; }
+  .ck-disc::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(140px circle at var(--mx,50%) var(--my,26%),
+      rgba(255,255,255,.19), rgba(255,255,255,.03) 48%, transparent 74%); }
+  .ck-disc::before {
+    content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.42),
+                inset 0 0 0 1px rgba(255,255,255,calc(.06 + var(--beat,0) * .5)),
+                inset 0 -20px 30px -22px rgba(255,255,255,.22); }
+  .ck-face { position: relative; display: grid; gap: 4px; text-align: center; }
+  .ck-face b { font-size: clamp(1.1rem, 2vw, 1.5rem); font-weight: 600; letter-spacing: -.035em;
+               font-variant-numeric: tabular-nums; }
+
+  .ck-chainbox { width: 100%; }
+  .ck-chaintx { margin: 0 0 6px; text-align: center; font-variant-numeric: tabular-nums; }
+  .ck-chainbar { height: 2px; border-radius: var(--r-pill);
+                 background-color: rgba(255,255,255,.09); overflow: hidden; }
+  .ck-chainbar i { display: block; height: 100%; width: 0; background: var(--text); }
+  .ck-chainbar.full i { background: var(--ck-good); }
+
+  .ck-buffs { width: 100%; display: grid; gap: 5px; }
+  .ck-buff { padding: 6px 10px 7px; border-radius: var(--r-sm); }
+  .ck-buff b { display: block; font-size: 11.5px; font-weight: 560; }
+  .ck-buff i { display: block; height: 2px; margin-top: 5px; border-radius: var(--r-pill);
+               background: var(--text); }
+
+  .ck-ticker { width: 100%; margin-top: auto; padding-top: 10px;
+               border-top: 1px solid transparent; min-height: 46px; }
+  .ck-ticker p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-3);
+                 transition: opacity .3s var(--ease); }
+
+  /* ---------- tabs and panes ---------- */
+  .ck-tabs { display: flex; align-items: center; gap: 4px; padding: 0 2px; }
+  .ck-tabstrip { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1 1 auto;
+                 overflow-x: auto; scrollbar-width: none; }
+  .ck-tabstrip::-webkit-scrollbar { display: none; }
+  .ck-tab { flex: none; padding: 7px 14px; border-radius: var(--r-pill); border: 1px solid transparent;
+            background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px;
+            font-weight: 550; cursor: pointer; white-space: nowrap; }
+  .ck-tab:hover { color: var(--text); background-color: var(--mat); }
+  .ck-tab.on { color: var(--text); background-color: var(--mat); border-color: var(--mat-edge-hi); }
+  .ck-tab[data-tab="gens"] { display: none; }
+  /* ---------- the music ----------
+     One element, two forms. Out of fullscreen it is a single control at the
+     end of the tab row, because the page has its own furniture and a player
+     with a track name in it would be a second header. In fullscreen the page
+     is gone and the row is the only chrome there is, so the strip opens: what
+     is playing, who made it and under what, next, and a volume. */
+  .ckm { flex: none; display: flex; align-items: center; gap: 2px; margin-left: 4px; }
+  .ckm-b { flex: none; width: 30px; height: 30px; display: grid; place-items: center; padding: 0;
+           border-radius: var(--r-sm); cursor: pointer; font: inherit; color: var(--text-3);
+           background-color: transparent; border: 1px solid transparent;
+           transition: color .18s var(--ease), background-color .18s var(--ease); }
+  .ckm-b:hover { color: var(--text); background-color: var(--mat-hover); }
+  .ckm-b:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+  .ckm-b:disabled { opacity: .35; cursor: default; }
+  .ckm.ckm-on .ckm-play { color: var(--text); }
+  .ckm-full { display: none; align-items: center; gap: 8px; }
+  .ckm-now { display: grid; gap: 1px; min-width: 0; max-width: 210px; }
+  .ckm-title { font-size: 11.5px; font-weight: 560; letter-spacing: -.01em; color: var(--text-2);
+               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ckm-credit { font-size: 10px; color: var(--text-3); text-decoration: none;
+                overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ckm-credit:hover { color: var(--text-2); text-decoration: underline; }
+  .ckm-vol { display: flex; align-items: center; gap: 6px; color: var(--text-3); }
+  .ckm-range { width: 72px; }
+  /* Both fullscreen paths: the real one, and the CSS stand-in Shell.fullscreen
+     uses where a browser will not grant it to anything but a video. */
+  .ck-app:fullscreen .ckm-full, .ck-app.g-full .ckm-full { display: flex; }
+  @media (max-width: 700px) {
+    .ck-app:fullscreen .ckm-now, .ck-app.g-full .ckm-now { display: none; }
+    .ck-app:fullscreen .ckm-range, .ck-app.g-full .ckm-range { width: 54px; }
+  }
+
+  .ck-tab-fs { flex: none; padding-inline: 11px; }
+  .ck-tab-fs svg { width: 14px; height: 14px; display: block; fill: none;
+                   stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+
+  .ck-panes { overflow-y: auto; overscroll-behavior: contain; display: block; }
+  .ck-pane { padding: 16px; }
+  .ck-pane-head { display: flex; align-items: baseline; justify-content: space-between;
+                  gap: 12px; margin-bottom: 12px; }
+  .ck-pane-head h2 { margin: 0; font-size: 1.05rem; font-weight: 600; letter-spacing: -.03em; }
+  .ck-pane-head span { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .ck-note { margin: 12px 0 0; font-size: 12.5px; color: var(--text-3); line-height: 1.6; max-width: 62ch; }
+
+  /* ---------- glyphs ---------- */
+  .ck-gly { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.25;
+            stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .ck-gly .ck-tier { stroke: currentColor; stroke-width: 1.1; opacity: .5;
+                     transform: rotate(-90deg); transform-origin: 12px 12px; }
+
+  /* ---------- the store ---------- */
+  .ck-upgrid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(228px, 1fr)); }
+  .ck-up { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center;
+           gap: 11px; padding: 9px 12px 9px 10px; border-radius: var(--r-sm); text-align: left;
+           border: 1px solid transparent; background-color: rgba(255,255,255,.02);
+           color: var(--text-3); font: inherit; cursor: pointer;
+           transition: background-color .25s var(--ease), border-color .25s var(--ease),
+                       color .25s var(--ease); }
+  .ck-up:hover { color: var(--text-2); border-color: var(--mat-edge); }
+  .ck-up.can { color: var(--text); background-color: var(--mat); border-color: var(--mat-edge); }
+  .ck-up.can:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+  .ck-up:focus-visible { outline: 2px solid var(--ck-good); outline-offset: 2px; }
+  .ck-up-ic { display: grid; place-items: center; }
+  .ck-up-tx { min-width: 0; }
+  .ck-up-tx b { display: block; font-size: 12.5px; font-weight: 550; letter-spacing: -.015em;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ck-up.can .ck-up-tx b { color: var(--text); }
+  .ck-up-tx span { display: block; font-size: 11px; margin-top: 1px; color: var(--text-3);
+                   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ck-up-cost { font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* ---------- generators ---------- */
+  .ck-gen-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px;
+                 border-bottom: 1px solid transparent; flex: none; }
+  .ck-mode { flex: none; padding: 6px 13px; border-radius: var(--r-pill);
+             border: 1px solid transparent; background-color: transparent; color: var(--text-2);
+             font: inherit; font-size: 12px; font-weight: 550; cursor: pointer; }
+  .ck-mode.on { color: var(--ck-bad); border-color: transparent; }
+  .ck-bulk { margin-left: auto; display: flex; gap: 2px; }
+  .ck-bulk button { padding: 6px 11px; border-radius: var(--r-pill); border: 1px solid transparent;
+                    background: transparent; color: var(--text-3); font: inherit; font-size: 12px;
+                    font-weight: 550; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .ck-bulk button.on { color: var(--text); background-color: var(--mat); border-color: transparent; }
+
+  .ck-genlist { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+                padding: 8px; display: grid; gap: 4px; align-content: start; }
+  .ck-gen { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; align-items: center;
+            gap: 11px; padding: 9px 12px 9px 10px; border-radius: var(--r-sm); text-align: left;
+            border: 1px solid transparent; background-color: rgba(255,255,255,.02);
+            color: var(--text-3); font: inherit; cursor: pointer;
+            transition: background-color .25s var(--ease), border-color .25s var(--ease),
+                        color .25s var(--ease); }
+  .ck-gen.owned { color: var(--text-2); }
+  .ck-gen.can { color: var(--text); background-color: var(--mat); border-color: var(--mat-edge); }
+  .ck-gen.can:hover { border-color: var(--mat-edge-hi); background-color: var(--mat-hover); }
+  .ck-gen:focus-visible { outline: 2px solid var(--ck-good); outline-offset: 2px; }
+  .ck-gen-ic { display: grid; place-items: center; }
+  .ck-gen-mid { min-width: 0; }
+  .ck-gen-mid b { display: block; font-size: 13px; font-weight: 550; letter-spacing: -.015em;
+                  color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ck-gen:not(.can):not(.owned) .ck-gen-mid b { color: var(--text-3); }
+  .ck-gen-cost { display: block; font-size: 11.5px; margin-top: 1px; font-variant-numeric: tabular-nums; }
+  /* the supply line: the one thing you have to be able to read at a glance */
+  .ck-gen-feed { display: block; height: 2px; margin-top: 5px; border-radius: var(--r-pill);
+                 background-color: rgba(255,255,255,.10); }
+  .ck-gen-feed i { display: block; height: 100%; width: 0; border-radius: var(--r-pill);
+                   background: var(--text-2); }
+  .ck-gen-feed.low i { background: var(--ck-bad); }
+  .ck-gen-n { font-size: 1.05rem; font-weight: 600; color: var(--text-2);
+              font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+  .ck-genlist.selling .ck-gen.can { border-color: rgba(232,163,61,.4); }
+
+  /* ---------- awards ---------- */
+  .ck-ach-grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); }
+  .ck-ach { aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--r-sm);
+            border: 1px solid var(--mat-edge); background-color: rgba(255,255,255,.015);
+            color: rgba(255,255,255,.18); cursor: default; }
+  .ck-ach.got { color: var(--text); background-color: var(--mat); border-color: var(--mat-edge-hi); }
+  .ck-ach.shadow.got { color: var(--ck-bad); border-color: rgba(232,163,61,.45); }
+  .ck-ach:focus-visible { outline: 2px solid var(--ck-good); outline-offset: 2px; }
+
+  /* ---------- ascension and the lattice ---------- */
+  .ck-asc { padding: 16px; border-radius: var(--r-md); display: grid; gap: 10px; }
+  .ck-asc > div:first-child b { font-size: 1.9rem; font-weight: 600; letter-spacing: -.04em;
+                                font-variant-numeric: tabular-nums; }
+  .ck-asc > div:first-child span { margin-left: 8px; font-size: 11px; letter-spacing: .16em;
+                                   text-transform: uppercase; color: var(--text-3); }
+  .ck-asc-bar { height: 3px; border-radius: var(--r-pill); background-color: rgba(255,255,255,.09);
+                overflow: hidden; }
+  .ck-asc-bar i { display: block; height: 100%; width: 0; background: var(--text); }
+  .ck-asc .btn { justify-self: start; }
+
+  .ck-lat-wrap { margin-top: 16px; overflow-x: auto; }
+  .ck-lat { position: relative; min-width: 620px; height: 900px; }
+  .ck-lat-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .ck-lat-lines line { stroke: rgba(255,255,255,.10); stroke-width: 1.4; }
+  .ck-lat-lines line.on { stroke: rgba(255,255,255,.34); }
+  .ck-node { position: absolute; transform: translate(-50%, -50%); width: 86px;
+             display: grid; justify-items: center; gap: 5px; padding: 8px 4px;
+             background: transparent; border: none; color: var(--text-3); font: inherit;
+             cursor: pointer; }
+  .ck-node .ck-gly { width: 34px; height: 34px; padding: 4px; border-radius: 50%;
+                     border: 1px solid var(--mat-edge); background-color: #000;
+                     box-sizing: content-box;
+                     transition: color .25s var(--ease), border-color .25s var(--ease); }
+  .ck-node span { font-size: 10.5px; line-height: 1.25; text-align: center; }
+  .ck-node.can { color: var(--text); }
+  .ck-node.can .ck-gly { border-color: var(--ck-good); color: var(--ck-good); }
+  .ck-node.got { color: var(--text); }
+  .ck-node.got .ck-gly { border-color: var(--mat-edge-hi); background-color: var(--mat); }
+  .ck-node.locked { opacity: .45; }
+  .ck-node:focus-visible { outline: 2px solid var(--ck-good); outline-offset: 2px; border-radius: var(--r-sm); }
+
+  /* ---------- jobs ---------- */
+  .ck-jobs { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .ck-job { padding: 14px; border-radius: var(--r-sm); display: grid; gap: 8px; align-content: start; }
+  .ck-job.done { border-color: rgba(10,132,255,.45); }
+  .ck-job-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .ck-job-top b { font-size: 13px; font-weight: 550; letter-spacing: -.015em; }
+  .ck-job-pct { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .ck-job-bar { height: 2px; border-radius: var(--r-pill); background-color: rgba(255,255,255,.09); }
+  .ck-job-bar i { display: block; height: 100%; width: 0; background: var(--text);
+                  border-radius: var(--r-pill); }
+  .ck-job.done .ck-job-bar i { background: var(--ck-good); }
+  .ck-job-reward { margin: 0; font-size: 11.5px; color: var(--text-3); line-height: 1.45; }
+  .ck-job-act { display: flex; gap: 6px; }
+  .ck-job-act .btn { padding: 6px 12px; font-size: 12px; }
+
+  /* ---------- routing ---------- */
+  .ck-rt-wrap { margin-top: 4px; display: flex; justify-content: center; }
+  .ck-rt { display: block; touch-action: manipulation; cursor: pointer;
+           border-radius: var(--r-sm); }
+  .ck-rt-foot { margin-top: 12px; display: flex; align-items: center; gap: 12px; }
+  .ck-rt-foot span { font-size: 12px; color: var(--text-3); }
+
+  /* ---------- the bench ---------- */
+  .ck-bn-wrap { position: relative; display: flex; justify-content: center; margin-top: 4px; }
+  .ck-bn { display: block; touch-action: manipulation; cursor: pointer; }
+  .ck-bn-mid { position: absolute; inset: 0; display: grid; place-content: center;
+               text-align: center; pointer-events: none; }
+  .ck-bn-mid b { display: block; font-size: 1.7rem; font-weight: 600; letter-spacing: -.04em;
+                 font-variant-numeric: tabular-nums; }
+  .ck-bn-mid span { font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+                    color: var(--text-3); }
+  .ck-bn-foot { margin-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ck-bn-foot span { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+  /* ---------- the market ---------- */
+  .ck-mk { display: grid; gap: 8px; }
+  .ck-mk-row { display: grid; grid-template-columns: 150px 1fr 76px auto; align-items: center;
+               gap: 12px; padding: 10px 14px; border-radius: var(--r-sm); }
+  .ck-mk-row.held { border-color: var(--mat-edge-hi); background-color: var(--mat); }
+  .ck-mk-id b { display: block; font-size: 13px; font-weight: 600; letter-spacing: .04em; }
+  .ck-mk-id span { font-size: 11px; color: var(--text-3); }
+  .ck-spark { width: 100%; height: 42px; display: block; }
+  .ck-mk-p { text-align: right; font-variant-numeric: tabular-nums; }
+  .ck-mk-p b { display: block; font-size: 15px; font-weight: 600; }
+  .ck-mk-p .d { font-size: 11.5px; color: var(--text-3); }
+  .ck-mk-p .d.up { color: var(--text); }
+  .ck-mk-p .d.down { color: var(--ck-bad); }
+  .ck-mk-act { display: flex; gap: 5px; }
+  .ck-mk-act .btn { padding: 7px 12px; font-size: 12px; white-space: nowrap; }
+  .ck-mk-act .btn.dim { opacity: .4; }
+  .ck-rumour { margin-bottom: 10px; padding: 9px 14px; border-radius: var(--r-sm);
+               border: 1px solid rgba(232,163,61,.4); background-color: rgba(232,163,61,.06);
+               font-size: 12.5px; color: var(--text-2); }
+  .ck-mk-size { display: flex; gap: 4px; margin-bottom: 10px; }
+  .ck-bulk-b { padding: 6px 13px; border-radius: var(--r-pill); border: 1px solid transparent;
+               background: transparent; color: var(--text-3); font: inherit; font-size: 12px;
+               font-weight: 550; cursor: pointer; }
+  .ck-bulk-b.on { color: var(--text); background-color: var(--mat);
+                  border-color: var(--mat-edge-hi); }
+
+  /* ---------- the sky ---------- */
+  .ck-slots { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); }
+  .ck-slot, .ck-align { display: grid; gap: 3px; padding: 12px 14px; border-radius: var(--r-sm);
+                        text-align: left; color: var(--text-2); font: inherit; cursor: pointer;
+                        border: 1px solid var(--mat-edge); background-color: rgba(255,255,255,.02); }
+  .ck-slot b, .ck-align b { font-size: 13px; font-weight: 600; color: var(--text); }
+  .ck-slot b.empty { color: var(--text-3); font-weight: 500; }
+  .ck-slot span, .ck-align span { font-size: 11.5px; line-height: 1.45; color: var(--text-3); }
+  .ck-slot .up, .ck-align .up { color: var(--text-2); }
+  .ck-slot .down, .ck-align .down { color: var(--ck-bad); }
+  .ck-slot.filled { background-color: var(--mat); border-color: var(--mat-edge-hi); }
+  .ck-aligns { margin-top: 12px; display: grid; gap: 6px;
+               grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); }
+  .ck-align.on { background-color: var(--mat); border-color: var(--mat-edge-hi); }
+
+  /* ---------- stats and settings ---------- */
+  .ck-stats { display: grid; grid-template-columns: 1fr auto; gap: 2px 18px; margin: 0;
+              font-size: 13px; }
+  .ck-stats dt { color: var(--text-3); padding: 3px 0; }
+  .ck-stats dt.hd { grid-column: 1 / -1; margin-top: 14px; padding-bottom: 4px;
+                    border-bottom: 1px solid var(--mat-edge); color: var(--text);
+                    font-size: 11px; letter-spacing: .16em; text-transform: uppercase; }
+  .ck-stats dt.hd + dd { display: none; }
+  .ck-stats dd { margin: 0; padding: 3px 0; text-align: right; color: var(--text);
+                 font-variant-numeric: tabular-nums; }
+  .ck-set { padding: 16px; border-radius: var(--r-md); display: grid; gap: 12px;
+            margin-bottom: 12px; max-width: 560px; }
+  .ck-row { display: flex; align-items: center; justify-content: space-between; gap: 14px;
+            font-size: 13px; }
+  .ck-row select { max-width: 220px; }
+  .ck-row2 { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ck-danger { color: var(--ck-bad); border-color: rgba(232,163,61,.4); }
+  .ck-savebox { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                font-size: 11px; }
+
+  /* ---------- surge, tooltip, toasts ---------- */
+  .ck-surge { position: absolute; top: 0; left: 0; z-index: 45; width: 62px; height: 62px;
+              border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+              border: 1px solid var(--mat-edge-hi); color: var(--text);
+              background-color: rgba(255,255,255,.10);
+              backdrop-filter: var(--mat-blur); -webkit-backdrop-filter: var(--mat-blur);
+              box-shadow: 0 0 0 6px rgba(255,255,255,.05), 0 8px 30px rgba(0,0,0,.6); }
+  .ck-surge .ck-gly { width: 26px; height: 26px; }
+  .ck-surge.bad { color: var(--ck-bad); border-color: rgba(232,163,61,.55);
+                  box-shadow: 0 0 0 6px rgba(232,163,61,.08), 0 8px 30px rgba(0,0,0,.6); }
+  .ck-surge.defusing { border-style: dashed; }
+
+  .ck-tip { position: absolute; top: 0; left: 0; z-index: 60; width: 288px; padding: 13px 15px;
+            border-radius: var(--r-sm); pointer-events: none; opacity: 0;
+            transition: opacity .16s var(--ease); }
+  .ck-tip.on { opacity: 1; }
+  .ck-tip h4 { margin: 0; font-size: 13.5px; font-weight: 600; letter-spacing: -.02em; }
+  .ck-tip .ck-tip-kind { margin: 2px 0 0; font-size: 10.5px; letter-spacing: .14em;
+                         text-transform: uppercase; color: var(--text-3); }
+  .ck-tip .ck-tip-blurb { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+  .ck-tip .ck-tip-note { margin: 6px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--text-3); }
+  .ck-tip dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; margin: 9px 0 0;
+               font-size: 12px; }
+  .ck-tip dt { color: var(--text-3); }
+  .ck-tip dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Bottom right. The left column is the disc and the middle is whatever you
+     are playing, so the only place a toast can land without covering something
+     you are looking at is over the bottom of the generator list. */
+  .ck-toasts { position: absolute; right: 14px; bottom: 14px; z-index: 55; display: grid;
+               gap: 6px; pointer-events: none; width: min(300px, 76vw); justify-items: end; }
+  .ck-toast { padding: 9px 14px; border-radius: var(--r-sm); background-color: rgba(0,0,0,.72);
+              border: 1px solid var(--mat-edge-hi); backdrop-filter: var(--mat-blur);
+              -webkit-backdrop-filter: var(--mat-blur); opacity: 0; transform: translateY(8px);
+              transition: opacity .3s var(--ease), transform .3s var(--ease); }
+  .ck-toast.on { opacity: 1; transform: none; }
+  .ck-toast b { display: block; font-size: 12.5px; font-weight: 600; }
+  .ck-toast span { display: block; font-size: 11.5px; color: var(--text-3); line-height: 1.4;
+                   margin-top: 1px; }
+  .ck-toast.good { border-color: rgba(10,132,255,.45); }
+  .ck-toast.bad { border-color: rgba(232,163,61,.45); }
+
+  /* ---------- narrower ----------
+     Two columns first, with the generator list becoming a tab. One column
+     under 820, where the counter and the disc stay pinned and everything else
+     scrolls under them, because the disc is the game and it should never be
+     the thing you have to scroll to. */
+  /* Two columns: the generator list moves into the pane's cell and takes its
+     turn as a tab. The tab row stays where it is either way. */
+  @media (max-width: 1240px) {
+    .ck-app { grid-template-columns: 300px minmax(0, 1fr); }
+    .ck-gencol { grid-column: 2; grid-row: 2; display: none; }
+    .ck-app[data-tab="gens"] .ck-gencol { display: flex; }
+    .ck-app[data-tab="gens"] .ck-panes { display: none; }
+    .ck-tab[data-tab="gens"] { display: block; }
+    .ck-mk-row { grid-template-columns: 130px 1fr 70px auto; }
+  }
+  @media (max-width: 820px) {
+    .ck-head-act { display: none; }
+    /* the blurb is on the games index and in the page description; on a phone
+       it is 130px of the screen the game should be using */
+    .ck-head p { display: none; }
+    .ck-head h1 { font-size: 1.8rem; }
+    .ck-app { grid-template-columns: minmax(0, 1fr);
+              grid-template-rows: auto auto minmax(0, 1fr);
+              height: calc(100dvh - 76px); min-height: 480px; padding: 8px; gap: 8px; }
+    .ck-left { grid-column: 1; grid-row: 1; }
+    .ck-tabs { grid-column: 1; grid-row: 2; }
+    .ck-panes, .ck-gencol { grid-column: 1; grid-row: 3; }
+    .ck-left { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; }
+    .ck-count { text-align: left; flex: 1 1 auto; }
+    .ck-count b { font-size: 1.5rem; }
+    .ck-discwrap { flex: none; width: auto; }
+    .ck-disc { width: 108px; }
+    .ck-face small { display: none; }
+    .ck-chainbox { position: absolute; left: 14px; right: 14px; bottom: 4px; width: auto; }
+    .ck-chaintx { display: none; }
+    .ck-buffs { display: none; }
+    .ck-ticker { display: none; }
+    .ck-tab { padding: 10px 14px; }
+    .ck-pane { padding: 12px; }
+    /* the explanation is worth two lines on a phone, not five: the board it
+       is explaining needs the room more */
+    .ck-note { font-size: 11.5px; line-height: 1.45; margin-top: 8px; }
+    .ck-jobs { grid-template-columns: minmax(0, 1fr); }
+    .ck-mk-row { grid-template-columns: 1fr auto; gap: 8px; }
+    .ck-spark { display: none; }
+    .ck-slots { grid-template-columns: 1fr; }
+    .ck-lat { min-width: 560px; }
+    .ck-tip { width: min(280px, calc(100vw - 32px)); }
+    .ck-toasts { right: 8px; bottom: 8px; width: calc(100vw - 32px); justify-items: center; }
+  }
+  /* A phone in landscape has no vertical room at all, so the disc goes back to
+     being the left column rather than a strip above everything. */
+  @media (max-width: 820px) and (orientation: landscape) {
+    .ck-app { grid-template-columns: 190px minmax(0, 1fr);
+              grid-template-rows: auto minmax(0, 1fr); }
+    .ck-left { grid-column: 1; grid-row: 1 / -1; flex-direction: column; }
+    .ck-tabs { grid-column: 2; grid-row: 1; }
+    .ck-panes, .ck-gencol { grid-column: 2; grid-row: 2; }
+    .ck-count { text-align: center; }
+    .ck-count b { font-size: 1.35rem; }
+    .ck-disc { width: 112px; }
+    .ck-chainbox { position: static; }
+  }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var Game = CK.Game, UI = CK.UI, Fx = CK.Fx, Mini = CK.Mini;
+  var app = document.getElementById("ckApp");
+
+  /* Offline first: the payout has to be computed before anything renders, or
+     the counter animates up from a number that was never true. */
+  var off = Game.init();
+  Fx.init(document.getElementById("ckFx"));
+  UI.init();
+
+  if (off && off.got > 0) {
+    UI.toast("While you were away", Game.time(off.counted) + " counted at " +
+      Math.round(off.rate * 100) + "%, worth " + Game.fmt(off.got));
+  }
+  if (Game.state.legacy) {
+    Game.state.legacy = 0;
+    Game.save();
+    UI.toast("Save carried over", "The old Clicker's upgrades don't exist any more, so your " +
+      "bank, lifetime total, shards and ascensions came across and the rest starts fresh.");
+  }
+
+  /* The app has to end where the viewport ends, and the header above it is a
+     different height on every screen, so the height is measured rather than
+     guessed. The CSS value is the fallback for the frame before this runs and
+     for anyone with JS off, who has no game anyway. */
+  function fitApp() {
+    if (document.fullscreenElement === app) { app.style.height = ""; return; }
+    var top = app.getBoundingClientRect().top + window.scrollY;
+    app.style.height = Math.max(480, Math.round(window.innerHeight - top - 18)) + "px";
+  }
+  fitApp();
+  window.addEventListener("resize", fitApp);
+  window.addEventListener("orientationchange", function () { setTimeout(fitApp, 260); });
+
+  /* Fullscreen from the header button and from F, sharing one path with the
+     rest of the site's games. */
+  /* the layout reflows to any screen, so it is never turned on its side */
+  var fs = Shell.fullscreen(app, { hotkey: true, turn: false });
+  document.getElementById("ckFsBtn").addEventListener("click", function () { fs.toggle(); });
+  UI.setFullscreen(fs.toggle);
+
+  /* The clicker's own set, in the tab row: one control out of fullscreen, a
+     strip with the track, the credit, next and a volume once the app is the
+     whole screen. The site's jukebox is not on this page any more. */
+  CK.Music.mount(document.getElementById("ckTabs"));
+  document.addEventListener("fullscreenchange", function () {
+    fitApp();
+    requestAnimationFrame(function () { fitApp(); Fx.fit(); });
+  });
+
+  /* The economy steps at a fixed 20Hz and the interface draws on the display's
+     own frames. A clicker does not need 60 economy steps a second, and the
+     fixed step is what stops a slow frame paying out differently from a fast
+     one. */
+  var STEP = 1 / 20, acc = 0, last = performance.now();
+  function frame(now) {
+    var dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.25) { dt = 0.25; }
+    acc += dt;
+    var guard = 0;
+    while (acc >= STEP && guard++ < 30) {
+      Game.tick(STEP);
+      Mini.tick(STEP);
+      acc -= STEP;
+    }
+    UI.frame(dt);
+    Fx.frame(dt);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* A backgrounded tab stops getting frames, so the run would silently stall.
+     Credit the gap at the full rate on return: the game was running, the
+     browser was not drawing it. Capped, so a laptop lid closed for a week
+     does not pay out a week. */
+  var hidAt = 0;
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      hidAt = Date.now();
+      Game.save();
+      return;
+    }
+    if (!hidAt) { return; }
+    var away = (Date.now() - hidAt) / 1000;
+    hidAt = 0;
+    last = performance.now();
+    if (away < 2) { return; }
+    away = Math.min(away, 8 * 3600);
+    Game.tick(away);
+    Mini.tick(Math.min(away, 60));
+    if (away > 60) {
+      UI.toast("Caught up", Game.time(away) + " while the tab was in the background");
+    }
+  });
+
+  setInterval(function () { Game.save(); }, 20000);
+})();
+</script>

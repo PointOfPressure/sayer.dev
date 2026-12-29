@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#000000" />
+<title>{{title}}</title>
+<meta name="description" content="{{desc}}" />
+<meta property="og:title" content="{{ogtitle}}" />
+<meta property="og:description" content="{{desc}}" />
+<meta property="og:type" content="website" />
+<link rel="canonical" href="https://sayer.dev{{path}}" />
+{{pagelinks}}
+<meta property="og:url" content="https://sayer.dev{{path}}" />
+<meta property="og:image" content="https://sayer.dev{{ogimage}}" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:site_name" content="sayer" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://sayer.dev{{ogimage}}" />
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="sayer" />
+<link rel="stylesheet" href="/assets/css/site.css" />
+<script>
+/* Motion is part of how the site reads, so it runs for everyone. A browser
+   set to reduce motion (his own is) asks every script that checks, and gets
+   told no; the stylesheets carry no reduced-motion blocks for the same
+   reason. Anything too heavy to force is made lighter instead of switched off. */
+(function () {
+  var mm = window.matchMedia;
+  if (!mm) { return; }
+  window.matchMedia = function (q) {
+    q = String(q);
+    if (/prefers-reduced-motion\s*:\s*reduce/.test(q)) { return mm.call(window, "not all"); }
+    return mm.call(window, q.replace(/\(\s*prefers-reduced-motion\s*:\s*no-preference\s*\)/g, "(min-width: 0px)"));
+  };
+})();
+</script>
+<noscript><style>.page{opacity:1}#load{display:none}</style></noscript>
+<script>
+/* SayerOS runs the site's own pages, unchanged, inside its windows. A window
+   is a same-origin frame of the page, and ?os=1 is the mode that frame asks
+   for. Only the class is set here, in the head, so the site's chrome is gone
+   before the first paint rather than blinking out after it; the rest of that
+   mode is assets/js/os-frame.js, which hands the page's title, readouts,
+   controls and wanted shape up to the shell. Nothing below runs on a page
+   opened any other way, so no page outside a window changes at all. */
+(function () {
+  /* Being in a frame is the test, not the query string. A window can be
+     navigated by a route that carries no ?os=1 (a link the interception
+     missed, a script writing location.href), and a page that came up in the
+     ordinary mode inside a window is both the wrong picture and a way out of
+     the desktop. In a frame it is always OS mode; ?os=1 stays because it is
+     what the shell asks for and what a bookmark of a window would carry. */
+  if (window.top === window && !/[?&]os=1(&|$)/.test(location.search)) { return; }
+  document.documentElement.classList.add("os-frame");
+  var s = document.createElement("script");
+  s.src = "/assets/js/os-frame.js";
+  document.head.appendChild(s);
+  function post(m) { try { parent.postMessage(m, location.origin); } catch (e) {} }
+  /* the shell never sees a click that lands inside the frame, so focus
+     follows the click only if the frame says so */
+  addEventListener("pointerdown", function () { post({ os: "focus" }); }, true);
+  /* an Escape the page itself had no use for goes to the shell, which uses it
+     to bring a fullscreen window back */
+  addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !e.defaultPrevented) { post({ os: "escape" }); }
+  });
+  /* the way back out of a page that has taken the keyboard, on the capture
+     phase so it reaches here before the page does */
+  addEventListener("keydown", function (e) {
+    if (e.ctrlKey && e.altKey && (e.code === "Space" || e.key === " ")) {
+      e.preventDefault(); e.stopPropagation(); post({ os: "shell" });
+    }
+  }, true);
+})();
+</script>
+{{scripts}}
+</head>
+<body{{bodyattrs}}>
+{{icons}}
+
+<div id="load" aria-hidden="true">
+  <div class="load-in">
+    <span class="load-mark" id="loadMark">sayer</span>
+  </div>
+</div>
+
+<div class="page">
+  <div class="nav-wrap">
+    <nav class="nav glass nav-split">
+      <span class="nav-bg" aria-hidden="true"><i></i><i></i><i></i></span>
+      <a class="brand" href="/">sayer</a>
+      <!-- Three places and the search. Apps is every game and tool, which
+           were two entries until 21 Oct 2026; Wall is gone and the More
+           menu with it, so Projects and About sit in the bar. -->
+      <div class="nav-links">
+        <a href="/apps/"{{navApps}}>Apps</a>
+        <a href="/projects/"{{navProjects}}>Projects</a>
+        <a href="/about/"{{navAbout}}>About</a>
+      </div>
+      <button class="nav-search" type="button" data-palette aria-label="Search the site">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+             stroke-width="1.5" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.6"></circle><path d="M10.4 10.4 14 14"></path></svg>
+        <kbd>ctrl K</kbd>
+      </button>
+    </nav>
+  </div>
+
+  <main class="shell">
+{{content}}
+  </main>
+
+  <footer class="shell">
+    <div class="foot glass foot-split">
+      <span class="foot-bg" aria-hidden="true"><i></i><i></i><i></i></span>
+      <a class="foot-me" href="/me/">&copy; 2026 Sayer</a>
+      <span class="foot-dot" aria-hidden="true">&middot;</span>
+{{more}}
+      <span class="foot-nf">no frameworks</span>
+    </div>
+  </footer>
+</div>
+
+<script src="/assets/js/ui3d.js"></script>
+<script src="/assets/js/picker.js"></script>
+<script src="/assets/js/site.js"></script>
+<script src="/assets/js/controls.js"></script>
+<script src="/assets/js/palette.js" defer></script>
+<script src="/assets/js/ctx.js" defer></script>
+<script src="/assets/js/find.js" defer></script>
+<script src="/assets/js/tips.js" defer></script>
+<script src="/assets/js/count.js" defer></script>
+<script src="/assets/js/plays.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,588 @@
+<!--
+title: Brine music · sayer
+desc: Picking the mine's soundtrack.
+scripts: <meta name="robots" content="noindex, nofollow" />
+-->
+    <style>
+      /* An admin page. It is not trying to be nice, it is trying to be quick
+         with one thumb: every track is one row, every row has the seven moods
+         on it, and nothing needs a second tap to reach. */
+      .bm-head { padding: 26px 0 18px; }
+      .bm-head h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.4rem); font-weight: 600;
+                    letter-spacing: -.02em; }
+      .bm-head p { margin: 10px 0 0; color: var(--text-3); font-size: 14px; line-height: 1.6;
+                   max-width: 70ch; }
+
+      .bm-act { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 18px; }
+      .bm-act button { font: inherit; font-size: 13.5px; color: var(--text-1);
+                       background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14);
+                       border-radius: 999px; padding: 9px 18px; cursor: pointer; }
+      .bm-act button:hover { background: rgba(255,255,255,.12); }
+      .bm-act button.key { background: #2c5d43; border-color: #3d7d5b; }
+      .bm-act .bm-said { font-size: 12.5px; color: var(--text-3); }
+
+      /* what each mood would hold after his choices */
+      .bm-moods { display: grid; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
+                  gap: 8px; margin: 22px 0 6px; }
+      .bm-mood { padding: 11px 13px; border-radius: 11px; background: rgba(255,255,255,.04);
+                 border: 1px solid rgba(255,255,255,.09); }
+      .bm-mood b { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+                   color: var(--text-3); font-weight: 500; }
+      .bm-mood i { display: block; font-style: normal; font-size: 20px; font-weight: 600;
+                   letter-spacing: -.02em; margin-top: 5px; font-variant-numeric: tabular-nums; }
+      .bm-mood s { display: block; text-decoration: none; font-size: 12px; color: var(--text-3);
+                   font-variant-numeric: tabular-nums; }
+      .bm-mood.thin { border-color: #7a4a28; background: rgba(160,90,40,.13); }
+      .bm-mood.empty { border-color: #7d3030; background: rgba(160,50,50,.14); }
+
+      .bm-filter { display: flex; gap: 6px; flex-wrap: wrap; margin: 18px 0 14px; }
+      .bm-filter button { font: inherit; font-size: 12.5px; color: var(--text-3);
+                          background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
+                          border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+      .bm-filter button.on { color: var(--text-1); background: rgba(255,255,255,.13); }
+
+      .bm-list { display: flex; flex-direction: column; gap: 6px; padding-bottom: 120px; }
+      .bm-row { display: grid; grid-template-columns: 42px 1fr auto; gap: 12px; align-items: start;
+                padding: 11px 12px; border-radius: 12px; background: rgba(255,255,255,.035);
+                border: 1px solid rgba(255,255,255,.08); }
+      .bm-row.on { background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.22); }
+      .bm-row.no { opacity: .42; }
+      .bm-row.picked { border-color: rgba(90,190,140,.4); }
+
+      .bm-play { width: 42px; height: 42px; border-radius: 50%; cursor: pointer;
+                 background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.16);
+                 color: var(--text-1); font-size: 13px; line-height: 1; display: grid;
+                 place-items: center; padding: 0; flex: none; }
+      .bm-play:hover { background: rgba(255,255,255,.16); }
+
+      .bm-t { font-size: 15px; font-weight: 500; letter-spacing: -.01em; }
+      .bm-was { font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+                color: #7fc7a1; margin-left: 8px; }
+      .bm-cut { color: #d08a6a; }
+      .bm-note { margin-top: 3px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+      .bm-meta { margin-top: 4px; font-size: 12px; color: var(--text-3);
+                 font-variant-numeric: tabular-nums; }
+
+      .bm-set { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end;
+                max-width: 320px; }
+      .bm-set button { font: inherit; font-size: 11.5px; letter-spacing: .04em; cursor: pointer;
+                       color: var(--text-3); background: rgba(255,255,255,.05);
+                       border: 1px solid rgba(255,255,255,.11); border-radius: 7px;
+                       padding: 5px 9px; }
+      .bm-set button.on { color: #0d1a13; background: #7fc7a1; border-color: #7fc7a1;
+                          font-weight: 600; }
+      .bm-set button.x.on { color: #21100c; background: #d08a6a; border-color: #d08a6a; }
+
+      /* the player sits at the bottom and stays there, because he is going to
+         scrub a minute in on every one of these and it must not move */
+      .bm-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+                background: rgba(14,14,16,.94); border-top: 1px solid rgba(255,255,255,.14);
+                backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+                padding: 11px max(14px, env(safe-area-inset-left)) calc(11px + env(safe-area-inset-bottom)); }
+      .bm-barin { width: min(100% - 8px, 1120px); margin-inline: auto;
+                  display: grid; grid-template-columns: 42px 1fr; gap: 12px; align-items: center; }
+      .bm-bart { font-size: 13.5px; font-weight: 500; display: flex; justify-content: space-between;
+                 gap: 12px; }
+      .bm-bart span { color: var(--text-3); font-variant-numeric: tabular-nums; font-weight: 400;
+                      font-size: 12.5px; white-space: nowrap; }
+      /* Drawn as a hairline and hit as a 44px band. A native range input was
+         here first and would not drag: it only seeks on change, which is the
+         release, and timeupdate kept writing the value back four times a
+         second so the thumb went home under his finger. This one is driven by
+         pointer events, captures the pointer, and stops listening to the
+         player for as long as he is holding it. */
+      .bm-seekrow { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+      .bm-num { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums;
+                white-space: nowrap; min-width: 38px; }
+      .bm-num:last-child { text-align: right; }
+      .bm-seek { position: relative; flex: 1; height: 44px; cursor: pointer;
+                 touch-action: none; -webkit-user-select: none; user-select: none;
+                 display: flex; align-items: center; outline: none; }
+      .bm-track { position: absolute; left: 0; right: 0; height: 4px; border-radius: 2px;
+                  background: rgba(255,255,255,.2); }
+      .bm-fill { height: 100%; width: 0; border-radius: 2px; background: rgba(255,255,255,.72); }
+      .bm-thumb { position: absolute; left: 0; width: 15px; height: 15px; border-radius: 50%;
+                  background: #fff; transform: translateX(-7.5px); pointer-events: none; }
+      .bm-seek:focus-visible .bm-thumb, .bm-seek.drag .bm-thumb {
+        box-shadow: 0 0 0 5px rgba(255,255,255,.22); }
+      .bm-seek.drag { cursor: grabbing; }
+      #barWarn { color: #e0a06a; }
+
+      .bm-out { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.78);
+                display: grid; place-items: center; padding: 20px; }
+      .bm-out[hidden] { display: none; }
+      .bm-outin { width: min(100%, 900px); max-height: 82vh; display: flex; flex-direction: column;
+                  gap: 10px; background: #0c0c0e; border: 1px solid rgba(255,255,255,.16);
+                  border-radius: 14px; padding: 16px; }
+      .bm-out textarea { flex: 1; min-height: 46vh; width: 100%; resize: none; font-size: 12.5px;
+                         line-height: 1.55; color: var(--text-1); background: #08080a;
+                         border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 12px;
+                         font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+      @media (max-width: 720px) {
+        .bm-row { grid-template-columns: 38px 1fr; }
+        .bm-play { width: 38px; height: 38px; }
+        .bm-set { grid-column: 1 / -1; justify-content: flex-start; max-width: none; margin-top: 4px; }
+        .bm-set button { padding: 7px 11px; font-size: 12px; }
+      }
+    </style>
+
+    <div class="bm-head">
+      <h1>Brine music</h1>
+      <p>
+        Every track in the mine's set and every one under consideration, in one list.
+        Play it, scrub to somewhere that is not the first ten seconds, and put it in a
+        mood or throw it out. A track can go in more than one. Levels are matched so a
+        quiet piece is not judged for being quiet. It is not linked from the site, and
+        nothing leaves this browser until you press copy.
+      </p>
+      <div class="bm-act">
+        <button type="button" id="copy" class="key">Copy the table</button>
+        <button type="button" id="reset">Start again from the set</button>
+        <span class="bm-said" id="said"></span>
+      </div>
+    </div>
+
+    <div class="bm-moods" id="moods"></div>
+
+    <div class="bm-filter" id="filter">
+      <button type="button" data-f="all" class="on">All</button>
+      <button type="button" data-f="undecided">Not decided</button>
+      <button type="button" data-f="picked">Picked</button>
+      <button type="button" data-f="set">In the set now</button>
+      <button type="button" data-f="pool">Pool only</button>
+      <button type="button" data-f="no">Thrown out</button>
+    </div>
+
+    <div class="bm-list" id="list"></div>
+
+    <div class="bm-bar" id="bar" hidden>
+      <div class="bm-barin">
+        <button type="button" class="bm-play" id="barStop">&#9632;</button>
+        <div>
+          <div class="bm-bart"><b id="barT">&nbsp;</b><span id="barWarn"></span></div>
+          <div class="bm-seekrow">
+            <span class="bm-num" id="barAt">0:00</span>
+            <div class="bm-seek" id="seek" tabindex="0" role="slider" aria-label="Position"
+                 aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">
+              <div class="bm-track"><div class="bm-fill" id="seekFill"></div></div>
+              <div class="bm-thumb" id="seekThumb"></div>
+            </div>
+            <span class="bm-num" id="barLen">0:00</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bm-out" id="out" hidden>
+      <div class="bm-outin">
+        <div class="bm-act" style="margin:0">
+          <button type="button" id="outCopy" class="key">Copy to clipboard</button>
+          <button type="button" id="outClose">Close</button>
+          <span class="bm-said" id="outSaid"></span>
+        </div>
+        <textarea id="outText" spellcheck="false" readonly></textarea>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+
+  var MOODS = ["lamp", "camp", "deep", "danger", "flood", "shift", "end"];
+  /* what each one is for, so a decision does not need the design doc open */
+  var ABOUT = {
+    lamp: "one man, cold, alone, nearly nothing",
+    camp: "people and work, never warmth",
+    deep: "pressure and depth, airless",
+    danger: "the dread before, not during",
+    flood: "something arriving that cannot be argued with",
+    shift: "the 1986 paperwork, cold and institutional",
+    end: "no resolution, nothing is a victory"
+  };
+  /* a mood with less than this is thin enough to loop audibly */
+  var THIN_TRACKS = 2, THIN_SECONDS = 480;
+  var KEY = "brine:audition";
+
+  var listEl = document.getElementById("list");
+  var moodsEl = document.getElementById("moods");
+  var barEl = document.getElementById("bar");
+  var barT = document.getElementById("barT");
+  var seek = document.getElementById("seek");
+  var seekFill = document.getElementById("seekFill");
+  var seekThumb = document.getElementById("seekThumb");
+  var barAt = document.getElementById("barAt");
+  var barLen = document.getElementById("barLen");
+  var barWarn = document.getElementById("barWarn");
+  var said = document.getElementById("said");
+
+  var tracks = [], byId = {}, state = { picks: {}, no: {} }, filter = "all";
+  var audio = null, playing = null, gain = 1;
+  var dragging = false, dragAt = 0, checkT = 0;
+
+  function mmss(s) {
+    if (!isFinite(s) || s < 0) { s = 0; }
+    return Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  }
+  function hhmm(s) {
+    var m = Math.round(s / 60);
+    return m >= 60 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : m + " min";
+  }
+
+  /* ---------------------------------------------------------------- state */
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) {
+        var v = JSON.parse(raw);
+        if (v && v.picks) { state = { picks: v.picks || {}, no: v.no || {} }; return true; }
+      }
+    } catch (e) {}
+    return false;
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    say("saved");
+  }
+  var sayT = 0;
+  function say(s) {
+    said.textContent = s;
+    clearTimeout(sayT);
+    sayT = setTimeout(function () { said.textContent = ""; }, 1800);
+  }
+  /* the starting position is the set as it stands, so he is editing a real
+     thing rather than an empty page */
+  function seed() {
+    state = { picks: {}, no: {} };
+    tracks.forEach(function (t) {
+      if (t.inSet) { state.picks[t.id] = (t.moods || [t.mood]).slice(); }
+    });
+  }
+
+  function picksOf(id) { return state.picks[id] || []; }
+  function has(id, m) { return picksOf(id).indexOf(m) >= 0; }
+
+  function toggle(id, m) {
+    var a = picksOf(id).slice(), i = a.indexOf(m);
+    if (i >= 0) { a.splice(i, 1); } else { a.push(m); }
+    a.sort(function (x, y) { return MOODS.indexOf(x) - MOODS.indexOf(y); });
+    if (a.length) { state.picks[id] = a; delete state.no[id]; }
+    else { delete state.picks[id]; }
+    save(); render();
+  }
+  function reject(id) {
+    if (state.no[id]) { delete state.no[id]; }
+    else { state.no[id] = 1; delete state.picks[id]; }
+    save(); render();
+  }
+
+  /* ---------------------------------------------------------------- audio */
+
+  function ensureAudio() {
+    if (audio) { return audio; }
+    audio = new Audio();
+    audio.preload = "metadata";
+    /* in the document rather than floating, so the player can be inspected
+       from the console and driven by a test */
+    audio.id = "bmAudio";
+    audio.hidden = true;
+    barEl.appendChild(audio);
+    audio.addEventListener("timeupdate", tick);
+    audio.addEventListener("durationchange", tick);
+    audio.addEventListener("loadedmetadata", tick);
+    audio.addEventListener("ended", function () { stop(); });
+    return audio;
+  }
+
+  function dur() {
+    if (audio && isFinite(audio.duration) && audio.duration > 0) { return audio.duration; }
+    return playing ? playing.seconds : 0;
+  }
+  /* paint from a given position rather than from the player, so a drag draws
+     where his finger is and not where the file has got to */
+  function paint(at) {
+    var d = dur(), f = d ? Math.max(0, Math.min(1, at / d)) : 0;
+    seekFill.style.width = (f * 100) + "%";
+    seekThumb.style.left = (f * 100) + "%";
+    barAt.textContent = mmss(at);
+    barLen.textContent = mmss(d);
+    seek.setAttribute("aria-valuemax", String(Math.round(d)));
+    seek.setAttribute("aria-valuenow", String(Math.round(at)));
+    seek.setAttribute("aria-valuetext", mmss(at) + " of " + mmss(d));
+  }
+  function tick() {
+    if (!audio || !playing || dragging) { return; }
+    paint(audio.currentTime);
+  }
+
+  /* Set the position and then check it took. A file served without range
+     support accepts currentTime and quietly stays where it was, and the page
+     should say so rather than look broken. */
+  function seekTo(at, verify) {
+    if (!audio || !playing) { return; }
+    var d = dur();
+    if (!d) { return; }
+    at = Math.max(0, Math.min(d - 0.05, at));
+    dragAt = at;
+    paint(at);
+    try { audio.currentTime = at; } catch (e) {}
+    if (!verify) { return; }
+    clearTimeout(checkT);
+    checkT = setTimeout(function () {
+      if (!audio || !playing) { return; }
+      if (Math.abs(audio.currentTime - at) > 1.5) {
+        barWarn.textContent = "the browser refused that seek";
+      } else if (barWarn.textContent) {
+        barWarn.textContent = "";
+      }
+    }, 600);
+  }
+
+  function fracOf(e) {
+    var r = seek.getBoundingClientRect();
+    if (!r.width) { return 0; }
+    return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  }
+  seek.addEventListener("pointerdown", function (e) {
+    if (!playing) { return; }
+    dragging = true;
+    seek.classList.add("drag");
+    try { seek.setPointerCapture(e.pointerId); } catch (e2) {}
+    seekTo(fracOf(e) * dur(), false);
+    e.preventDefault();
+  });
+  seek.addEventListener("pointermove", function (e) {
+    if (!dragging) { return; }
+    seekTo(fracOf(e) * dur(), false);
+    e.preventDefault();
+  });
+  function endDrag(e) {
+    if (!dragging) { return; }
+    dragging = false;
+    seek.classList.remove("drag");
+    try { seek.releasePointerCapture(e.pointerId); } catch (e2) {}
+    seekTo(dragAt, true);
+  }
+  seek.addEventListener("pointerup", endDrag);
+  seek.addEventListener("pointercancel", endDrag);
+  seek.addEventListener("lostpointercapture", function (e) { endDrag(e); });
+  seek.addEventListener("keydown", function (e) {
+    if (!playing) { return; }
+    var d = dur(), at = audio.currentTime, step = 5;
+    if (e.key === "ArrowLeft") { seekTo(at - step, true); }
+    else if (e.key === "ArrowRight") { seekTo(at + step, true); }
+    else if (e.key === "PageUp") { seekTo(at + 30, true); }
+    else if (e.key === "PageDown") { seekTo(at - 30, true); }
+    else if (e.key === "Home") { seekTo(0, true); }
+    else if (e.key === "End") { seekTo(d - 2, true); }
+    else { return; }
+    e.preventDefault();
+  });
+  function play(t) {
+    ensureAudio();
+    if (playing && playing.id === t.id) { stop(); return; }
+    playing = t;
+    /* matched to the quietest thing in the list, so nothing is rejected for
+       being mastered low */
+    audio.volume = Math.min(1, Math.pow(10, (gain - t.lufs) / 20));
+    audio.src = t.file;
+    audio.currentTime = 0;
+    var p = audio.play();
+    if (p && p.catch) { p.catch(function () {}); }
+    barEl.hidden = false;
+    barT.textContent = t.title;
+    barWarn.textContent = "";
+    dragging = false;
+    paint(0);
+    render();
+  }
+  function stop() {
+    if (audio) { audio.pause(); }
+    playing = null;
+    barEl.hidden = true;
+    render();
+  }
+  document.getElementById("barStop").addEventListener("click", stop);
+
+  /* ---------------------------------------------------------------- render */
+
+  function summary() {
+    var out = "";
+    MOODS.forEach(function (m) {
+      var n = 0, secs = 0;
+      tracks.forEach(function (t) { if (has(t.id, m)) { n++; secs += t.seconds; } });
+      var cls = n === 0 ? " empty" : (n < THIN_TRACKS || secs < THIN_SECONDS) ? " thin" : "";
+      out += '<div class="bm-mood' + cls + '" title="' + ABOUT[m] + '">' +
+        "<b>" + m + "</b><i>" + n + "</i><s>" + (n ? hhmm(secs) : "nothing") + "</s></div>";
+    });
+    moodsEl.innerHTML = out;
+  }
+
+  function keep(t) {
+    if (filter === "all") { return true; }
+    if (filter === "undecided") { return !picksOf(t.id).length && !state.no[t.id]; }
+    if (filter === "picked") { return picksOf(t.id).length > 0; }
+    if (filter === "set") { return !!t.inSet; }
+    if (filter === "pool") { return !t.inSet; }
+    if (filter === "no") { return !!state.no[t.id]; }
+    return true;
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  function render() {
+    summary();
+    var out = "";
+    tracks.forEach(function (t) {
+      if (!keep(t)) { return; }
+      var picks = picksOf(t.id);
+      var cls = "bm-row" + (playing && playing.id === t.id ? " on" : "") +
+        (state.no[t.id] ? " no" : "") + (picks.length ? " picked" : "");
+      var was = t.inSet
+        ? '<span class="bm-was">in the set &middot; ' + (t.moods || [t.mood]).join(", ") + "</span>"
+        : (t.cut ? '<span class="bm-was bm-cut">cut from the set</span>' : "");
+      var btns = MOODS.map(function (m) {
+        return '<button type="button" data-id="' + t.id + '" data-m="' + m + '"' +
+          (has(t.id, m) ? ' class="on"' : "") + ">" + m + "</button>";
+      }).join("") +
+        '<button type="button" class="x' + (state.no[t.id] ? " on" : "") +
+        '" data-id="' + t.id + '" data-m="!">no</button>';
+      out += '<div class="' + cls + '">' +
+        '<button type="button" class="bm-play" data-play="' + t.id + '">' +
+          (playing && playing.id === t.id ? "&#9632;" : "&#9654;") + "</button>" +
+        '<div><div class="bm-t">' + esc(t.title) + was + "</div>" +
+          (t.note ? '<div class="bm-note">' + esc(t.note) + "</div>" : "") +
+          '<div class="bm-meta">' + mmss(t.seconds) + " &middot; " + t.lufs + " LUFS &middot; " +
+            (t.bytes / 1048576).toFixed(1) + " MB</div></div>" +
+        '<div class="bm-set">' + btns + "</div></div>";
+    });
+    listEl.innerHTML = out || '<p style="color:var(--text-3);padding:30px 0">Nothing here.</p>';
+  }
+
+  listEl.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) { return; }
+    if (b.dataset.play) { var t = byId[b.dataset.play]; if (t) { play(t); } return; }
+    if (b.dataset.m === "!") { reject(b.dataset.id); return; }
+    if (b.dataset.m) { toggle(b.dataset.id, b.dataset.m); }
+  });
+  document.getElementById("filter").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) { return; }
+    filter = b.dataset.f;
+    [].forEach.call(this.querySelectorAll("button"), function (x) { x.classList.toggle("on", x === b); });
+    render();
+  });
+  document.getElementById("reset").addEventListener("click", function () {
+    seed(); save(); render(); say("back to the set");
+  });
+
+  /* ------------------------------------------------------------ the output */
+
+  /* Exactly what tools/fetch-music.mjs wants pasted into it: the BRINE array
+     in mood order, with the filename override on the three pieces whose file
+     is not named after the title, and the BRINE_MOOD map grouped a mood to a
+     line. A track picked for two moods appears once in the array and takes an
+     array in the map. */
+  function table() {
+    var seen = {}, order = [];
+    MOODS.forEach(function (m) {
+      tracks.forEach(function (t) {
+        if (has(t.id, m) && !seen[t.id]) { seen[t.id] = 1; order.push(t); }
+      });
+    });
+    if (!order.length) { return "/* nothing picked */"; }
+    var L = ["const BRINE = ["];
+    order.forEach(function (t, i) {
+      var dflt = t.title + ".mp3";
+      var args = '"brine", "' + t.title + '", "' + t.isrc + '"';
+      if (t.origin && t.origin !== dflt) { args += ', "' + t.origin + '"'; }
+      L.push("  km(" + args + ")" + (i === order.length - 1 ? "" : ","));
+    });
+    L.push("];");
+    L.push("const BRINE_MOOD = {");
+    var rows = [];
+    MOODS.forEach(function (m) {
+      var ids = order.filter(function (t) { return picksOf(t.id)[0] === m; });
+      if (!ids.length) { return; }
+      rows.push("  " + ids.map(function (t) {
+        var p = picksOf(t.id);
+        return '"' + t.id + '": ' + (p.length > 1
+          ? "[" + p.map(function (x) { return '"' + x + '"'; }).join(", ") + "]"
+          : '"' + m + '"');
+      }).join(", "));
+    });
+    L.push(rows.join(",\n") + (rows.length ? "" : ""));
+    L.push("};");
+    /* a short readout so the state of the set is legible without counting */
+    var note = ["", "/* " + order.length + " tracks."];
+    MOODS.forEach(function (m) {
+      var n = 0, s = 0;
+      tracks.forEach(function (t) { if (has(t.id, m)) { n++; s += t.seconds; } });
+      note.push("     " + m + ": " + n + (n ? ", " + hhmm(s) : "") + (n === 0 ? "  <- empty"
+        : (n < THIN_TRACKS || s < THIN_SECONDS) ? "  <- thin" : ""));
+    });
+    var cut = tracks.filter(function (t) { return state.no[t.id]; });
+    if (cut.length) {
+      note.push("   thrown out: " + cut.map(function (t) { return t.title; }).join(", "));
+    }
+    note.push("*/");
+    return L.join("\n") + "\n" + note.join("\n") + "\n";
+  }
+
+  var outEl = document.getElementById("out");
+  var outText = document.getElementById("outText");
+  var outSaid = document.getElementById("outSaid");
+  function copyText(s, where) {
+    var done = function () { where.textContent = "copied"; setTimeout(function () { where.textContent = ""; }, 1600); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(s).then(done, function () { where.textContent = "select it and copy"; });
+      return;
+    }
+    outText.focus(); outText.select();
+    try { document.execCommand("copy"); done(); } catch (e) { where.textContent = "select it and copy"; }
+  }
+  document.getElementById("copy").addEventListener("click", function () {
+    outText.value = table();
+    outEl.hidden = false;
+    copyText(outText.value, said);
+  });
+  document.getElementById("outCopy").addEventListener("click", function () {
+    copyText(outText.value, outSaid);
+  });
+  document.getElementById("outClose").addEventListener("click", function () { outEl.hidden = true; });
+  outEl.addEventListener("click", function (e) { if (e.target === outEl) { outEl.hidden = true; } });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { if (!outEl.hidden) { outEl.hidden = true; } else if (playing) { stop(); } }
+  });
+
+  /* ----------------------------------------------------------------- load */
+
+  function grab(url) {
+    return fetch(url).then(function (r) { return r.ok ? r.json() : []; }, function () { return []; });
+  }
+  Promise.all([grab("/music/brine.json"), grab("/music/pool.json")]).then(function (r) {
+    var set = r[0] || [], pool = r[1] || [];
+    set.forEach(function (t) { t.inSet = true; });
+    pool.forEach(function (t) { t.inSet = false; });
+    tracks = set.concat(pool);
+    if (!tracks.length) {
+      listEl.innerHTML = '<p style="color:var(--text-3);padding:30px 0">' +
+        "No music/brine.json or music/pool.json. Run tools/fetch-music.mjs.</p>";
+      return;
+    }
+    tracks.forEach(function (t) { byId[t.id] = t; });
+    /* level match to the quietest thing here rather than to a fixed target,
+       so every one of them can be brought down to meet it and none has to be
+       pushed up past full scale */
+    gain = Math.min.apply(null, tracks.map(function (t) { return t.lufs; }));
+    if (!load()) { seed(); save(); }
+    render();
+  });
+})();
+</script>

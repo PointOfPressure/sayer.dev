@@ -1,0 +1,328 @@
+<!--
+title: GIF Splitter · sayer
+desc: Every frame of a GIF with its delay and disposal, played or scrubbed, saved one at a time or all as PNGs in a zip.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>GIF Splitter</h1>
+        <p>Open, drop or paste a GIF to see every frame. Whole frames are what a viewer shows at that moment; as stored is the patch the file keeps for that frame, often only the part that changed. Disposal says what happens to a frame before the next is drawn: kept, cleared to transparent, or put back to how it was.</p>
+        <p>Engines: <a href="https://github.com/matt-way/gifuct-js" target="_blank" rel="noopener">gifuct-js</a> by Matt Way, MIT licence. Zips: <a href="https://github.com/101arrowz/fflate" target="_blank" rel="noopener">fflate</a> by Arjun Barrett, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .gs-drop { border-radius: 16px; padding: 30px 20px; text-align: center; cursor: pointer;
+                 background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+      .gs-drop:hover, .gs-drop.over { background-color: rgba(255,255,255,.09); }
+      .gs-drop b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 14px; }
+      .gs-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .gs-drop .gs-acts { justify-content: center; }
+      .gs-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-top: 16px; }
+      .gs-cell { padding: 12px 14px; border-radius: 13px; background: rgba(255,255,255,.06); min-width: 0; }
+      .gs-cell b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .gs-cell span { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; }
+      .gs-check { background-color: #2a2a2e;
+                  background-image: linear-gradient(45deg, #3d3d42 25%, transparent 25%, transparent 75%, #3d3d42 75%),
+                                    linear-gradient(45deg, #3d3d42 25%, transparent 25%, transparent 75%, #3d3d42 75%);
+                  background-size: 16px 16px; background-position: 0 0, 8px 8px; }
+      .gs-stage { display: flex; justify-content: center; }
+      .gs-stage canvas { display: block; max-width: 100%; max-height: min(60vh, 560px); width: auto; height: auto; border-radius: 10px;
+                         image-rendering: pixelated; }
+      .gs-now { font-size: 14px; margin: 12px 0; font-variant-numeric: tabular-nums; text-align: center; }
+      .gs-scrub { display: block; width: 100%; height: 36px; margin: 0 0 10px; }
+      .gs-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .gs-seg > button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .gs-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .gs-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); max-height: 640px; overflow: auto;
+                 padding: 3px; }
+      .gs-fr { display: grid; gap: 6px; align-content: start; padding: 8px; border-radius: 13px; border: 0; background: rgba(255,255,255,.05);
+               color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+      .gs-fr[aria-current="true"] { box-shadow: inset 0 0 0 2px #f5f5f7; background: rgba(255,255,255,.1); }
+      .gs-fr .gs-th { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border-radius: 8px; overflow: hidden; }
+      .gs-fr canvas { display: block; max-width: 100%; max-height: 100%; }
+      .gs-fr p { margin: 0; font-size: 12.5px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+      .gs-fr p b { font-weight: 600; }
+      .gs-prog { font-size: 13.5px; margin: 0; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 520px) { .gs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="gs-drop" id="drop" tabindex="0" role="button" aria-label="Open a GIF">
+          <b>Drop, paste or open a GIF</b>
+          <div class="gs-acts">
+            <button class="btn btn-primary" type="button" id="open">Open a GIF</button>
+            <button class="btn" type="button" id="example">Try the example</button>
+          </div>
+        </div>
+        <div class="gs-acts" id="again" hidden>
+          <p class="gs-prog" id="name" style="flex:1 1 200px; overflow-wrap:anywhere"></p>
+          <button class="btn" type="button" id="open2">Open another</button>
+        </div>
+        <input type="file" id="file" accept="image/gif,.gif" hidden>
+        <p class="t-err" id="err" hidden style="margin:12px 0 0"></p>
+        <div class="gs-stats" id="stats" hidden>
+          <div class="gs-cell"><b id="stSize">–</b><span>pixels</span></div>
+          <div class="gs-cell"><b id="stFrames">–</b><span>frames</span></div>
+          <div class="gs-cell"><b id="stTime">–</b><span>one loop</span></div>
+          <div class="gs-cell"><b id="stLoop">–</b><span>repeats</span></div>
+        </div>
+      </div>
+
+      <div class="t-panel" id="player" hidden>
+        <div class="gs-stage"><canvas id="view" class="gs-check"></canvas></div>
+        <p class="gs-now" id="now"></p>
+        <label class="t-label" for="scrub">Frame</label>
+        <input class="gs-scrub" type="range" id="scrub" min="0" max="0" step="1" value="0">
+        <div class="gs-acts">
+          <button class="btn btn-primary" type="button" id="play">Play</button>
+          <button class="btn" type="button" id="prev" aria-label="Previous frame">Previous</button>
+          <button class="btn" type="button" id="next" aria-label="Next frame">Next</button>
+          <button class="btn" type="button" id="saveOne">Save this frame</button>
+        </div>
+      </div>
+
+      <div class="t-panel" id="framesPanel" hidden>
+        <span class="t-label">Frames</span>
+        <div class="gs-seg" role="group" aria-label="Frames">
+          <button type="button" data-mode="whole" aria-pressed="true">Whole</button>
+          <button type="button" data-mode="stored" aria-pressed="false">As stored</button>
+        </div>
+        <div class="gs-grid" id="grid" style="margin-top:14px"></div>
+        <div class="gs-acts" style="margin-top:16px">
+          <button class="btn btn-primary" type="button" id="saveAll">Save all as a zip</button>
+          <p class="gs-prog" id="zipProg" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+import { parseGIF, decompressFrames } from "/assets/js/vendor/gifuct/gifuct.min.mjs";
+import { zipSync } from "/assets/js/vendor/fflate/fflate.min.mjs";
+const $ = (id) => document.getElementById(id);
+const DISPOSAL_ = { 0: "None", 1: "Keep", 2: "Clear", 3: "Restore" };
+const BUDGET = 256 * 1048576, THUMB = 132;
+
+let G = null;          /* { w, h, frames, name, delays, every, checks: Map } */
+let cur = 0, mode = "whole", timer = 0, playing = false;
+const work = document.createElement("canvas");
+
+function say(msg) { $("err").textContent = msg || ""; $("err").hidden = !msg; }
+
+/* ---------- compositing: the GIF's own rules, done on raw pixels ----------
+   Before frame i is drawn, frame i-1's disposal applies: 2 clears its
+   rectangle, 3 puts back what was there before it was drawn. A whole frame
+   is kept every few frames (all of them when they fit the budget), and any
+   other is rebuilt from the nearest kept one. */
+function draw(state, f) {
+  const { top, left, width, height } = f.dims, W = G.w, p = f.patch, d = state;
+  for (let y = 0; y < height; y++) {
+    const ty = top + y;
+    if (ty >= G.h) { break; }
+    for (let x = 0; x < width; x++) {
+      const tx = left + x;
+      if (tx >= W) { break; }
+      const s = (y * width + x) * 4;
+      if (p[s + 3]) { const o = (ty * W + tx) * 4; d[o] = p[s]; d[o + 1] = p[s + 1]; d[o + 2] = p[s + 2]; d[o + 3] = 255; }
+    }
+  }
+}
+function dispose(state, f, before) {
+  if (f.disposalType === 2) {
+    const { top, left, width, height } = f.dims;
+    for (let y = top; y < Math.min(G.h, top + height); y++) { state.fill(0, (y * G.w + left) * 4, (y * G.w + Math.min(G.w, left + width)) * 4); }
+  } else if (f.disposalType === 3 && before) { state.set(before); }
+}
+/* the state after frame i is drawn, plus the copy needed if i restores */
+function step(st, i) {
+  if (i > 0) { dispose(st.px, G.frames[i - 1], st.before); }
+  st.before = G.frames[i].disposalType === 3 ? st.px.slice() : null;
+  draw(st.px, G.frames[i]);
+  return st;
+}
+function frameAt(i) {
+  let k = i - (i % G.every);
+  while (k > 0 && !G.checks.has(k)) { k -= G.every; }
+  let st;
+  if (G.checks.has(k)) { const c = G.checks.get(k); st = { px: c.px.slice(), before: c.before ? c.before.slice() : null }; }
+  else { st = step({ px: new Uint8ClampedArray(G.w * G.h * 4), before: null }, 0); k = 0; }
+  for (let j = k + 1; j <= i; j++) { step(st, j); }
+  return st.px;
+}
+function imageOf(i, stored) {
+  if (stored) { const f = G.frames[i]; return new ImageData(new Uint8ClampedArray(f.patch), f.dims.width, f.dims.height); }
+  return new ImageData(frameAt(i), G.w, G.h);
+}
+function toCanvas(c, data) { c.width = data.width; c.height = data.height; c.getContext("2d").putImageData(data, 0, 0); return c; }
+
+/* ---------- loading ---------- */
+async function load(blob, name) {
+  stop();
+  let gif, frames;
+  try {
+    const buf = await blob.arrayBuffer();
+    const head = new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(6, buf.byteLength)));
+    if (!head.startsWith("GIF8")) { throw new Error("not a gif"); }
+    gif = parseGIF(buf);
+    frames = decompressFrames(gif, true);
+    if (!frames.length) { throw new Error("no frames"); }
+  } catch (e) { say("That file is not a GIF this page can read."); return; }
+  say("");
+  const raw = gif.frames.filter((f) => f.image).map((f) => (f.gce ? f.gce.delay * 10 : 0));
+  const app = gif.frames.find((f) => f.application && /NETSCAPE|ANIMEXTS/.test(f.application.id || ""));
+  const w = gif.lsd.width, h = gif.lsd.height, bytes = w * h * 4;
+  G = { w, h, frames, name: (name || "animation").replace(/\.[^.]+$/, ""), raw,
+        every: Math.max(1, Math.ceil(frames.length * bytes / BUDGET)), checks: new Map() };
+  /* a delay under 20 ms is played at 100 ms by browsers, so it is here too */
+  G.play = raw.map((d) => (d < 20 ? 100 : d));
+  let loops = "–";
+  /* the stored count of repeats after the first play; 0 is for ever */
+  if (app && app.application.blocks) { const b = app.application.blocks; const n = (b[1] | (b[2] << 8)); loops = n === 0 ? "Forever" : String(n); }
+  else { loops = "None"; }
+  $("stSize").textContent = `${w} × ${h}`;
+  $("stFrames").textContent = frames.length.toLocaleString("en-GB");
+  $("stTime").textContent = (G.play.reduce((a, b) => a + b, 0) / 1000).toFixed(2) + " s";
+  $("stLoop").textContent = loops;
+  ["stats", "player", "framesPanel", "again"].forEach((id) => { $(id).hidden = false; });
+  $("drop").hidden = true;
+  $("name").textContent = name || "Pasted GIF";
+  $("scrub").max = frames.length - 1;
+  /* one pass through, keeping the checkpoints */
+  const st = { px: new Uint8ClampedArray(bytes), before: null };
+  for (let i = 0; i < frames.length; i++) {
+    step(st, i);
+    if (i % G.every === 0) { G.checks.set(i, { px: st.px.slice(), before: st.before ? st.before.slice() : null }); }
+  }
+  grid();
+  show(0);
+}
+
+/* ---------- the frame grid, drawn a batch at a time so a long GIF does not stall ---------- */
+let gridGen = 0;
+async function grid() {
+  const my = ++gridGen, n = G.frames.length;
+  $("grid").innerHTML = G.frames.map((f, i) =>
+    `<button class="gs-fr" type="button" data-i="${i}" aria-current="${i === cur}"><span class="gs-th gs-check"><canvas></canvas></span>` +
+    `<p><b>${i + 1}</b> · ${G.raw[i]} ms${G.raw[i] < 20 ? " (100)" : ""}</p><p>${DISPOSAL_[f.disposalType] || "None"}` +
+    (mode === "stored" ? ` · ${f.dims.width}×${f.dims.height} at ${f.dims.left},${f.dims.top}` : "") + `</p></button>`).join("");
+  const cells = $("grid").querySelectorAll("canvas");
+  const st = { px: new Uint8ClampedArray(G.w * G.h * 4), before: null };
+  for (let i = 0; i < n; i++) {
+    if (my !== gridGen) { return; }
+    let data;
+    if (mode === "stored") { data = imageOf(i, true); }
+    else { step(st, i); data = new ImageData(st.px.slice(), G.w, G.h); }
+    const k = Math.min(1, THUMB * 2 / Math.max(data.width, data.height));
+    toCanvas(work, data);
+    const c = cells[i]; c.width = Math.max(1, Math.round(data.width * k)); c.height = Math.max(1, Math.round(data.height * k));
+    const x = c.getContext("2d"); x.imageSmoothingEnabled = k < 1; x.drawImage(work, 0, 0, c.width, c.height);
+    if (i % 24 === 23) { await new Promise((ok) => requestAnimationFrame(ok)); }
+  }
+}
+$("grid").addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (b) { stop(); show(Number(b.dataset.i)); } });
+document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll("[data-mode]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  if (G) { grid(); show(cur); }
+}));
+
+/* ---------- player ---------- */
+function show(i) {
+  cur = i;
+  const f = G.frames[i];
+  toCanvas($("view"), imageOf(i, mode === "stored"));
+  $("scrub").value = i;
+  $("now").textContent = `Frame ${i + 1} of ${G.frames.length} · ${G.raw[i]} ms · ${DISPOSAL_[f.disposalType] || "None"}`;
+  const old = $("grid").querySelector('[aria-current="true"]');
+  if (old) { old.setAttribute("aria-current", "false"); }
+  const now = $("grid").querySelector(`[data-i="${i}"]`);
+  if (now) { now.setAttribute("aria-current", "true"); }
+}
+/* playing steps one composited frame on from the last, rather than rebuilding each */
+let live = null;
+function tick() {
+  const n = (cur + 1) % G.frames.length;
+  if (n === 0 || !live) { live = step({ px: new Uint8ClampedArray(G.w * G.h * 4), before: null }, 0); }
+  else { step(live, n); }
+  cur = n;
+  const c = $("view");
+  if (mode === "stored") { toCanvas(c, imageOf(n, true)); } else { toCanvas(c, new ImageData(live.px.slice(), G.w, G.h)); }
+  $("scrub").value = n;
+  const f = G.frames[n];
+  $("now").textContent = `Frame ${n + 1} of ${G.frames.length} · ${G.raw[n]} ms · ${DISPOSAL_[f.disposalType] || "None"}`;
+  timer = setTimeout(tick, G.play[n]);
+}
+function play() {
+  if (!G || G.frames.length < 2) { return; }
+  playing = true; $("play").textContent = "Pause";
+  const st = { px: frameAt(cur), before: null };
+  if (G.frames[cur].disposalType === 3) { st.before = cur > 0 ? frameAt(cur - 1) : new Uint8ClampedArray(G.w * G.h * 4); }
+  live = st;
+  timer = setTimeout(tick, G.play[cur]);
+}
+function stop() {
+  playing = false; clearTimeout(timer); live = null; $("play").textContent = "Play";
+  if (G) { show(cur); }
+}
+$("play").addEventListener("click", () => (playing ? stop() : play()));
+$("scrub").addEventListener("input", () => { if (playing) { stop(); } show(Number($("scrub").value)); });
+$("prev").addEventListener("click", () => { stop(); show((cur - 1 + G.frames.length) % G.frames.length); });
+$("next").addEventListener("click", () => { stop(); show((cur + 1) % G.frames.length); });
+
+/* ---------- saving ---------- */
+const png = (c) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("The browser could not make a PNG."))), "image/png"));
+const pad = (i) => String(i + 1).padStart(String(G.frames.length).length, "0");
+$("saveOne").addEventListener("click", async () => {
+  const c = toCanvas(document.createElement("canvas"), imageOf(cur, mode === "stored"));
+  OSFS.saveFile(await png(c), `${G.name}-${pad(cur)}.png`, "/Pictures");
+});
+$("saveAll").addEventListener("click", async () => {
+  if (!G) { return; }
+  $("saveAll").disabled = true;
+  const files = {}, c = document.createElement("canvas");
+  const st = { px: new Uint8ClampedArray(G.w * G.h * 4), before: null };
+  try {
+    for (let i = 0; i < G.frames.length; i++) {
+      let data;
+      if (mode === "stored") { data = imageOf(i, true); } else { step(st, i); data = new ImageData(st.px.slice(), G.w, G.h); }
+      const b = await png(toCanvas(c, data));
+      files[`${G.name}-${pad(i)}.png`] = [new Uint8Array(await b.arrayBuffer()), { level: 0 }];
+      $("zipProg").textContent = `Frame ${i + 1} of ${G.frames.length}`;
+    }
+    const zip = zipSync(files);
+    await OSFS.saveFile(new Blob([zip], { type: "application/zip" }), `${G.name}-frames.zip`, "/Downloads");
+    $("zipProg").textContent = `${G.frames.length} PNGs, ${(zip.length / 1048576).toFixed(2)} MB`;
+  } catch (err) { $("zipProg").textContent = "Could not make the zip: " + err.message; }
+  $("saveAll").disabled = false;
+});
+
+/* ---------- input ---------- */
+$("file").addEventListener("change", () => { const f = $("file").files[0]; if (f) { load(f, f.name); } $("file").value = ""; });
+const pick = () => $("file").click();
+$("open").addEventListener("click", (e) => { e.stopPropagation(); pick(); });
+$("open2").addEventListener("click", pick);
+$("drop").addEventListener("click", pick);
+$("drop").addEventListener("keydown", (e) => { if (e.target === $("drop") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(); } });
+$("drop").addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("over"); });
+$("drop").addEventListener("dragleave", () => $("drop").classList.remove("over"));
+$("drop").addEventListener("drop", (e) => {
+  e.preventDefault(); $("drop").classList.remove("over");
+  const f = e.dataTransfer.files[0];
+  if (f) { load(f, f.name); }
+});
+document.addEventListener("paste", (e) => {
+  if (e.target.closest && e.target.closest("input, textarea, [contenteditable]")) { return; }
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((x) => x.type === "image/gif") ||
+               [...(e.clipboardData ? e.clipboardData.items : [])].find((x) => x.kind === "file");
+  if (item) { e.preventDefault(); load(item.getAsFile(), "Pasted GIF"); }
+});
+$("example").addEventListener("click", async (e) => {
+  e.stopPropagation();
+  const r = await fetch("/assets/img/samples/bounce.gif");
+  load(await r.blob(), "bounce.gif");
+});
+</script>

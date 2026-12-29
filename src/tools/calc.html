@@ -1,0 +1,938 @@
+<!--
+title: Calculator · sayer
+desc: Standard, scientific, programmer and RPN calculators in decimal arithmetic, with memory and history.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/calc-engine.js"></script>
+keys: none
+-->
+    <header class="g-head">
+      <div>
+        <h1>Calculator</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-bar-slot">
+      <div class="g-bar">
+        <div class="g-bar-l">
+          <span class="g-skip" id="modeTag">Standard</span>
+        </div>
+        <div class="g-bar-r">
+          <button class="g-ib" id="histBtn" type="button" title="History" aria-pressed="false"></button>
+          <button class="g-ib" id="copyBtn" type="button" title="Copy the result"></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="c-wrap">
+      <div class="c-app" id="app">
+        <div class="c-face">
+          <div class="c-expr" id="exprLine">&nbsp;</div>
+          <div class="c-res" id="resLine">0</div>
+          <div class="c-err" id="errLine" hidden></div>
+        </div>
+
+        <div class="c-bases" id="bases" hidden></div>
+        <div class="c-bits" id="bitGrid" hidden></div>
+
+        <div class="c-mem" id="memRow">
+          <button class="c-mk" data-mem="mc" type="button">MC</button>
+          <button class="c-mk" data-mem="mr" type="button">MR</button>
+          <button class="c-mk" data-mem="m+" type="button">M+</button>
+          <button class="c-mk" data-mem="m-" type="button">M&minus;</button>
+          <button class="c-mk" data-mem="ms" type="button">MS</button>
+          <button class="c-mk" data-mem="mv" type="button" aria-label="Show the memory">M&#x25BE;</button>
+        </div>
+
+        <div class="c-pad" id="pad"></div>
+      </div>
+
+      <aside class="c-side" id="side" hidden>
+        <div class="c-sec">
+          <div class="c-sech">
+            <h4 class="t-h">History</h4>
+            <button class="c-clr" id="histClear" type="button" aria-label="Clear the history" disabled>Clear</button>
+          </div>
+          <div class="c-list" id="histList"></div>
+        </div>
+        <div class="c-sec">
+          <div class="c-sech">
+            <h4 class="t-h">Memory</h4>
+            <button class="c-clr" id="memClear" type="button" aria-label="Clear the memory" disabled>Clear</button>
+          </div>
+          <div class="c-list" id="memList"></div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="t-panel c-set">
+      <h3 class="t-h">Calculator</h3>
+      <div class="c-fields">
+        <div class="c-field">
+          <label class="t-label" for="mode">Mode</label>
+          <select id="mode" class="t-field">
+            <option value="standard" selected>Standard</option>
+            <option value="scientific">Scientific</option>
+            <option value="programmer">Programmer</option>
+            <option value="rpn">RPN</option>
+          </select>
+        </div>
+        <div class="c-field" id="angleField">
+          <label class="t-label" for="angle">Angle</label>
+          <select id="angle" class="t-field">
+            <option value="deg" selected>Degrees</option>
+            <option value="rad">Radians</option>
+            <option value="grad">Gradians</option>
+          </select>
+        </div>
+        <div class="c-field" id="baseField" hidden>
+          <label class="t-label" for="base">Base</label>
+          <select id="base" class="t-field" disabled>
+            <option value="16">Hexadecimal</option>
+            <option value="10" selected>Decimal</option>
+            <option value="8">Octal</option>
+            <option value="2">Binary</option>
+          </select>
+        </div>
+        <div class="c-field" id="wordField" hidden>
+          <label class="t-label" for="word">Word</label>
+          <select id="word" class="t-field" disabled>
+            <option value="8">Byte, 8 bits</option>
+            <option value="16">Word, 16 bits</option>
+            <option value="32">Dword, 32 bits</option>
+            <option value="64" selected>Qword, 64 bits</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="g-keys">Every keypad key has a keyboard key &middot; <kbd>Enter</kbd> equals &middot; <kbd>Backspace</kbd> deletes &middot; <kbd>Esc</kbd> clears &middot; <kbd>Delete</kbd> clears the entry &middot; <kbd>Ctrl</kbd>+<kbd>M</kbd> store, <kbd>Ctrl</kbd>+<kbd>R</kbd> recall, <kbd>Ctrl</kbd>+<kbd>P</kbd> add, <kbd>Ctrl</kbd>+<kbd>Q</kbd> subtract, <kbd>Ctrl</kbd>+<kbd>L</kbd> clear memory</div>
+
+<style>
+  /* One family of button, the site's, at three sizes: the keypad key, the
+     memory key above it and the small chip in a list. No second look. */
+  /* the whole tool is one column the width of the keypad, so the settings and
+     the notes under it start and stop where the calculator does */
+  .c-wrap, .c-set, .c-notes { max-width: 480px; margin-inline: auto; }
+  body.calc-wide .c-wrap, body.calc-wide .c-set, body.calc-wide .c-notes { max-width: 762px; }
+  .c-wrap { display: grid; gap: 14px; margin-top: 6px; align-items: start; }
+  @media (min-width: 900px) { .c-wrap.open { grid-template-columns: minmax(0, 1fr) 268px; } }
+
+  /* width, not just a maximum: an auto margin on a grid item shrinks it to
+     fit its contents, and a keypad shrunk to fit is 131 pixels of nothing */
+  .c-app { position: relative; min-width: 0; width: 100%; max-width: 480px; margin-inline: auto;
+           display: grid; gap: 10px; align-content: start; }
+  @media (min-width: 900px) { .c-wrap.open .c-app { margin-inline: 0; } }
+
+  /* the face. The line being built above, the answer below it, big enough to
+     read from across the desk and small enough that a long one still fits */
+  .c-face { container-type: inline-size;
+            border-radius: var(--r-lg); padding: 14px 16px 16px;
+            background-color: var(--mat); border: 1px solid var(--mat-edge);
+            box-shadow: inset 0 1px 0 var(--mat-lip); }
+  .c-expr { min-height: 20px; font-size: 13.5px; line-height: 1.5; color: var(--text-3);
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            overflow-x: auto; white-space: nowrap; scrollbar-width: none;
+            direction: rtl; text-align: left; }
+  .c-expr::-webkit-scrollbar { display: none; }
+  .c-expr > span { direction: ltr; unicode-bidi: bidi-override; }
+  .c-res { margin-top: 6px; font-weight: 600; letter-spacing: -.03em; color: var(--text);
+           font-size: clamp(26px, 11cqw, 44px); line-height: 1.15;
+           font-variant-numeric: tabular-nums; overflow-x: auto; white-space: nowrap;
+           scrollbar-width: none; direction: rtl; text-align: left; }
+  .c-res::-webkit-scrollbar { display: none; }
+  .c-res > span { direction: ltr; unicode-bidi: bidi-override; }
+  .c-res.provisional { color: var(--text-2); }
+  .c-err { margin-top: 8px; font-size: 13px; line-height: 1.5; color: #ff8f7f; }
+  .c-err[hidden] { display: none; }
+
+  /* Programmer: the same number in four bases, each one a way of switching */
+  .c-bases { display: grid; gap: 2px; }
+  .c-bases[hidden] { display: none; }
+  .c-base { display: flex; align-items: baseline; gap: 10px; width: 100%; text-align: left;
+            padding: 6px 12px; border-radius: 10px; cursor: pointer; color: var(--text-2);
+            background: none; border: 1px solid transparent; font: inherit; }
+  .c-base:hover { background-color: rgba(255,255,255,.05); }
+  .c-base.on { color: var(--text); background-color: rgba(255,255,255,.06); border-color: var(--mat-edge); }
+  .c-base:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+  .c-base b { flex: none; width: 32px; font-size: 10px; font-weight: 600; letter-spacing: .14em;
+              text-transform: uppercase; color: var(--text-3); }
+  .c-base span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+                 font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+                 font-variant-numeric: tabular-nums; }
+
+  /* the bit grid: sixteen to a row, in fours, and every one of them a switch */
+  .c-bits { display: grid; gap: 6px; }
+  .c-bits[hidden] { display: none; }
+  .c-brow { display: flex; align-items: center; gap: 3px; justify-content: space-between; }
+  .c-brow i { flex: none; width: 20px; font-style: normal; font-size: 9.5px; color: var(--text-3);
+              font-variant-numeric: tabular-nums; text-align: right; }
+  .c-bit { flex: 1 1 0; min-width: 0; height: 20px; padding: 0; cursor: pointer;
+           border-radius: 4px; border: 1px solid var(--mat-edge); background-color: rgba(255,255,255,.03);
+           color: var(--text-3); font: inherit; font-size: 10.5px; line-height: 1;
+           font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .c-bit + .c-bit { margin-left: 1px; }
+  .c-bit.gap { margin-left: 6px; }
+  .c-bit.on { background-color: #f5f5f7; color: #000; border-color: transparent; }
+  .c-bit:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
+
+  /* memory keys, a row of five, quieter than the keypad under them */
+  .c-mem { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .c-mk { height: 32px; padding: 0; cursor: pointer; border-radius: 9px; font: inherit;
+          font-size: 12px; font-weight: 500; letter-spacing: .02em; color: var(--text-3);
+          background-color: transparent; border: 1px solid transparent;
+          transition: color .18s var(--ease), background-color .18s var(--ease); }
+  .c-mk:hover:not(:disabled) { color: var(--text); background-color: var(--mat-hover); }
+  .c-mk:disabled { opacity: .38; cursor: default; }
+  .c-mk:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+  .c-mk.press { background-color: rgba(255,255,255,.16); color: var(--text); }
+
+  /* the keypad. A fixed key shape that scales with the width it is given and
+     with the height of the window, so it is the same calculator in a 340 by
+     520 window as it is on a phone. */
+  .c-pad { container-type: inline-size; display: grid; gap: 5px; }
+  .c-key { display: grid; place-items: center; padding: 0 4px; cursor: pointer;
+           height: clamp(38px, min(11.5cqw, 8.4vh), 62px);
+           border-radius: 12px; font: inherit; font-size: clamp(13px, 4.2cqw, 19px);
+           font-weight: 500; letter-spacing: -.01em; color: var(--text);
+           background-color: var(--mat); border: 1px solid var(--mat-edge);
+           box-shadow: inset 0 1px 0 var(--mat-lip);
+           transition: background-color .16s var(--ease), border-color .16s var(--ease),
+                       transform .1s var(--ease); }
+  .c-key:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+  .c-key:active, .c-key.press { transform: translateY(1px); background-color: rgba(255,255,255,.18); }
+  .c-key:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+  .c-key.fn { color: var(--text-2); font-size: clamp(11px, 3.4cqw, 15px); }
+  .c-key.op { color: var(--text); }
+  .c-key.eq { background-color: #f5f5f7; color: #000; border-color: transparent; box-shadow: none; }
+  .c-key.eq:hover { background-color: #ffffff; border-color: transparent; }
+  .c-key.eq:active, .c-key.eq.press { background-color: #d9d9de; }
+  .c-key.on { background-color: rgba(255,255,255,.2); border-color: var(--mat-edge-hi); }
+  .c-key.wide { grid-column: span 2; }
+  .c-key sup { font-size: .62em; vertical-align: super; line-height: 0; }
+  @media (hover: none) { .c-key { height: clamp(44px, min(12cqw, 9vh), 66px); } }
+
+  /* history and memory. A column beside the keypad where there is room for
+     one, and a panel over it where there is not. */
+  .c-side { min-width: 0; display: grid; gap: 12px; align-content: start;
+            border-radius: var(--r-lg); padding: 14px;
+            background-color: var(--mat); border: 1px solid var(--mat-edge); }
+  .c-side[hidden] { display: none; }
+  .c-sech { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .c-sech .t-h { margin: 0; }
+  .c-clr { padding: 4px 9px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 12px;
+           color: var(--text-3); background: none; border: 1px solid transparent; }
+  .c-clr:hover { color: var(--text); background-color: var(--mat-hover); }
+  .c-clr:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+  .c-sec { display: grid; gap: 8px; }
+  .c-list { display: grid; gap: 3px; max-height: 230px; overflow-y: auto; }
+  .c-row { display: grid; gap: 1px; width: 100%; text-align: right; padding: 7px 10px;
+           border-radius: 9px; cursor: pointer; font: inherit; color: var(--text);
+           background: none; border: 1px solid transparent; }
+  .c-row:hover { background-color: rgba(255,255,255,.05); }
+  .c-row:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+  .c-row em { font-style: normal; font-size: 11.5px; color: var(--text-3);
+              font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-row b { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums;
+             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-empty { padding: 8px 2px; font-size: 12.5px; color: var(--text-3); }
+
+  .c-set { margin-top: 14px; }
+  .t-h { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3);
+         font-weight: 500; margin: 0 0 12px; }
+  .c-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .c-field { display: grid; gap: 6px; min-width: 0; }
+  .c-field[hidden] { display: none; }
+  .c-notes { margin-top: 14px; display: grid; gap: 10px; }
+  .c-notes p { margin: 0; font-size: 13px; color: var(--text-3); line-height: 1.7; }
+
+  /* in a window the side panel is an overlay, because the window is the size
+     of the keypad and nothing is going to sit beside it */
+  @media (max-width: 899px) {
+    .c-wrap { position: relative; }
+    .c-side { position: absolute; inset: 0; z-index: 4; overflow-y: auto;
+              background-color: #0f0f11; }
+    .c-side .c-list { max-height: none; }
+  }
+  html.os-frame .c-notes { display: none; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  var C = window.Calc, D = C.dec;
+  var SIG = 17;
+
+  /* ---------------- state ---------------- */
+  var st = {
+    mode: "standard", angle: "deg", base: 10, bits: 64,
+    buf: "", justDid: false, second: false, hyp: false
+  };
+  var rpnStack = [], rpnEntry = "", rpnNew = true;
+  var mem = [], hist = [], side = "";
+  var lastValue = null;                 /* the answer on the face, as a Dec or BigInt */
+
+  var KEY_ST = "sayer:calc:state", KEY_M = "sayer:calc:memory", KEY_H = "sayer:calc:history";
+  function read(k, dflt) {
+    try { var v = JSON.parse(localStorage.getItem(k) || "null"); return v === null ? dflt : v; }
+    catch (e) { return dflt; }
+  }
+  function write(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  /* ---------------- the keypads ----------------
+     Each key is [label, kind, what it does]. The kinds are only how it is
+     drawn: fn is a quieter function key, op an operator, eq the one filled
+     key on the pad. */
+  var PADS = {
+    standard: { cols: 4, keys: [
+      ["%", "fn", "t%"], ["CE", "fn", "ce"], ["C", "fn", "c"], ["\u232B", "fn", "back"],
+      ["1/x", "fn", "recip"], ["x\u00B2", "fn", "sq"], ["\u221Ax", "fn", "sqrt"], ["\u00F7", "op", "t/"],
+      ["7", "", "t7"], ["8", "", "t8"], ["9", "", "t9"], ["\u00D7", "op", "t*"],
+      ["4", "", "t4"], ["5", "", "t5"], ["6", "", "t6"], ["\u2212", "op", "t-"],
+      ["1", "", "t1"], ["2", "", "t2"], ["3", "", "t3"], ["+", "op", "t+"],
+      ["\u00B1", "fn", "neg"], ["0", "", "t0"], [".", "", "t."], ["=", "eq", "eq"]
+    ] },
+    scientific: { cols: 5, keys: [
+      ["2nd", "fn", "second"], ["hyp", "fn", "hyp"], ["\u03C0", "fn", "tpi"], ["e", "fn", "te"], ["\u232B", "fn", "back"],
+      ["sin", "fn", "f:sin"], ["cos", "fn", "f:cos"], ["tan", "fn", "f:tan"], ["mod", "fn", "t mod "], ["C", "fn", "c"],
+      ["ln", "fn", "f:ln"], ["log", "fn", "f:log"], ["x\u00B2", "fn", "sq"], ["\u221Ax", "fn", "sqrt"], ["CE", "fn", "ce"],
+      ["x\u02B8", "fn", "t^"], ["(", "fn", "t("], [")", "fn", "t)"], ["n!", "fn", "fact"], ["\u00F7", "op", "t/"],
+      ["10\u02E3", "fn", "t10^"], ["7", "", "t7"], ["8", "", "t8"], ["9", "", "t9"], ["\u00D7", "op", "t*"],
+      ["1/x", "fn", "recip"], ["4", "", "t4"], ["5", "", "t5"], ["6", "", "t6"], ["\u2212", "op", "t-"],
+      ["|x|", "fn", "abs"], ["1", "", "t1"], ["2", "", "t2"], ["3", "", "t3"], ["+", "op", "t+"],
+      ["EXP", "fn", "texp"], ["\u00B1", "fn", "neg"], ["0", "", "t0"], [".", "", "t."], ["=", "eq", "eq"]
+    ] },
+    programmer: { cols: 5, keys: [
+      ["and", "fn", "t and "], ["or", "fn", "t or "], ["xor", "fn", "t xor "], ["not", "fn", "t not "], ["\u232B", "fn", "back"],
+      ["lsh", "fn", "t lsh "], ["rsh", "fn", "t rsh "], ["mod", "fn", "t mod "], ["CE", "fn", "ce"], ["C", "fn", "c"],
+      ["A", "hex", "tA"], ["B", "hex", "tB"], ["(", "fn", "t("], [")", "fn", "t)"], ["\u00F7", "op", "t/"],
+      ["C", "hex", "tC"], ["7", "", "t7"], ["8", "", "t8"], ["9", "", "t9"], ["\u00D7", "op", "t*"],
+      ["D", "hex", "tD"], ["4", "", "t4"], ["5", "", "t5"], ["6", "", "t6"], ["\u2212", "op", "t-"],
+      ["E", "hex", "tE"], ["1", "", "t1"], ["2", "", "t2"], ["3", "", "t3"], ["+", "op", "t+"],
+      ["F", "hex", "tF"], ["\u00B1", "fn", "neg"], ["0", "", "t0"], ["%", "fn", "t%"], ["=", "eq", "eq"]
+    ] },
+    rpn: { cols: 5, keys: [
+      ["Drop", "fn", "r:drop"], ["Swap", "fn", "r:swap"], ["Roll", "fn", "r:roll"], ["C", "fn", "c"], ["\u232B", "fn", "back"],
+      ["1/x", "fn", "r:recip"], ["x\u00B2", "fn", "r:sq"], ["\u221Ax", "fn", "r:sqrt"], ["x\u02B8", "fn", "r:^"], ["\u00F7", "op", "r:/"],
+      ["7", "", "t7"], ["8", "", "t8"], ["9", "", "t9"], ["mod", "fn", "r:mod"], ["\u00D7", "op", "r:*"],
+      ["4", "", "t4"], ["5", "", "t5"], ["6", "", "t6"], ["%", "fn", "r:%"], ["\u2212", "op", "r:-"],
+      ["1", "", "t1"], ["2", "", "t2"], ["3", "", "t3"], ["\u00B1", "fn", "r:neg"], ["+", "op", "r:+"],
+      ["0", "", "t0"], [".", "", "t."], ["EXP", "fn", "texp"], ["Enter", "eq wide", "r:enter"]
+    ] }
+  };
+  /* the second and the hyperbolic switch swap what six of the keys say and do */
+  var SECOND = { "f:sin": ["sin\u207B\u00B9", "f:asin"], "f:cos": ["cos\u207B\u00B9", "f:acos"],
+                 "f:tan": ["tan\u207B\u00B9", "f:atan"], "f:ln": ["e\u02E3", "te^"],
+                 "f:log": ["10\u02E3", "t10^"], "sq": ["x\u00B3", "cube"], "sqrt": ["\u221B x", "cbrt"] };
+  var HYP = { "f:sin": ["sinh", "f:sinh"], "f:cos": ["cosh", "f:cosh"], "f:tan": ["tanh", "f:tanh"],
+              "f:asin": ["sinh\u207B\u00B9", "f:asinh"], "f:acos": ["cosh\u207B\u00B9", "f:acosh"],
+              "f:atan": ["tanh\u207B\u00B9", "f:atanh"] };
+
+  /* which keyboard key presses which pad key, so a keystroke lights the
+     button it belongs to instead of happening invisibly */
+  var FROM_KEY = {
+    "0": "t0", "1": "t1", "2": "t2", "3": "t3", "4": "t4",
+    "5": "t5", "6": "t6", "7": "t7", "8": "t8", "9": "t9",
+    ".": "t.", ",": "t.", "+": "t+", "-": "t-", "*": "t*", "/": "t/",
+    "(": "t(", ")": "t)", "%": "t%", "^": "t^", "!": "fact",
+    "Enter": "eq", "=": "eq", "Backspace": "back", "Delete": "ce", "Escape": "c",
+    "r": "recip", "q": "sq", "@": "sqrt", "p": "tpi", "n": "neg"
+  };
+
+  /* ---------------- the face ---------------- */
+  var exprLine = document.getElementById("exprLine");
+  var resLine = document.getElementById("resLine");
+  var errLine = document.getElementById("errLine");
+  var padHost = document.getElementById("pad");
+  var basesHost = document.getElementById("bases");
+  var bitHost = document.getElementById("bitGrid");
+  var statsHost = document.getElementById("stats");
+  var modeTag = document.getElementById("modeTag");
+  var wrap = document.querySelector(".c-wrap");
+  var sideEl = document.getElementById("side");
+
+  function opts() { return { mode: st.mode === "rpn" ? "standard" : st.mode, angle: st.angle, base: st.base, bits: st.bits, sig: SIG }; }
+  function show(el, text) {
+    el.textContent = "";
+    var s = document.createElement("span");
+    s.textContent = text;
+    el.appendChild(s);
+  }
+  function fmt(v) {
+    if (v === null || v === undefined) { return "0"; }
+    return typeof v === "bigint" ? C.formatInt(v, st.base, st.bits, true) : C.formatDec(v, SIG, true);
+  }
+  function raw(v) {
+    if (v === null || v === undefined) { return "0"; }
+    return typeof v === "bigint" ? C.formatInt(v, st.base, st.bits, false) : D.toString(v);
+  }
+
+  /* ---------------- keypad ---------------- */
+  var keyEls = {};
+  function label(k) {
+    var lab = k[0], act = k[2];
+    if (st.mode === "scientific") {
+      if (st.second && SECOND[act]) { lab = SECOND[act][0]; act = SECOND[act][1]; }
+      if (st.hyp && HYP[act]) { lab = HYP[act][0]; act = HYP[act][1]; }
+    }
+    return [lab, act];
+  }
+  function buildPad() {
+    var spec = PADS[st.mode];
+    padHost.innerHTML = "";
+    padHost.style.gridTemplateColumns = "repeat(" + spec.cols + ", minmax(0, 1fr))";
+    keyEls = {};
+    spec.keys.forEach(function (k) {
+      var la = label(k);
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "c-key" + (k[1] ? " " + k[1] : "");
+      b.textContent = la[0];
+      b.setAttribute("data-act", la[1]);
+      if (k[2] === "second") { b.classList.toggle("on", st.second); b.setAttribute("aria-pressed", st.second ? "true" : "false"); }
+      if (k[2] === "hyp") { b.classList.toggle("on", st.hyp); b.setAttribute("aria-pressed", st.hyp ? "true" : "false"); }
+      if (k[1] === "hex") { b.disabled = st.base !== 16; }
+      if (k[2] === "t." && st.mode === "programmer") { b.disabled = true; }
+      b.addEventListener("click", function () { act(la[1]); });
+      padHost.appendChild(b);
+      keyEls[k[2]] = b;
+      keyEls[la[1]] = b;
+    });
+  }
+  function flash(a) {
+    var b = keyEls[a];
+    if (!b) { return; }
+    b.classList.add("press");
+    setTimeout(function () { b.classList.remove("press"); }, 130);
+  }
+
+  /* ---------------- the expression the buttons build ----------------
+     A unary key wraps whatever operand the line ends with, so pressing root
+     after 2+9 gives 2+sqrt(9) and after (2+9) gives sqrt((2+9)). */
+  function operandStart(s) {
+    var i = s.length;
+    if (!i) { return 0; }
+    if (s[i - 1] === ")") {
+      var depth = 0;
+      while (i > 0) {
+        i--;
+        if (s[i] === ")") { depth++; }
+        else if (s[i] === "(") { depth--; if (!depth) { break; } }
+      }
+      while (i > 0 && /[a-zA-Z0-9_]/.test(s[i - 1])) { i--; }
+      return i;
+    }
+    var j = i;
+    while (j > 0 && /[0-9a-zA-Z_.]/.test(s[j - 1])) { j--; }
+    return j === i ? i : j;
+  }
+  function wrapLast(pre, post) {
+    var i = operandStart(st.buf);
+    if (i === st.buf.length) { st.buf += pre + post; return; }
+    st.buf = st.buf.slice(0, i) + pre + st.buf.slice(i) + post;
+  }
+  function clearEntry() {
+    var i = operandStart(st.buf);
+    st.buf = i === st.buf.length ? "" : st.buf.slice(0, i);
+  }
+
+  var DIGIT = /^[0-9A-F.]$/;
+  function act(a) {
+    flash(a);
+    errLine.hidden = true;
+    if (st.mode === "rpn") { return rpnAct(a); }
+
+    if (a === "c") { st.buf = ""; st.justDid = false; lastValue = null; return render(); }
+    if (a === "ce") { clearEntry(); st.justDid = false; return render(); }
+    if (a === "back") {
+      if (st.justDid) { st.buf = ""; st.justDid = false; }
+      else { st.buf = st.buf.replace(/(?:\s(?:and|or|xor|not|mod|lsh|rsh)\s|.)$/, ""); }
+      return render();
+    }
+    if (a === "second") { st.second = !st.second; return buildPad(); }
+    if (a === "hyp") { st.hyp = !st.hyp; return buildPad(); }
+    if (a === "eq") { return equals(); }
+
+    if (a.charAt(0) === "t") {
+      var text = a.slice(1);
+      /* after an answer, a digit starts a new sum and an operator carries the
+         answer on, which is what every calculator does */
+      if (st.justDid) {
+        if (DIGIT.test(text.charAt(0)) || text === "pi" || text === "e" || text === "(") { st.buf = ""; }
+        st.justDid = false;
+      }
+      st.buf += text;
+      return render();
+    }
+    if (a.charAt(0) === "f" && a.charAt(1) === ":") {
+      st.justDid = false;
+      st.buf += a.slice(2) + "(";
+      return render();
+    }
+    st.justDid = false;
+    switch (a) {
+      case "sq": wrapLast("(", ")^2"); break;
+      case "cube": wrapLast("(", ")^3"); break;
+      case "sqrt": wrapLast("sqrt(", ")"); break;
+      case "cbrt": wrapLast("cbrt(", ")"); break;
+      case "recip": wrapLast("(1/(", "))"); break;
+      case "abs": wrapLast("abs(", ")"); break;
+      case "fact": st.buf += "!"; break;
+      case "neg": {
+        var i = operandStart(st.buf);
+        if (i < st.buf.length && st.buf.slice(i - 2, i) === "(-") {
+          st.buf = st.buf.slice(0, i - 2) + st.buf.slice(i, st.buf.length - 1);
+        } else { wrapLast("(-", ")"); }
+        break;
+      }
+      default: break;
+    }
+    render();
+  }
+
+  function equals() {
+    if (st.mode === "rpn") { return; }
+    var src = st.buf.trim();
+    if (!src) { return; }
+    try {
+      var v = C.run(src, opts());
+      lastValue = v;
+      hist.unshift({ e: src, r: raw(v), m: st.mode, b: st.base });
+      hist = hist.slice(0, 60);
+      write(KEY_H, hist);
+      st.buf = raw(v);
+      st.justDid = true;
+      paintLists();
+      render();
+    } catch (e) {
+      errLine.textContent = e.message;
+      errLine.hidden = false;
+      show(resLine, "-");
+      resLine.classList.remove("provisional");
+    }
+  }
+
+  /* ---------------- RPN ---------------- */
+  function rpnPush(v) { rpnStack.push(v); if (rpnStack.length > 32) { rpnStack.shift(); } }
+  function rpnCommit() {
+    if (rpnEntry) { rpnPush(D.fromString(rpnEntry.replace(/[.]$/, "") || "0")); rpnEntry = ""; }
+  }
+  function rpnNeed(n) {
+    rpnCommit();
+    if (rpnStack.length < n) { throw new C.CalcError(n === 1 ? "Nothing on the stack" : "The stack needs two numbers"); }
+  }
+  function rpnAct(a) {
+    try {
+      if (a === "c") { rpnStack = []; rpnEntry = ""; lastValue = null; return render(); }
+      if (a === "back") {
+        if (rpnEntry) { rpnEntry = rpnEntry.slice(0, -1); }
+        else if (rpnStack.length) { rpnStack.pop(); }
+        return render();
+      }
+      if (a.charAt(0) === "t") { rpnEntry += a.slice(1); return render(); }
+      var op = a.slice(2);
+      /* Enter pushes what is being typed, and with nothing being typed it
+         copies the top of the stack, the way an HP does. Committing first and
+         then asking made every Enter a duplicate. */
+      if (op === "enter") {
+        if (rpnEntry) { rpnCommit(); }
+        else if (rpnStack.length) { rpnPush(rpnStack[rpnStack.length - 1]); }
+        return render();
+      }
+      if (op === "drop") { rpnCommit(); rpnStack.pop(); return render(); }
+      if (op === "swap") {
+        rpnNeed(2);
+        var b = rpnStack.pop(), c2 = rpnStack.pop();
+        rpnPush(b); rpnPush(c2);
+        return render();
+      }
+      if (op === "roll") { rpnCommit(); if (rpnStack.length > 1) { rpnStack.unshift(rpnStack.pop()); } return render(); }
+      if (op === "neg") {
+        if (rpnEntry) { rpnEntry = rpnEntry.charAt(0) === "-" ? rpnEntry.slice(1) : "-" + rpnEntry; return render(); }
+        rpnNeed(1); rpnPush(D.neg(rpnStack.pop())); return render();
+      }
+      if (op === "recip") { rpnNeed(1); rpnPush(D.div(D.one, rpnStack.pop())); return render(); }
+      if (op === "sq") { rpnNeed(1); var x = rpnStack.pop(); rpnPush(D.mul(x, x)); return render(); }
+      if (op === "sqrt") { rpnNeed(1); rpnPush(C.run("sqrt(" + D.toString(rpnStack.pop()) + ")", opts())); return render(); }
+      rpnNeed(2);
+      var y = rpnStack.pop(), z = rpnStack.pop();
+      if (op === "+") { rpnPush(D.add(z, y)); }
+      else if (op === "-") { rpnPush(D.sub(z, y)); }
+      else if (op === "*") { rpnPush(D.mul(z, y)); }
+      else if (op === "/") { rpnPush(D.div(z, y)); }
+      else if (op === "mod") { rpnPush(D.mod(z, y)); }
+      else if (op === "^") { rpnPush(D.pow(z, y)); }
+      else if (op === "%") { rpnPush(D.div(D.mul(z, y), D.fromString("100"))); }
+      if (rpnStack.length) {
+        var top = rpnStack[rpnStack.length - 1];
+        hist.unshift({ e: "RPN " + op, r: D.toString(top), m: "rpn", b: 10 });
+        hist = hist.slice(0, 60);
+        write(KEY_H, hist);
+        paintLists();
+      }
+      render();
+    } catch (e) {
+      errLine.textContent = e.message;
+      errLine.hidden = false;
+    }
+  }
+
+  /* ---------------- drawing ---------------- */
+  function render() {
+    if (st.mode === "rpn") {
+      var depth = rpnStack.length;
+      var lines = [];
+      for (var i = Math.max(0, depth - 3); i < depth; i++) {
+        lines.push((depth - i) + ": " + C.formatDec(rpnStack[i], SIG, true));
+      }
+      show(exprLine, lines.join("   ") || "stack empty");
+      lastValue = depth ? rpnStack[depth - 1] : null;
+      show(resLine, rpnEntry || (depth ? C.formatDec(rpnStack[depth - 1], SIG, true) : "0"));
+      resLine.classList.remove("provisional");
+      paintStats();
+      paintMemKeys();
+      return;
+    }
+    show(exprLine, st.buf || "\u00A0");
+    var r = C.partial(st.buf, opts());
+    if (!st.buf.trim()) {
+      lastValue = null;
+      show(resLine, "0");
+      resLine.classList.remove("provisional");
+    } else if (r.ok) {
+      lastValue = r.value;
+      show(resLine, fmt(r.value));
+      resLine.classList.toggle("provisional", !r.whole);
+    } else {
+      resLine.classList.add("provisional");
+    }
+    paintBases();
+    paintBits();
+    paintStats();
+    paintMemKeys();
+  }
+
+  function paintBases() {
+    if (st.mode !== "programmer") { basesHost.hidden = true; return; }
+    basesHost.hidden = false;
+    var v = typeof lastValue === "bigint" ? lastValue : 0n;
+    var rows = [[16, "hex"], [10, "dec"], [8, "oct"], [2, "bin"]];
+    if (!basesHost.children.length) {
+      rows.forEach(function (row) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "c-base";
+        b.innerHTML = "<b>" + row[1] + "</b><span></span>";
+        b.addEventListener("click", function () { setBase(row[0]); });
+        basesHost.appendChild(b);
+      });
+    }
+    rows.forEach(function (row, i) {
+      var el = basesHost.children[i];
+      el.classList.toggle("on", st.base === row[0]);
+      el.querySelector("span").textContent = C.formatInt(v, row[0], st.bits, true);
+    });
+  }
+
+  function paintBits() {
+    if (st.mode !== "programmer") { bitHost.hidden = true; return; }
+    bitHost.hidden = false;
+    var v = typeof lastValue === "bigint" ? lastValue : 0n;
+    var span = BigInt(st.bits);
+    var u = v < 0n ? v + (1n << span) : v;
+    if (bitHost.getAttribute("data-bits") !== String(st.bits)) {
+      bitHost.setAttribute("data-bits", String(st.bits));
+      bitHost.innerHTML = "";
+      for (var top = st.bits; top > 0; top -= 16) {
+        var row = document.createElement("div");
+        row.className = "c-brow";
+        var lo = Math.max(0, top - 16);
+        for (var n = top - 1; n >= lo; n--) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "c-bit" + ((n - lo) % 4 === 3 && n !== top - 1 ? " gap" : "");
+          b.setAttribute("data-bit", String(n));
+          b.setAttribute("aria-label", "Bit " + n);
+          b.addEventListener("click", toggleBit);
+          row.appendChild(b);
+        }
+        var idx = document.createElement("i");
+        idx.textContent = String(lo);
+        row.appendChild(idx);
+        bitHost.appendChild(row);
+      }
+    }
+    var all = bitHost.querySelectorAll(".c-bit");
+    for (var i = 0; i < all.length; i++) {
+      var n2 = BigInt(all[i].getAttribute("data-bit"));
+      var on = ((u >> n2) & 1n) === 1n;
+      all[i].classList.toggle("on", on);
+      all[i].textContent = on ? "1" : "0";
+    }
+  }
+  function toggleBit(e) {
+    var n = BigInt(e.currentTarget.getAttribute("data-bit"));
+    var span = BigInt(st.bits);
+    var v = typeof lastValue === "bigint" ? lastValue : 0n;
+    var u = v < 0n ? v + (1n << span) : v;
+    u ^= (1n << n);
+    var out = (u >> (span - 1n)) ? u - (1n << span) : u;
+    st.buf = C.formatInt(out, st.base, st.bits, false);
+    st.justDid = true;
+    render();
+  }
+
+  function paintStats() {
+    var rows = [["Mode", PADS[st.mode] ? modeName() : ""]];
+    if (st.mode === "scientific") { rows.push(["Angle", st.angle === "deg" ? "Degrees" : st.angle === "rad" ? "Radians" : "Gradians"]); }
+    if (st.mode === "programmer") { rows.push(["Word", st.bits + " bits"]); }
+    if (st.mode === "rpn") { rows.push(["Stack", String(rpnStack.length)]); }
+    rows.push(["Memory", mem.length ? fmtMem(mem[0]) : "empty"]);
+    var html = "";
+    for (var i = 0; i < rows.length; i++) {
+      html += '<div class="g-stat"><span>' + rows[i][0] + "</span><b></b></div>";
+    }
+    if (statsHost.getAttribute("data-n") !== String(rows.length)) {
+      statsHost.innerHTML = html;
+      statsHost.setAttribute("data-n", String(rows.length));
+    }
+    for (var j = 0; j < rows.length; j++) {
+      var b = statsHost.children[j].querySelector("b");
+      var s = statsHost.children[j].querySelector("span");
+      if (s.textContent !== rows[j][0]) { s.textContent = rows[j][0]; }
+      if (b.textContent !== rows[j][1]) { b.textContent = rows[j][1]; }
+    }
+    modeTag.textContent = modeName();
+  }
+  function modeName() {
+    return st.mode === "standard" ? "Standard" : st.mode === "scientific" ? "Scientific"
+         : st.mode === "programmer" ? "Programmer" : "RPN";
+  }
+
+  /* ---------------- memory ---------------- */
+  function fmtMem(x) { return C.formatDec(D.fromString(x), SIG, true); }
+  function current() {
+    if (lastValue === null || lastValue === undefined) { return null; }
+    return typeof lastValue === "bigint" ? D.fromString(lastValue.toString()) : lastValue;
+  }
+  function paintMemKeys() {
+    var has = mem.length > 0;
+    var ks = document.querySelectorAll("[data-mem]");
+    for (var i = 0; i < ks.length; i++) {
+      var k = ks[i].getAttribute("data-mem");
+      ks[i].disabled = (k === "mc" || k === "mr" || k === "m+" || k === "m-" || k === "mv") && !has;
+    }
+  }
+  function memAct(k) {
+    var v = current();
+    if (k === "mv") { return setSide("mem"); }
+    if (k === "mc") { mem = []; }
+    else if (k === "ms") { if (v) { mem.unshift(D.toString(v)); mem = mem.slice(0, 24); } }
+    else if (k === "mr") { if (mem.length) { insert(mem[0]); } }
+    else if (k === "m+" || k === "m-") {
+      if (mem.length && v) {
+        var cur = D.fromString(mem[0]);
+        mem[0] = D.toString(k === "m+" ? D.add(cur, v) : D.sub(cur, v));
+      }
+    }
+    write(KEY_M, mem);
+    paintLists();
+    render();
+  }
+  function insert(text) {
+    if (st.mode === "rpn") { rpnEntry = text; return render(); }
+    if (st.justDid) { st.buf = ""; st.justDid = false; }
+    st.buf += text;
+    render();
+  }
+  document.getElementById("memRow").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-mem]");
+    if (!b || b.disabled) { return; }
+    b.classList.add("press");
+    setTimeout(function () { b.classList.remove("press"); }, 130);
+    memAct(b.getAttribute("data-mem"));
+  });
+
+  /* ---------------- history and memory lists ---------------- */
+  var histList = document.getElementById("histList");
+  var memList = document.getElementById("memList");
+  function rowFor(top, bottom, onClick) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "c-row";
+    var em = document.createElement("em"); em.textContent = top;
+    var st2 = document.createElement("b"); st2.textContent = bottom;
+    b.appendChild(em); b.appendChild(st2);
+    b.addEventListener("click", onClick);
+    return b;
+  }
+  function paintLists() {
+    histList.textContent = "";
+    /* rebuilt rows are new buttons, so they get the drawer's state too */
+    if (!hist.length) {
+      var p = document.createElement("p");
+      p.className = "c-empty"; p.textContent = "Nothing worked out yet.";
+      histList.appendChild(p);
+    } else {
+      hist.slice(0, 40).forEach(function (h) {
+        histList.appendChild(rowFor(h.e + " =", C.formatDec(D.fromString(h.r.replace(/[^0-9eE+.-]/g, "") || "0"), SIG, true), function () {
+          if (st.mode === "rpn") { rpnEntry = h.r; return render(); }
+          st.buf = h.e; st.justDid = false; render();
+        }));
+      });
+    }
+    memList.textContent = "";
+    if (!mem.length) {
+      var q = document.createElement("p");
+      q.className = "c-empty"; q.textContent = "Nothing stored.";
+      memList.appendChild(q);
+    } else {
+      mem.forEach(function (m, i) {
+        memList.appendChild(rowFor("M" + (i + 1), fmtMem(m), function () { insert(m); }));
+      });
+    }
+    syncSide();
+  }
+  document.getElementById("histClear").addEventListener("click", function () {
+    hist = []; write(KEY_H, hist); paintLists();
+  });
+  document.getElementById("memClear").addEventListener("click", function () {
+    mem = []; write(KEY_M, mem); paintLists(); render();
+  });
+
+  /* ---------------- the bar ---------------- */
+  var histBtn = document.getElementById("histBtn");
+  var copyBtn = document.getElementById("copyBtn");
+  histBtn.innerHTML = Tool.icon("undo");
+  copyBtn.innerHTML = Tool.icon("copy");
+  /* A shut drawer has no controls. Its buttons are still in the page, and a
+     window reads the page's controls to build its menu bar, so a shut drawer
+     that leaves them enabled puts Clear and every history line in the bar of
+     a window that is not showing either. */
+  function syncSide() {
+    var bs = sideEl.querySelectorAll("button");
+    for (var i = 0; i < bs.length; i++) { bs[i].disabled = !side; }
+  }
+  function setSide(which) {
+    side = side === which ? "" : which;
+    sideEl.hidden = !side;
+    wrap.classList.toggle("open", !!side);
+    document.body.classList.toggle("calc-wide", !!side);
+    histBtn.setAttribute("aria-pressed", side === "hist" ? "true" : "false");
+    syncSide();
+    if (side) {
+      var sec = sideEl.querySelectorAll(".c-sec");
+      sec[side === "mem" ? 1 : 0].scrollIntoView({ block: "nearest" });
+    }
+  }
+  histBtn.addEventListener("click", function () { setSide("hist"); });
+  Tool.copy(copyBtn, function () { return raw(lastValue); });
+
+  /* ---------------- settings ---------------- */
+  var modeSel = document.getElementById("mode"), angleSel = document.getElementById("angle");
+  var baseSel = document.getElementById("base"), wordSel = document.getElementById("word");
+  function setMode(m) {
+    st.mode = m;
+    st.second = false; st.hyp = false;
+    if (m === "programmer") { st.buf = st.buf.replace(/[^0-9A-Fa-f()+\-*\/ ]/g, ""); }
+    document.getElementById("angleField").hidden = m !== "scientific";
+    angleSel.disabled = m !== "scientific";
+    document.getElementById("baseField").hidden = m !== "programmer";
+    baseSel.disabled = m !== "programmer";
+    document.getElementById("wordField").hidden = m !== "programmer";
+    wordSel.disabled = m !== "programmer";
+    buildPad();
+    save();
+    render();
+  }
+  function setBase(b) {
+    /* the line is a number written in the old base, so it is rewritten in the
+       new one rather than reinterpreted: FF does not become 255 by being read
+       twice, it becomes 255 by being converted */
+    var v = typeof lastValue === "bigint" ? lastValue : null;
+    st.base = b;
+    baseSel.value = String(b);
+    if (v !== null) { st.buf = C.formatInt(v, b, st.bits, false); st.justDid = true; }
+    else { st.buf = ""; }
+    buildPad();
+    save();
+    render();
+  }
+  modeSel.addEventListener("change", function () { setMode(modeSel.value); });
+  angleSel.addEventListener("change", function () { st.angle = angleSel.value; save(); render(); });
+  baseSel.addEventListener("change", function () { setBase(parseInt(baseSel.value, 10)); });
+  wordSel.addEventListener("change", function () {
+    st.bits = parseInt(wordSel.value, 10);
+    if (typeof lastValue === "bigint") { st.buf = C.formatInt(C.run(st.buf || "0", opts()), st.base, st.bits, false); }
+    save(); render();
+  });
+  function save() { write(KEY_ST, { mode: st.mode, angle: st.angle, base: st.base, bits: st.bits }); }
+
+  /* ---------------- the keyboard ----------------
+     Every key on the pad has a key on the keyboard, and pressing it lights the
+     button, because a calculator whose buttons do not move under the keyboard
+     looks broken. */
+  document.addEventListener("keydown", function (e) {
+    var t = e.target;
+    if (t && (t.tagName === "SELECT" || t.tagName === "INPUT" || t.tagName === "TEXTAREA")) { return; }
+    if (e.altKey || e.metaKey) { return; }
+    if (e.ctrlKey) {
+      var m = { m: "ms", r: "mr", p: "m+", q: "m-", l: "mc" }[e.key.toLowerCase()];
+      if (!m) { return; }
+      e.preventDefault();
+      var b = document.querySelector('[data-mem="' + m + '"]');
+      if (b && !b.disabled) {
+        b.classList.add("press");
+        setTimeout(function () { b.classList.remove("press"); }, 130);
+        memAct(m);
+      }
+      return;
+    }
+    var k = e.key;
+    var a = FROM_KEY[k];
+    if (!a && st.mode === "programmer" && /^[a-fA-F]$/.test(k)) { a = "t" + k.toUpperCase(); }
+    if (!a && st.mode === "rpn" && (k === " " || k === "Enter")) { a = "r:enter"; }
+    if (!a) { return; }
+    if (st.mode === "rpn") {
+      var swapped = { "t+": "r:+", "t-": "r:-", "t*": "r:*", "t/": "r:/", "t%": "r:%", "t^": "r:^",
+                      "recip": "r:recip", "sq": "r:sq", "neg": "r:neg", "eq": "r:enter" }[a];
+      if (swapped) { a = swapped; }
+    }
+    if (keyEls[a] && keyEls[a].disabled) { return; }
+    e.preventDefault();
+    act(a);
+  });
+  /* the pad keeps the keyboard even when a button in it has focus, and space
+     must press that button rather than doing both */
+  padHost.addEventListener("keydown", function (e) {
+    if (e.key === " " || e.key === "Spacebar") { e.stopPropagation(); }
+  });
+
+  /* ---------------- start ---------------- */
+  var saved = read(KEY_ST, null);
+  if (saved) {
+    if (PADS[saved.mode]) { st.mode = saved.mode; }
+    if (saved.angle) { st.angle = saved.angle; }
+    if ([2, 8, 10, 16].indexOf(saved.base) >= 0) { st.base = saved.base; }
+    if ([8, 16, 32, 64].indexOf(saved.bits) >= 0) { st.bits = saved.bits; }
+  }
+  mem = read(KEY_M, []);
+  hist = read(KEY_H, []);
+  if (!Array.isArray(mem)) { mem = []; }
+  if (!Array.isArray(hist)) { hist = []; }
+  modeSel.value = st.mode;
+  angleSel.value = st.angle;
+  baseSel.value = String(st.base);
+  wordSel.value = String(st.bits);
+  setMode(st.mode);
+  paintLists();
+  render();
+
+  /* what a test harness reads */
+  window.__calc = {
+    state: st, press: act, mem: function () { return mem; }, hist: function () { return hist; },
+    value: function () { return raw(lastValue); }, text: function () { return resLine.textContent; },
+    setMode: setMode, setBase: setBase, stack: function () { return rpnStack.map(D.toString); }
+  };
+})();
+</script>

@@ -1,0 +1,212 @@
+<!--
+title: Rubik's Cube · sayer
+desc: A 3×3×3 Rubik's cube in 3D with animated face turns, random-state scrambles and a solver.
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/jukebox.js" defer></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Rubik&rsquo;s Cube</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage" id="stage" data-fit-self>
+      <div class="rc-scene" id="rcScene" aria-label="3D Rubik's cube: drag to look around, click a face to turn it"></div>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn" id="scrambleBtn" type="button">Scramble</button>
+      <button class="btn" id="solveBtn" type="button">Solve</button>
+      <button class="btn" id="resetBtn" type="button">Reset</button>
+    </div>
+
+    <div class="rc-pad" role="group" aria-label="Face turns">
+      <button type="button" class="rc-mv" data-move="U" aria-label="Up face, clockwise">U</button>
+      <button type="button" class="rc-mv" data-move="U'" aria-label="Up face, counter-clockwise">U&prime;</button>
+      <button type="button" class="rc-mv" data-move="D" aria-label="Down face, clockwise">D</button>
+      <button type="button" class="rc-mv" data-move="D'" aria-label="Down face, counter-clockwise">D&prime;</button>
+      <button type="button" class="rc-mv" data-move="L" aria-label="Left face, clockwise">L</button>
+      <button type="button" class="rc-mv" data-move="L'" aria-label="Left face, counter-clockwise">L&prime;</button>
+      <button type="button" class="rc-mv" data-move="R" aria-label="Right face, clockwise">R</button>
+      <button type="button" class="rc-mv" data-move="R'" aria-label="Right face, counter-clockwise">R&prime;</button>
+      <button type="button" class="rc-mv" data-move="F" aria-label="Front face, clockwise">F</button>
+      <button type="button" class="rc-mv" data-move="F'" aria-label="Front face, counter-clockwise">F&prime;</button>
+      <button type="button" class="rc-mv" data-move="B" aria-label="Back face, clockwise">B</button>
+      <button type="button" class="rc-mv" data-move="B'" aria-label="Back face, counter-clockwise">B&prime;</button>
+    </div>
+
+    <div class="jukebox" data-jukebox="chill"></div>
+
+    <div class="g-keys">
+      Drag to look around &middot; click a face to turn it, Shift-click to turn it back &middot; or press <kbd>U</kbd> <kbd>D</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>B</kbd>
+      (hold <kbd>Shift</kbd> to reverse it)
+    </div>
+    <p class="rc-credits">Cube, scrambles and solver: <a href="https://github.com/cubing/cubing.js" target="_blank" rel="noopener">cubing.js</a> by Lucas Garron, Tom Rokicki and contributors, under the Mozilla Public License 2.0 (source at that link).</p>
+
+<style>
+  .rc-scene { width: min(88vw, 520px); max-width: 100%; aspect-ratio: 1 / 1; margin: 0 auto; touch-action: none; }
+  .rc-scene twisty-player { width: 100%; height: 100%; }
+  /* the cube draws in its own shadow root, so the shell is told the page sizes
+     it (data-fit-self) and the cube takes the room left of the side column */
+  .g-stage.g-full .rc-scene { width: min(88vh, calc(100vw - var(--hud-w, 0px) - 48px)); }
+
+  .rc-pad { margin-top: 20px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;
+            max-width: 460px; margin-inline: auto; }
+  .rc-mv { height: 44px; border-radius: var(--r-sm); background-color: rgba(255,255,255,.075);
+           border: 0; color: var(--text); font: inherit;
+           font-size: 15px; font-weight: 600; cursor: pointer;
+           transition: background-color 0.2s var(--ease), transform 0.15s var(--ease), opacity 0.2s var(--ease); }
+  .rc-mv:hover { background-color: rgba(255,255,255,.12); }
+  .rc-mv:active { transform: scale(0.92); }
+  .rc-mv:disabled { opacity: 0.4; cursor: default; transform: none; }
+  .rc-mv:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+  @media (max-width: 420px) { .rc-mv { height: 40px; font-size: 14px; } .rc-pad { gap: 6px; } }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  /* ---------- stats / stateful bits ---------- */
+  var statsHost = document.getElementById("stats");
+  var setTime = Shell.stat(statsHost, "Time");
+  var setMoves = Shell.stat(statsHost, "Moves");
+  var setBest = Shell.stat(statsHost, "Best moves");
+  var setSolves = Shell.stat(statsHost, "Solves");
+  var ov = Shell.overlay(document.getElementById("stage"));
+  /* "F" is a face-turn key on this page, exactly the situation game.js's own
+     fullscreen helper documents hotkey:false for. */
+  Shell.fullscreen(document.getElementById("stage"), { hotkey: false });
+
+  /* Shell.best only ever ratchets UP, but fewer moves is better here. Storing
+     a large offset minus the move count turns "fewer moves" into "a bigger
+     stored number", so the existing ratchet does the right thing. */
+  var BEST_OFFSET = 1000000;
+  function refreshBestDisplay() {
+    var raw = Shell.best("rubiks-best-moves-inv");
+    setBest(raw > 0 ? String(BEST_OFFSET - raw) : "-");
+  }
+  function formatElapsed(ms) {
+    var s = Math.floor(ms / 1000), m = Math.floor(s / 60); s = s % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  var timerStart = null, timerInterval = null, scrambled = false, solving = false, solves = 0, busy = false;
+  function tickTimer() { setTime(formatElapsed(performance.now() - timerStart)); }
+  function startTimer() { timerStart = performance.now(); clearInterval(timerInterval); timerInterval = setInterval(tickTimer, 250); tickTimer(); }
+  function stopTimer() { clearInterval(timerInterval); timerInterval = null; }
+  function setControlsDisabled(v) {
+    busy = v;
+    var els = document.querySelectorAll(".rc-mv, #scrambleBtn, #resetBtn, #solveBtn");
+    for (var i = 0; i < els.length; i++) { els[i].disabled = v; }
+  }
+
+  solves = Shell.best("rubiks-solves");
+  setSolves(solves); refreshBestDisplay(); setMoves(0); setTime("0:00");
+  setControlsDisabled(true);
+
+  /* cubing.js ships as ES modules; a dynamic import keeps this page a plain script */
+  import("/assets/js/vendor/cubing/cubing.js").then(function (C) {
+    var player = new C.TwistyPlayer({
+      puzzle: "3x3x3", background: "none", controlPanel: "none", hintFacelets: "none",
+      experimentalMovePressInput: "basic", tempoScale: 1.6
+    });
+    document.getElementById("rcScene").appendChild(player);
+
+    C.cube3x3x3.kpuzzle().then(function (kpuzzle) {
+      var setup = new C.Alg(), alg = new C.Alg(), solverMoves = 0;
+
+      function current() { return kpuzzle.defaultPattern().applyAlg(setup).applyAlg(alg); }
+      function isSolved() { return current().experimentalIsSolved({ ignorePuzzleOrientation: true, ignoreCenterOrientation: true }); }
+      function playerMoves() { return alg.experimentalNumChildAlgNodes() - solverMoves; }
+
+      /* every move, from a click on the cube, the pad, a key or the solver,
+         lands in the player's alg; this is the one place that reacts to it */
+      player.experimentalModel.alg.addFreshListener(function (v) {
+        alg = v.alg;
+        if (solving) { return; }
+        var n = playerMoves();
+        setMoves(n);
+        if (scrambled && n > 0 && timerStart === null) { startTimer(); }
+        if (scrambled && n > 0 && isSolved()) { finishSolve(n); }
+      });
+
+      function finishSolve(n) {
+        var elapsedMs = timerStart !== null ? performance.now() - timerStart : 0;
+        stopTimer();
+        scrambled = false;
+        solves = Shell.best("rubiks-solves", solves + 1);
+        setSolves(solves);
+        Shell.best("rubiks-best-moves-inv", BEST_OFFSET - n);
+        refreshBestDisplay();
+        ov.show("Solved", "Solved in " + n + " move" + (n === 1 ? "" : "s") + ", " + formatElapsed(elapsedMs) + ".", "Scramble again", doScramble);
+      }
+
+      function performMove(name) {
+        if (busy) { return; }
+        player.experimentalAddMove(name);
+      }
+
+      function begin(setupAlg) {
+        ov.hide(); stopTimer(); timerStart = null;
+        scrambled = false; solving = false; solverMoves = 0;
+        setMoves(0); setTime("0:00");
+        setup = setupAlg; alg = new C.Alg();
+        player.experimentalSetupAlg = setupAlg;
+        player.alg = "";
+      }
+      function doScramble() {
+        setControlsDisabled(true);
+        C.randomScrambleForEvent("333").then(function (s) {
+          begin(s);
+          scrambled = true;
+          setControlsDisabled(false);
+        });
+      }
+      function doReset() { begin(new C.Alg()); setControlsDisabled(false); }
+
+      /* the solver's moves play out on the cube and never count as the player's */
+      function doSolve() {
+        if (isSolved()) { return; }
+        setControlsDisabled(true);
+        C.experimentalSolve3x3x3IgnoringCenters(current()).then(function (sol) {
+          var moves = Array.from(sol.childAlgNodes()), i = 0;
+          solving = true; stopTimer(); scrambled = false;
+          (function step() {
+            if (i >= moves.length) {
+              solverMoves = alg.experimentalNumChildAlgNodes();
+              solving = false; setControlsDisabled(false);
+              ov.show("Solved by the solver", moves.length + " moves: " + sol.toString(), "Scramble again", doScramble);
+              return;
+            }
+            player.experimentalAddMove(moves[i++]);
+            setTimeout(step, 260);
+          })();
+        });
+      }
+
+      var padButtons = document.querySelectorAll(".rc-mv");
+      for (var pb = 0; pb < padButtons.length; pb++) {
+        padButtons[pb].addEventListener("click", function () { performMove(this.dataset.move); });
+      }
+      document.getElementById("scrambleBtn").addEventListener("click", doScramble);
+      document.getElementById("resetBtn").addEventListener("click", doReset);
+      document.getElementById("solveBtn").addEventListener("click", doSolve);
+      window.addEventListener("keydown", function (e) {
+        if (e.metaKey || e.ctrlKey || e.altKey) { return; }
+        var face = { u: "U", d: "D", l: "L", r: "R", f: "F", b: "B" }[e.key.toLowerCase()];
+        if (!face) { return; }
+        performMove(face + (e.key !== e.key.toLowerCase() ? "'" : ""));
+      });
+
+      Object.defineProperty(window, "__rubiksCubeDebug", {
+        configurable: true,
+        get: function () {
+          return { setup: setup.toString(), alg: alg.toString(), moveCount: playerMoves(), solved: isSolved(), scrambled: scrambled,
+                   turn: performMove, scramble: doScramble, solve: doSolve, reset: doReset };
+        }
+      });
+      setControlsDisabled(false);
+    });
+  });
+})();
+</script>

@@ -1,0 +1,287 @@
+<!--
+title: Tuner · sayer
+desc: A tuner for guitar and voice: the note, how many cents off it is and its frequency, from the microphone.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Tuner</h1>
+        <p>Start the mic and play one string at a time, or sing. In guitar mode the nearest string is picked for you; tap a string to hold it. The needle is centred when the note is within 5 cents.</p>
+        <p>Engine: <a href="https://github.com/ianprime0509/pitchy" target="_blank" rel="noopener">pitchy</a> by Ian Johnson, MIT licence, on <a href="https://github.com/indutny/fft.js" target="_blank" rel="noopener">fft.js</a> by Fedor Indutny, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .tu-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .tu-seg > button { height: 38px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .tu-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .tu-main { display: grid; justify-items: center; gap: 4px; padding: 6px 0 4px; }
+      .tu-gauge { width: min(100%, 520px); height: auto; display: block; overflow: visible; }
+      .tu-gauge .tk { stroke: #fff; stroke-width: 1.5; stroke-linecap: round; }
+      .tu-gauge .tk.big { stroke-width: 2.5; }
+      .tu-gauge text { fill: #fff; font: 600 12px system-ui, sans-serif; text-anchor: middle; }
+      .tu-gauge .zone { fill: none; stroke: rgba(48,209,88,.45); stroke-width: 14; }
+      .tu-needle { transform-origin: 160px 172px; transition: transform .12s linear; }
+      .tu-needle line { stroke: #fff; stroke-width: 3; stroke-linecap: round; }
+      .tu-needle circle { fill: #fff; }
+      .tu-main.ok .tu-needle line, .tu-main.ok .tu-needle circle { stroke: #30d158; fill: #30d158; }
+      .tu-note { font-size: clamp(64px, 14vw, 104px); font-weight: 650; letter-spacing: -.04em; line-height: 1; margin-top: -6px;
+                 font-variant-numeric: tabular-nums; }
+      .tu-note sub { font-size: .36em; font-weight: 560; letter-spacing: 0; vertical-align: baseline; margin-left: 2px; }
+      .tu-main.ok .tu-note { color: #30d158; }
+      .tu-read { display: flex; gap: 22px; flex-wrap: wrap; justify-content: center; font-size: 16px; font-variant-numeric: tabular-nums; }
+      .tu-read b { font-weight: 600; }
+      .tu-say { min-height: 1.5em; margin: 2px 0 0; font-size: 15px; text-align: center; }
+      .tu-go { display: flex; justify-content: center; margin-top: 16px; }
+      .tu-strings { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+      .tu-strings button { display: grid; justify-items: center; gap: 2px; padding: 12px 4px; border: 0; border-radius: 16px; cursor: pointer;
+                           background-color: rgba(255,255,255,.07); color: var(--text); font: inherit; }
+      .tu-strings button b { font-size: 20px; font-weight: 620; }
+      .tu-strings button span { font-size: 12px; font-variant-numeric: tabular-nums; }
+      .tu-strings button.near { box-shadow: inset 0 0 0 2px rgba(255,255,255,.75); }
+      .tu-strings button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .tu-strings button.near.tuned { box-shadow: inset 0 0 0 2px #30d158; }
+      .tu-grid { display: grid; gap: 16px 18px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+      .tu-grid > div { min-width: 0; }
+      .tu-ref { display: flex; gap: 8px; align-items: center; }
+      .tu-ref input { width: 110px; text-align: center; font-variant-numeric: tabular-nums; }
+      .tu-ref .btn { padding: 0; width: 46px; height: 46px; justify-content: center; font-size: 20px; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 520px) {
+        .tu-strings { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .tu-seg { display: grid; width: 100%; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="tu-main" id="main">
+          <svg class="tu-gauge" viewBox="0 0 320 186" aria-hidden="true">
+            <path class="zone" id="zone" />
+            <g id="ticks"></g>
+            <g class="tu-needle" id="needle"><line x1="160" y1="172" x2="160" y2="44" /><circle cx="160" cy="172" r="7" /></g>
+          </svg>
+          <div class="tu-note" id="note" aria-live="off">–</div>
+          <div class="tu-read"><span><b id="hz">–</b> Hz</span><span><b id="cents">–</b> cents</span></div>
+          <p class="tu-say" id="say">The mic is off.</p>
+        </div>
+        <div class="tu-go"><button class="btn btn-primary" id="go" type="button">Start the mic</button></div>
+        <p class="t-err" id="err" hidden style="text-align:center; margin:12px 0 0"></p>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Mode</span>
+        <div class="tu-seg" role="group" aria-label="Mode">
+          <button type="button" data-mode="guitar" aria-pressed="true">Guitar</button>
+          <button type="button" data-mode="chromatic" aria-pressed="false">Chromatic</button>
+        </div>
+        <div id="guitarBox">
+          <div class="tu-strings" id="strings"></div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="tu-grid">
+          <div id="tuningBox">
+            <label class="t-label" for="tuning">Tuning</label>
+            <select class="t-field" id="tuning">
+              <option value="E2 A2 D3 G3 B3 E4">Standard</option>
+              <option value="D2 A2 D3 G3 B3 E4">Drop D</option>
+              <option value="D#2 G#2 C#3 F#3 A#3 D#4">Half step down</option>
+              <option value="D2 G2 C3 F3 A3 D4">Whole step down</option>
+              <option value="D2 A2 D3 G3 A3 D4">DADGAD</option>
+              <option value="D2 G2 D3 G3 B3 D4">Open G</option>
+              <option value="D2 A2 D3 F#3 A3 D4">Open D</option>
+            </select>
+          </div>
+          <div>
+            <label class="t-label" for="ref">Reference pitch, A4 in Hz</label>
+            <div class="tu-ref">
+              <button class="btn" type="button" id="refDown" aria-label="Lower">−</button>
+              <input class="t-field" id="ref" type="number" inputmode="decimal" min="400" max="480" step="1" value="440" />
+              <button class="btn" type="button" id="refUp" aria-label="Higher">+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+const PC = { C: 0, "C#": 1, D: 2, "D#": 3, E: 4, F: 5, "F#": 6, G: 7, "G#": 8, A: 9, "A#": 10, B: 11 };
+const IN_TUNE = 5;          /* cents either side that count as in tune */
+const SPAN = 50;            /* cents at the end of the scale */
+const SWING = 60;           /* degrees the needle travels either side */
+
+let mode = "guitar", hold = -1, strings = [];
+let ctx = null, stream = null, analyser = null, buf = null, detector = null, raf = 0;
+let shown = null, lastHeard = 0, smoothCents = 0, recent = [];
+
+/* ---------- the dial ---------- */
+(function drawDial() {
+  const g = $("ticks"), cx = 160, cy = 172, r = 132;
+  let html = "";
+  for (let c = -SPAN; c <= SPAN; c += 5) {
+    const a = (c / SPAN) * SWING * Math.PI / 180, big = c % 25 === 0, inner = r - (big ? 18 : 10);
+    const x1 = cx + Math.sin(a) * inner, y1 = cy - Math.cos(a) * inner;
+    const x2 = cx + Math.sin(a) * r, y2 = cy - Math.cos(a) * r;
+    html += `<line class="tk${big ? " big" : ""}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" />`;
+    if (big) {
+      const tx = cx + Math.sin(a) * (r + 14), ty = cy - Math.cos(a) * (r + 14) + 4;
+      html += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}">${c > 0 ? "+" + c : c}</text>`;
+    }
+  }
+  g.innerHTML = html;
+  /* the in-tune band, behind the ticks */
+  const za = (IN_TUNE / SPAN) * SWING * Math.PI / 180, zr = r - 7;
+  $("zone").setAttribute("d", `M${(cx - Math.sin(za) * zr).toFixed(1)} ${(cy - Math.cos(za) * zr).toFixed(1)} A${zr} ${zr} 0 0 1 ${(cx + Math.sin(za) * zr).toFixed(1)} ${(cy - Math.cos(za) * zr).toFixed(1)}`);
+})();
+
+/* ---------- notes ---------- */
+const refHz = () => { const v = Number($("ref").value); return v >= 400 && v <= 480 ? v : 440; };
+const midiOf = (hz) => 69 + 12 * Math.log2(hz / refHz());
+const hzOf = (midi) => refHz() * Math.pow(2, (midi - 69) / 12);
+function parseNote(s) {
+  const m = /^([A-G]#?)(-?\d)$/.exec(s);
+  return (Number(m[2]) + 1) * 12 + PC[m[1]];
+}
+function noteHtml(midi) {
+  return NAMES[((midi % 12) + 12) % 12] + "<sub>" + (Math.floor(midi / 12) - 1) + "</sub>";
+}
+
+function buildStrings() {
+  strings = $("tuning").value.split(" ").map(parseNote);
+  $("strings").innerHTML = strings.map((m, i) =>
+    `<button type="button" data-i="${i}" aria-pressed="${hold === i}"><b>${NAMES[m % 12]}</b><span>${hzOf(m).toFixed(1)}</span></button>`).join("");
+}
+$("strings").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-i]");
+  if (!b) { return; }
+  const i = Number(b.dataset.i);
+  hold = hold === i ? -1 : i;
+  [...$("strings").children].forEach((x, k) => x.setAttribute("aria-pressed", String(k === hold)));
+  render(shown);
+});
+$("tuning").addEventListener("change", () => { hold = -1; buildStrings(); render(shown); });
+
+document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll("[data-mode]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  $("guitarBox").hidden = mode !== "guitar";
+  $("tuningBox").hidden = mode !== "guitar";
+  render(shown);
+}));
+
+function setRef(v) {
+  v = Math.max(400, Math.min(480, Math.round(v)));
+  $("ref").value = v;
+  buildStrings(); render(shown);
+}
+$("ref").addEventListener("change", () => setRef(Number($("ref").value) || 440));
+$("refDown").addEventListener("click", () => setRef(refHz() - 1));
+$("refUp").addEventListener("click", () => setRef(refHz() + 1));
+
+/* ---------- reading ---------- */
+function render(hz) {
+  const main = $("main");
+  const near = [...$("strings").children];
+  near.forEach((x) => x.classList.remove("near", "tuned"));
+  if (!hz) {
+    $("note").textContent = "–"; $("hz").textContent = "–"; $("cents").textContent = "–";
+    $("needle").style.transform = "rotate(0deg)";
+    main.classList.remove("ok");
+    $("say").textContent = stream ? "Listening." : "The mic is off.";
+    return;
+  }
+  let target;
+  if (mode === "guitar") {
+    let i = hold;
+    if (i < 0) {
+      const m = midiOf(hz);
+      i = 0;
+      strings.forEach((s, k) => { if (Math.abs(s - m) < Math.abs(strings[i] - m)) { i = k; } });
+    }
+    target = strings[i];
+    near[i] && near[i].classList.add("near");
+  } else {
+    target = Math.round(midiOf(hz));
+  }
+  const cents = 1200 * Math.log2(hz / hzOf(target));
+  smoothCents = smoothCents * 0.6 + cents * 0.4;
+  const c = Math.abs(cents) > 100 ? cents : smoothCents;
+  const ok = Math.abs(c) <= IN_TUNE;
+  $("note").innerHTML = noteHtml(target);
+  $("hz").textContent = hz.toFixed(1);
+  const cr = Math.round(c);
+  $("cents").textContent = (cr > 0 ? "+" : cr < 0 ? "−" : "") + Math.abs(cr);
+  $("needle").style.transform = `rotate(${(Math.max(-SPAN, Math.min(SPAN, c)) / SPAN) * SWING}deg)`;
+  main.classList.toggle("ok", ok);
+  if (mode === "guitar") { near.forEach((x) => x.classList.toggle("tuned", ok && x.classList.contains("near"))); }
+  $("say").textContent = ok ? "In tune." : c < 0 ? (c < -SPAN ? "Well flat. Tune up." : "Flat. Tune up a little.")
+    : (c > SPAN ? "Well sharp. Tune down." : "Sharp. Tune down a little.");
+}
+
+function loop() {
+  raf = requestAnimationFrame(loop);
+  analyser.getFloatTimeDomainData(buf);
+  const [pitch, clarity] = detector.findPitch(buf, ctx.sampleRate);
+  const now = performance.now();
+  if (clarity > 0.9 && pitch > 30 && pitch < 2000) {
+    /* the median of the last five readings drops the odd octave jump */
+    recent.push(pitch); if (recent.length > 5) { recent.shift(); }
+    const hz = [...recent].sort((a, b) => a - b)[recent.length >> 1];
+    shown = hz; lastHeard = now;
+    render(hz);
+  } else if (shown && now - lastHeard > 1200) {
+    shown = null; recent = [];
+    render(null);
+  }
+}
+
+async function start() {
+  $("err").hidden = true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $("err").textContent = "This browser has no microphone access here."; $("err").hidden = false; return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false
+    });
+  } catch (e) {
+    stream = null;
+    $("err").textContent = e && e.name === "NotAllowedError" ? "The microphone is blocked. Allow it in the site settings, then try again."
+      : e && e.name === "NotFoundError" ? "No microphone found." : "The microphone would not start.";
+    $("err").hidden = false;
+    return;
+  }
+  const { PitchDetector } = await import("/assets/js/vendor/pitchy/pitchy.min.mjs");
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === "suspended") { try { await ctx.resume(); } catch (e) {} }
+  analyser = ctx.createAnalyser();
+  /* about 85 ms of sound: enough periods of a low E to read it steadily */
+  analyser.fftSize = ctx.sampleRate > 50000 ? 8192 : 4096;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  buf = new Float32Array(analyser.fftSize);
+  detector = PitchDetector.forFloat32Array(analyser.fftSize);
+  detector.minVolumeDecibels = -50;
+  $("go").textContent = "Stop the mic";
+  render(null);
+  loop();
+}
+function stop() {
+  cancelAnimationFrame(raf);
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); }
+  if (ctx) { ctx.close(); }
+  stream = null; ctx = null; shown = null; recent = [];
+  $("go").textContent = "Start the mic";
+  render(null);
+}
+$("go").addEventListener("click", () => { stream ? stop() : start(); });
+window.addEventListener("pagehide", stop);
+
+buildStrings();
+render(null);
+</script>

@@ -1,0 +1,304 @@
+<!--
+title: Image Diff · sayer
+desc: Compare two images pixel by pixel: side by side, the differences marked, or a slider to swipe between them.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Image Diff</h1>
+        <p>Open, drop or paste two images. A paste fills the empty side first, then replaces the after. Pixels that differ are marked red, and anti-aliased edges yellow; the threshold sets how far apart two colours have to be to count.</p>
+        <p>Engine: <a href="https://github.com/mapbox/pixelmatch" target="_blank" rel="noopener">pixelmatch</a> by Vladimir Agafonkin and Mapbox, ISC licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .id-slots { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .id-slot { display: grid; grid-template-rows: auto 1fr auto; gap: 10px; padding: 14px; border-radius: 18px; min-width: 0;
+                 background-color: rgba(255,255,255,.04); cursor: pointer; transition: background-color .2s var(--ease); }
+      .id-slot:hover, .id-slot.over { background-color: rgba(255,255,255,.08); }
+      .id-slot .t-label { margin: 0; }
+      .id-thumb { display: flex; align-items: center; justify-content: center; height: 170px; border-radius: 12px; overflow: hidden;
+                  background-color: #000; text-align: center; padding: 10px; font-size: 14px; }
+      .id-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+      .id-name { font-size: 13px; overflow-wrap: anywhere; min-height: 1.4em; margin: 0; }
+      .id-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      .id-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .id-seg > button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .id-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .btn[aria-pressed="true"] { color: #000; background-color: #f5f5f7; }
+      .id-ctls { display: grid; gap: 16px 22px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); align-items: start; }
+      .id-ctls > div { min-width: 0; }
+      .id-th { display: flex; justify-content: space-between; }
+      .id-th output { font-size: 12px; font-variant-numeric: tabular-nums; }
+      input[type="range"].t-field { display: block; width: 100%; height: 38px; }
+      .id-size { margin: 16px 0 0; padding: 14px 16px; border-radius: 14px; background: rgba(255,214,10,.10); font-size: 14px; }
+      .id-size p { margin: 0 0 10px; }
+      .id-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-top: 16px; }
+      .id-cell { padding: 14px 16px; border-radius: 13px; background: rgba(255,255,255,.06); min-width: 0; }
+      .id-cell b { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .id-cell span { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; }
+      .id-stage { margin-top: 16px; }
+      .id-check { background-color: #000;
+                  background-image: linear-gradient(45deg, #161618 25%, transparent 25%, transparent 75%, #161618 75%),
+                                    linear-gradient(45deg, #161618 25%, transparent 25%, transparent 75%, #161618 75%);
+                  background-size: 20px 20px; background-position: 0 0, 10px 10px; }
+      .id-stage canvas { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+      .id-pair { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .id-pair > div { min-width: 0; }
+      .id-cap { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; margin: 0 0 6px; }
+      .id-box { border-radius: 12px; overflow: hidden; }
+      .id-swipe { position: relative; display: grid; border-radius: 12px; overflow: hidden; touch-action: none; cursor: ew-resize;
+                  width: fit-content; max-width: 100%; margin: 0 auto; }
+      .id-swipe > canvas { grid-area: 1 / 1; }
+      .id-swipe .id-top { clip-path: inset(0 0 0 50%); }
+      .id-bar { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: #fff; pointer-events: none;
+                box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
+      .id-bar::after { content: ""; position: absolute; top: 50%; left: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+                       background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+      .id-tag { position: absolute; top: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff;
+                font-size: 12px; pointer-events: none; }
+      .id-empty { padding: 40px 10px; text-align: center; font-size: 14px; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 620px) {
+        .id-slots { grid-template-columns: minmax(0, 1fr); }
+        .id-thumb { height: 140px; }
+        .id-pair { grid-template-columns: minmax(0, 1fr); }
+        .id-seg { display: grid; width: 100%; }
+        .id-seg > button { padding: 0 6px; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="id-slots">
+          <div class="id-slot" data-slot="0" tabindex="0" role="button" aria-label="Before image: open, drop or paste">
+            <span class="t-label">Before</span>
+            <div class="id-thumb" id="thumb0">Drop, open or paste an image</div>
+            <p class="id-name" id="name0"></p>
+          </div>
+          <div class="id-slot" data-slot="1" tabindex="0" role="button" aria-label="After image: open, drop or paste">
+            <span class="t-label">After</span>
+            <div class="id-thumb" id="thumb1">Drop, open or paste an image</div>
+            <p class="id-name" id="name1"></p>
+          </div>
+        </div>
+        <input type="file" id="file" accept="image/*" hidden />
+        <p class="t-err" id="err" hidden style="margin:12px 0 0"></p>
+        <div class="id-acts">
+          <button class="btn" type="button" id="swap">Swap</button>
+          <button class="btn" type="button" id="example">Try an example</button>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="id-ctls">
+          <div>
+            <span class="t-label">View</span>
+            <div class="id-seg" role="group" aria-label="View">
+              <button type="button" data-view="pair" aria-pressed="false">Side by side</button>
+              <button type="button" data-view="diff" aria-pressed="true">Differences</button>
+              <button type="button" data-view="swipe" aria-pressed="false">Swipe</button>
+            </div>
+          </div>
+          <div>
+            <label class="t-label id-th" for="th"><span>Threshold</span><output id="thOut">0.10</output></label>
+            <input class="t-field" type="range" id="th" min="0" max="0.5" step="0.01" value="0.1" />
+          </div>
+          <div>
+            <span class="t-label">Edges</span>
+            <button class="btn" type="button" id="aa" aria-pressed="false">Count anti-aliased edges</button>
+          </div>
+        </div>
+
+        <div class="id-size" id="size" hidden>
+          <p id="sizeText"></p>
+          <div class="id-seg" role="group" aria-label="Different sizes">
+            <button type="button" data-fit="overlap" aria-pressed="true">Overlap</button>
+            <button type="button" data-fit="scale" aria-pressed="false">Scale to fit</button>
+          </div>
+        </div>
+
+        <div class="id-stats" id="stats" hidden>
+          <div class="id-cell"><b id="stCount">0</b><span>pixels differ</span></div>
+          <div class="id-cell"><b id="stPct">0%</b><span>of the image</span></div>
+          <div class="id-cell"><b id="stArea">–</b><span>compared</span></div>
+        </div>
+
+        <div class="id-stage" id="stage">
+          <p class="id-empty" id="empty">Add two images to compare them.</p>
+          <div id="vPair" class="id-pair" hidden>
+            <div><p class="id-cap">Before</p><div class="id-box id-check"><canvas id="cA"></canvas></div></div>
+            <div><p class="id-cap">After</p><div class="id-box id-check"><canvas id="cB"></canvas></div></div>
+          </div>
+          <div id="vDiff" class="id-box id-check" hidden><canvas id="cD"></canvas></div>
+          <div id="vSwipe" hidden>
+            <div class="id-swipe id-check" id="swipe">
+              <canvas id="sA"></canvas><canvas id="sB" class="id-top"></canvas>
+              <div class="id-bar" id="bar"></div>
+              <span class="id-tag" style="left:10px">Before</span><span class="id-tag" style="right:10px">After</span>
+            </div>
+            <label class="t-label" for="pos" style="margin-top:14px">Divider</label>
+            <input class="t-field" type="range" id="pos" min="0" max="100" step="0.1" value="50" />
+          </div>
+        </div>
+        <div class="id-acts" id="saveRow" hidden>
+          <button class="btn btn-primary" type="button" id="save">Save the differences as PNG</button>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const imgs = [null, null];        /* { bmp, name, w, h, url } */
+let target = 0, view = "diff", fit = "overlap", pixelmatch = null, gen = 0;
+
+/* ---------- loading ---------- */
+function say(msg) { $("err").textContent = msg || ""; $("err").hidden = !msg; }
+async function setImage(i, blob, name) {
+  let bmp;
+  try { bmp = await createImageBitmap(blob); } catch (e) { say("That file is not an image this browser can open."); return; }
+  say("");
+  if (imgs[i] && imgs[i].url) { URL.revokeObjectURL(imgs[i].url); }
+  imgs[i] = { bmp, name, w: bmp.width, h: bmp.height, url: URL.createObjectURL(blob) };
+  showSlot(i);
+  compare();
+}
+function showSlot(i) {
+  const m = imgs[i];
+  $("thumb" + i).innerHTML = m ? `<img alt="" src="${m.url}" />` : "Drop, open or paste an image";
+  $("name" + i).textContent = m ? `${m.name}, ${m.w} × ${m.h}` : "";
+}
+document.querySelectorAll(".id-slot").forEach((el) => {
+  const i = Number(el.dataset.slot);
+  const pick = () => { target = i; $("file").click(); };
+  el.addEventListener("click", pick);
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("over"); });
+  el.addEventListener("dragleave", () => el.classList.remove("over"));
+  el.addEventListener("drop", (e) => {
+    e.preventDefault(); el.classList.remove("over");
+    const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(f.name));
+    if (!files.length) { return; }
+    /* two dropped at once fill both sides */
+    if (files.length > 1) { setImage(0, files[0], files[0].name); setImage(1, files[1], files[1].name); }
+    else { setImage(i, files[0], files[0].name); }
+  });
+});
+$("file").addEventListener("change", () => { const f = $("file").files[0]; if (f) { setImage(target, f, f.name); } $("file").value = ""; });
+document.addEventListener("paste", (e) => {
+  if (e.target.closest && e.target.closest("input, textarea, [contenteditable]")) { return; }
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((x) => x.type.startsWith("image/"));
+  if (!item) { return; }
+  e.preventDefault();
+  setImage(!imgs[0] ? 0 : 1, item.getAsFile(), "Pasted image");
+});
+$("swap").addEventListener("click", () => { imgs.reverse(); showSlot(0); showSlot(1); compare(); });
+
+/* ---------- comparing ---------- */
+function draw(canvas, m, w, h, scale) {
+  canvas.width = w; canvas.height = h;
+  const x = canvas.getContext("2d", { willReadFrequently: true });
+  x.clearRect(0, 0, w, h);
+  if (scale) { x.drawImage(m.bmp, 0, 0, w, h); } else { x.drawImage(m.bmp, 0, 0); }
+  return x.getImageData(0, 0, w, h);
+}
+async function compare() {
+  const [a, b] = imgs, ready = a && b, my = ++gen;
+  $("empty").hidden = !!ready; $("stats").hidden = !ready; $("saveRow").hidden = !ready || view !== "diff";
+  showView();
+  if (!ready) { $("size").hidden = true; return; }
+  if (!pixelmatch) { pixelmatch = (await import("/assets/js/vendor/pixelmatch/pixelmatch.min.mjs")).default; }
+  if (my !== gen) { return; }
+  const same = a.w === b.w && a.h === b.h;
+  $("size").hidden = same;
+  let w = a.w, h = a.h;
+  if (!same) {
+    const ow = Math.min(a.w, b.w), oh = Math.min(a.h, b.h);
+    $("sizeText").textContent = `The two are different sizes: before is ${a.w} × ${a.h}, after is ${b.w} × ${b.h}. ` +
+      (fit === "overlap" ? `Comparing the ${ow} × ${oh} they share, from the top left corner.` : `The after is stretched to ${a.w} × ${a.h} to match.`);
+    if (fit === "overlap") { w = ow; h = oh; }
+  }
+  const da = draw($("cA"), a, w, h, false);
+  const db = draw($("cB"), b, w, h, !same && fit === "scale");
+  const cD = $("cD"); cD.width = w; cD.height = h;
+  const xd = cD.getContext("2d");
+  const out = xd.createImageData(w, h);
+  const n = pixelmatch(da.data, db.data, out.data, w, h, {
+    threshold: Number($("th").value), includeAA: $("aa").getAttribute("aria-pressed") === "true",
+    alpha: 0.18, diffColor: [255, 45, 45], aaColor: [255, 214, 10]
+  });
+  xd.putImageData(out, 0, 0);
+  for (const [s, d] of [["cA", "sA"], ["cB", "sB"]]) {
+    const c = $(d); c.width = w; c.height = h; c.getContext("2d").drawImage($(s), 0, 0);
+  }
+  const pct = (n / (w * h)) * 100;
+  $("stCount").textContent = n.toLocaleString("en-GB");
+  $("stPct").textContent = n === 0 ? "0%" : pct < 0.01 ? "under 0.01%" : pct.toFixed(pct < 10 ? 2 : 1) + "%";
+  $("stArea").textContent = `${w} × ${h}`;
+}
+function showView() {
+  const ready = imgs[0] && imgs[1];
+  $("vPair").hidden = !ready || view !== "pair";
+  $("vDiff").hidden = !ready || view !== "diff";
+  $("vSwipe").hidden = !ready || view !== "swipe";
+  $("saveRow").hidden = !ready || view !== "diff";
+}
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => {
+  view = b.dataset.view;
+  document.querySelectorAll("[data-view]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  showView();
+}));
+document.querySelectorAll("[data-fit]").forEach((b) => b.addEventListener("click", () => {
+  fit = b.dataset.fit;
+  document.querySelectorAll("[data-fit]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  compare();
+}));
+const recompare = Tool.debounce(compare, 90);
+$("th").addEventListener("input", () => { $("thOut").textContent = Number($("th").value).toFixed(2); recompare(); });
+$("aa").addEventListener("click", () => { $("aa").setAttribute("aria-pressed", String($("aa").getAttribute("aria-pressed") !== "true")); compare(); });
+
+/* ---------- swipe ---------- */
+function setPos(v) {
+  v = Math.max(0, Math.min(100, v));
+  $("pos").value = v;
+  $("sB").style.clipPath = `inset(0 0 0 ${v}%)`;
+  $("bar").style.left = v + "%";
+}
+$("pos").addEventListener("input", () => setPos(Number($("pos").value)));
+let dragging = false;
+const fromEvent = (e) => { const r = $("sA").getBoundingClientRect(); setPos(((e.clientX - r.left) / r.width) * 100); };
+$("swipe").addEventListener("pointerdown", (e) => { dragging = true; $("swipe").setPointerCapture(e.pointerId); fromEvent(e); });
+$("swipe").addEventListener("pointermove", (e) => { if (dragging) { fromEvent(e); } });
+$("swipe").addEventListener("pointerup", () => { dragging = false; });
+$("swipe").addEventListener("pointercancel", () => { dragging = false; });
+
+$("save").addEventListener("click", () => {
+  $("cD").toBlob((blob) => { if (blob) { OSFS.saveFile(blob, "differences.png", "/Pictures"); } }, "image/png");
+});
+
+/* ---------- the example: a small scene, then the same scene with three changes ---------- */
+function scene(changed) {
+  const c = document.createElement("canvas"); c.width = 640; c.height = 400;
+  const x = c.getContext("2d");
+  const sky = x.createLinearGradient(0, 0, 0, 400); sky.addColorStop(0, "#0a84ff"); sky.addColorStop(1, "#bfe3ff");
+  x.fillStyle = sky; x.fillRect(0, 0, 640, 400);
+  x.fillStyle = "#ffd60a"; x.beginPath(); x.arc(changed ? 470 : 520, 90, 46, 0, Math.PI * 2); x.fill();
+  x.fillStyle = "#34c759"; x.beginPath(); x.moveTo(0, 300); x.quadraticCurveTo(200, 210, 400, 290); x.quadraticCurveTo(540, 340, 640, 280); x.lineTo(640, 400); x.lineTo(0, 400); x.fill();
+  x.fillStyle = "#ffffff"; x.fillRect(150, 220, 140, 100);
+  x.fillStyle = "#ff453a"; x.beginPath(); x.moveTo(135, 225); x.lineTo(220, 160); x.lineTo(305, 225); x.fill();
+  x.fillStyle = changed ? "#ff9f0a" : "#0a84ff"; x.fillRect(172, 245, 34, 30); x.fillRect(236, 245, 34, 30);
+  x.fillStyle = "#000"; x.fillRect(206, 280, 30, 40);
+  if (changed) { x.strokeStyle = "#000"; x.lineWidth = 3; x.beginPath(); x.moveTo(330, 120); x.quadraticCurveTo(342, 108, 354, 120); x.quadraticCurveTo(366, 108, 378, 120); x.stroke(); }
+  return new Promise((ok) => c.toBlob(ok, "image/png"));
+}
+$("example").addEventListener("click", async () => {
+  const [a, b] = await Promise.all([scene(false), scene(true)]);
+  await setImage(0, a, "example-before.png");
+  await setImage(1, b, "example-after.png");
+});
+
+setPos(50);
+compare();
+</script>

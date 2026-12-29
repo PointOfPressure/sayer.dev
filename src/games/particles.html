@@ -1,0 +1,131 @@
+<!--
+title: Particles · sayer
+desc: Thousands of particles under gravity, orbit or flow fields.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Particles</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Particle sandbox"></canvas>
+    </div>
+
+    <div class="g-controls" id="modes"></div>
+    <div class="g-keys">
+      Move the pointer to attract &middot; hold to repel &middot; <kbd>Space</kbd> to scatter
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var W = 640, H = 460, N = 2600;
+  var el = document.getElementById("c");
+  var view = Shell.canvas(el, W, H);
+  Shell.fullscreen(document.getElementById("stage"));
+  var ctx = view.ctx;
+  var setCount = Shell.stat(document.getElementById("stats"), "Particles");
+  var setFps = Shell.stat(document.getElementById("stats"), "FPS");
+  setCount(N);
+
+  var px = new Float32Array(N), py = new Float32Array(N);
+  var vx = new Float32Array(N), vy = new Float32Array(N);
+
+  function scatter() {
+    for (var i = 0; i < N; i++) {
+      px[i] = Math.random() * W; py[i] = Math.random() * H;
+      var a = Math.random() * Math.PI * 2, s = Math.random() * 20;
+      vx[i] = Math.cos(a) * s; vy[i] = Math.sin(a) * s;
+    }
+  }
+  scatter();
+
+  var MODES = ["Gravity", "Orbit", "Flow", "Still"];
+  var mode = 0;
+  var wrap = document.getElementById("modes");
+  MODES.forEach(function (name, i) {
+    var b = document.createElement("button");
+    b.className = "btn"; b.type = "button"; b.textContent = name;
+    b.addEventListener("click", function () {
+      mode = i;
+      Array.prototype.forEach.call(wrap.children, function (c, j) {
+        c.classList.toggle("btn-primary", j === i);
+      });
+    });
+    if (i === 0) { b.classList.add("btn-primary"); }
+    wrap.appendChild(b);
+  });
+
+  var mx = W / 2, my = H / 2, pressing = false, hasPointer = false;
+  el.addEventListener("pointermove", function (e) {
+    var r = el.getBoundingClientRect();
+    mx = (e.clientX - r.left) / r.width * W;
+    my = (e.clientY - r.top) / r.height * H;
+    hasPointer = true;
+  });
+  el.addEventListener("pointerleave", function () { hasPointer = false; });
+  el.addEventListener("pointerdown", function () { pressing = true; });
+  window.addEventListener("pointerup", function () { pressing = false; });
+  Shell.keys({ " ": scatter });
+
+  var frames = 0, acc = 0;
+
+  function step(dt) {
+    var sign = pressing ? -1 : 1;
+    for (var i = 0; i < N; i++) {
+      var dx = mx - px[i], dy = my - py[i];
+      var d2 = dx * dx + dy * dy + 60;
+      var inv = 1 / Math.sqrt(d2);
+
+      if (mode === 0) {                       /* gravity: straight pull */
+        var f = hasPointer ? sign * 5200 / d2 : 0;
+        vx[i] += dx * inv * f * dt * 60;
+        vy[i] += dy * inv * f * dt * 60;
+      } else if (mode === 1) {                /* orbit: pull plus tangent */
+        var f2 = hasPointer ? sign * 4200 / d2 : 0;
+        vx[i] += (dx * inv * f2 - dy * inv * f2 * 0.9) * dt * 60;
+        vy[i] += (dy * inv * f2 + dx * inv * f2 * 0.9) * dt * 60;
+      } else if (mode === 2) {                /* flow: a curl-ish noise field */
+        var a = Math.sin(px[i] * 0.011) + Math.cos(py[i] * 0.013);
+        vx[i] += Math.cos(a * 2.2) * 26 * dt;
+        vy[i] += Math.sin(a * 2.2) * 26 * dt;
+        if (hasPointer) {
+          var f3 = sign * 2600 / d2;
+          vx[i] += dx * inv * f3 * dt * 60;
+          vy[i] += dy * inv * f3 * dt * 60;
+        }
+      }
+
+      vx[i] *= 0.985; vy[i] *= 0.985;
+      px[i] += vx[i] * dt; py[i] += vy[i] * dt;
+
+      /* wrap rather than bounce: bouncing piles everything on the edges */
+      if (px[i] < 0) { px[i] += W; } else if (px[i] > W) { px[i] -= W; }
+      if (py[i] < 0) { py[i] += H; } else if (py[i] > H) { py[i] -= H; }
+    }
+  }
+
+  function draw() {
+    /* fade instead of clear, so motion leaves trails */
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "rgba(245,245,247,0.75)";
+    for (var i = 0; i < N; i++) {
+      ctx.fillRect(px[i], py[i], 1.6, 1.6);
+    }
+    frames++;
+  }
+
+  var last = performance.now();
+  setInterval(function () {
+    var now = performance.now();
+    acc = (now - last) / 1000; last = now;
+    setFps(Math.round(frames / acc)); frames = 0;
+  }, 1000);
+
+  Shell.loop(step, draw);
+})();
+</script>

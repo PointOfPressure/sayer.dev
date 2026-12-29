@@ -1,0 +1,1576 @@
+<!--
+title: Code Runner · sayer
+desc: Run code in twenty languages, with graphical output.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/os-fs.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Code Runner</h1>
+        <p>Format and Check: <a href="https://github.com/astral-sh/ruff" target="_blank" rel="noopener">Ruff</a> by Astral, MIT licence.</p>
+      </div>
+    </header>
+
+    <div class="g-bar-slot g-bar-slot-top">
+      <div class="g-bar cr-bar">
+        <div class="g-bar-l">
+          <button class="btn btn-primary" id="run" type="button" title="Run (Ctrl+Enter)">Run</button>
+          <button class="btn" id="stop" type="button" disabled title="Stop (Ctrl+.)">Stop</button>
+          <button class="btn" id="ruffFormat" type="button" hidden title="Format this file with Ruff (Shift+Alt+F)">Format</button>
+          <button class="btn" id="ruffCheck" type="button" hidden title="Lint this file with Ruff">Check</button>
+          <button class="btn" id="ruffFix" type="button" hidden title="Apply Ruff's fixes">Fix</button>
+          <span class="cr-status" id="status">Nothing has run yet</span>
+        </div>
+        <div class="g-bar-r">
+          <button class="btn" id="share" type="button">Share link</button>
+          <button class="btn" id="saveBtn" type="button" title="Save as a named project (Ctrl+S)">Save</button>
+          <button class="btn" id="paneToggle" type="button" aria-pressed="false">Pane</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="t-wrap cr-wrap" id="wrap">
+      <div class="cr-col cr-left">
+        <div class="cr-pick-row" data-group>
+          <span class="cr-group-name">Language</span>
+          <label class="cr-pick">Language
+            <select id="lang" class="t-field" aria-label="Language"></select>
+          </label>
+          <label class="cr-pick">Example
+            <select id="exampleSel" class="t-field" aria-label="Example"></select>
+          </label>
+          <label class="cr-pick" id="targetWrap" hidden>Runs in
+            <select id="target" class="t-field" aria-label="Runs in">
+              <option value="auto">Auto</option>
+              <option value="page">The page</option>
+              <option value="worker">A worker</option>
+            </select>
+          </label>
+          <span class="cr-meta" id="meta"></span>
+        </div>
+
+        <div class="cr-files" id="files" data-os-keep role="tablist" aria-label="Files"></div>
+
+        <div class="cr-editor" id="editor">
+          <div class="cr-gutter" id="gutter" aria-hidden="true"><span>1</span></div>
+          <textarea id="code" class="t-mono" spellcheck="false" autocapitalize="off" autocomplete="off"
+                    autocorrect="off" wrap="off" aria-label="Code"></textarea>
+        </div>
+
+        <details class="cr-more" id="more">
+          <summary>Input, arguments and the time limit<span class="cr-chev" aria-hidden="true">&#9662;</span></summary>
+          <div class="cr-more-in">
+            <label class="cr-field">Standard input
+              <textarea id="stdin" class="t-field t-mono" rows="3" spellcheck="false"></textarea>
+            </label>
+            <div class="cr-two">
+              <label class="cr-field">Arguments
+                <input id="args" class="t-field t-mono" type="text" placeholder="one two &quot;three four&quot;">
+              </label>
+              <label class="cr-field">Time limit, seconds
+                <input id="limit" class="t-field t-mono" type="number" min="1" max="600" step="1" value="20">
+              </label>
+            </div>
+            <p class="t-note" id="ioNote"></p>
+          </div>
+        </details>
+
+        <details class="cr-more" id="projects">
+          <summary>Projects<span class="cr-chev" aria-hidden="true">&#9662;</span></summary>
+          <div class="cr-more-in cr-proj">
+            <div class="cr-proj-row">
+              <input id="projName" class="t-field t-mono" type="text" placeholder="Project name" aria-label="Project name">
+              <button class="btn" id="projSave" type="button">Save project</button>
+            </div>
+            <div class="cr-proj-row">
+              <select id="projList" class="t-field" aria-label="Saved projects"></select>
+              <button class="btn" id="projLoad" type="button">Load</button>
+              <button class="btn" id="projDelete" type="button">Delete</button>
+            </div>
+            <div class="cr-proj-row">
+              <button class="btn" id="zipOut" type="button">Export zip</button>
+              <button class="btn" id="zipIn" type="button">Import zip</button>
+              <button class="btn" id="projNew" type="button">Start again</button>
+              <input id="zipFile" type="file" accept=".zip,application/zip" hidden>
+            </div>
+            <p class="t-note" id="projNote">Projects are saved in this browser. Export makes a zip of the files, input and arguments.</p>
+          </div>
+        </details>
+      </div>
+
+      <div class="cr-col cr-right">
+        <div class="cr-pane-panel" id="panePanel" hidden>
+          <div class="cr-out-head">
+            <span class="t-label">Pane</span>
+            <span class="cr-pane-note" id="paneNote"></span>
+            <button class="t-copy" id="paneClear" type="button">Clear</button>
+            <button class="t-copy" id="paneHide" type="button">Hide</button>
+          </div>
+          <div class="cr-pane" id="pane"></div>
+        </div>
+        <div class="t-panel cr-out-panel">
+          <div class="cr-out-head">
+            <span class="t-label">Console</span>
+            <span class="cr-bar-text cr-bar-inline" id="barText"></span>
+            <button class="t-copy" id="clear" type="button">Clear</button>
+            <button class="t-copy" id="copyOut" type="button">Copy</button>
+          </div>
+          <div class="cr-bar-wrap" id="barWrap" hidden><div class="cr-bar-track"><i id="bar"></i></div></div>
+          <pre class="cr-out" id="out" aria-live="polite"></pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="g-stats cr-stats">
+      <div class="g-stat"><span>Time</span><b id="stTime">0 ms</b></div>
+      <div class="g-stat"><span>Heap</span><b id="stMem">n/a</b></div>
+      <div class="g-stat"><span>Output</span><b id="stOut">0 B</b></div>
+      <div class="g-stat"><span>Exit</span><b id="stExit">none</b></div>
+    </div>
+
+    <details class="cr-more cr-libs" id="libs">
+      <summary>Libraries and standard libraries<span class="cr-chev" aria-hidden="true">&#9662;</span></summary>
+      <div class="cr-more-in" id="libsIn"></div>
+    </details>
+
+    <p class="g-keys">Ctrl+Enter runs. Ctrl+. stops. Ctrl+S saves the project. Alt+Right and Alt+Left move between files, Alt+N adds one. Escape hides the pane. Tab indents, Shift+Tab outdents.</p>
+
+    <div class="cr-credits" id="credits"></div>
+
+<script>
+  /* what the language is running on, the libraries it can reach and the
+     licences of all of it: kept, in the (i), not stacked under the page */
+  (function () {
+    function go() {
+      if (!window.SiteInfo) { return; }
+      ["meta", "libs", "credits"].forEach(function (id, k) {
+        var el = document.getElementById(id);
+        if (el) { SiteInfo.put(el, k === 0); }
+      });
+    }
+    if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", go); } else { go(); }
+  })();
+</script>
+<style>
+  .cr-wrap { gap: 16px; }
+  @media (min-width: 960px) {
+    .cr-wrap { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+  }
+  .cr-col { display: grid; gap: 12px; min-width: 0; align-content: start; }
+
+  .cr-bar .cr-status { font-size: 12.5px; color: var(--text-3); min-width: 0; font-variant-numeric: tabular-nums;
+                       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* six buttons and a status do not fit a phone in one row */
+  @media (max-width: 700px) {
+    .cr-bar { flex-wrap: wrap; }
+    .cr-bar .g-bar-l, .cr-bar .g-bar-r { flex-wrap: wrap; }
+    .cr-bar .g-bar-l { flex: 1 1 100%; }
+    .cr-bar .cr-status { flex: 1 1 100%; white-space: normal; }
+  }
+  .cr-status.bad { color: #ff6b60; }
+  .cr-status.ok { color: #5ad07a; }
+  .cr-bar .btn[hidden] { display: none; }
+
+  .cr-pick-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; min-width: 0; }
+  .cr-group-name { display: none; }
+  .cr-pick { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-2); min-width: 0; }
+  .cr-pick select { width: auto; min-width: 150px; padding: 9px 36px 9px 13px; font-size: 13.5px; }
+  .cr-meta { font-size: 12.5px; color: var(--text-3); line-height: 1.5; min-width: 0; flex: 1 1 100%; }
+
+  /* The file strip: one tab per file, the main file marked, a plus at the
+     end. Tabs are buttons so a keyboard reaches them, and the strip is the
+     application's own, kept out of the window bar. */
+  .cr-files { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; min-width: 0; }
+  .cr-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 9px;
+            font: 12.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-2);
+            background: rgba(255,255,255,.04); border: 1px solid var(--mat-edge); cursor: pointer; max-width: 220px; }
+  .cr-tab:hover { color: var(--text); border-color: var(--mat-edge-hi); }
+  .cr-tab[aria-selected="true"] { color: #000; background: #f5f5f7; border-color: transparent; }
+  .cr-tab.main::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .7; flex: none; }
+  .cr-tab.bad { box-shadow: inset 0 -2px 0 #ff6b60; }
+  .cr-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cr-tab-x { margin-left: 2px; opacity: .55; font-size: 13px; line-height: 1; }
+  .cr-tab:hover .cr-tab-x { opacity: 1; }
+  .cr-tab-add, .cr-tab-menu { padding: 6px 9px; }
+  .cr-tab-add .ic, .cr-tab-menu .ic { width: 14px; height: 14px; }
+
+  /* The editor is a textarea with a gutter beside it. The gutter is a second
+     block of text in the same font and line height, moved to match the
+     textarea's scroll, so the numbers line up because the metrics are the
+     same and not because anything was measured. No wrapping: a long line
+     scrolls inside the box, which is the whole reason the page never scrolls
+     sideways on a phone. */
+  .cr-editor { position: relative; display: flex; min-width: 0; border-radius: 14px; overflow: hidden;
+               background-color: rgba(255,255,255,.04); border: 1px solid var(--mat-edge);
+               transition: border-color .25s var(--ease); }
+  .cr-editor:focus-within { border-color: rgba(255,255,255,.28); }
+  .cr-editor textarea, .cr-gutter { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                                    font-size: 13.5px; line-height: 1.55; padding: 12px 0; margin: 0; box-sizing: border-box; }
+  /* the gutter is laid over the textarea's left edge, so the textarea's own
+     height is the editor's height however many lines there are */
+  .cr-gutter { position: absolute; top: 0; bottom: 0; left: 0; width: 44px; text-align: right; color: var(--text-3);
+               user-select: none; white-space: pre; overflow: hidden; pointer-events: none;
+               border-right: 1px solid var(--mat-edge); background-color: rgba(255,255,255,.02); }
+  .cr-gutter span { display: block; padding-right: 10px; }
+  .cr-gutter span.bad { color: #ff8a80; background: rgba(255,107,96,.16); }
+  .cr-editor textarea { flex: 1; min-width: 0; width: 100%; height: 360px; padding-left: 56px; padding-right: 12px;
+                        border: 0; background: none; color: var(--text); resize: vertical; outline: none;
+                        white-space: pre; overflow: auto; tab-size: 4; -moz-tab-size: 4; }
+  @media (max-width: 700px) { .cr-editor textarea { height: 280px; font-size: 14px; } .cr-gutter { font-size: 14px; } }
+
+  .btn[disabled] { opacity: .45; cursor: default; transform: none; }
+  .btn.cr-running { background-color: #ff6b60; color: #000; border-color: transparent; }
+
+  .cr-more { min-width: 0; }
+  .cr-more summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
+                     padding: 6px 2px; font-size: 13px; color: var(--text-2); }
+  .cr-more summary::-webkit-details-marker { display: none; }
+  .cr-more summary:hover { color: var(--text); }
+  .cr-chev { font-size: 10px; }
+  .cr-more[open] .cr-chev { transform: rotate(180deg); }
+  .cr-more-in { display: grid; gap: 12px; padding: 8px 0 4px; min-width: 0; }
+  /* the three drawers read as buttons, pills like the rest of the row, not as
+     a line of small text with a triangle */
+  .cr-more summary { height: 36px; padding: 0 16px; border-radius: var(--r-pill); font-size: 13.5px; font-weight: 500;
+                     color: var(--text); background-color: var(--mat); border: 1px solid var(--mat-edge);
+                     transition: background-color .2s var(--ease), box-shadow .3s var(--ease); }
+  .cr-more summary:hover { background-color: var(--mat-hover); box-shadow: 0 0 20px -6px rgba(255,255,255,.22); }
+  .cr-more[open] summary { background-color: #f5f5f7; color: #000; border-color: transparent; }
+  .cr-chev { transition: transform .25s var(--ease); }
+  .cr-field { display: grid; gap: 7px; font-size: 12.5px; color: var(--text-2); min-width: 0; }
+  .cr-field .t-field { font-size: 13.5px; padding: 10px 13px; }
+  .cr-two { display: grid; gap: 12px; }
+  @media (min-width: 520px) { .cr-two { grid-template-columns: 1fr 160px; } }
+  .cr-proj-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .cr-proj-row .t-field { flex: 1 1 180px; font-size: 13.5px; padding: 9px 13px; }
+  .cr-proj-row select.t-field { flex: 1 1 180px; }
+
+  .cr-out-panel { padding: 16px 18px 18px; display: grid; gap: 10px; }
+  .cr-out-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .cr-out-head .t-label { margin: 0; }
+  .cr-bar-inline { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cr-bar-wrap { display: grid; gap: 6px; }
+  .cr-bar-wrap[hidden] { display: none; }
+  .cr-bar-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .cr-bar-track i { display: block; height: 100%; width: 0; background: #f5f5f7; }
+  .cr-bar-text { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+  .cr-out { margin: 0; min-height: 180px; max-height: 480px; overflow: auto; font-size: 13.5px; line-height: 1.5;
+            white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+  @media (min-width: 960px) { .cr-out { min-height: 240px; max-height: 60vh; } }
+  .cr-out .e { color: #ff8a80; }
+  .cr-out .n { color: var(--text-3); }
+  .cr-out .j { color: #ff8a80; text-decoration: underline; text-decoration-color: rgba(255,138,128,.5); cursor: pointer; }
+  .cr-out table { border-collapse: collapse; margin: 6px 0 10px; font-size: 13px; }
+  .cr-out th, .cr-out td { border: 1px solid var(--mat-edge); padding: 4px 10px; text-align: left; white-space: nowrap; }
+  .cr-out th { color: var(--text-2); font-weight: 600; background-color: rgba(255,255,255,.04); }
+  .cr-out .tbl { overflow-x: auto; }
+
+  /* The pane is one frame: the content frame is the frame, the sandboxed
+     document inside it paints its own black ground edge to edge. */
+  .cr-pane-panel { display: grid; gap: 10px; padding: 16px 18px 18px; border-radius: var(--r-lg, 18px);
+                   background-color: var(--mat); border: 1px solid var(--mat-edge); }
+  .cr-pane-panel[hidden] { display: none; }
+  .cr-pane-note { flex: 1; min-width: 0; font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cr-pane { position: relative; min-height: 260px; height: 360px; resize: vertical; overflow: hidden; border-radius: 10px;
+             background: #000; }
+  .cr-pane iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000; }
+  @media (min-width: 960px) { .cr-pane { height: 400px; } }
+
+  .cr-stats { margin-top: 14px; }
+  .cr-stats .g-stat b { font-size: 1rem; }
+
+  .cr-libs { margin-top: 18px; }
+  .cr-lib-list { display: grid; gap: 8px; }
+  .cr-lib { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 14px; border-radius: 12px;
+            background: rgba(255,255,255,.03); border: 1px solid var(--mat-edge); font-size: 13px; }
+  .cr-lib b { font-weight: 600; color: var(--text); }
+  .cr-lib .sz { color: var(--text-3); font-size: 12px; }
+  .cr-lib code { display: block; grid-column: 1 / -1; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-2);
+                 white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cr-lib .btn { padding: 5px 10px; font-size: 12px; align-self: start; }
+  .cr-lib-std { font-size: 13px; color: var(--text-2); line-height: 1.6; max-width: 80ch; }
+
+  .g-keys { margin-top: 18px; font-size: 12.5px; color: var(--text-3); }
+  .cr-credits { margin-top: 18px; font-size: 12.5px; color: var(--text-3); line-height: 1.7; max-width: 80ch; }
+  .cr-credits a { color: var(--text-2); }
+  .cr-credits ul { margin: 6px 0 0; padding-left: 18px; }
+  .cr-credits li { margin: 2px 0; }
+
+  /* In a SayerOS window the editor and the pane are the window. */
+  html.os-frame .cr-wrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 10px;
+                           height: calc(100vh - 34px); padding: 0; box-sizing: border-box; align-items: stretch; }
+  html.os-frame .cr-col { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  html.os-frame .cr-files { flex: none; }
+  html.os-frame .cr-pane-panel { flex: 1.2 1 0; }
+  html.os-frame .cr-out-panel { flex: 1 1 0; }
+  html.os-frame .cr-editor { flex: 1 1 0; height: auto; min-height: 0; }
+  html.os-frame .cr-editor textarea { height: 100%; resize: none; }
+  html.os-frame .cr-pane-panel { display: flex; flex-direction: column; min-height: 0; padding: 10px 12px 12px; }
+  html.os-frame .cr-pane { flex: 1 1 0; height: auto; min-height: 120px; resize: none; }
+  html.os-frame .cr-out-panel { display: flex; flex-direction: column; min-height: 0; padding: 10px 12px 12px; }
+  html.os-frame .cr-out { flex: 1 1 0; min-height: 0; max-height: none; }
+  html.os-frame .cr-stats, html.os-frame .cr-libs, html.os-frame .cr-credits, html.os-frame .cr-more,
+  html.os-frame .cr-pick-row { display: none; }
+  @media (max-width: 700px) { html.os-frame .cr-wrap { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
+</style>
+
+<script>
+/* One table of languages, and a shell around it in assets/js/code-runner.js.
+
+   Each entry says what the language is called, where its runtime lives under
+   /runtimes/, which files that is, and functions written against the small
+   interface the worker offers (assets/js/code-runner-worker.js): load, which
+   fetches the runtime and boots it; run, which runs one program; compile,
+   for the languages that become JavaScript and can therefore run in the
+   page's frame; memory, which reads the runtime's heap. They are sent as
+   source into the worker and evaluated there, so nothing a program does can
+   hang this page, and Stop is terminate(). They see only `env` and `state`,
+   an object of their own that survives between runs. Adding a language is
+   adding an entry.
+
+   A program is a project: env.files is every file in it, env.main the one to
+   start from, and each runtime says below how its other files are reached.
+   env.pane(kind, data) sends a picture to the pane.
+
+   The runtimes are not in git. tools/fetch-runtimes.mjs downloads pinned
+   versions, checks every file's sha256, gzips what is over the Pages size
+   limit and writes runtimes/; deploy.sh refuses to go without them. */
+window.CR_LANGS = [
+  {
+    id: "javascript", name: "JavaScript", ext: "js", version: "the browser's own engine",
+    dir: null, size: 0, files: [], worker: "module", indent: 2, family: "js",
+    licence: "Nothing is downloaded.", link: null,
+    io: "readline() returns the next line of Input, or null at the end. args is the argument list. Top level await works. Code that touches document, window or a canvas runs in the pane, as a page; anything else runs in a worker, where an endless loop can be stopped.",
+    multi: "import { x } from \"./other.js\" reaches another file. import _ from \"lodash\" reaches a library.",
+    hello: 'console.log("Hello from JavaScript");\n\nfor (let i = 1; i <= 5; i++) {\n  console.log("square of", i, "is", i * i);\n}\n\nlet line;\nwhile ((line = readline()) !== null) {\n  console.log("input said:", line);\n}\n',
+    examples: [
+      { name: "Canvas animation", files: [{ name: "main.js", text: 'const c = document.createElement("canvas");\nc.width = 480; c.height = 320;\ndocument.body.append(c);\nconst g = c.getContext("2d");\nconst dots = Array.from({ length: 80 }, (_, i) => ({\n  x: Math.random() * 480, y: Math.random() * 320,\n  vx: (Math.random() - .5) * 2, vy: (Math.random() - .5) * 2, r: 2 + (i % 4)\n}));\nlet t = 0;\nfunction frame() {\n  g.fillStyle = "rgba(0,0,0,.18)";\n  g.fillRect(0, 0, 480, 320);\n  for (const d of dots) {\n    d.x = (d.x + d.vx + 480) % 480;\n    d.y = (d.y + d.vy + 320) % 320;\n    g.beginPath();\n    g.arc(d.x, d.y, d.r, 0, Math.PI * 2);\n    g.fillStyle = `hsl(${(t + d.x / 3) % 360} 80% 70%)`;\n    g.fill();\n  }\n  t += .6;\n  requestAnimationFrame(frame);\n}\nframe();\nconsole.log("drawing", dots.length, "dots in the pane");\n' }] },
+      { name: "DOM demo", files: [{ name: "main.js", text: 'document.body.style.font = "16px system-ui, sans-serif";\nconst h = document.createElement("h1");\nh.textContent = "Built by JavaScript";\nconst list = document.createElement("ul");\nfor (const w of ["one", "two", "three"]) {\n  const li = document.createElement("li");\n  li.textContent = w;\n  li.onclick = () => { li.textContent += " (clicked)"; console.log("clicked", w); };\n  list.append(li);\n}\nconst b = document.createElement("button");\nb.textContent = "Add a line";\nb.onclick = () => list.append(Object.assign(document.createElement("li"), { textContent: "line " + (list.children.length + 1) }));\ndocument.body.append(h, list, b);\nconsole.log("the pane is a page: click the list");\n' }] },
+      { name: "Two files", files: [
+        { name: "main.js", text: 'import { fib, table } from "./maths.js";\n\nconsole.log(table(fib, 10));\n' },
+        { name: "maths.js", text: 'export function fib(n) {\n  return n < 2 ? n : fib(n - 1) + fib(n - 2);\n}\n\nexport function table(f, n) {\n  const rows = [];\n  for (let i = 0; i <= n; i++) rows.push(i + "  " + f(i));\n  return rows.join("\\n");\n}\n' }] },
+      { name: "d3 bar chart", files: [{ name: "main.js", text: 'import * as d3 from "d3";\n\nconst data = [12, 7, 19, 4, 15, 9, 22, 11];\nconst w = 480, h = 300, pad = 30;\nconst svg = d3.select(document.body).append("svg").attr("width", w).attr("height", h);\nconst x = d3.scaleBand().domain(d3.range(data.length)).range([pad, w - pad]).padding(.2);\nconst y = d3.scaleLinear().domain([0, d3.max(data)]).nice().range([h - pad, pad]);\nsvg.selectAll("rect").data(data).join("rect")\n  .attr("x", (d, i) => x(i)).attr("width", x.bandwidth())\n  .attr("y", h - pad).attr("height", 0)\n  .attr("fill", "#f5f5f7")\n  .transition().duration(700).delay((d, i) => i * 60)\n  .attr("y", d => y(d)).attr("height", d => h - pad - y(d));\nsvg.append("g").attr("transform", `translate(${pad},0)`).call(d3.axisLeft(y)).attr("color", "#a1a1a6");\nconsole.log("d3", d3.version, "drew", data.length, "bars");\n' }] },
+      { name: "three.js cube", files: [{ name: "main.js", text: 'import * as THREE from "three";\n\nconst W = 480, H = 320;\nconst renderer = new THREE.WebGLRenderer({ antialias: true });\nrenderer.setSize(W, H);\ndocument.body.append(renderer.domElement);\nconst scene = new THREE.Scene();\nconst camera = new THREE.PerspectiveCamera(50, W / H, .1, 100);\ncamera.position.z = 4;\nconst cube = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 1.6), new THREE.MeshStandardMaterial({ color: 0xf5f5f7, metalness: .2, roughness: .4 }));\nscene.add(cube);\nconst light = new THREE.DirectionalLight(0xffffff, 2);\nlight.position.set(2, 3, 4);\nscene.add(light, new THREE.AmbientLight(0x404040));\nfunction frame() {\n  cube.rotation.x += .01; cube.rotation.y += .013;\n  renderer.render(scene, camera);\n  requestAnimationFrame(frame);\n}\nframe();\nconsole.log("three", THREE.REVISION);\n' }] },
+      { name: "p5 sketch", files: [{ name: "main.js", text: 'import p5 from "p5";\n\nnew p5(p => {\n  p.setup = () => { p.createCanvas(480, 320); p.noStroke(); };\n  p.draw = () => {\n    p.background(0, 24);\n    const t = p.frameCount / 40;\n    for (let i = 0; i < 12; i++) {\n      const a = t + i * p.TWO_PI / 12;\n      p.fill(255, 255, 255, 180);\n      p.circle(240 + Math.cos(a) * 120, 160 + Math.sin(a * 1.5) * 90, 14 + 8 * Math.sin(t * 2 + i));\n    }\n  };\n});\nconsole.log("p5 is drawing");\n' }] },
+      { name: "Chart.js", files: [{ name: "main.js", text: 'import { Chart } from "chart.js";\n\nconst c = document.createElement("canvas");\nc.width = 480; c.height = 300;\ndocument.body.append(c);\nnew Chart(c, {\n  type: "line",\n  data: { labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],\n          datasets: [{ label: "Visitors", data: [120, 190, 170, 240, 300, 280, 350], borderColor: "#f5f5f7", tension: .3 }] },\n  options: { animation: { duration: 900 }, scales: { x: { ticks: { color: "#a1a1a6" } }, y: { ticks: { color: "#a1a1a6" } } },\n             plugins: { legend: { labels: { color: "#f5f5f7" } } } }\n});\nconsole.log("chart drawn");\n' }] },
+      { name: "lodash and date-fns", files: [{ name: "main.js", text: 'import _ from "lodash";\nimport { format, addDays } from "date-fns";\n\nconst words = "the quick brown fox jumps over the lazy dog the end".split(" ");\nconsole.log(_.countBy(words));\nconsole.log(_.chunk(_.range(1, 11), 3));\nconsole.log(format(addDays(new Date(2026, 8, 7), 30), "EEEE d MMMM yyyy"));\n' }] }
+    ],
+    load: async function (env, state) {
+      env.console();
+      self.readline = function () { return env.readLine(); };
+    },
+    compile: async function (env, state, files, main) {
+      return { files: files, main: main };
+    },
+    run: async function (env, state, code) {
+      self.args = env.args;
+      self.stdin = env.stdin;
+      await env.runModules(env.files, env.main);
+      return 0;
+    }
+  },
+  {
+    id: "typescript", name: "TypeScript", ext: "ts", version: "TypeScript 5.9.3",
+    dir: "typescript-5.9.3", size: 11599459, files: ["typescript.js", "libs.json"], worker: "classic", indent: 2, family: "js",
+    licence: "TypeScript, Apache 2.0", link: "https://github.com/microsoft/TypeScript", licenceFile: "LICENSE.txt",
+    io: "Every .ts file is type checked against the ES2022 and DOM libraries before anything runs, and nothing runs if that fails. readline() and args are declared. The libraries are declared as any.",
+    multi: "import { x } from \"./other.js\" reaches other.ts, as TypeScript expects it written.",
+    hello: 'function greet(name: string): string {\n  return `Hello from ${name}`;\n}\n\nconsole.log(greet("TypeScript"));\n\nconst squares: number[] = [];\nfor (let i = 1; i <= 5; i++) squares.push(i * i);\nconsole.log(squares.join(", "));\n\nlet line: string | null;\nwhile ((line = readline()) !== null) console.log("input said:", line);\n',
+    examples: [
+      { name: "SVG clock", files: [{ name: "main.ts", text: 'const NS = "http://www.w3.org/2000/svg";\nconst svg = document.createElementNS(NS, "svg");\nsvg.setAttribute("viewBox", "-110 -110 220 220");\nsvg.setAttribute("width", "360");\ndocument.body.append(svg);\n\nfunction el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {\n  const e = document.createElementNS(NS, tag);\n  for (const k in attrs) e.setAttribute(k, String(attrs[k]));\n  svg.append(e);\n  return e;\n}\nel("circle", { r: 100, fill: "none", stroke: "#f5f5f7", "stroke-width": 2 });\nfor (let i = 0; i < 60; i++) {\n  const a = i * Math.PI / 30, big = i % 5 === 0;\n  el("line", { x1: Math.sin(a) * (big ? 86 : 93), y1: -Math.cos(a) * (big ? 86 : 93), x2: Math.sin(a) * 98, y2: -Math.cos(a) * 98,\n               stroke: big ? "#f5f5f7" : "#7c7c82", "stroke-width": big ? 2 : 1 });\n}\nconst hands: [SVGLineElement, number, number][] = [\n  [el("line", { stroke: "#f5f5f7", "stroke-width": 4, "stroke-linecap": "round" }), 55, 43200],\n  [el("line", { stroke: "#f5f5f7", "stroke-width": 3, "stroke-linecap": "round" }), 80, 3600],\n  [el("line", { stroke: "#ff6b60", "stroke-width": 1.5 }), 90, 60]\n];\nfunction tick(): void {\n  const d = new Date();\n  const s = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000;\n  for (const [h, len, per] of hands) {\n    const a = (s % per) / per * Math.PI * 2;\n    h.setAttribute("x2", String(Math.sin(a) * len));\n    h.setAttribute("y2", String(-Math.cos(a) * len));\n  }\n  requestAnimationFrame(tick);\n}\ntick();\nconsole.log("an SVG clock, typed");\n' }] },
+      { name: "Two files", files: [
+        { name: "main.ts", text: 'import { Stack } from "./stack.js";\n\nconst s = new Stack<number>();\nfor (const n of [3, 1, 4, 1, 5]) s.push(n);\nwhile (!s.empty()) console.log(s.pop());\n' },
+        { name: "stack.ts", text: 'export class Stack<T> {\n  private items: T[] = [];\n  push(x: T): void { this.items.push(x); }\n  pop(): T | undefined { return this.items.pop(); }\n  empty(): boolean { return this.items.length === 0; }\n}\n' }] }
+    ],
+    load: async function (env, state) {
+      env.script("typescript.js");
+      state.libs = JSON.parse(await env.text("libs.json"));
+      state.libs["runner.d.ts"] =
+        "declare function readline(): string | null;\ndeclare var args: string[];\ndeclare var stdin: string;\n" +
+        "declare module \"lodash\"; declare module \"d3\"; declare module \"three\"; declare module \"date-fns\"; declare module \"chart.js\"; declare module \"p5\";\n";
+      state.cache = {};
+      env.console();
+      self.readline = function () { return env.readLine(); };
+    },
+    compile: async function (env, state, files, main) {
+      var ts = self.ts;
+      var src = {}, out = [];
+      files.forEach(function (f) { if (/\.tsx?$/.test(f.name)) { src[f.name] = f.text; } else { out.push(f); } });
+      var libs = state.libs, cache = state.cache;
+      var options = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, strict: true,
+                      lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"], types: [], skipLibCheck: true, noEmitOnError: false };
+      var emitted = {};
+      var host = {
+        getSourceFile: function (name, lang) {
+          if (name in src) { return ts.createSourceFile(name, src[name], lang); }
+          if (!(name in libs)) { return undefined; }
+          return cache[name] || (cache[name] = ts.createSourceFile(name, libs[name], lang));
+        },
+        getDefaultLibFileName: function () { return "lib.es2022.d.ts"; },
+        getDefaultLibLocation: function () { return ""; },
+        writeFile: function (name, text) { emitted[name] = text; },
+        getCurrentDirectory: function () { return ""; },
+        getCanonicalFileName: function (f) { return f; },
+        useCaseSensitiveFileNames: function () { return true; },
+        getNewLine: function () { return "\n"; },
+        fileExists: function (f) { return f in src || f in libs; },
+        readFile: function (f) { return src[f] !== undefined ? src[f] : libs[f]; },
+        directoryExists: function () { return true; },
+        getDirectories: function () { return []; }
+      };
+      var program = ts.createProgram(["runner.d.ts"].concat(Object.keys(src)), options, host);
+      var result = program.emit();
+      var diags = ts.getPreEmitDiagnostics(program).concat(result.diagnostics);
+      var errors = 0;
+      diags.forEach(function (d) {
+        var where = "";
+        if (d.file && d.start !== undefined) {
+          var pos = d.file.getLineAndCharacterOfPosition(d.start);
+          where = d.file.fileName + "(" + (pos.line + 1) + "," + (pos.character + 1) + "): ";
+        }
+        var kind = d.category === ts.DiagnosticCategory.Error ? "error" : "warning";
+        if (kind === "error") { errors++; }
+        env.err(where + kind + " TS" + d.code + ": " + ts.flattenDiagnosticMessageText(d.messageText, "\n") + "\n");
+      });
+      if (errors) { return null; }
+      Object.keys(emitted).forEach(function (n) { out.push({ name: n, text: emitted[n] }); });
+      return { files: out, main: main.replace(/\.tsx?$/, ".js") };
+    },
+    run: async function (env, state, code) {
+      var r = await this.compile(env, state, env.files, env.main);
+      if (!r) { return 1; }
+      self.args = env.args;
+      self.stdin = env.stdin;
+      await env.runModules(r.files, r.main);
+      return 0;
+    }
+  },
+  {
+    id: "coffeescript", name: "CoffeeScript", ext: "coffee", version: "CoffeeScript 2.7.0",
+    dir: "coffeescript-2.7.0", size: 528880, files: ["coffeescript.js"], worker: "module", indent: 2, family: "js",
+    licence: "CoffeeScript, MIT", link: "https://coffeescript.org", licenceFile: "LICENSE",
+    io: "Compiled to JavaScript in the worker, then run. readline() and args are there as in JavaScript.",
+    multi: "import { x } from \"./other.js\" reaches other.coffee.",
+    hello: 'square = (x) -> x * x\n\nconsole.log "Hello from CoffeeScript"\nconsole.log "#{n} squared is #{square n}" for n in [1..5]\n\nwhile (line = readline())?\n  console.log "input said:", line\n',
+    examples: [
+      { name: "Canvas spiral", files: [{ name: "main.coffee", text: 'c = document.createElement "canvas"\nc.width = 480\nc.height = 320\ndocument.body.append c\ng = c.getContext "2d"\ng.strokeStyle = "#f5f5f7"\ng.lineWidth = 1.5\nt = 0\nframe = ->\n  g.fillStyle = "rgba(0,0,0,.08)"\n  g.fillRect 0, 0, 480, 320\n  g.beginPath()\n  for i in [0..320]\n    a = i / 20 + t\n    r = i / 2\n    g.lineTo 240 + Math.cos(a) * r, 160 + Math.sin(a) * r * .66\n  g.stroke()\n  t += .02\n  requestAnimationFrame frame\nframe()\nconsole.log "a spiral, turning"\n' }] }
+    ],
+    load: async function (env, state) {
+      self.window = self;
+      state.CS = (await env.module("coffeescript.js")).default;
+      env.console();
+      self.readline = function () { return env.readLine(); };
+    },
+    compile: async function (env, state, files, main) {
+      var out = [];
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i];
+        if (/\.coffee$/.test(f.name)) {
+          try { out.push({ name: f.name.replace(/\.coffee$/, ".js"), text: state.CS.compile(f.text, { bare: true, filename: f.name }) }); }
+          catch (e) { env.err(f.name + ": " + String(e && e.message || e) + "\n"); return null; }
+        } else { out.push(f); }
+      }
+      return { files: out, main: main.replace(/\.coffee$/, ".js") };
+    },
+    run: async function (env, state, code) {
+      var r = await this.compile(env, state, env.files, env.main);
+      if (!r) { return 1; }
+      self.args = env.args;
+      self.stdin = env.stdin;
+      await env.runModules(r.files, r.main);
+      return 0;
+    }
+  },
+  {
+    id: "html", name: "HTML", ext: "html", main: "index.html", version: "the browser's own engine",
+    dir: null, size: 0, files: [], worker: null, frame: true, indent: 2,
+    licence: "Nothing is downloaded.", link: null,
+    io: "The document is shown in the pane, sandboxed and cut off from the network. console.log in its scripts lands in the console. No Input or arguments.",
+    multi: "<link rel=\"stylesheet\" href=\"style.css\"> and <script src=\"app.js\"> reach the project's files; <script type=\"module\"> may import \"./other.js\" and the libraries by name.",
+    hello: '<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <title>Hello</title>\n  <style>\n    body { font: 16px/1.5 system-ui, sans-serif; color: #f5f5f7; background: #000; padding: 24px; }\n    h1 { font-weight: 600; letter-spacing: -.02em; }\n    button { font: inherit; padding: 8px 14px; border-radius: 10px; border: 1px solid #444; background: #111; color: #f5f5f7; }\n  </style>\n</head>\n<body>\n  <h1>Hello from HTML</h1>\n  <p>This page is rendered in the pane. It cannot reach the network.</p>\n  <button id="b">Count</button> <span id="n">0</span>\n  <script>\n    let n = 0;\n    document.getElementById("b").onclick = () => {\n      document.getElementById("n").textContent = ++n;\n      console.log("count", n);\n    };\n  <\/script>\n</body>\n</html>\n',
+    examples: [
+      { name: "Three files", files: [
+        { name: "index.html", text: '<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <h1>A small project</h1>\n  <div class="grid" id="grid"></div>\n  <script type="module" src="app.js"><\/script>\n</body>\n</html>\n' },
+        { name: "style.css", text: 'body { margin: 0; padding: 24px; background: #000; color: #f5f5f7; font: 15px/1.5 system-ui, sans-serif; }\n.grid { display: grid; grid-template-columns: repeat(8, 40px); gap: 6px; }\n.cell { width: 40px; height: 40px; border-radius: 8px; background: #1a1a1c; transition: background .3s; }\n.cell.on { background: #f5f5f7; }\n' },
+        { name: "app.js", text: 'import { life } from "./life.js";\n\nconst grid = document.getElementById("grid");\nconst cells = [];\nfor (let i = 0; i < 64; i++) {\n  const d = document.createElement("div");\n  d.className = "cell";\n  grid.append(d); cells.push(d);\n}\nlet state = life.random(8, 8);\nsetInterval(() => {\n  state = life.step(state);\n  state.forEach((row, y) => row.forEach((v, x) => cells[y * 8 + x].classList.toggle("on", !!v)));\n}, 400);\nconsole.log("life is running in the pane");\n' },
+        { name: "life.js", text: 'export const life = {\n  random(w, h) { return Array.from({ length: h }, () => Array.from({ length: w }, () => Math.random() < .35 ? 1 : 0)); },\n  step(g) {\n    const h = g.length, w = g[0].length;\n    return g.map((row, y) => row.map((v, x) => {\n      let n = 0;\n      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {\n        if (dx || dy) n += g[(y + dy + h) % h][(x + dx + w) % w];\n      }\n      return n === 3 || (v && n === 2) ? 1 : 0;\n    }));\n  }\n};\n' }] }
+    ]
+  },
+  {
+    id: "css", name: "CSS", ext: "css", main: "style.css", entry: "index.html", version: "the browser's own engine",
+    dir: null, size: 0, files: [], worker: null, frame: true, indent: 2,
+    licence: "Nothing is downloaded.", link: null,
+    io: "The stylesheet is applied to index.html, which starts as a small sample document and is yours to edit. No Input or arguments.",
+    multi: "index.html is the document; style.css is the main file and any other .css it links to is reached the same way.",
+    hello: 'body {\n  margin: 0;\n  min-height: 100vh;\n  display: grid;\n  place-items: center;\n  background: #000;\n  color: #f5f5f7;\n  font: 16px/1.5 system-ui, sans-serif;\n}\n\n.card {\n  padding: 28px 32px;\n  border-radius: 18px;\n  background: rgba(255,255,255,.06);\n  border: 1px solid rgba(255,255,255,.12);\n  animation: rise .9s cubic-bezier(.2,.7,.2,1) both;\n}\n\n.card h1 { margin: 0 0 6px; font-weight: 600; letter-spacing: -.02em; }\n.card p { margin: 0; color: #a1a1a6; }\n\n@keyframes rise {\n  from { opacity: 0; transform: translateY(18px) scale(.98); }\n}\n',
+    starter: [{ name: "index.html", text: '<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <div class="card">\n    <h1>Styled by CSS</h1>\n    <p>Edit style.css and press Run.</p>\n  </div>\n</body>\n</html>\n' }],
+    examples: [
+      { name: "Grid gallery", files: [
+        { name: "style.css", text: 'body { margin: 0; padding: 24px; background: #000; color: #f5f5f7; font: 14px system-ui, sans-serif; }\n.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }\n.tile { aspect-ratio: 1; border-radius: 14px; display: grid; place-items: center; font-size: 28px; font-weight: 600;\n        background: linear-gradient(135deg, hsl(calc(var(--i) * 30) 70% 60%), hsl(calc(var(--i) * 30 + 40) 70% 40%));\n        animation: pop .6s calc(var(--i) * 60ms) cubic-bezier(.2,.8,.2,1) both; }\n.tile:hover { transform: scale(1.04); }\n@keyframes pop { from { opacity: 0; transform: scale(.6); } }\n' },
+        { name: "index.html", text: '<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <div class="gallery">\n    <div class="tile" style="--i:0">1</div><div class="tile" style="--i:1">2</div><div class="tile" style="--i:2">3</div>\n    <div class="tile" style="--i:3">4</div><div class="tile" style="--i:4">5</div><div class="tile" style="--i:5">6</div>\n    <div class="tile" style="--i:6">7</div><div class="tile" style="--i:7">8</div><div class="tile" style="--i:8">9</div>\n  </div>\n</body>\n</html>\n' }] }
+    ]
+  },
+  {
+    id: "python", name: "Python", ext: "py", version: "Python 3.14, Pyodide 314.0.6",
+    dir: "python-314.0.6", size: 13526497, files: ["pyodide.asm.wasm", "python_stdlib.zip", "pyodide.asm.mjs", "pyodide-lock.json", "pyodide.mjs"],
+    worker: "module", indent: 4,
+    licence: "Pyodide, MPL 2.0; CPython, PSF licence", link: "https://pyodide.org", licenceFile: "LICENSE",
+    io: "The standard library is there. input() reads from Input and sys.argv carries the arguments. numpy, pandas, matplotlib, scipy, sympy, pillow and networkx load the first time a program imports them. Plots, PIL images and turtle drawings go to the pane.",
+    multi: "import other reaches other.py; the project's files are written to the working directory before each run.",
+    data: function () { return window.CR_PY; },
+    hello: 'import sys\n\nprint("Hello from Python", sys.version.split()[0])\n\nfor i in range(1, 6):\n    print(f"{i} squared is {i * i}")\n\nfor line in sys.stdin:\n    print("input said:", line.rstrip())\n',
+    examples: [
+      { name: "matplotlib plot", files: [{ name: "main.py", text: 'import numpy as np\nimport matplotlib.pyplot as plt\n\nx = np.linspace(0, 4 * np.pi, 400)\nfig, ax = plt.subplots(figsize=(7, 4))\nfor k in (1, 2, 3):\n    ax.plot(x, np.sin(k * x) / k, label=f"sin({k}x)/{k}")\nax.set_title("Three sines")\nax.legend()\nplt.show()\nprint("the figure is in the pane")\n' }] },
+      { name: "turtle", files: [{ name: "main.py", text: 'import turtle\n\nt = turtle.Turtle()\nt.speed(0)\nt.width(1.5)\nfor i in range(72):\n    t.color(f"hsl({i * 5} 80% 70%)")\n    t.forward(120)\n    t.left(95)\n    t.forward(60)\n    t.left(60)\nturtle.done()\nprint("drawn in the pane")\n' }] },
+      { name: "pandas", files: [{ name: "main.py", text: 'import pandas as pd\nimport numpy as np\n\nrng = np.random.default_rng(7)\ndf = pd.DataFrame({\n    "city": ["Exeter", "Bristol", "Leeds", "York"] * 3,\n    "month": np.repeat(["Jul", "Aug", "Sep"], 4),\n    "rain_mm": rng.integers(20, 120, 12),\n})\nprint(df.head(6))\nprint()\nprint(df.pivot_table(values="rain_mm", index="city", columns="month"))\n' }] },
+      { name: "PIL image", files: [{ name: "main.py", text: 'from PIL import Image, ImageDraw\n\nim = Image.new("RGB", (480, 300), (8, 8, 10))\nd = ImageDraw.Draw(im)\nfor i in range(24):\n    d.ellipse([20 + i * 18, 40 + (i % 6) * 30, 120 + i * 18, 140 + (i % 6) * 30], outline=(245, 245, 247), width=2)\nd.text((20, 260), "drawn with pillow", fill=(161, 161, 166))\nim.show()\nprint(im.size, im.mode)\n' }] },
+      { name: "sympy", files: [{ name: "main.py", text: 'from sympy import symbols, integrate, diff, sin, exp, pprint, series\n\nx = symbols("x")\nf = sin(x) * exp(-x)\nprint("f     =", f)\nprint("f\'    =", diff(f, x))\nprint("int f =", integrate(f, (x, 0, float("inf"))))\npprint(series(f, x, 0, 6))\n' }] },
+      { name: "Two files", files: [
+        { name: "main.py", text: 'from shapes import Circle, Square\n\nfor s in (Circle(2), Square(3)):\n    print(s, "area", round(s.area(), 3))\n' },
+        { name: "shapes.py", text: 'import math\n\nclass Circle:\n    def __init__(self, r): self.r = r\n    def area(self): return math.pi * self.r ** 2\n    def __repr__(self): return f"Circle({self.r})"\n\nclass Square:\n    def __init__(self, a): self.a = a\n    def area(self): return self.a ** 2\n    def __repr__(self): return f"Square({self.a})"\n' }] }
+    ],
+    load: async function (env, state) {
+      await env.warm(["pyodide.asm.wasm", "python_stdlib.zip", "pyodide.asm.mjs", "pyodide-lock.json"]);
+      state.wheels = JSON.parse(await env.text("wheels.json"));
+      var lock = JSON.parse(await env.text("pyodide-lock.json"));
+      /* which top level import belongs to which package, for the ones this
+         site serves and for the ones Pyodide builds but this site does not */
+      state.byImport = {}; state.built = {};
+      Object.keys(lock.packages).forEach(function (n) {
+        (lock.packages[n].imports || []).forEach(function (i) { state.built[i] = n; });
+      });
+      Object.keys(state.wheels).forEach(function (n) {
+        (state.wheels[n].imports || []).forEach(function (i) { state.byImport[i] = n; });
+      });
+      state.loaded = {};
+      env.status("Starting Python");
+      var mod = await env.module("pyodide.mjs");
+      var py = state.py = await mod.loadPyodide({
+        indexURL: env.base,
+        stdout: function (t) { env.out(t + "\n"); },
+        stderr: function (t) { env.err(t + "\n"); },
+        stdin: function () { var l = env.readLine(); return l === null ? null : l + "\n"; }
+      });
+      py.registerJsModule("_crbridge", {
+        pane: function (kind, data) {
+          if (kind === "png") { env.pane("png", data, [data.buffer]); } else { env.pane(kind, data); }
+        },
+        note: function (t) { env.note(t); },
+        loaded: function (n) { return !!state.loaded[n]; }
+      });
+      state.findImports = py.pyimport("pyodide.code").find_imports;
+      py.FS.mkdirTree("/home/pyodide/_cr");
+      py.FS.writeFile("/home/pyodide/_cr/requests.py", env.data.requests);
+      py.FS.writeFile("/home/pyodide/_cr/turtle.py", env.data.turtle);
+      py.FS.writeFile("/home/pyodide/_cr/_cr_runner.py", env.data.runner);
+      state.runner = py.runPython("import sys\nsys.path.insert(0, '/home/pyodide/_cr')\nsys.path.insert(0, '/home/pyodide')\nimport _cr_runner\n_cr_runner.run\n");
+    },
+    run: async function (env, state, code) {
+      var py = state.py;
+      py.setStdin({ stdin: function () { var l = env.readLine(); return l === null ? null : l + "\n"; }, isatty: false });
+      /* the wheels a program imports, fetched from this site on first use */
+      var all = env.files.filter(function (f) { return /\.py$/.test(f.name); }).map(function (f) { return f.text; }).join("\n");
+      var names = [];
+      try { names = state.findImports(all).toJs(); } catch (e) {}
+      var want = {}, notHere = [];
+      var need = function (pkg) {
+        if (want[pkg] || state.loaded[pkg] || !state.wheels[pkg]) { return; }
+        want[pkg] = true;
+        (state.wheels[pkg].depends || []).forEach(need);
+      };
+      names.forEach(function (n) {
+        var top = String(n).split(".")[0];
+        if (state.byImport[top]) { need(state.byImport[top]); }
+        else if (state.built[top] && !py.pyimport("importlib.util").find_spec(top)) { notHere.push(state.built[top]); }
+      });
+      var list = Object.keys(want);
+      if (list.length) {
+        var total = 0;
+        list.forEach(function (p) { total += state.wheels[p].size; });
+        var mb = function (n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.round(n / 1024) + " kB"; };
+        env.hold();
+        env.note("Fetching " + list.map(function (p) { return p + " " + state.wheels[p].version + " (" + mb(state.wheels[p].size) + ")"; }).join(", ") + " from this site");
+        env.status("Fetching " + list.join(", "));
+        var t0 = performance.now();
+        try {
+          await py.loadPackage(list, { messageCallback: function () {}, errorCallback: function (m) { env.err(String(m) + "\n"); } });
+        } catch (e) { env.err("Could not fetch " + list.join(", ") + ": " + String(e && e.message || e) + "\n"); env.release(); return 1; }
+        list.forEach(function (p) { state.loaded[p] = true; });
+        env.note(mb(total) + " fetched in " + ((performance.now() - t0) / 1000).toFixed(1) + " s, kept by the browser for next time");
+        if (want.matplotlib) {
+          /* the first import builds matplotlib's font list with fontTools,
+             which is seconds in one engine and tens of seconds in another,
+             so it happens here, before the program's own clock starts */
+          env.status("Starting matplotlib");
+          var t1 = performance.now();
+          try { await py.runPythonAsync("import matplotlib.pyplot"); } catch (e) { env.err(String(e && e.message || e) + "\n"); }
+          env.note("matplotlib's first import took " + ((performance.now() - t1) / 1000).toFixed(1) + " s building its font list; the next one is instant");
+        }
+        env.release();
+      }
+      if (notHere.length) {
+        env.note(notHere.join(", ") + " exists for this Python but is not served here. On this site: " + Object.keys(state.wheels).filter(function (p) { return /^(numpy|pandas|matplotlib|scipy|sympy|pillow|networkx)$/.test(p); }).join(", ") + ".");
+      }
+      return state.runner(JSON.stringify(env.files), env.main, JSON.stringify(env.args));
+    },
+    memory: function (env, state) {
+      var m = state.py && state.py._module;
+      return m && m.HEAPU8 ? m.HEAPU8.length : null;
+    }
+  },
+  {
+    id: "lua", name: "Lua", ext: "lua", version: "Lua 5.4, wasmoon 1.16.0",
+    dir: "lua-1.16.0", size: 423233, files: ["glue.wasm", "wasmoon.js"], worker: "classic", indent: 2,
+    licence: "wasmoon, MIT; Lua, MIT", link: "https://github.com/ceifa/wasmoon", licenceFile: "LICENSE",
+    io: "io.read supports the l, n and a formats and reads from Input; arg holds the arguments.",
+    multi: "require(\"other\") reaches other.lua.",
+    hello: 'print("Hello from Lua", _VERSION)\n\nfor i = 1, 5 do\n  print(i .. " squared is " .. i * i)\nend\n\nwhile true do\n  local line = io.read("l")\n  if not line then break end\n  print("input said: " .. line)\nend\n',
+    examples: [
+      { name: "SVG to the pane", files: [{ name: "main.lua", text: '-- print an SVG and the pane shows it\nlocal w, h = 600, 360\nprint(string.format(\'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d">\', w, h, w))\nprint(\'<rect width="100%" height="100%" fill="#000"/>\')\nfor i = 0, 40 do\n  local x = 20 + i * 14\n  local y = h / 2 + math.sin(i / 4) * 100\n  print(string.format(\'<circle cx="%d" cy="%.1f" r="%d" fill="hsl(%d 80%% 70%%)"/>\', x, y, 4 + i % 6, i * 9))\nend\nprint("</svg>")\nio.stderr:write("40 circles printed as SVG\\n")\n' }] },
+      { name: "Two files", files: [
+        { name: "main.lua", text: 'local v = require("vec")\nlocal a, b = v.new(1, 2), v.new(3, 4)\nprint(v.tostring(v.add(a, b)), v.len(b))\n' },
+        { name: "vec.lua", text: 'local M = {}\nfunction M.new(x, y) return { x = x, y = y } end\nfunction M.add(a, b) return M.new(a.x + b.x, a.y + b.y) end\nfunction M.len(a) return math.sqrt(a.x * a.x + a.y * a.y) end\nfunction M.tostring(a) return "(" .. a.x .. ", " .. a.y .. ")" end\nreturn M\n' }] }
+    ],
+    load: async function (env, state) {
+      await env.warm(["glue.wasm"]);
+      env.script("wasmoon.js");
+      /* the engine binds console.log as its stdout when it is made */
+      env.console();
+      state.factory = new self.wasmoon.LuaFactory(env.base + "glue.wasm");
+      state.mod = await state.factory.getLuaModule();
+    },
+    run: async function (env, state, code) {
+      var lua = await state.factory.createEngine({ openStandardLibs: true, injectObjects: false });
+      try {
+        lua.global.set("__readline", function () { var l = env.readLine(); return l === null ? undefined : l; });
+        lua.global.set("__args", env.args);
+        lua.global.set("__main", code);
+        lua.global.set("__mainName", env.main);
+        /* the other files, as two arrays: wasmoon turns an array into a
+           table and an object into a proxy that pairs() cannot walk */
+        var names = [], texts = [];
+        env.files.forEach(function (f) { if (f.name !== env.main && /\.lua$/.test(f.name)) { names.push(f.name.replace(/\.lua$/, "").replace(/\//g, ".")); texts.push(f.text); } });
+        lua.global.set("__names", names);
+        lua.global.set("__texts", texts);
+        await lua.doString(
+          "arg = {}\nfor i, v in ipairs(__args) do arg[i] = v end\n" +
+          "local rl = __readline\n" +
+          "io.read = function(fmt)\n  fmt = tostring(fmt or 'l'):gsub('^%*', '')\n" +
+          "  if fmt == 'n' then local l = rl(); return l and tonumber(l) end\n" +
+          "  if fmt == 'a' then local t = {} while true do local l = rl() if l == nil then break end t[#t+1] = l end\n" +
+          "    return #t > 0 and (table.concat(t, '\\n') .. '\\n') or '' end\n" +
+          "  local l = rl(); if l == nil then return nil end\n  if fmt == 'L' then return l .. '\\n' end\n  return l\nend\n" +
+          "io.lines = function() return function() return rl() end end\n" +
+          "io.stderr = { write = function(self, ...) __err(table.concat({...})) end }\n" +
+          "for i, name in ipairs(__names) do\n  local text = __texts[i]\n  package.preload[name] = function(...) local f, e = load(text, '=' .. name .. '.lua'); if not f then error(e, 0) end; return f(...) end\nend\n");
+        lua.global.set("__err", function (s) { env.err(s); });
+        await lua.doString("local f, e = load(__main, '=' .. __mainName)\nif not f then error(e, 0) end\nf()\n");
+        return 0;
+      } catch (e) {
+        env.err(String(e && e.message || e) + "\n");
+        return 1;
+      } finally {
+        lua.global.close();
+      }
+    },
+    memory: function (env, state) { return state.mod && state.mod.HEAPU8 ? state.mod.HEAPU8.length : null; }
+  },
+  {
+    id: "ruby", name: "Ruby", ext: "rb", version: "Ruby 3.4, ruby.wasm 2.10.1",
+    dir: "ruby-2.10.1", size: 9159253, files: ["ruby.wasm.gz", "browser.umd.js"], worker: "classic", indent: 2,
+    licence: "ruby.wasm, MIT; Ruby, BSD 2-clause", link: "https://github.com/ruby/ruby.wasm", licenceFile: "LICENSE",
+    io: "gets and $stdin read from Input, ARGV holds the arguments, and the standard library is loaded.",
+    multi: "require \"other\" or require_relative \"other\" reaches other.rb.",
+    hello: 'puts "Hello from Ruby #{RUBY_VERSION}"\n\n(1..5).each { |i| puts "#{i} squared is #{i * i}" }\n\nwhile (line = gets)\n  puts "input said: #{line.chomp}"\nend\n',
+    examples: [
+      { name: "SVG to the pane", files: [{ name: "main.rb", text: '# print an SVG and the pane shows it\nputs %(<svg xmlns="http://www.w3.org/2000/svg" viewBox="-160 -160 320 320" width="360">)\nputs %(<rect x="-160" y="-160" width="320" height="320" fill="#000"/>)\n36.times do |i|\n  puts %(<rect x="-6" y="-150" width="12" height="60" rx="6" fill="hsl(#{i * 10} 80% 70%)" transform="rotate(#{i * 10})"/>)\nend\nputs "</svg>"\nwarn "a rosette, printed as SVG"\n' }] },
+      { name: "Two files", files: [
+        { name: "main.rb", text: 'require_relative "greeter"\n\nGreeter.new("Ruby").hello\n' },
+        { name: "greeter.rb", text: 'class Greeter\n  def initialize(name) = @name = name\n  def hello = puts("Hello from #{@name}, from another file")\nend\n' }] }
+    ],
+    load: async function (env, state) {
+      env.script("browser.umd.js");
+      var bytes = await env.fetch("ruby.wasm.gz");
+      env.status("Compiling Ruby");
+      state.module = await WebAssembly.compile(bytes);
+      state.lib = self["ruby-wasm-wasi"];
+    },
+    run: async function (env, state, code) {
+      /* the printer takes console.log and console.warn at the moment the
+         VM is made, so they are pointed at the streams first */
+      env.console(true);
+      var vm = await state.lib.DefaultRubyVM(state.module);
+      state.last = vm;
+      var fd0 = vm.wasi.fds[0];
+      fd0.file.data = new TextEncoder().encode(env.stdin);
+      fd0.file_pos = 0n;
+      try {
+        /* the files travel as a Ruby hash literal of double quoted strings,
+           which read JSON's escapes as their own; # is escaped so "#{x}" in
+           a program does not interpolate on the way in, and the keys are
+           written with => because "k": v would make them symbols */
+        var lit = "{" + env.files.map(function (f) { return JSON.stringify(f.name) + " => " + JSON.stringify(f.text).replace(/#/g, "\\#"); }).join(", ") + "}";
+        vm.vm.eval("ARGV.replace(" + JSON.stringify(env.args) + ")\n$__cr_files = " + lit + "\n" +
+          "module Kernel\n  alias __cr_require require\n  alias __cr_require_relative require_relative\n" +
+          "  def __cr_find(n)\n    n = n.to_s.sub(/\\A\\.\\//, ''); [n, n + '.rb'].find { |k| $__cr_files.key?(k) }\n  end\n" +
+          "  def require(n)\n    k = __cr_find(n)\n    return __cr_require(n) unless k\n    return false if $LOADED_FEATURES.include?(k)\n    $LOADED_FEATURES << k\n    eval($__cr_files[k], TOPLEVEL_BINDING, k, 1)\n    true\n  end\n" +
+          "  def require_relative(n)\n    k = __cr_find(n)\n    k ? require(k) : __cr_require_relative(n)\n  end\nend\n");
+        vm.vm.eval("eval($__cr_files[" + JSON.stringify(env.main) + "], TOPLEVEL_BINDING, " + JSON.stringify(env.main) + ", 1)");
+        return 0;
+      } catch (e) {
+        env.err(String(e && e.message || e) + "\n");
+        return 1;
+      }
+    },
+    memory: function (env, state) {
+      try { return state.last.instance.exports.memory.buffer.byteLength; } catch (e) { return null; }
+    }
+  },
+  {
+    id: "php", name: "PHP", ext: "php", version: "PHP 8.4, php-wasm 0.1.0",
+    dir: "php-0.1.0", size: 3875489,
+    files: ["e31ec3faf3e2323a2b4a448342b50307765b8217.wasm.gz", "php8.4-web.mjs", "PhpWeb.mjs", "PhpBase.mjs", "OutputBuffer.mjs", "_Event.mjs", "fsOps.mjs", "resolveDependencies.mjs", "webTransactions.mjs"],
+    worker: "module", indent: 4,
+    licence: "php-wasm, Apache 2.0; PHP, PHP licence", link: "https://github.com/seanmorris/php-wasm", licenceFile: "LICENSE",
+    io: "Start the file with <?php. fgets(STDIN) reads from Input and STDERR is the error stream. Each run is a fresh interpreter. Arguments are not passed through.",
+    multi: "require \"other.php\" reaches other.php; the project's files are written to / before the run.",
+    hello: '<?php\necho "Hello from PHP " . PHP_VERSION . "\\n";\n\nfor ($i = 1; $i <= 5; $i++) {\n    echo "$i squared is " . $i * $i . "\\n";\n}\n\nwhile (($line = fgets(STDIN)) !== false) {\n    echo "input said: " . rtrim($line) . "\\n";\n}\n',
+    examples: [
+      { name: "SVG to the pane", files: [{ name: "main.php", text: '<?php\n// print an SVG and the pane shows it\n$w = 600; $h = 320;\necho "<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 $w $h\\" width=\\"$w\\">\\n";\necho "<rect width=\\"100%\\" height=\\"100%\\" fill=\\"#000\\"/>\\n";\nfor ($i = 0; $i < 30; $i++) {\n    $x = 20 + $i * 19; $bh = 40 + 200 * abs(sin($i / 3));\n    $y = $h - 20 - $bh;\n    printf("<rect x=\\"%d\\" y=\\"%.1f\\" width=\\"14\\" height=\\"%.1f\\" rx=\\"4\\" fill=\\"hsl(%d 70%% 65%%)\\"/>\\n", $x, $y, $bh, $i * 12);\n}\necho "</svg>\\n";\nfwrite(STDERR, "30 bars printed as SVG\\n");\n' }] },
+      { name: "Two files", files: [
+        { name: "main.php", text: '<?php\nrequire "helpers.php";\n\necho shout("two files in php"), "\\n";\n' },
+        { name: "helpers.php", text: '<?php\nfunction shout(string $s): string {\n    return strtoupper($s) . "!";\n}\n' }] }
+    ],
+    load: async function (env, state) {
+      /* the web build of the module reaches for document at startup, for
+         fullscreen and visibility handling a worker has no use for */
+      self.window = self;
+      self.document = { addEventListener: function () {}, removeEventListener: function () {}, body: {}, documentElement: {},
+                        createElement: function () { return {}; }, getElementById: function () { return null; },
+                        querySelector: function () { return null; }, title: "", hidden: false, visibilityState: "visible",
+                        currentScript: null, styleSheets: [] };
+      state.wasm = await env.fetch("e31ec3faf3e2323a2b4a448342b50307765b8217.wasm.gz");
+      state.PhpWeb = (await env.module("PhpWeb.mjs")).PhpWeb;
+    },
+    run: async function (env, state, code) {
+      /* A new interpreter each time, because functions declared in one run
+         are still declared in the next and PHP refuses to redeclare them.
+         The embed SAPI has no STDIN, STDOUT or STDERR constants, so they
+         are defined on the same line as the program starts, which keeps
+         its line numbers right. Errors and warnings come out on stdout, as
+         the PHP CLI would print them, and are moved to stderr by their
+         first word; after a fatal one nothing else is coming. */
+      var php = new state.PhpWeb({ version: "8.4", wasmBinary: state.wasm.buffer });
+      var fatal = false;
+      php.addEventListener("output", function (e) {
+        var t = e.detail.join("");
+        if (fatal) { env.err(t); return; }
+        if (/^(PHP )?(Fatal error|Parse error):/.test(t)) { fatal = true; env.err(t); return; }
+        if (/^(PHP )?(Warning|Notice|Deprecated):/.test(t)) { env.err(t); return; }
+        env.out(t);
+      });
+      php.addEventListener("error", function (e) { env.err(e.detail.join("")); });
+      var mod = await php.binary;
+      state.mod = mod;
+      env.files.forEach(function (f) {
+        if (f.name === env.main) { return; }
+        try {
+          var dir = f.name.indexOf("/") >= 0 ? "/" + f.name.slice(0, f.name.lastIndexOf("/")) : "";
+          if (dir) { mod.FS.mkdirTree(dir); }
+          mod.FS.writeFile("/" + f.name, f.text);
+        } catch (e) {}
+      });
+      php.inputString(env.stdin);
+      var pre = "<?php define('STDIN', fopen('php://stdin', 'r')); define('STDOUT', fopen('php://stdout', 'w')); define('STDERR', fopen('php://stderr', 'w')); set_include_path('/'); chdir('/'); ?>";
+      var status = await php.run(pre + code);
+      php.flush();
+      return fatal ? 1 : (status | 0);
+    },
+    memory: function (env, state) { return state.mod && state.mod.HEAPU8 ? state.mod.HEAPU8.length : null; }
+  },
+  {
+    id: "sql", name: "SQL (SQLite)", ext: "sql", version: "SQLite 3.51, sql.js 1.14.2",
+    dir: "sql-1.14.2", size: 704945, files: ["sql-wasm.wasm", "sql-wasm.js"], worker: "classic", indent: 2,
+    licence: "sql.js, MIT; SQLite, public domain", link: "https://sql.js.org", licenceFile: "LICENSE",
+    io: "Every statement runs against a fresh in-memory database, and each SELECT comes back as a table. No input or arguments.",
+    multi: "Only the main file runs.",
+    hello: 'CREATE TABLE squares (n INTEGER, sq INTEGER);\n\nWITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 5)\nINSERT INTO squares SELECT n, n * n FROM seq;\n\nSELECT \'Hello from SQLite \' || sqlite_version() AS greeting;\nSELECT * FROM squares;\n',
+    load: async function (env, state) {
+      await env.warm(["sql-wasm.wasm"]);
+      env.script("sql-wasm.js");
+      state.SQL = await self.initSqlJs({ locateFile: function (f) { return env.base + f; } });
+    },
+    run: async function (env, state, code) {
+      var db = new state.SQL.Database();
+      try {
+        var res = db.exec(code);
+        if (!res.length) { env.out("Done. No rows came back.\n"); }
+        res.forEach(function (r) { env.table(r.columns, r.values); });
+        return 0;
+      } catch (e) {
+        env.err(String(e && e.message || e) + "\n");
+        return 1;
+      } finally {
+        db.close();
+      }
+    }
+  },
+  {
+    id: "r", name: "R", ext: "R", version: "R 4.6, webR 0.6.0",
+    dir: "r-0.6.0", size: 19049115, files: ["R.wasm", "R.js", "webr-worker.js", "webr.mjs"], worker: "own", indent: 2,
+    licence: "webR, MIT with R itself under the GPL", link: "https://docs.r-wasm.org", licenceFile: "LICENSE.md",
+    io: "Runs as if typed at the R console, so values print themselves. Plots go to the pane. webR manages its own worker; Stop closes it and the next run starts a fresh one. No input or arguments.",
+    multi: "source(\"other.R\") reaches other.R; the project's files are written to the home directory before each run.",
+    hello: 'cat("Hello from R", R.version.string, "\\n")\n\nfor (i in 1:5) cat(i, "squared is", i * i, "\\n")\n\nx <- c(3, 1, 4, 1, 5, 9, 2, 6)\nsummary(x)\n',
+    examples: [
+      { name: "A plot", files: [{ name: "main.R", text: 'x <- seq(0, 4 * pi, length.out = 200)\nplot(x, sin(x), type = "l", lwd = 2, col = "steelblue", main = "sin and cos", ylab = "")\nlines(x, cos(x), lwd = 2, col = "tomato")\nlegend("topright", c("sin", "cos"), col = c("steelblue", "tomato"), lwd = 2)\ncat("the plot is in the pane\\n")\n' }] },
+      { name: "A histogram", files: [{ name: "main.R", text: 'set.seed(7)\nx <- rnorm(2000, 10, 2)\nhist(x, breaks = 40, col = "grey30", border = "white", main = "2000 draws")\nsummary(x)\n' }] }
+    ],
+    load: async function (env, state) {
+      await env.warm(["R.wasm", "R.js", "webr-worker.js"]);
+      env.status("Starting R");
+      var mod = await env.module("webr.mjs");
+      var webR = new mod.WebR({ baseUrl: env.base });
+      state.webR = webR;
+      state.stop = function () { try { webR.close(); } catch (e) {} };
+      await webR.init();
+      await webR.evalRVoid("options(device = function(...) webr::canvas(width = 640, height = 420, ...))");
+      await webR.flush();
+    },
+    run: async function (env, state, code) {
+      var webR = state.webR;
+      await webR.flush();
+      for (var i = 0; i < env.files.length; i++) {
+        var f = env.files[i];
+        if (f.name === env.main) { continue; }
+        try { await webR.FS.writeFile("/home/web_user/" + f.name, new TextEncoder().encode(f.text)); } catch (e) {}
+      }
+      var lines = code.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
+      /* one more line closes any plot, so its last page is flushed to the
+         pane before the prompts are counted as caught up */
+      lines.push("invisible(if (length(dev.list())) dev.off())");
+      lines.forEach(function (l) { webR.writeConsole(l); });
+      /* every line typed at the console is answered by one prompt, so the
+         program is over when the prompts have caught up with the lines. A
+         plot arrives as canvas messages, one page at a time. */
+      var need = lines.length, failed = false;
+      var page = null, g = null;
+      var flushPage = function () {
+        if (!page) { return; }
+        env.pane("dataurl", page.toDataURL("image/png"));
+        page = null; g = null;
+      };
+      while (need > 0) {
+        var m = await webR.read();
+        if (m.type === "stdout") { env.out(m.data + "\n"); }
+        else if (m.type === "stderr") { env.err(m.data + "\n"); if (/^Error/.test(m.data)) { failed = true; } }
+        else if (m.type === "canvas") {
+          if (m.data.event === "canvasNewPage") {
+            flushPage();
+            page = document.createElement("canvas"); page.width = 640 * 2; page.height = 420 * 2;
+            g = page.getContext("2d");
+            /* the device paints on a clear canvas with black axes and text,
+               which would vanish on the pane's black ground */
+            g.fillStyle = "#fff"; g.fillRect(0, 0, page.width, page.height);
+          } else if (m.data.event === "canvasImage" && m.data.image) {
+            if (!page) { page = document.createElement("canvas"); page.width = m.data.image.width; page.height = m.data.image.height; g = page.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, page.width, page.height); }
+            g.drawImage(m.data.image, 0, 0);
+          }
+        }
+        else if (m.type === "prompt") { need--; }
+        else if (m.type === "closed") { return 1; }
+      }
+      flushPage();
+      return failed ? 1 : 0;
+    }
+  },
+  {
+    id: "perl", name: "Perl", ext: "pl", version: "Perl 5.30, WebPerl 0.09 beta",
+    dir: "perl-0.09-beta", size: 4093502, files: ["emperl.data.gz", "emperl.wasm.gz", "emperl.js"], worker: "classic", fresh: true, indent: 4,
+    licence: "WebPerl, GPL or Artistic, as Perl itself", link: "https://webperl.zero-g.net", licenceFile: "LICENSE_artistic.txt",
+    io: "STDIN reads from Input and @ARGV holds the arguments. Each run is a fresh interpreter.",
+    multi: "require \"other.pl\" or use Other; reaches other.pl or Other.pm; the project's files are written to / and / is on @INC.",
+    hello: 'use strict;\nuse warnings;\n\nprint "Hello from Perl $^V\\n";\n\nfor my $i (1 .. 5) {\n    print "$i squared is ", $i * $i, "\\n";\n}\n\nwhile (my $line = <STDIN>) {\n    chomp $line;\n    print "input said: $line\\n";\n}\n',
+    examples: [
+      { name: "PPM to the pane", files: [{ name: "main.pl", text: 'use strict;\nuse warnings;\n\n# print a P3 PPM and the pane shows it\nmy ($w, $h) = (96, 64);\nprint "P3\\n$w $h\\n255\\n";\nfor my $y (0 .. $h - 1) {\n    for my $x (0 .. $w - 1) {\n        my $v = int(127 + 127 * sin($x / 6) * cos($y / 5));\n        print "$v ", int($v / 2), " ", 255 - $v, " ";\n    }\n    print "\\n";\n}\nprint STDERR "a $w by $h PPM printed\\n";\n' }] },
+      { name: "Two files", files: [
+        { name: "main.pl", text: 'use strict;\nuse warnings;\nuse Words;\n\nprint Words::shout("two files in perl"), "\\n";\n' },
+        { name: "Words.pm", text: 'package Words;\nuse strict;\nuse warnings;\n\nsub shout { return uc(shift) . "!" }\n\n1;\n' }] }
+    ],
+    load: async function (env, state) {
+      state.wasm = await env.fetch("emperl.wasm.gz");
+      state.data = await env.fetch("emperl.data.gz");
+    },
+    run: async function (env, state, code) {
+      var stdout = env.byteSink("stdout"), stderr = env.byteSink("stderr");
+      var exit = 0;
+      var ready = new Promise(function (resolve, reject) {
+        self.Module = {
+          noInitialRun: true, noExitRuntime: true,
+          wasmBinary: state.wasm.buffer,
+          getPreloadedPackage: function () { return state.data.buffer; },
+          locateFile: function (f) { return env.base + f; },
+          stdout: stdout, stderr: stderr,
+          stdin: function () { return env.readByte(); },
+          print: function (t) { env.out(t + "\n"); },
+          printErr: function (t) { env.err(t + "\n"); },
+          quit: function (status, e) { exit = status; throw e; },
+          onAbort: function (what) { reject(new Error("Perl aborted: " + what)); },
+          onRuntimeInitialized: resolve
+        };
+      });
+      env.script("emperl.js");
+      await ready;
+      env.files.forEach(function (f) {
+        var dir = f.name.indexOf("/") >= 0 ? "/" + f.name.slice(0, f.name.lastIndexOf("/")) : "";
+        if (dir) { try { self.FS.mkdirTree(dir); } catch (e) {} }
+        self.FS.writeFile("/" + f.name, f.text);
+      });
+      try { self.Module.callMain(["-I/", "/" + env.main].concat(env.args)); }
+      catch (e) { if (!(e && e.name === "ExitStatus")) { throw e; } }
+      stdout(null); stderr(null);
+      return exit;
+    },
+    memory: function () { return self.Module && self.Module.HEAPU8 ? self.Module.HEAPU8.length : null; }
+  },
+  {
+    id: "prolog", name: "Prolog", ext: "pl", version: "Tau Prolog 0.3.4",
+    dir: "prolog-0.3.4", size: 451670, files: ["core.js", "lists.js", "format.js", "charsio.js", "random.js", "statistics.js"], worker: "classic", indent: 4,
+    licence: "Tau Prolog, BSD 3-clause", link: "http://tau-prolog.org", licenceFile: "LICENSE",
+    io: "Clauses are consulted, with the lists, format, charsio, random and statistics libraries already loaded; a line beginning with ?- is a query, run in order, with every answer printed. No input or arguments.",
+    multi: "Every .pl file in the project is consulted, main first.",
+    hello: 'square(N, S) :- S is N * N.\n\ngreet :- write(\'Hello from Prolog\'), nl.\n\nshow(N) :- square(N, S), format("~w squared is ~w~n", [N, S]).\n\n?- greet.\n?- forall(between(1, 5, N), show(N)).\n?- square(12, X).\n',
+    load: async function (env, state) {
+      self.window = self;
+      self.document = { getElementById: function () { return null; } };
+      ["core.js", "lists.js", "format.js", "charsio.js", "random.js", "statistics.js"].forEach(env.script);
+    },
+    run: async function (env, state, code) {
+      var pl = self.pl;
+      var program = [], queries = [];
+      var text = code;
+      env.files.forEach(function (f) { if (f.name !== env.main && /\.pl$/.test(f.name)) { text += "\n" + f.text; } });
+      text.split("\n").forEach(function (l) {
+        if (/^\s*\?-/.test(l)) { queries.push(l.replace(/^\s*\?-\s*/, "")); } else { program.push(l); }
+      });
+      var session = pl.create(100000);
+      /* the libraries are loaded but a program still has to ask for them,
+         so it is asked on the program's behalf */
+      program.unshift(":- use_module(library(lists)). :- use_module(library(format)). :- use_module(library(charsio)). :- use_module(library(random)). :- use_module(library(statistics)).");
+      session.streams.user_output = new pl.type.Stream({
+        put: function (t) { env.out(t); return true; }, flush: function () { return true; },
+        close: function () { return true; }
+      }, "append", "user_output", "text", false, "eof_code");
+      session.set_current_output(session.streams.user_output);
+      var failed = 0;
+      var consulted = await new Promise(function (resolve) {
+        session.consult(program.join("\n"), {
+          success: function () { resolve(true); },
+          error: function (e) { env.err(pl.format_answer(e) + "\n"); resolve(false); }
+        });
+      });
+      if (!consulted) { return 1; }
+      for (var i = 0; i < queries.length; i++) {
+        env.out("?- " + queries[i] + "\n");
+        var ok = await new Promise(function (resolve) {
+          session.query(queries[i], {
+            success: function () { resolve(true); },
+            error: function (e) { env.err(pl.format_answer(e) + "\n"); resolve(false); }
+          });
+        });
+        if (!ok) { failed++; continue; }
+        var more = true, count = 0;
+        while (more && count < 200) {
+          var answer = await new Promise(function (resolve) {
+            session.answer({
+              success: function (a) { resolve({ a: a }); },
+              fail: function () { resolve({ fail: true }); },
+              error: function (e) { resolve({ e: e }); },
+              limit: function () { resolve({ limit: true }); }
+            });
+          });
+          if (answer.a) { env.out(pl.format_answer(answer.a, session) + "\n"); count++; }
+          else if (answer.e) { env.err(pl.format_answer(answer.e) + "\n"); failed++; more = false; }
+          else if (answer.limit) { env.err("resolution limit reached\n"); failed++; more = false; }
+          else { if (!count) { env.out("false.\n"); } more = false; }
+        }
+      }
+      return failed ? 1 : 0;
+    }
+  },
+  {
+    id: "scheme", name: "Scheme", ext: "scm", version: "BiwaScheme 0.8.3",
+    dir: "scheme-0.8.3", size: 274328, files: ["biwascheme.mjs"], worker: "module", indent: 2,
+    licence: "BiwaScheme, MIT", link: "https://www.biwascheme.org", licenceFile: "LICENSE",
+    io: "R7RS-flavoured Scheme. display and write go to the output. No input or arguments.",
+    multi: "Only the main file runs.",
+    hello: '(define (square n) (* n n))\n\n(display "Hello from Scheme")\n(newline)\n\n(for-each\n  (lambda (n)\n    (display n) (display " squared is ") (display (square n)) (newline))\n  (iota 5 1))\n',
+    examples: [
+      { name: "SVG to the pane", files: [{ name: "main.scm", text: ';; print an SVG and the pane shows it\n(display "<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 400 400\\" width=\\"360\\"><rect width=\\"400\\" height=\\"400\\" fill=\\"#000\\"/>")\n(define (tri x y s d)\n  (if (> d 0)\n      (begin\n        (display (string-append "<polygon points=\\"" (number->string x) "," (number->string y) " "\n                                (number->string (+ x s)) "," (number->string y) " "\n                                (number->string (+ x (/ s 2))) "," (number->string (- y (* s 0.866)))\n                                "\\" fill=\\"none\\" stroke=\\"#f5f5f7\\" stroke-width=\\"1\\"/>"))\n        (tri x y (/ s 2) (- d 1))\n        (tri (+ x (/ s 2)) y (/ s 2) (- d 1))\n        (tri (+ x (/ s 4)) (- y (* s 0.433)) (/ s 2) (- d 1)))))\n(tri 20 380 360 5)\n(display "</svg>")\n(newline)\n' }] }
+    ],
+    load: async function (env, state) {
+      self.window = self;
+      self.document = { querySelector: function () { return null; }, querySelectorAll: function () { return []; },
+                        createElement: function () { return {}; }, addEventListener: function () {} };
+      state.Biwa = (await env.module("biwascheme.mjs")).default;
+      env.console();
+    },
+    run: async function (env, state, code) {
+      var Biwa = state.Biwa;
+      Biwa.Port.current_output = new Biwa.Port.CustomOutput(function (s) { env.out(s); });
+      Biwa.Port.current_error = new Biwa.Port.CustomOutput(function (s) { env.err(s); });
+      var failed = false;
+      var itp = new Biwa.Interpreter(function (e) { env.err(String(e && e.message || e) + "\n"); failed = true; });
+      await new Promise(function (resolve) {
+        try { itp.evaluate(code, function () { resolve(); }); }
+        catch (e) { env.err(String(e && e.message || e) + "\n"); failed = true; resolve(); }
+      });
+      return failed ? 1 : 0;
+    }
+  },
+  {
+    id: "lisp", name: "Common Lisp", ext: "lisp", version: "JSCL 0.9.0",
+    dir: "lisp-0.9.0-alpha.0", size: 2658467, files: ["jscl.js"], worker: "classic", fresh: true, indent: 2,
+    licence: "JSCL, GPL 3", link: "https://github.com/jscl-project/jscl", licenceFile: "COPYING",
+    io: "A subset of Common Lisp compiled to JavaScript. format and print write to the output; the whole program is evaluated as one progn. No input or arguments.",
+    multi: "Only the main file runs.",
+    hello: '(defun square (n) (* n n))\n\n(format t "Hello from Common Lisp~%")\n\n(loop for i from 1 to 5\n      do (format t "~a squared is ~a~%" i (square i)))\n',
+    load: async function (env, state) {
+      env.script("jscl.js");
+      /* the same wiring the Node build does for process.stdout: the
+         standard streams are remade over write functions of ours */
+      self.__cr_out = function (s) { env.out(s); };
+      self.__cr_err = function (s) { env.err(s); };
+      self.__cr_fail = function () { state.failed = true; };
+      self.jscl.evaluateString(
+        "(progn (setf *standard-output* (jscl::make-stream :write-fn (lambda (s) (#j:__cr_out s))))" +
+        " (setf *error-output* (jscl::make-stream :write-fn (lambda (s) (#j:__cr_err s)))) nil)");
+    },
+    run: async function (env, state, code) {
+      /* evaluateString takes one form, and an unhandled error prints and
+         carries on, so the program is one progn under a handler-case that
+         reports the condition on stderr and marks the run as failed */
+      state.failed = false;
+      try {
+        self.jscl.evaluateString("(handler-case (progn\n" + code + "\n) (error (e) (format *error-output* \"~a~%\" e) (#j:__cr_fail)))");
+      } catch (e) { env.err(String(e && e.message || e) + "\n"); return 1; }
+      return state.failed ? 1 : 0;
+    }
+  },
+  {
+    id: "clojure", name: "Clojure", ext: "clj", version: "Scittle 0.8.33 (SCI)",
+    dir: "clojure-0.8.33", size: 972244, files: ["scittle.js"], worker: "classic", fresh: true, indent: 2,
+    licence: "Scittle, EPL 1.0", link: "https://github.com/babashka/scittle", licenceFile: "LICENSE",
+    io: "ClojureScript through the SCI interpreter. println goes to the output. No input or arguments.",
+    multi: "Only the main file runs.",
+    hello: '(defn square [n] (* n n))\n\n(println "Hello from Clojure")\n\n(doseq [i (range 1 6)]\n  (println i "squared is" (square i)))\n',
+    examples: [
+      { name: "SVG to the pane", files: [{ name: "main.clj", text: ';; print an SVG and the pane shows it\n(println "<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"-200 -200 400 400\\" width=\\"360\\"><rect x=\\"-200\\" y=\\"-200\\" width=\\"400\\" height=\\"400\\" fill=\\"#000\\"/>")\n(doseq [i (range 0 360 6)]\n  (let [a (* i (/ Math/PI 180)) r (+ 40 (* 140 (Math/abs (Math/sin (* 3 a)))))]\n    (println (str "<line x1=\\"0\\" y1=\\"0\\" x2=\\"" (* r (Math/cos a)) "\\" y2=\\"" (* r (Math/sin a))\n                  "\\" stroke=\\"hsl(" i " 80% 70%)\\" stroke-width=\\"2\\"/>"))))\n(println "</svg>")\n' }] }
+    ],
+    load: async function (env, state) {
+      self.window = self;
+      self.document = { querySelectorAll: function () { return []; }, addEventListener: function () {}, readyState: "complete" };
+      env.script("scittle.js");
+      env.console();
+    },
+    run: async function (env, state, code) {
+      try { self.scittle.core.eval_string(code); return 0; }
+      catch (e) { env.err(String(e && e.message || e) + "\n"); return 1; }
+    }
+  },
+  {
+    id: "c", name: "C", ext: "c", version: "clang 8 and lld for WebAssembly, wasm-clang 648c4a8",
+    dir: "c-648c4a8", size: 19589283, files: ["clang.gz", "lld.gz", "sysroot.tar.gz", "memfs", "shared.js"], worker: "classic", indent: 4,
+    licence: "wasm-clang, Apache 2.0; LLVM, Apache 2.0 with LLVM exceptions", link: "https://github.com/binji/wasm-clang", licenceFile: "LICENSE.llvm",
+    io: "Compiled with clang and linked with lld, both running in the worker, then the result runs. The biggest download on the page. stdin reads Input and argv carries the arguments.",
+    multi: "Every .c file is compiled and linked together; #include \"other.h\" reaches the project's headers.",
+    hello: '#include <stdio.h>\n\nint main(int argc, char **argv) {\n    printf("Hello from C, compiled in the browser\\n");\n    for (int i = 1; i <= 5; i++) {\n        printf("%d squared is %d\\n", i, i * i);\n    }\n    char line[256];\n    while (fgets(line, sizeof line, stdin)) {\n        printf("input said: %s", line);\n    }\n    return 0;\n}\n',
+    examples: [
+      { name: "PPM to the pane", files: [{ name: "main.c", text: '#include <stdio.h>\n#include <math.h>\n\n/* print a P3 PPM and the pane shows it */\nint main(void) {\n    int w = 160, h = 100;\n    printf("P3\\n%d %d\\n255\\n", w, h);\n    for (int y = 0; y < h; y++) {\n        for (int x = 0; x < w; x++) {\n            double cx = (x - w * .66) / (w / 3.0), cy = (y - h / 2.0) / (h / 2.2);\n            double zx = 0, zy = 0; int i = 0;\n            while (zx * zx + zy * zy < 4 && i < 60) { double t = zx * zx - zy * zy + cx; zy = 2 * zx * zy + cy; zx = t; i++; }\n            int v = i * 255 / 60;\n            printf("%d %d %d ", v, v / 2, 255 - v);\n        }\n        printf("\\n");\n    }\n    fprintf(stderr, "a %dx%d mandelbrot, printed as a PPM\\n", w, h);\n    return 0;\n}\n' }] },
+      { name: "Two files", files: [
+        { name: "main.c", text: '#include <stdio.h>\n#include "maths.h"\n\nint main(void) {\n    for (int i = 0; i < 10; i++) printf("%d ", fib(i));\n    printf("\\n");\n    return 0;\n}\n' },
+        { name: "maths.h", text: '#ifndef MATHS_H\n#define MATHS_H\nint fib(int n);\n#endif\n' },
+        { name: "maths.c", text: '#include "maths.h"\n\nint fib(int n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }\n' }] }
+    ],
+    load: async function (env, state) {
+      env.script("shared.js");
+      var bufs = {};
+      bufs.memfs = await env.fetch("memfs");
+      bufs["sysroot.tar"] = await env.fetch("sysroot.tar.gz");
+      bufs.clang = await env.fetch("clang.gz");
+      bufs.lld = await env.fetch("lld.gz");
+      state.sink = function () {};
+      var api = new API({
+        readBuffer: async function (name) { return bufs[name].buffer; },
+        compileStreaming: async function (name) { env.status("Compiling " + name); return WebAssembly.compile(bufs[name]); },
+        hostWrite: function (s) { state.sink(s); }
+      });
+      /* api.run signs off every command with a newline and hostLogAsync
+         narrates the downloads; the filesystem's own hostWrite, which
+         carries what the program prints, is a separate reference and is
+         left alone */
+      api.hostLog = function () {};
+      api.hostLogAsync = async function (msg, p) { return p; };
+      api.hostWrite = function () {};
+      await api.ready;
+      env.status("Compiling clang");
+      await api.getModule("clang");
+      env.status("Compiling lld");
+      await api.getModule("lld");
+      bufs = null;
+      state.api = api;
+      state.args = ["-disable-free", "-isysroot", "/", "-internal-isystem", "/include/c++/v1", "-internal-isystem", "/include",
+                    "-internal-isystem", "/lib/clang/8.0.1/include", "-ferror-limit", "19", "-fmessage-length", "0"];
+    },
+    run: async function (env, state, code) {
+      var api = state.api;
+      var strip = function (s) { return s.replace(/\x1b\[[0-9;]*m/g, ""); };
+      state.sink = function (s) { s = strip(s); if (!/^Error: process exited with code \d+\.\s*$/.test(s)) { env.err(s); } };
+      var enc = new TextEncoder();
+      env.files.forEach(function (f) { api.memfs.addFile(f.name, enc.encode(f.text)); });
+      var clang = await api.getModule("clang");
+      var objs = [];
+      var sources = env.files.filter(function (f) { return /\.c$/.test(f.name); });
+      for (var i = 0; i < sources.length; i++) {
+        var o = sources[i].name.replace(/\.c$/, ".o");
+        try {
+          await api.run(clang, "clang", "-cc1", "-emit-obj", ...state.args, "-O2", "-o", o, "-x", "c", sources[i].name);
+        } catch (e) { return 1; }
+        objs.push(o);
+      }
+      /* the demo's link() takes one object; the same command with all of them */
+      try {
+        var lld = await api.getModule("lld");
+        await api.run(lld, "wasm-ld", "--no-threads", "--export-dynamic", "-z", "stack-size=1048576", "-Llib/wasm32-wasi",
+                      "lib/wasm32-wasi/crt1.o", ...objs, "-lc", "-lc++", "-lc++abi", "-lcanvas", "-o", "main.wasm");
+      } catch (e) { return 1; }
+      var mod = await WebAssembly.compile(api.memfs.getFileContents("main.wasm"));
+      api.memfs.setStdinStr(env.stdin);
+      state.sink = function (s) { env.out(s); };
+      try {
+        await api.run(mod, "main", ...env.args);
+        return 0;
+      } catch (e) {
+        if (e && typeof e.code === "number") { return e.code; }
+        env.err(strip(String(e && e.message || e)) + "\n");
+        return 1;
+      }
+    }
+  },
+  {
+    id: "wat", name: "WebAssembly text", ext: "wat", version: "wabt 1.0.39",
+    dir: "wat-1.0.39", size: 690700, files: ["wabt.js"], worker: "classic", indent: 2,
+    licence: "wabt, Apache 2.0", link: "https://github.com/WebAssembly/wabt", licenceFile: "LICENSE",
+    io: "The text is assembled with wabt and run. Import print (i32 i32) for a string in memory, print_i32 or print_f64 for numbers, from module env; or use WASI fd_write. Export main or _start. No input or arguments.",
+    multi: "Only the main file runs.",
+    hello: '(module\n  (import "env" "print" (func $print (param i32 i32)))\n  (import "env" "print_i32" (func $print_i32 (param i32)))\n  (memory (export "memory") 1)\n  (data (i32.const 0) "Hello from WebAssembly")\n  (func $square (param $n i32) (result i32)\n    local.get $n\n    local.get $n\n    i32.mul)\n  (func (export "main")\n    (local $i i32)\n    (call $print (i32.const 0) (i32.const 22))\n    (local.set $i (i32.const 1))\n    (loop $again\n      (call $print_i32 (call $square (local.get $i)))\n      (local.set $i (i32.add (local.get $i) (i32.const 1)))\n      (br_if $again (i32.le_s (local.get $i) (i32.const 5))))))\n',
+    load: async function (env, state) {
+      env.script("wabt.js");
+      state.wabt = await self.WabtModule();
+    },
+    run: async function (env, state, code) {
+      var wabt = state.wabt, bin;
+      try {
+        var m = wabt.parseWat(env.main, code, { multi_value: true, bulk_memory: true, sign_extension: true, mutable_globals: true, sat_float_to_int: true, reference_types: true, simd: true });
+        m.resolveNames(); m.validate();
+        bin = m.toBinary({ log: false }).buffer;
+        m.destroy();
+      } catch (e) { env.err(String(e && e.message || e) + "\n"); return 1; }
+      var inst = null;
+      var mem = function () { return new Uint8Array(inst.exports.memory.buffer); };
+      var dec = new TextDecoder();
+      var view = function () { return new DataView(inst.exports.memory.buffer); };
+      var imports = {
+        env: {
+          print: function (ptr, len) { env.out(dec.decode(mem().subarray(ptr, ptr + len)) + "\n"); },
+          print_i32: function (n) { env.out(n + "\n"); },
+          print_f64: function (n) { env.out(n + "\n"); }
+        },
+        wasi_snapshot_preview1: {
+          fd_write: function (fd, iovs, n, nwritten) {
+            var v = view(), total = 0, text = "";
+            for (var i = 0; i < n; i++) {
+              var p = v.getUint32(iovs + i * 8, true), l = v.getUint32(iovs + i * 8 + 4, true);
+              text += dec.decode(mem().subarray(p, p + l)); total += l;
+            }
+            v.setUint32(nwritten, total, true);
+            (fd === 2 ? env.err : env.out)(text);
+            return 0;
+          },
+          proc_exit: function (c) { throw { exit: c }; }
+        }
+      };
+      try {
+        inst = (await WebAssembly.instantiate(bin, imports)).instance;
+        var entry = inst.exports.main || inst.exports._start;
+        if (typeof entry !== "function") { env.err("Export a function called main or _start.\n"); return 1; }
+        var r = entry();
+        if (typeof r === "number") { env.out("main returned " + r + "\n"); }
+        return 0;
+      } catch (e) {
+        if (e && typeof e.exit === "number") { return e.exit; }
+        env.err(String(e && e.message || e) + "\n");
+        return 1;
+      }
+    }
+  },
+  {
+    id: "forth", name: "Forth", ext: "fs", version: "WAForth 0.20.1",
+    dir: "forth-0.20.1", size: 33335, files: ["waforth.js"], worker: "classic", indent: 2,
+    licence: "WAForth, MIT", link: "https://github.com/remko/waforth", licenceFile: "LICENSE.txt",
+    io: "A Forth written directly in WebAssembly. Words are upper case, as in the standard. The whole text is interpreted in one go. No input or arguments.",
+    multi: "Only the main file runs.",
+    hello: ': SQUARE ( n -- n*n ) DUP * ;\n: GREET ." Hello from Forth" CR ;\n: .SQUARES ( n -- )\n  1+ 1 DO I . ." squared is " I SQUARE . CR LOOP ;\n\nGREET\n5 .SQUARES\n',
+    load: async function (env, state) {
+      self.module = { exports: {} };
+      env.script("waforth.js");
+      state.lib = self.module.exports;
+    },
+    run: async function (env, state, code) {
+      var forth = new state.lib.default();
+      /* errors come out through the same EMIT as everything else, as the
+         last line, so each line is held until the next begins and the one
+         left at the end goes to stderr if the run failed */
+      var buf = "", held = null;
+      forth.onEmit = function (c) {
+        buf += String.fromCharCode(c);
+        if (c === 10) { if (held !== null) { env.out(held); } held = buf; buf = ""; }
+      };
+      await forth.load();
+      var rc = forth.interpret(code, true);
+      if (buf) { if (held !== null) { env.out(held); } held = buf; }
+      var ok = state.lib.isSuccess(rc);
+      if (held !== null) { (ok ? env.out : env.err)(held); }
+      return ok ? 0 : 1;
+    }
+  },
+  {
+    id: "basic", name: "BASIC", ext: "bas", version: "wwwBASIC 1.0.2",
+    dir: "basic-1.0.2", size: 119146, files: ["wwwbasic.js"], worker: "classic", indent: 2,
+    licence: "wwwBASIC, Apache 2.0", link: "https://github.com/google/wwwbasic", licenceFile: "LICENSE",
+    io: "A QBasic-flavoured BASIC that compiles to JavaScript. PRINT goes to the output; the graphics statements do nothing here. No input or arguments.",
+    multi: "Only the main file runs.",
+    hello: 'PRINT "Hello from BASIC"\nFOR i = 1 TO 5\n  PRINT i; "squared is"; i * i\nNEXT i\n',
+    load: async function (env, state) {
+      self.exports = {};
+      env.script("wwwbasic.js");
+      state.lib = self.exports;
+      /* a parse error is reported through console.error and the program
+         is then run as far as it parsed, so the flag decides the status */
+      env.console();
+      var err = console.error;
+      console.error = console.warn = function () { state.failed = true; err.apply(console, arguments); };
+    },
+    run: async function (env, state, code) {
+      var line = "";
+      state.failed = false;
+      var bindings = state.lib.ConsoleBindings();
+      bindings.PutCh = function (ch) {
+        if (ch === undefined) { env.out(line + "\n"); line = ""; } else { line += ch; }
+      };
+      bindings.Halt = function () { if (line) { env.out(line + "\n"); line = ""; } };
+      try { state.lib.Basic(code, { bindings: bindings }); }
+      catch (e) { bindings.Halt(); env.err(String(e && e.message || e) + "\n"); return 1; }
+      bindings.Halt();
+      return state.failed ? 1 : 0;
+    }
+  }
+];
+
+/* The JavaScript libraries served from this site, importable by bare name
+   in the page's frame and in the worker. Pinned in tools/fetch-runtimes.mjs. */
+window.CR_JSLIBS = {
+  dir: "jslibs-2026.09",
+  list: [
+    { id: "lodash", name: "lodash", version: "4.18.1", size: 96864, example: 'import _ from "lodash";\nconsole.log(_.chunk([1, 2, 3, 4, 5], 2));' },
+    { id: "d3", name: "d3", version: "7.9.0", size: 307133, example: 'import * as d3 from "d3";\nd3.select(document.body).append("svg").attr("width", 200).attr("height", 100).append("circle").attr("cx", 100).attr("cy", 50).attr("r", 40).attr("fill", "#f5f5f7");' },
+    { id: "three", name: "three", version: "0.185.1", size: 729689, example: 'import * as THREE from "three";\nconst r = new THREE.WebGLRenderer(); r.setSize(400, 300); document.body.append(r.domElement);' },
+    { id: "date-fns", name: "date-fns", version: "4.4.0", size: 72604, example: 'import { format, addDays } from "date-fns";\nconsole.log(format(addDays(new Date(), 7), "d MMMM yyyy"));' },
+    { id: "chart.js", name: "chart.js", version: "4.5.1", size: 208382, example: 'import { Chart } from "chart.js";\nconst c = document.createElement("canvas"); document.body.append(c);\nnew Chart(c, { type: "bar", data: { labels: ["a", "b"], datasets: [{ data: [3, 5] }] } });' },
+    { id: "p5", name: "p5", version: "2.3.2", size: 2092113, umd: "p5.js", example: 'import p5 from "p5";\nnew p5(p => { p.setup = () => p.createCanvas(400, 300); p.draw = () => { p.background(0); p.circle(p.mouseX, p.mouseY, 30); }; });' }
+  ]
+};
+
+/* The Python side of the pane: a turtle that draws to it, the matplotlib
+   and pillow hooks, the requests shim that says why it cannot leave the
+   browser, and the runner that writes the project to disk and runs main.
+   Written to /home/pyodide/_cr/ when Python boots. */
+window.CR_PY = {
+  runner: [
+    "import sys, os, io, json, traceback, importlib",
+    "import _crbridge as _cr",
+    "os.environ.setdefault('MPLBACKEND', 'agg')",
+    "_written = set()",
+    "_DARK = {'figure.facecolor': '#000000', 'axes.facecolor': '#000000', 'savefig.facecolor': '#000000',",
+    "         'axes.edgecolor': '#a1a1a6', 'axes.labelcolor': '#f5f5f7', 'xtick.color': '#a1a1a6', 'ytick.color': '#a1a1a6',",
+    "         'text.color': '#f5f5f7', 'grid.color': '#333336', 'legend.facecolor': '#111113', 'legend.edgecolor': '#333336',",
+    "         'axes.prop_cycle': None, 'figure.dpi': 100}",
+    "def _hook():",
+    "    if _cr.loaded('matplotlib'):",
+    "        import matplotlib",
+    "        if not getattr(matplotlib, '_cr_dark', False):",
+    "            matplotlib.use('agg')",
+    "            from cycler import cycler",
+    "            d = dict(_DARK); d['axes.prop_cycle'] = cycler(color=['#f5f5f7', '#6ea8fe', '#ff6b60', '#5ad07a', '#f7c948', '#c18cff', '#a1a1a6'])",
+    "            matplotlib.rcParams.update(d); matplotlib.rcParamsDefault.update(d)",
+    "            matplotlib._cr_dark = True",
+    "        import matplotlib.pyplot as plt",
+    "        if not getattr(plt, '_cr_patched', False):",
+    "            def show(*a, **k): _flush_figures()",
+    "            plt.show = show; plt._cr_patched = True",
+    "    if _cr.loaded('pillow'):",
+    "        from PIL import Image",
+    "        if not getattr(Image, '_cr_patched', False):",
+    "            from pyodide.ffi import to_js",
+    "            def show(self, *a, **k):",
+    "                b = io.BytesIO(); (self if self.mode in ('RGB', 'RGBA', 'L') else self.convert('RGBA')).save(b, format='PNG')",
+    "                _cr.pane('png', to_js(b.getvalue()))",
+    "            Image.Image.show = show; Image._show = lambda im, **k: show(im); Image._cr_patched = True",
+    "def _flush_figures():",
+    "    plt = sys.modules.get('matplotlib.pyplot')",
+    "    if not plt: return",
+    "    from pyodide.ffi import to_js",
+    "    for num in plt.get_fignums():",
+    "        fig = plt.figure(num)",
+    "        b = io.BytesIO(); fig.savefig(b, format='png', dpi=100)",
+    "        _cr.pane('png', to_js(b.getvalue()))",
+    "    plt.close('all')",
+    "def run(files_json, main, argv_json):",
+    "    files = json.loads(files_json); argv = json.loads(argv_json)",
+    "    os.chdir('/home/pyodide')",
+    "    for name in list(_written):",
+    "        try: os.remove(name)",
+    "        except OSError: pass",
+    "    _written.clear()",
+    "    for f in files:",
+    "        d = os.path.dirname(f['name'])",
+    "        if d: os.makedirs(d, exist_ok=True)",
+    "        with open(f['name'], 'w', encoding='utf-8') as fh: fh.write(f['text'])",
+    "        _written.add(f['name'])",
+    "        if f['name'].endswith('.py'):",
+    "            sys.modules.pop(f['name'][:-3].replace('/', '.'), None)",
+    "    importlib.invalidate_caches()",
+    "    sys.argv = [main] + list(argv)",
+    "    try: _hook()",
+    "    except Exception as e: print('pane hooks:', e, file=sys.stderr)",
+    "    code = next((f['text'] for f in files if f['name'] == main), '')",
+    "    ns = {'__name__': '__main__', '__builtins__': __builtins__, '__file__': main}",
+    "    rc = 0",
+    "    try:",
+    "        exec(compile(code, main, 'exec'), ns)",
+    "    except SystemExit as e:",
+    "        rc = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)",
+    "    except BaseException:",
+    "        et, ev, tb = sys.exc_info()",
+    "        traceback.print_exception(et, ev, tb.tb_next)",
+    "        rc = 1",
+    "    finally:",
+    "        try:",
+    "            t = sys.modules.get('turtle')",
+    "            if t and hasattr(t, '_flush'): t._flush()",
+    "            _flush_figures()",
+    "        except Exception as e: print('pane:', e, file=sys.stderr)",
+    "        sys.stdout.flush(); sys.stderr.flush()",
+    "    return rc",
+    ""].join("\n"),
+  requests: [
+    "'''requests cannot leave the browser.'''",
+    "_WHY = ('requests cannot reach the network from here: this Python runs inside the browser tab, '",
+    "        'and the page sends nothing anywhere. Put the data in the Input box and read sys.stdin instead.')",
+    "class RequestsCannotLeaveTheBrowser(RuntimeError): pass",
+    "def _refuse(*a, **k): raise RequestsCannotLeaveTheBrowser(_WHY)",
+    "get = post = put = patch = delete = head = options = request = _refuse",
+    "class Session:",
+    "    def __init__(self, *a, **k): pass",
+    "    def __enter__(self): return self",
+    "    def __exit__(self, *a): return False",
+    "    def __getattr__(self, n): return _refuse",
+    "session = Session",
+    "class Response: pass",
+    "__version__ = '0 (shim: no network in the browser)'",
+    ""].join("\n"),
+  turtle: [
+    "'''A turtle that draws to the pane. The standard one needs tkinter, which the browser has not got.'''",
+    "import math, json",
+    "import _crbridge as _cr",
+    "_ops = []",
+    "_turtles = []",
+    "_colormode = 1.0",
+    "def _css(c):",
+    "    if isinstance(c, (tuple, list)):",
+    "        s = 255 if _colormode == 255 else 255.0",
+    "        r, g, b = [max(0, min(255, int(round(v * (255 / s) if _colormode != 255 else v)))) for v in c[:3]]",
+    "        return 'rgb(%d,%d,%d)' % (r, g, b)",
+    "    return str(c)",
+    "def _emit(op):",
+    "    _ops.append(op)",
+    "    if len(_ops) >= 400: _flush()",
+    "def _flush():",
+    "    global _ops",
+    "    if _ops:",
+    "        _cr.pane('turtle', json.dumps(_ops)); _ops = []",
+    "def colormode(m=None):",
+    "    global _colormode",
+    "    if m is None: return _colormode",
+    "    _colormode = float(m)",
+    "def bgcolor(*c):",
+    "    if not c: return",
+    "    _emit(['bg', _css(c[0] if len(c) == 1 else c)])",
+    "def setup(width=600, height=450, *a, **k): _emit(['size', width, height])",
+    "def screensize(w=None, h=None, bg=None):",
+    "    if w and h: _emit(['size', w, h])",
+    "def title(t): pass",
+    "def tracer(n=None, delay=None):",
+    "    if n is not None: _emit(['speed', 0 if n == 0 else 6])",
+    "def update(): _flush()",
+    "def done(): _flush()",
+    "mainloop = exitonclick = done",
+    "def bye(): _flush()",
+    "def delay(d=None): pass",
+    "def clearscreen():",
+    "    global _ops",
+    "    _ops = []; _emit(['clear'])",
+    "resetscreen = clearscreen",
+    "class Vec2D(tuple):",
+    "    def __new__(cls, x, y): return tuple.__new__(cls, (x, y))",
+    "class Screen:",
+    "    _inst = None",
+    "    def __new__(cls, *a, **k):",
+    "        if cls._inst is None: cls._inst = object.__new__(cls)",
+    "        return cls._inst",
+    "    bgcolor = staticmethod(bgcolor); setup = staticmethod(setup); tracer = staticmethod(tracer)",
+    "    update = staticmethod(update); title = staticmethod(title); colormode = staticmethod(colormode)",
+    "    mainloop = staticmethod(done); exitonclick = staticmethod(done); bye = staticmethod(bye)",
+    "    clear = staticmethod(clearscreen); reset = staticmethod(clearscreen); delay = staticmethod(delay)",
+    "    screensize = staticmethod(screensize)",
+    "    def window_width(self): return 600",
+    "    def window_height(self): return 450",
+    "    def onkey(self, *a, **k): pass",
+    "    def onclick(self, *a, **k): pass",
+    "    def listen(self, *a, **k): pass",
+    "    def ontimer(self, fun, t=0): fun()",
+    "class Turtle:",
+    "    def __init__(self, shape='classic', undobuffersize=1000, visible=True):",
+    "        self._x = 0.0; self._y = 0.0; self._h = 0.0",
+    "        self._down = True; self._pen = 'white'; self._fill = 'white'; self._w = 1",
+    "        self._filling = None; self._speed = 3",
+    "        _turtles.append(self)",
+    "    # state",
+    "    def position(self): return Vec2D(self._x, self._y)",
+    "    pos = position",
+    "    def xcor(self): return self._x",
+    "    def ycor(self): return self._y",
+    "    def heading(self): return self._h % 360",
+    "    def isdown(self): return self._down",
+    "    def speed(self, s=None):",
+    "        if s is None: return self._speed",
+    "        names = {'fastest': 0, 'fast': 10, 'normal': 6, 'slow': 3, 'slowest': 1}",
+    "        self._speed = names.get(s, s) if isinstance(s, str) else int(s)",
+    "        _emit(['speed', self._speed])",
+    "    def _line(self, x, y):",
+    "        if self._down: _emit(['l', round(self._x, 3), round(self._y, 3), round(x, 3), round(y, 3), _css(self._pen), self._w])",
+    "        if self._filling is not None: self._filling.append((round(x, 3), round(y, 3)))",
+    "        self._x, self._y = x, y",
+    "    # movement",
+    "    def forward(self, d):",
+    "        a = math.radians(self._h)",
+    "        self._line(self._x + d * math.cos(a), self._y + d * math.sin(a))",
+    "    fd = forward",
+    "    def backward(self, d): self.forward(-d)",
+    "    bk = back = backward",
+    "    def left(self, a): self._h += a",
+    "    lt = left",
+    "    def right(self, a): self._h -= a",
+    "    rt = right",
+    "    def goto(self, x, y=None):",
+    "        if y is None: x, y = x",
+    "        self._line(float(x), float(y))",
+    "    setpos = setposition = goto",
+    "    def setx(self, x): self.goto(x, self._y)",
+    "    def sety(self, y): self.goto(self._x, y)",
+    "    def setheading(self, a): self._h = a",
+    "    seth = setheading",
+    "    def home(self): self.goto(0, 0); self._h = 0",
+    "    def towards(self, x, y=None):",
+    "        if y is None: x, y = x",
+    "        return math.degrees(math.atan2(y - self._y, x - self._x)) % 360",
+    "    def distance(self, x, y=None):",
+    "        if y is None: x, y = x",
+    "        return math.hypot(x - self._x, y - self._y)",
+    "    def circle(self, radius, extent=None, steps=None):",
+    "        if extent is None: extent = 360",
+    "        if steps is None:",
+    "            frac = abs(extent) / 360",
+    "            steps = 1 + int(min(11 + abs(radius) / 6, 59) * frac)",
+    "        w = extent / steps; w2 = 0.5 * w",
+    "        l = 2 * radius * math.sin(math.radians(w2))",
+    "        if radius < 0: l, w, w2 = -l, -w, -w2",
+    "        self.left(w2)",
+    "        for _ in range(steps):",
+    "            self.forward(l); self.left(w)",
+    "        self.left(-w2)",
+    "    def dot(self, size=None, *color):",
+    "        if size is None: size = max(self._w + 4, self._w * 2)",
+    "        c = _css(color[0] if len(color) == 1 else color) if color else _css(self._pen)",
+    "        _emit(['d', round(self._x, 3), round(self._y, 3), size, c])",
+    "    def stamp(self): self.dot(8)",
+    "    # pen",
+    "    def penup(self): self._down = False",
+    "    pu = up = penup",
+    "    def pendown(self): self._down = True",
+    "    pd = down = pendown",
+    "    def width(self, w=None):",
+    "        if w is None: return self._w",
+    "        self._w = w",
+    "    pensize = width",
+    "    def pencolor(self, *c):",
+    "        if not c: return self._pen",
+    "        self._pen = c[0] if len(c) == 1 else tuple(c)",
+    "    def fillcolor(self, *c):",
+    "        if not c: return self._fill",
+    "        self._fill = c[0] if len(c) == 1 else tuple(c)",
+    "    def color(self, *c):",
+    "        if not c: return (self._pen, self._fill)",
+    "        if len(c) == 1: self._pen = self._fill = c[0]",
+    "        elif len(c) == 2: self._pen, self._fill = c",
+    "        else: self._pen = self._fill = tuple(c)",
+    "    def begin_fill(self): self._filling = [(round(self._x, 3), round(self._y, 3))]",
+    "    def end_fill(self):",
+    "        if self._filling and len(self._filling) > 2: _emit(['p', self._filling, _css(self._fill)])",
+    "        self._filling = None",
+    "    def filling(self): return self._filling is not None",
+    "    def write(self, arg, move=False, align='left', font=('Arial', 8, 'normal')):",
+    "        size = font[1] if isinstance(font, (tuple, list)) and len(font) > 1 else 8",
+    "        _emit(['t', round(self._x, 3), round(self._y, 3), str(arg), _css(self._pen), size, align])",
+    "    def clear(self): pass",
+    "    def reset(self): self.home(); self._down = True",
+    "    def hideturtle(self): pass",
+    "    ht = hideturtle",
+    "    def showturtle(self): pass",
+    "    st = showturtle",
+    "    def isvisible(self): return False",
+    "    def shape(self, *a): pass",
+    "    def shapesize(self, *a, **k): pass",
+    "    turtlesize = shapesize",
+    "    def getscreen(self): return Screen()",
+    "    def undo(self): pass",
+    "    def onclick(self, *a, **k): pass",
+    "Pen = RawTurtle = RawPen = Turtle",
+    "_default = None",
+    "def _t():",
+    "    global _default",
+    "    if _default is None: _default = Turtle()",
+    "    return _default",
+    "for _name in ['forward', 'fd', 'backward', 'bk', 'back', 'left', 'lt', 'right', 'rt', 'goto', 'setpos', 'setposition',",
+    "              'setx', 'sety', 'setheading', 'seth', 'home', 'circle', 'dot', 'stamp', 'penup', 'pu', 'up', 'pendown', 'pd', 'down',",
+    "              'width', 'pensize', 'pencolor', 'fillcolor', 'color', 'begin_fill', 'end_fill', 'filling', 'write', 'clear', 'reset',",
+    "              'hideturtle', 'ht', 'showturtle', 'st', 'position', 'pos', 'xcor', 'ycor', 'heading', 'speed', 'shape', 'shapesize',",
+    "              'towards', 'distance', 'isdown', 'undo', 'getscreen', 'isvisible', 'turtlesize']:",
+    "    globals()[_name] = (lambda n: (lambda *a, **k: getattr(_t(), n)(*a, **k)))(_name)",
+    "def getturtle(): return _t()",
+    "getpen = getturtle",
+    "def turtles(): return list(_turtles)",
+    ""].join("\n")
+};
+</script>
+<script src="/assets/js/code-runner.js"></script>

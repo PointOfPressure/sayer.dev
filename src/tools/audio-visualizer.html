@@ -1,0 +1,152 @@
+<!--
+title: Audio Visualizer · sayer
+desc: Frequency bars, radial or waveform, from your microphone or a test tone.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Audio Visualizer</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel" id="gate">
+        <p class="t-note">Needs microphone access. Without a mic it uses a test tone.</p>
+        <div class="t-row" style="margin-top:12px">
+          <button class="btn btn-primary" id="useMic" type="button">Enable microphone</button>
+          <button class="btn" id="useTone" type="button">Use a test tone instead</button>
+        </div>
+        <p class="t-err" id="micErr" style="margin-top:10px"></p>
+      </div>
+
+      <div class="t-panel" id="stagePanel" style="display:none">
+        <canvas id="c" style="width:100%; display:block; border-radius:12px"></canvas>
+        <div class="t-row" style="margin-top:14px">
+          <select class="t-field" id="mode" style="width:auto">
+            <option value="bars">Bars</option>
+            <option value="radial">Radial</option>
+            <option value="wave">Waveform</option>
+          </select>
+          <span id="sourceLabel" class="t-note" style="margin:0"></span>
+        </div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var gate = document.getElementById("gate"), stagePanel = document.getElementById("stagePanel");
+  var micErr = document.getElementById("micErr");
+  var modeEl = document.getElementById("mode"), sourceLabel = document.getElementById("sourceLabel");
+
+  var el = document.getElementById("c");
+  var W = 640, H = 320;
+  var view = Shell.canvas(el, W, H);
+  var ctx = view.ctx;
+
+  var audioCtx = null, analyser = null, freqData, timeData;
+
+  function beginVisual(label) {
+    gate.style.display = "none";
+    stagePanel.style.display = "";
+    sourceLabel.textContent = label;
+    analyser.fftSize = 1024;
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+    timeData = new Uint8Array(analyser.fftSize);
+    requestAnimationFrame(loop);
+  }
+
+  function useMic() {
+    micErr.textContent = "";
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      micErr.textContent = "This browser doesn't support microphone capture. Using the test tone instead.";
+      useTone(); return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      analyser = audioCtx.createAnalyser();
+      var src = audioCtx.createMediaStreamSource(stream);
+      src.connect(analyser); /* not connected to destination, nothing is played back */
+      beginVisual("Source: microphone");
+    }).catch(function (err) {
+      micErr.textContent = "Microphone access was denied or unavailable (" + err.name + "). Using the test tone instead.";
+      useTone();
+    });
+  }
+
+  function useTone() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AC();
+    analyser = audioCtx.createAnalyser();
+    var osc = audioCtx.createOscillator();
+    var lfo = audioCtx.createOscillator();
+    var lfoGain = audioCtx.createGain();
+    osc.type = "sawtooth"; osc.frequency.value = 220;
+    lfo.frequency.value = 0.15; lfoGain.gain.value = 140;
+    lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
+    var gain = audioCtx.createGain(); gain.gain.value = 0.0001; /* effectively silent, but a real signal for the analyser */
+    osc.connect(gain); gain.connect(analyser);
+    osc.start(); lfo.start();
+    beginVisual("Source: internal test tone (silent)");
+  }
+
+  document.getElementById("useMic").addEventListener("click", useMic);
+  document.getElementById("useTone").addEventListener("click", useTone);
+
+  function drawBars() {
+    analyser.getByteFrequencyData(freqData);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    var n = 64, step = Math.floor(freqData.length / n);
+    var bw = W / n;
+    for (var i = 0; i < n; i++) {
+      var v = freqData[i * step] / 255;
+      var h = v * (H - 20);
+      var shade = 90 + v * 165;
+      ctx.fillStyle = "rgb(" + shade + "," + shade + "," + shade + ")";
+      ctx.beginPath();
+      ctx.roundRect(i * bw + 1, H - h, bw - 2, h, 3);
+      ctx.fill();
+    }
+  }
+  function drawRadial() {
+    analyser.getByteFrequencyData(freqData);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    var cx = W / 2, cy = H / 2, base = Math.min(W, H) * 0.18;
+    var n = 96;
+    ctx.strokeStyle = "#f5f5f7";
+    for (var i = 0; i < n; i++) {
+      var v = freqData[Math.floor(i * freqData.length / n)] / 255;
+      var a = (i / n) * Math.PI * 2;
+      var r0 = base, r1 = base + v * (Math.min(W, H) * 0.32);
+      ctx.globalAlpha = 0.35 + v * 0.65;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawWave() {
+    analyser.getByteTimeDomainData(timeData);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "#f5f5f7"; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (var i = 0; i < timeData.length; i++) {
+      var x = (i / timeData.length) * W;
+      var y = (timeData[i] / 255) * H;
+      if (i === 0) { ctx.moveTo(x, y); } else { ctx.lineTo(x, y); }
+    }
+    ctx.stroke();
+  }
+
+  function loop() {
+    if (!analyser) { return; }
+    if (modeEl.value === "bars") { drawBars(); }
+    else if (modeEl.value === "radial") { drawRadial(); }
+    else { drawWave(); }
+    requestAnimationFrame(loop);
+  }
+})();
+</script>

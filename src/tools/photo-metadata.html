@@ -1,0 +1,336 @@
+<!--
+title: Photo Metadata · sayer
+desc: Read the camera, settings, date and location stored in a photo, see what it gives away, and save a copy without any of it.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Photo Metadata</h1>
+        <p>Open or drop a photo: JPEG, HEIC, PNG, WebP, AVIF or TIFF. Remove metadata draws the picture again on a blank canvas and saves that, so the copy is re-encoded and carries none of the original&rsquo;s tags.</p>
+        <p>Engine: <a href="https://github.com/MikeKovarik/exifr" target="_blank" rel="noopener">exifr</a> by Mike Kovařík, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .pm-drop { border-radius: 16px; padding: 34px 20px; text-align: center; cursor: pointer;
+                 background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+      .pm-drop:hover, .pm-drop.over { background-color: rgba(255,255,255,.09); }
+      .pm-drop p { margin: 0; }
+      .pm-drop b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+      .pm-file { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; align-items: center; margin-top: 16px; }
+      .pm-file img { width: 120px; height: 120px; object-fit: cover; border-radius: 14px; background: #000; display: block; }
+      .pm-file b { display: block; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+      .pm-file span { display: block; font-size: 13.5px; margin-top: 4px; }
+      .pm-gives { display: grid; gap: 8px; }
+      .pm-give { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; padding: 13px 16px; border-radius: 14px;
+                 background: rgba(255,255,255,.06); font-size: 14.5px; line-height: 1.5; }
+      .pm-give.warn { background: rgba(255,69,58,.14); }
+      .pm-give dt { font-weight: 600; }
+      .pm-give dd { margin: 0; overflow-wrap: anywhere; }
+      .pm-give a { color: var(--text); }
+      .pm-none { font-size: 14px; margin: 12px 0 0; }
+      .pm-cells { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+      .pm-cell { padding: 13px 15px; border-radius: 13px; background: rgba(255,255,255,.06); min-width: 0; }
+      .pm-cell b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
+      .pm-cell span { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; }
+      .pm-geo { display: grid; gap: 10px; }
+      .pm-geo .t-out { font-size: 15px; }
+      .pm-links { display: flex; flex-wrap: wrap; gap: 8px; }
+      .pm-thumb { margin-top: 12px; }
+      .pm-thumb img { max-width: 220px; max-height: 220px; border-radius: 10px; display: block; }
+      .pm-sec { margin-top: 14px; }
+      .pm-sec:first-of-type { margin-top: 0; }
+      .pm-sec h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+      .pm-tags { display: grid; gap: 2px; margin: 0; }
+      .pm-tags > div { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 12px; padding: 6px 10px; border-radius: 9px; font-size: 13.5px; }
+      .pm-tags > div:nth-child(odd) { background-color: rgba(255,255,255,.035); }
+      .pm-tags dt { font-weight: 560; overflow-wrap: anywhere; }
+      .pm-tags dd { margin: 0; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+      .pm-clean { display: grid; gap: 14px 18px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }
+      .pm-clean > div { min-width: 0; }
+      .pm-ok { color: #30d158; font-size: 14px; margin: 12px 0 0; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 560px) {
+        .pm-file { grid-template-columns: 84px minmax(0, 1fr); }
+        .pm-file img { width: 84px; height: 84px; }
+        .pm-give { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+        .pm-tags > div { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="pm-drop" id="drop" tabindex="0" role="button">
+          <b>Open a photo</b>
+          <p>or drop one here</p>
+        </div>
+        <input type="file" id="file" accept="image/*,.heic,.heif,.tif,.tiff,.dng" hidden />
+        <div class="pm-file" id="fileRow" hidden><img id="preview" alt="" /><div><b id="fname"></b><span id="fmeta"></span></div></div>
+        <p class="t-err" id="err" hidden style="margin:12px 0 0"></p>
+      </div>
+
+      <div class="t-panel" id="givesPanel" hidden>
+        <span class="t-label">What this photo gives away</span>
+        <dl class="pm-gives" id="gives"></dl>
+        <p class="pm-none" id="none"></p>
+        <div class="pm-thumb" id="thumbBox" hidden><span class="t-label" style="margin-top:14px">The embedded thumbnail</span><img id="thumb" alt="Embedded thumbnail" /></div>
+      </div>
+
+      <div class="t-panel" id="cleanPanel" hidden>
+        <span class="t-label">Remove metadata</span>
+        <div class="pm-clean">
+          <div>
+            <select class="t-field" id="fmt" aria-label="Save as">
+              <option value="same" selected>Same type as the photo</option>
+              <option value="image/jpeg">JPEG</option>
+              <option value="image/png">PNG</option>
+              <option value="image/webp">WebP</option>
+            </select>
+          </div>
+          <div><button class="btn btn-primary" id="clean" type="button">Save a clean copy</button></div>
+        </div>
+        <p class="pm-ok" id="cleanOk" hidden></p>
+        <p class="t-err" id="cleanErr" hidden style="margin:12px 0 0"></p>
+      </div>
+
+      <div class="t-panel" id="camPanel" hidden>
+        <span class="t-label">Camera and settings</span>
+        <div class="pm-cells" id="cells"></div>
+      </div>
+
+      <div class="t-panel" id="geoPanel" hidden>
+        <span class="t-label">Location</span>
+        <div class="pm-geo" id="geo"></div>
+      </div>
+
+      <div class="t-panel" id="allPanel" hidden>
+        <label class="t-label" for="filter">Every tag</label>
+        <input class="t-field" id="filter" placeholder="Filter tags" autocomplete="off" spellcheck="false" />
+        <div id="all" style="margin-top:14px"></div>
+      </div>
+    </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const OPTS = { tiff: true, ifd0: true, ifd1: true, exif: true, gps: true, interop: true, makerNote: false, userComment: true,
+               xmp: true, icc: true, iptc: true, jfif: true, ihdr: true, mergeOutput: false, sanitize: true,
+               translateKeys: true, translateValues: true, reviveValues: true, multiSegment: true };
+const SECTIONS = { ifd0: "Image", exif: "Exif", gps: "GPS", interop: "Interoperability", ifd1: "Thumbnail", iptc: "IPTC",
+                   xmp: "XMP", icc: "Colour profile", jfif: "JFIF", ihdr: "PNG header" };
+let exifr = null, current = null, data = null, thumbUrl = null, previewUrl = null;
+const engine = () => exifr || import("/assets/js/vendor/exifr/exifr.full.min.mjs").then((m) => (exifr = m.default || m));
+
+/* ---------- formatting ---------- */
+const DATE = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" };
+function val(v) {
+  if (v == null) { return ""; }
+  if (v instanceof Date) { return isNaN(v) ? "" : v.toLocaleString("en-GB", DATE); }
+  if (v instanceof Uint8Array || v instanceof ArrayBuffer || (v && v.buffer instanceof ArrayBuffer && typeof v.byteLength === "number" && !Array.isArray(v))) {
+    if (v.byteLength <= 8 && v.length === v.byteLength) { return Array.from(v).join(", "); }
+    return (v.byteLength || 0).toLocaleString("en-GB") + " bytes of data";
+  }
+  if (Array.isArray(v)) {
+    const shown = v.slice(0, 16).map(val).join(", ");
+    return v.length > 16 ? shown + ", and " + (v.length - 16) + " more" : shown;
+  }
+  if (typeof v === "object") { const s = JSON.stringify(v); return s.length > 400 ? s.slice(0, 400) + "…" : s; }
+  if (typeof v === "number") { return Number.isInteger(v) ? String(v) : String(Math.round(v * 1e6) / 1e6); }
+  const s = String(v).replace(/\0+$/, "").trim();
+  return s.length > 400 ? s.slice(0, 400) + "…" : s;
+}
+const pick = (...vals) => vals.find((v) => v != null && v !== "" && !(typeof v === "string" && !v.trim()));
+function size(n) { return n < 1024 ? n + " bytes" : n < 1048576 ? (n / 1024).toFixed(1) + " kB" : (n / 1048576).toFixed(1) + " MB"; }
+function shutter(t) { return t >= 1 ? t + " s" : "1/" + Math.round(1 / t) + " s"; }
+function dms(d, pos, neg) {
+  const a = Math.abs(d), deg = Math.floor(a), m = Math.floor((a - deg) * 60), s = ((a - deg) * 60 - m) * 60;
+  return `${deg}° ${m}′ ${s.toFixed(1)}″ ${d < 0 ? neg : pos}`;
+}
+
+/* ---------- reading ---------- */
+async function open(file) {
+  if (!file) { return; }
+  current = file;
+  $("err").hidden = true; $("cleanOk").hidden = true; $("cleanErr").hidden = true;
+  if (previewUrl) { URL.revokeObjectURL(previewUrl); }
+  previewUrl = URL.createObjectURL(file);
+  $("preview").src = previewUrl;
+  $("fname").textContent = file.name;
+  $("fmeta").textContent = size(file.size) + (file.type ? ", " + file.type.replace("image/", "").toUpperCase() : "");
+  $("fileRow").hidden = false;
+  /* the pixel size comes from the picture itself where the browser can open it */
+  createImageBitmap(file).then((b) => { $("fmeta").textContent += `, ${b.width} × ${b.height}`; b.close && b.close(); }, () => {});
+  let gps = null;
+  try {
+    const ex = await engine();
+    data = (await ex.parse(file, OPTS)) || {};
+    try { gps = await ex.gps(file); } catch (e) { gps = null; }
+    if (thumbUrl) { URL.revokeObjectURL(thumbUrl); thumbUrl = null; }
+    try { thumbUrl = data.ifd1 ? await ex.thumbnailUrl(file) : null; } catch (e) { thumbUrl = null; }
+  } catch (e) {
+    data = {};
+    $("err").textContent = /Unknown file format/i.test(e && e.message) ? "No metadata to read: this is not a format that carries it." : "It could not be read: " + (e && e.message || e);
+    $("err").hidden = false;
+  }
+  render(gps);
+}
+
+function render(gps) {
+  const d = data || {}, i0 = d.ifd0 || {}, ex = d.exif || {}, g = d.gps || {}, xmp = d.xmp || {}, ip = d.iptc || {};
+  const lat = gps && Number.isFinite(gps.latitude) ? gps.latitude : null, lon = gps && Number.isFinite(gps.longitude) ? gps.longitude : null;
+  const gives = [], absent = [];
+  const add = (k, html, warn) => gives.push(`<div class="pm-give${warn ? " warn" : ""}"><dt>${k}</dt><dd>${html}</dd></div>`);
+
+  /* place */
+  const placeText = [pick(xmp.City, ip.City), pick(xmp.State, ip.State, ip["Province-State"]), pick(xmp.Country, ip.Country, ip["Country-PrimaryLocationName"])].filter(Boolean).map(val);
+  if (lat !== null) {
+    add("Location", `Where it was taken, to within a few metres: <b>${lat.toFixed(6)}, ${lon.toFixed(6)}</b>` +
+      (g.GPSAltitude != null ? `, ${Math.round(g.GPSAltitude)} m up` : "") + (g.GPSImgDirection != null ? `, facing ${Math.round(g.GPSImgDirection)}°` : "") +
+      (placeText.length ? `. Named as ${esc(placeText.join(", "))}` : "") + ".", true);
+  } else if (placeText.length) { add("Location", "A place name: " + esc(placeText.join(", ")) + ".", true); }
+  else { absent.push("location"); }
+
+  /* device */
+  const camera = [val(i0.Make), val(i0.Model)].filter(Boolean);
+  if (camera.length && camera[1] && camera[1].toLowerCase().startsWith(camera[0].toLowerCase())) { camera.shift(); }
+  const serial = pick(ex.BodySerialNumber, ex.SerialNumber, i0.SerialNumber, xmp.SerialNumber, ex.InternalSerialNumber);
+  const lensSerial = pick(ex.LensSerialNumber, xmp.LensSerialNumber);
+  const devBits = [];
+  if (camera.length) { devBits.push("<b>" + esc(camera.join(" ")) + "</b>"); }
+  if (pick(i0.HostComputer)) { devBits.push(esc(val(i0.HostComputer))); }
+  if (pick(ex.LensModel, xmp.Lens)) { devBits.push("lens: " + esc(val(pick(ex.LensModel, xmp.Lens)))); }
+  if (devBits.length) { add("Device", devBits.join(", ") + "."); } else { absent.push("device"); }
+  if (serial || lensSerial) {
+    add("Serial number", [serial && "Camera " + esc(val(serial)), lensSerial && "lens " + esc(val(lensSerial))].filter(Boolean).join(", ") +
+      ". This ties every photo from the same camera together.", true);
+  }
+
+  /* time */
+  const taken = pick(ex.DateTimeOriginal, ex.CreateDate, i0.ModifyDate, xmp.DateCreated, xmp.CreateDate);
+  const offset = pick(ex.OffsetTimeOriginal, ex.OffsetTime);
+  if (taken) {
+    add("Time", "Taken <b>" + esc(val(taken)) + "</b>" + (offset ? ` (clock at UTC${esc(val(offset))})` : "") +
+      (g.GPSDateStamp ? ", with a satellite time stamp too" : "") + ".");
+  } else { absent.push("time"); }
+
+  /* who */
+  const who = [i0.Artist, i0.Copyright, ex.CameraOwnerName, ex.OwnerName, i0.XPAuthor, ip["By-line"], ip.Byline, ip.CopyrightNotice, xmp.creator, xmp.Rights, xmp.rights]
+    .filter((v) => v != null && val(v)).map(val);
+  if (who.length) { add("Names", esc([...new Set(who)].join("; ")) + ".", true); } else { absent.push("names"); }
+
+  /* words */
+  const words = [i0.ImageDescription, ex.UserComment, i0.XPComment, i0.XPSubject, i0.XPKeywords, i0.XPTitle, ip.Caption, ip["Caption-Abstract"], ip.Keywords, xmp.description, xmp.subject, xmp.title]
+    .filter((v) => v != null && val(v)).map(val);
+  if (words.length) { add("Text", esc([...new Set(words)].join("; ")) + "."); }
+
+  /* software and edits */
+  const sw = pick(i0.Software, xmp.CreatorTool);
+  if (sw) { add("Software", "Last saved by " + esc(val(sw)) + (i0.ModifyDate && ex.DateTimeOriginal && +i0.ModifyDate !== +ex.DateTimeOriginal ? ", on " + esc(val(i0.ModifyDate)) : "") + "."); }
+
+  if (thumbUrl) {
+    add("Thumbnail", "A small copy of the picture is stored inside it. After a crop or an edit it can still show the original.", true);
+  }
+
+  $("gives").innerHTML = gives.join("");
+  $("none").textContent = gives.length ? (absent.length ? "Not in this file: " + absent.join(", ") + "." : "")
+    : "Nothing: this file carries no camera, place, time or name.";
+  $("givesPanel").hidden = false; $("cleanPanel").hidden = false;
+  $("thumbBox").hidden = !thumbUrl;
+  if (thumbUrl) { $("thumb").src = thumbUrl; }
+
+  /* camera and settings */
+  const cells = [];
+  const cell = (label, v) => { if (v != null && v !== "") { cells.push(`<div class="pm-cell"><b>${esc(v)}</b><span>${label}</span></div>`); } };
+  cell("Camera", camera.join(" "));
+  cell("Lens", val(pick(ex.LensModel, xmp.Lens)));
+  if (ex.FocalLength) { cell("Focal length", Math.round(ex.FocalLength * 10) / 10 + " mm" + (ex.FocalLengthIn35mmFormat ? `, ${ex.FocalLengthIn35mmFormat} mm full-frame` : "")); }
+  if (ex.FNumber) { cell("Aperture", "f/" + Math.round(ex.FNumber * 10) / 10); }
+  if (ex.ExposureTime) { cell("Shutter", shutter(ex.ExposureTime)); }
+  cell("ISO", val(pick(ex.ISO, ex.ISOSpeedRatings, ex.PhotographicSensitivity)));
+  if (ex.ExposureCompensation) { cell("Exposure", (ex.ExposureCompensation > 0 ? "+" : "") + Math.round(ex.ExposureCompensation * 10) / 10 + " EV"); }
+  cell("Flash", val(ex.Flash));
+  cell("Taken", taken ? val(taken) : "");
+  if (ex.ExifImageWidth) { cell("Stored size", ex.ExifImageWidth + " × " + ex.ExifImageHeight); }
+  cell("Orientation", val(i0.Orientation));
+  $("cells").innerHTML = cells.join("");
+  $("camPanel").hidden = !cells.length;
+
+  /* location */
+  if (lat !== null) {
+    const ll = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+    $("geo").innerHTML =
+      `<div class="t-out"><span class="v t-mono">${ll}</span><button class="t-copy" type="button" id="copyLL">Copy</button></div>` +
+      `<div class="t-out"><span class="v t-mono">${dms(lat, "N", "S")}, ${dms(lon, "E", "W")}</span></div>` +
+      `<div class="pm-links">` +
+      `<a class="btn" href="https://www.openstreetmap.org/?mlat=${lat}&amp;mlon=${lon}#map=17/${lat}/${lon}" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>` +
+      `<a class="btn" href="https://www.google.com/maps/search/?api=1&amp;query=${lat},${lon}" target="_blank" rel="noopener noreferrer">Google Maps</a></div>`;
+    Tool.copy($("copyLL"), ll);
+  }
+  $("geoPanel").hidden = lat === null;
+
+  renderAll();
+}
+
+function renderAll() {
+  const q = $("filter").value.trim().toLowerCase(), d = data || {};
+  const html = [];
+  let total = 0;
+  for (const key of Object.keys(d)) {
+    const sec = d[key];
+    if (!sec || typeof sec !== "object") { continue; }
+    const rows = Object.entries(sec).filter(([k, v]) => val(v) !== "" && (!q || k.toLowerCase().includes(q) || val(v).toLowerCase().includes(q)));
+    total += rows.length;
+    if (!rows.length) { continue; }
+    html.push(`<div class="pm-sec"><h3>${esc(SECTIONS[key] || key)}, ${rows.length}</h3><dl class="pm-tags">` +
+      rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(val(v))}</dd></div>`).join("") + "</dl></div>");
+  }
+  $("all").innerHTML = html.length ? html.join("") : `<p class="pm-none" style="margin:0">${q ? "No tag matches that." : "No tags at all."}</p>`;
+  $("allPanel").hidden = false;
+}
+$("filter").addEventListener("input", Tool.debounce(renderAll, 100));
+
+/* ---------- the clean copy ---------- */
+$("clean").addEventListener("click", async () => {
+  if (!current) { return; }
+  $("cleanOk").hidden = true; $("cleanErr").hidden = true;
+  let bmp;
+  try { bmp = await createImageBitmap(current, { imageOrientation: "from-image" }); }
+  catch (e) {
+    $("cleanErr").textContent = "This browser cannot open the picture itself, only its tags, so it cannot draw a clean copy. HEIC opens in Safari.";
+    $("cleanErr").hidden = false; return;
+  }
+  const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+  c.getContext("2d").drawImage(bmp, 0, 0);
+  let type = $("fmt").value;
+  if (type === "same") { type = /^image\/(jpeg|png|webp)$/.test(current.type) ? current.type : "image/jpeg"; }
+  const blob = await new Promise((ok) => c.toBlob(ok, type, 0.92));
+  if (!blob) { $("cleanErr").textContent = "The copy could not be made."; $("cleanErr").hidden = false; return; }
+  /* the copy is read back the same way as the original, so the check is real */
+  let left = null;
+  try { left = await (await engine()).parse(blob, OPTS); } catch (e) { left = null; }
+  /* the encoder itself writes a JFIF header and, in some browsers, a stock
+     sRGB colour profile: neither says anything about the photo or its owner */
+  const kept = left ? Object.keys(left).filter((k) => !["jfif", "ihdr", "icc"].includes(k) && left[k] && Object.keys(left[k]).length) : [];
+  const stock = left && left.icc ? " The browser adds a standard sRGB colour profile, which says nothing about you." : "";
+  const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[blob.type] || "jpg";
+  const base = current.name.replace(/\.[^.]+$/, "") || "photo";
+  await OSFS.saveFile(blob, base + "-clean." + ext, "/Pictures");
+  $("cleanOk").textContent = kept.length ? "Saved, but it still has: " + kept.join(", ") + "."
+    : `Saved ${base}-clean.${ext}, ${size(blob.size)}, ${c.width} × ${c.height}. Read back, it has no tags.` + stock;
+  $("cleanOk").hidden = false;
+});
+
+/* ---------- opening ---------- */
+const drop = $("drop");
+drop.addEventListener("click", () => $("file").click());
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
+$("file").addEventListener("change", () => { open($("file").files[0]); $("file").value = ""; });
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) { open(e.dataTransfer.files[0]); } });
+document.addEventListener("paste", (e) => {
+  if (e.target.closest && e.target.closest("input, textarea, [contenteditable]")) { return; }
+  const f = [...(e.clipboardData ? e.clipboardData.files : [])][0];
+  if (f) { e.preventDefault(); open(f); }
+});
+</script>

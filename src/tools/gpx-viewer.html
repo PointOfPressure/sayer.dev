@@ -1,0 +1,399 @@
+<!--
+title: GPX Viewer · sayer
+desc: Open a GPX, KML or TCX track to see it on a map with distance, climb, an elevation profile, pace and splits.
+scripts: <script src="/assets/js/tool.js"></script><link rel="stylesheet" href="/assets/js/vendor/leaflet/leaflet.css" /><script src="/assets/js/vendor/leaflet/leaflet.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>GPX Viewer</h1>
+        <p>Open or drop a GPX, KML or TCX file from a watch, phone or bike computer. The file is read on this page and goes nowhere. Moving time leaves out any stretch slower than 1.8 km/h. Climb and descent are counted on elevation smoothed over about 100 m, and a rise counts once it reaches 2 m, so GPS jitter doesn't add up to a hill. Maximum speed is the fastest 10 seconds. Run a finger or the pointer along the profile to find a spot on the map.</p>
+        <p>The sample is a ride down the Exe Estuary Trail from Countess Wear to Exmouth, with a stop in Topsham: route from OpenStreetMap data (ODbL), heights from NASA's SRTM survey, times made up.</p>
+        <p>Engines: <a href="https://github.com/placemark/togeojson" target="_blank" rel="noopener">togeojson</a> by Tom MacWright and Placemark, BSD 2-Clause licence; <a href="https://github.com/Turfjs/turf" target="_blank" rel="noopener">Turf</a> by the Turf contributors, MIT licence. Map: <a href="https://github.com/Leaflet/Leaflet" target="_blank" rel="noopener">Leaflet</a> by Volodymyr Agafonkin, BSD 2-Clause licence; map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</p>
+      </div>
+    </header>
+
+    <style>
+      .gp-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .gp-seg > button { height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .gp-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .gp-drop { border-radius: 16px; padding: 28px 20px; text-align: center; cursor: pointer;
+                 background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+      .gp-drop:hover, .gp-drop.over { background-color: rgba(255,255,255,.09); }
+      .gp-drop p { margin: 0; }
+      .gp-drop b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+      .gp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; justify-content: space-between; }
+      .gp-acts > div { display: flex; flex-wrap: wrap; gap: 8px; }
+      .gp-name { font-size: 18px; font-weight: 600; margin: 16px 0 0; overflow-wrap: anywhere; }
+      .gp-when { font-size: 14px; margin: 4px 0 0; }
+      .gp-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+      .gp-cell { padding: 14px 16px; border-radius: 13px; background: rgba(255,255,255,.06); min-width: 0; }
+      .gp-cell b { display: block; font-size: 24px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .gp-cell b small { font-size: 14px; font-weight: 500; margin-left: 3px; letter-spacing: 0; }
+      .gp-cell span { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; }
+      .gp-map { height: 460px; border-radius: 14px; overflow: hidden; background: #000; }
+      .gp-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg); }
+      .gp-map .leaflet-control-attribution { background: rgba(0,0,0,.75); color: #fff; font-size: 11px; }
+      .gp-map .leaflet-control-attribution a { color: #fff; }
+      .gp-map .leaflet-bar a { background: #1c1c1e; color: #fff; border-color: #333; }
+      .gp-dot { width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #000; }
+      .gp-dot.end { background: #000; box-shadow: 0 0 0 3px #fff; }
+      .gp-dot.here { width: 16px; height: 16px; background: #e8a33d; box-shadow: 0 0 0 3px #000; }
+      .gp-wpt { width: 9px; height: 9px; border-radius: 2px; background: #fff; transform: rotate(45deg); box-shadow: 0 0 0 2px #000; }
+      .gp-prof { position: relative; height: 220px; touch-action: pan-y; }
+      .gp-prof canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+      .gp-read { font-size: 14px; margin: 10px 0 0; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+      .gp-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14.5px; }
+      .gp-table th { text-align: right; font-size: 11px; letter-spacing: .13em; text-transform: uppercase; font-weight: 500; padding: 0 10px 10px; }
+      .gp-table td { text-align: right; padding: 9px 10px; }
+      .gp-table th:first-child, .gp-table td:first-child { text-align: left; }
+      .gp-table td.bar { width: 34%; padding-left: 14px; }
+      .gp-table td.bar i { display: block; height: 8px; border-radius: 4px; background: #f5f5f7; }
+      .gp-table tr.best td:first-child::after { content: " fastest"; font-size: 12px; }
+      .gp-empty { font-size: 15px; margin: 0; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 620px) {
+        .gp-map { height: 340px; }
+        .gp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .gp-cell b { font-size: 21px; }
+        .gp-table { font-size: 13.5px; }
+        .gp-table th, .gp-table td { padding-left: 6px; padding-right: 6px; }
+        .gp-table td.bar { display: none; }
+        .gp-table th.bar { display: none; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="gp-drop" id="drop" tabindex="0" role="button">
+          <b>Open a track</b>
+          <p>or drop a GPX, KML or TCX file here</p>
+        </div>
+        <input type="file" id="file" accept=".gpx,.kml,.tcx,application/gpx+xml,application/vnd.google-earth.kml+xml" hidden />
+        <div class="gp-acts">
+          <div><button class="btn" type="button" id="sample">Sample: Exe Estuary Trail</button></div>
+          <div class="gp-seg" role="group" aria-label="Units">
+            <button type="button" data-u="km" aria-pressed="true">km</button>
+            <button type="button" data-u="mi" aria-pressed="false">miles</button>
+          </div>
+        </div>
+        <p class="t-err" id="err" hidden style="margin:12px 0 0"></p>
+        <p class="gp-name" id="name" hidden></p>
+        <p class="gp-when" id="when" hidden></p>
+      </div>
+
+      <div class="t-panel" id="statsPanel" hidden>
+        <div class="gp-stats" id="stats"></div>
+      </div>
+
+      <div class="t-panel" id="mapPanel" hidden>
+        <div class="gp-map" id="map" aria-label="Map of the track"></div>
+      </div>
+
+      <div class="t-panel" id="profPanel" hidden>
+        <span class="t-label">Elevation</span>
+        <div class="gp-prof"><canvas id="prof" aria-label="Elevation profile"></canvas></div>
+        <p class="gp-read" id="read"></p>
+      </div>
+
+      <div class="t-panel" id="splitPanel" hidden>
+        <span class="t-label" id="splitLabel">Splits</span>
+        <table class="gp-table" id="splits"></table>
+        <p class="gp-empty" id="noSplits" hidden>There are no times in this file, so there are no splits.</p>
+      </div>
+    </div>
+
+<script type="module">
+import { gpx, kml, tcx, length, distance, bbox } from "/assets/js/vendor/geo/togeojson-turf.min.mjs";
+
+const $ = (id) => document.getElementById(id);
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MOVING = 0.5; /* metres a second: below this counts as stopped */
+const pad = (n) => String(n).padStart(2, "0");
+let unit = "km", track = null;
+try { if (localStorage.getItem("gpx-unit") === "mi") { unit = "mi"; } } catch { /* fine */ }
+const U = () => (unit === "km" ? { m: 1000, d: "km", s: "km/h", p: "/km", e: "m", ef: 1 } : { m: 1609.344, d: "mi", s: "mph", p: "/mi", e: "ft", ef: 3.28084 });
+
+/* ---------- reading a file into one list of points ---------- */
+function toPoints(geo) {
+  const pts = [], wpts = [];
+  let seg = 0, name = "", km = 0;
+  for (const f of geo.features || []) {
+    const g = f.geometry; if (!g) { continue; }
+    if (g.type === "Point") { wpts.push({ lat: g.coordinates[1], lon: g.coordinates[0], name: (f.properties || {}).name || "" }); continue; }
+    const lines = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+    if (!lines.length) { continue; }
+    if (!name) { name = (f.properties || {}).name || ""; }
+    km += length(f, { units: "kilometers" });
+    const times = (f.properties || {}).coordinateProperties?.times;
+    lines.forEach((line, li) => {
+      const tl = Array.isArray(times?.[0]) ? times[li] : times;
+      line.forEach((c, i) => {
+        const t = tl && tl[i] ? Date.parse(tl[i]) : NaN;
+        pts.push({ lon: c[0], lat: c[1], ele: c.length > 2 && Number.isFinite(c[2]) ? c[2] : null, t: Number.isFinite(t) ? t : null, seg });
+      });
+      seg++;
+    });
+  }
+  return { pts, wpts, name, turfKm: km };
+}
+
+/* ---------- the numbers ---------- */
+function analyse(pts) {
+  const n = pts.length, d = new Float64Array(n);
+  for (let i = 1; i < n; i++) {
+    const a = pts[i - 1], b = pts[i];
+    d[i] = d[i - 1] + (a.seg === b.seg ? distance([a.lon, a.lat], [b.lon, b.lat], { units: "kilometers" }) * 1000 : 0);
+  }
+  const total = d[n - 1] || 0;
+  /* elevation, smoothed over 100 m of track either side weighted equally */
+  const hasEle = pts.filter((p) => p.ele !== null).length > n / 2;
+  const sm = new Float64Array(n);
+  if (hasEle) {
+    let lo = 0, hi = 0, sum = 0, cnt = 0;
+    const e = pts.map((p, i) => (p.ele !== null ? p.ele : (i ? pts[i - 1].ele ?? 0 : 0)));
+    for (let i = 0; i < n; i++) {
+      while (hi < n && d[hi] <= d[i] + 50) { sum += e[hi]; cnt++; hi++; }
+      while (d[lo] < d[i] - 50) { sum -= e[lo]; cnt--; lo++; }
+      sm[i] = sum / cnt;
+    }
+  }
+  let up = 0, down = 0, top = -Infinity, bottom = Infinity;
+  if (hasEle) {
+    /* and a rise or fall only counts once it reaches 2 m */
+    let ref = sm[0];
+    for (let i = 1; i < n; i++) {
+      const x = sm[i] - ref;
+      if (x >= 2) { up += x; ref = sm[i]; } else if (x <= -2) { down -= x; ref = sm[i]; }
+    }
+    pts.forEach((p) => { if (p.ele !== null) { top = Math.max(top, p.ele); bottom = Math.min(bottom, p.ele); } });
+  }
+  /* time: moving only where the speed is above walking-past-a-stile pace */
+  const timed = pts.filter((p) => p.t !== null).length > n * 0.8;
+  let moving = 0, elapsed = 0, vmax = 0;
+  if (timed) {
+    const t0 = pts.find((p) => p.t !== null).t, t1 = [...pts].reverse().find((p) => p.t !== null).t;
+    elapsed = (t1 - t0) / 1000;
+    for (let i = 1; i < n; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (a.t === null || b.t === null || a.seg !== b.seg) { continue; }
+      const dt = (b.t - a.t) / 1000;
+      if (dt > 0 && (d[i] - d[i - 1]) / dt >= MOVING) { moving += dt; }
+    }
+    /* fastest 10 seconds, so one jumpy fix can't set a record */
+    let j = 0;
+    for (let i = 0; i < n; i++) {
+      if (pts[i].t === null) { continue; }
+      if (j < i) { j = i; }
+      while (j < n - 1 && (pts[j].t === null || pts[j].t - pts[i].t < 10000)) { j++; }
+      if (pts[j].t === null || pts[j].seg !== pts[i].seg) { continue; }
+      const dt = (pts[j].t - pts[i].t) / 1000;
+      if (dt >= 10 && dt <= 30) { vmax = Math.max(vmax, (d[j] - d[i]) / dt); }
+    }
+  }
+  return { d, total, hasEle, sm, up, down, top, bottom, timed, moving, elapsed, vmax };
+}
+
+/* ---------- formatting ---------- */
+const hms = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`; };
+const pace = (mps) => (mps > 0 ? hms(U().m / mps) : "–");
+const num = (x, dp) => x.toLocaleString("en-GB", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+const ele = (m) => num(m * U().ef, 0);
+const dateStr = (t) => { const x = new Date(t); return `${DAYS[x.getDay()]} ${x.getDate()} ${MON[x.getMonth()]} ${x.getFullYear()}, ${pad(x.getHours())}:${pad(x.getMinutes())}`; };
+
+function cells(rows) {
+  $("stats").replaceChildren(...rows.map(([label, v, small]) => {
+    const c = document.createElement("div"); c.className = "gp-cell";
+    const b = document.createElement("b"); b.textContent = v;
+    if (small) { const s = document.createElement("small"); s.textContent = small; b.append(s); }
+    const l = document.createElement("span"); l.textContent = label;
+    c.append(b, l); return c;
+  }));
+}
+
+function render() {
+  if (!track) { return; }
+  const { a, pts } = track, u = U();
+  const rows = [["Distance", num(a.total / u.m, 2), u.d]];
+  if (a.timed) {
+    const avg = a.moving ? a.total / a.moving : 0;
+    rows.push(["Moving time", hms(a.moving)], ["Elapsed", hms(a.elapsed)], ["Average pace", pace(avg), u.p],
+      ["Average speed", num(avg * 3.6 * 1000 / u.m, 1), u.s], ["Max speed", num(a.vmax * 3.6 * 1000 / u.m, 1), u.s], ["Best pace", pace(a.vmax), u.p]);
+  }
+  if (a.hasEle) { rows.push(["Climb", ele(a.up), u.e], ["Descent", ele(a.down), u.e], ["Highest", ele(a.top), u.e], ["Lowest", ele(a.bottom), u.e]); }
+  rows.push(["Points", num(pts.length, 0)]);
+  cells(rows);
+  profile();
+  splits();
+}
+
+/* ---------- splits ---------- */
+function at(arr, d, x) {
+  /* interpolate arr at distance x */
+  let lo = 0, hi = d.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (d[m] <= x) { lo = m; } else { hi = m; } }
+  const f = d[hi] > d[lo] ? (x - d[lo]) / (d[hi] - d[lo]) : 0;
+  return arr(lo) + (arr(hi) - arr(lo)) * f;
+}
+function splits() {
+  const { a, pts } = track, u = U();
+  $("splitLabel").textContent = `Splits per ${unit === "km" ? "kilometre" : "mile"}`;
+  $("noSplits").hidden = a.timed; $("splits").hidden = !a.timed;
+  if (!a.timed) { return; }
+  /* moving seconds up to each point, so a café stop doesn't wreck a split */
+  const mv = new Float64Array(pts.length);
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1], q = pts[i], dt = p.t !== null && q.t !== null && p.seg === q.seg ? (q.t - p.t) / 1000 : 0;
+    mv[i] = mv[i - 1] + (dt > 0 && (a.d[i] - a.d[i - 1]) / dt >= MOVING ? dt : 0);
+  }
+  const rows = [];
+  for (let k = 0; k * u.m < a.total - 1; k++) {
+    const x0 = k * u.m, x1 = Math.min(a.total, (k + 1) * u.m);
+    const t = at((i) => mv[i], a.d, x1) - at((i) => mv[i], a.d, x0);
+    const e = a.hasEle ? at((i) => a.sm[i], a.d, x1) - at((i) => a.sm[i], a.d, x0) : null;
+    rows.push({ k, len: x1 - x0, t, e, mps: t > 0 ? (x1 - x0) / t : 0 });
+  }
+  const full = rows.filter((r) => r.len > u.m * 0.99);
+  const best = full.length > 1 ? full.reduce((m, r) => (r.mps > m.mps ? r : m)) : null;
+  const fastest = Math.max(...rows.map((r) => r.mps), 0.001);
+  const head = document.createElement("thead");
+  head.innerHTML = `<tr><th>${u.d}</th><th>Time</th><th>Pace</th><th>Speed</th>${a.hasEle ? `<th>Height</th>` : ""}<th class="bar"></th></tr>`;
+  const body = document.createElement("tbody");
+  rows.forEach((r) => {
+    const tr = document.createElement("tr"); if (r === best) { tr.className = "best"; }
+    const part = r.len < u.m * 0.99;
+    const cellsTxt = [part ? num((r.k * u.m + r.len) / u.m, 2) : String(r.k + 1), hms(r.t), pace(r.mps) + u.p, num(r.mps * 3.6 * 1000 / u.m, 1)];
+    if (a.hasEle) { const v = Math.round(r.e * u.ef); cellsTxt.push((v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v), 0) + " " + u.e); }
+    cellsTxt.forEach((s) => { const td = document.createElement("td"); td.textContent = s; tr.append(td); });
+    const bar = document.createElement("td"); bar.className = "bar"; const i = document.createElement("i"); i.style.width = (r.mps / fastest * 100).toFixed(1) + "%"; bar.append(i); tr.append(bar);
+    body.append(tr);
+  });
+  $("splits").replaceChildren(head, body);
+}
+
+/* ---------- elevation profile ---------- */
+const cv = $("prof");
+let hoverX = null;
+function profile() {
+  const { a, pts } = track;
+  $("profPanel").hidden = !a.hasEle;
+  if (!a.hasEle) { return; }
+  const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = r.width, H = r.height, L = 46, R = 10, T = 10, B = 26, u = U();
+  g.clearRect(0, 0, W, H);
+  const lo = Math.floor(a.bottom - 2), hi = Math.ceil(Math.max(a.top + 2, lo + 10));
+  const X = (x) => L + (x / a.total) * (W - L - R), Y = (e) => T + (1 - (e - lo) / (hi - lo)) * (H - T - B);
+  /* grid and labels */
+  g.font = "12px -apple-system, BlinkMacSystemFont, system-ui, sans-serif"; g.fillStyle = "#fff"; g.strokeStyle = "rgba(255,255,255,.12)"; g.lineWidth = 1;
+  const step = niceStep((hi - lo) * u.ef / 4);
+  g.textAlign = "right"; g.textBaseline = "middle";
+  for (let v = Math.ceil(lo * u.ef / step) * step; v <= hi * u.ef; v += step) {
+    const y = Math.round(Y(v / u.ef)) + .5; g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke(); g.fillText(`${v} ${u.e}`, L - 6, y);
+  }
+  const dstep = niceStep(a.total / u.m / 6);
+  g.textAlign = "center"; g.textBaseline = "top";
+  for (let v = 0; v <= a.total / u.m + 1e-9; v += dstep) { const x = X(v * u.m); g.fillText(`${+v.toFixed(2)}${v ? "" : " " + u.d}`, Math.min(W - R - 10, Math.max(L + 8, x)), H - B + 8); }
+  /* the line, and a soft fill under it */
+  g.beginPath(); g.moveTo(X(0), Y(a.sm[0]));
+  for (let i = 1; i < pts.length; i++) { g.lineTo(X(a.d[i]), Y(a.sm[i])); }
+  g.lineTo(X(a.total), H - B); g.lineTo(X(0), H - B); g.closePath(); g.fillStyle = "rgba(255,255,255,.14)"; g.fill();
+  g.beginPath(); g.moveTo(X(0), Y(a.sm[0]));
+  for (let i = 1; i < pts.length; i++) { g.lineTo(X(a.d[i]), Y(a.sm[i])); }
+  g.strokeStyle = "#fff"; g.lineWidth = 2; g.lineJoin = "round"; g.stroke();
+  if (hoverX !== null) {
+    const x = Math.max(L, Math.min(W - R, hoverX)), dist = (x - L) / (W - L - R) * a.total;
+    const i = nearestIdx(dist), y = Y(a.sm[i]);
+    g.strokeStyle = "#e8a33d"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, T); g.lineTo(x, H - B); g.stroke();
+    g.fillStyle = "#e8a33d"; g.beginPath(); g.arc(x, y, 4.5, 0, Math.PI * 2); g.fill();
+    const p = pts[i];
+    here.setLatLng([p.lat, p.lon]); if (!map.hasLayer(here)) { here.addTo(map); }
+    $("read").textContent = `${num(dist / u.m, 2)} ${u.d}, ${ele(a.sm[i])} ${u.e}` + (p.t !== null ? `, ${pad(new Date(p.t).getHours())}:${pad(new Date(p.t).getMinutes())}:${pad(new Date(p.t).getSeconds())}` : "");
+  }
+}
+function niceStep(raw) { const p = 10 ** Math.floor(Math.log10(Math.max(raw, 1e-9))), f = raw / p; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p; }
+function nearestIdx(x) { const d = track.a.d; let lo = 0, hi = d.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (d[m] <= x) { lo = m; } else { hi = m; } } return x - d[lo] < d[hi] - x ? lo : hi; }
+const onMove = (e) => { const r = cv.getBoundingClientRect(); hoverX = e.clientX - r.left; profile(); };
+cv.addEventListener("pointermove", onMove);
+cv.addEventListener("pointerdown", onMove);
+cv.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { hoverX = null; $("read").textContent = ""; map.removeLayer(here); profile(); } });
+new ResizeObserver(() => { if (track && track.a.hasEle) { profile(); } }).observe(cv);
+
+/* ---------- the map ---------- */
+let map = null, line = null, marks = [], here = null;
+function drawMap() {
+  $("mapPanel").hidden = false;
+  if (!map) {
+    map = L.map("map", { zoomControl: true });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, crossOrigin: true, attribution: "© OpenStreetMap" }).addTo(map);
+    map.attributionControl.setPrefix(false);
+    here = L.marker([0, 0], { interactive: false, icon: L.divIcon({ className: "", html: '<div class="gp-dot here"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) });
+  }
+  if (line) { map.removeLayer(line); } marks.forEach((m) => map.removeLayer(m)); marks = [];
+  map.removeLayer(here);
+  const { pts, wpts } = track, segs = [];
+  pts.forEach((p) => { (segs[p.seg] ||= []).push([p.lat, p.lon]); });
+  line = L.featureGroup([
+    L.polyline(segs.filter(Boolean), { color: "#000", weight: 8, opacity: .8, interactive: false }),
+    L.polyline(segs.filter(Boolean), { color: "#fff", weight: 4, opacity: 1, interactive: false }),
+  ]).addTo(map);
+  const dot = (cls, p) => L.marker([p.lat, p.lon], { interactive: false, icon: L.divIcon({ className: "", html: `<div class="gp-dot ${cls}"></div>`, iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(map);
+  marks.push(dot("", pts[0]), dot("end", pts[pts.length - 1]));
+  wpts.slice(0, 500).forEach((w) => {
+    const m = L.marker([w.lat, w.lon], { icon: L.divIcon({ className: "", html: '<div class="gp-wpt"></div>', iconSize: [9, 9], iconAnchor: [5, 5] }), title: w.name }).addTo(map);
+    marks.push(m);
+  });
+  const [w, s, e, n] = track.box;
+  map.invalidateSize();
+  map.fitBounds([[s, w], [n, e]], { padding: [24, 24] });
+}
+
+/* ---------- opening ---------- */
+function load(text, filename) {
+  $("err").hidden = true;
+  const doc = new DOMParser().parseFromString(text, "text/xml");
+  if (doc.querySelector("parsererror")) { return fail("That file isn't well-formed XML, so it can't be a GPX, KML or TCX file."); }
+  const root = doc.documentElement.nodeName.toLowerCase().replace(/^.*:/, "");
+  const geo = root === "gpx" ? gpx(doc) : root === "kml" ? kml(doc) : root === "trainingcenterdatabase" ? tcx(doc) : null;
+  if (!geo) { return fail("That isn't a GPX, KML or TCX file."); }
+  const { pts, wpts, name, turfKm } = toPoints(geo);
+  if (pts.length < 2) { return fail(wpts.length ? `That file has ${wpts.length} waypoints but no track.` : "There is no track in that file."); }
+  const a = analyse(pts);
+  track = { pts, wpts, a, turfKm, box: bbox({ type: "FeatureCollection", features: geo.features.filter((f) => f.geometry) }) };
+  $("name").textContent = name || filename.replace(/\.[^.]+$/, ""); $("name").hidden = false;
+  const t0 = pts.find((p) => p.t !== null);
+  $("when").textContent = (t0 ? dateStr(t0.t) + ". " : "") + (a.timed ? "" : "No times in this file, so no pace or splits. ") + (a.hasEle ? "" : "No heights in this file.");
+  $("when").hidden = !$("when").textContent.trim();
+  ["statsPanel", "splitPanel"].forEach((id) => { $(id).hidden = false; });
+  hoverX = null; $("read").textContent = "";
+  drawMap();
+  render();
+}
+function fail(m) { $("err").textContent = m; $("err").hidden = false; }
+async function openFile(f) {
+  if (!f) { return; }
+  if (f.size > 60 * 1048576) { return fail("That file is over 60 MB, which is more track than this will draw."); }
+  load(await f.text(), f.name);
+}
+$("drop").addEventListener("click", () => $("file").click());
+$("drop").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
+$("drop").addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("over"); });
+$("drop").addEventListener("dragleave", () => $("drop").classList.remove("over"));
+$("drop").addEventListener("drop", (e) => { e.preventDefault(); $("drop").classList.remove("over"); openFile(e.dataTransfer.files[0]); });
+$("file").addEventListener("change", () => { openFile($("file").files[0]); $("file").value = ""; });
+$("sample").addEventListener("click", async () => {
+  const r = await fetch("/assets/data/exe-estuary-trail.gpx");
+  if (!r.ok) { return fail("The sample didn't load."); }
+  load(await r.text(), "exe-estuary-trail.gpx");
+});
+document.querySelectorAll("[data-u]").forEach((b) => b.addEventListener("click", () => {
+  unit = b.dataset.u;
+  try { localStorage.setItem("gpx-unit", unit); } catch { /* fine */ }
+  document.querySelectorAll("[data-u]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  render();
+}));
+document.querySelectorAll("[data-u]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.u === unit)));
+</script>

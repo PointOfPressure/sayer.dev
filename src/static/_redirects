@@ -1,0 +1,167 @@
+# Cloudflare Pages strips .html and 308s to the extensionless path. Google's
+# site verification fetches the exact filename it issued, so that one path is
+# rewritten (status 200) rather than redirected.
+/googlec8540dbd881b9c6c.html   /googlec8540dbd881b9c6c   200
+
+# /colour and /colour-picker were the same tool built twice, down to the same
+# picker surface and the same contrast panel. The picker kept the eyedropper
+# and the saved swatches, so it is the one that survives.
+/colour   /colour-picker   301
+/colour/              /colour-picker 301
+
+# url-encoder, html-entities and binary-inspector were three pages doing the
+# same thing: paste text, read another representation. Encode shows every form
+# at once instead of asking which one you wanted first.
+/url-encoder       /encode   301
+/url-encoder/         /encode   301
+/html-entities     /encode   301
+/html-entities/       /encode   301
+/binary-inspector  /encode   301
+/binary-inspector/    /encode   301
+
+# Glitch Lab became Type Lab on 28 Oct 2026: its glitch is one of the effects
+# there now, beside nine others and the font tools.
+/glitch-lab    /type-lab/   301
+/glitch-lab/   /type-lab/   301
+
+# Pages rules match the path exactly, so a retired address is listed with and
+# without its trailing slash.
+# 2 Sep 2026: pages cut for not meeting the bar. The source is in git history;
+# the address goes to the index the page used to live on.
+/whack-a-mole         /games/   301
+/whack-a-mole/        /games/   301
+/farkle               /games/   301
+/farkle/              /games/   301
+/liars-dice           /games/   301
+/liars-dice/          /games/   301
+/video-poker          /games/   301
+/video-poker/         /games/   301
+/yahtzee              /games/   301
+/yahtzee/             /games/   301
+/mancala              /games/   301
+/mancala/             /games/   301
+/nine-mens-morris     /games/   301
+/nine-mens-morris/    /games/   301
+/nonogram             /games/   301
+/nonogram/            /games/   301
+/kakuro               /games/   301
+/kakuro/              /games/   301
+/sudoku               /games/   301
+/sudoku/              /games/   301
+/hex                  /games/   301
+/hex/                 /games/   301
+/mastermind           /games/   301
+/mastermind/          /games/   301
+/hangman              /games/   301
+/hangman/             /games/   301
+/word-search          /games/   301
+/word-search/         /games/   301
+/simon                /games/   301
+/simon/               /games/   301
+/memory               /games/   301
+/memory/              /games/   301
+/bowling              /games/   301
+/bowling/             /games/   301
+/boggle               /games/   301
+/boggle/              /games/   301
+/battleship           /games/   301
+/battleship/          /games/   301
+/corridor             /games/   301
+/corridor/            /games/   301
+/quoridor             /games/   301
+/quoridor/            /games/   301
+/reversi              /games/   301
+/reversi/             /games/   301
+/dots-and-boxes       /games/   301
+/dots-and-boxes/      /games/   301
+/donkey-kong          /games/   301
+/donkey-kong/         /games/   301
+/pacman               /games/   301
+/pacman/              /games/   301
+/galaga               /games/   301
+/galaga/              /games/   301
+/synth                /games/   301
+/synth/               /games/   301
+/screen-ruler         /tools/   301
+/screen-ruler/        /tools/   301
+/key-viewer           /tools/   301
+/key-viewer/          /tools/   301
+/lorem-ipsum          /tools/   301
+/lorem-ipsum/         /tools/   301
+/text-case            /tools/   301
+/text-case/           /tools/   301
+/word-tools           /tools/   301
+/word-tools/          /tools/   301
+/entropy              /tools/   301
+/entropy/             /tools/   301
+/dms                  /tools/   301
+/dms/                 /tools/   301
+/meta-tags            /tools/   301
+/meta-tags/           /tools/   301
+/matrix               /tools/   301
+/matrix/              /tools/   301
+
+# 2 Sep 2026: the roguelike and the text RPG became one game.
+/roguelike            /brine/   301
+/roguelike/           /brine/   301
+/text-rpg             /brine/   301
+/text-rpg/            /brine/   301
+
+# 2 Sep 2026: the top-down sandbox became the side on falling sand.
+/sandbox              /falling-sand/   301
+/sandbox/             /falling-sand/   301
+/air-hockey /games/ 301
+/air-hockey/ /games/ 301
+/arena-assault /games/ 301
+/arena-assault/ /games/ 301
+/asteroids /games/ 301
+/asteroids/ /games/ 301
+/bejeweled /games/ 301
+/bejeweled/ /games/ 301
+/bomberman /games/ 301
+/bomberman/ /games/ 301
+/breakout /games/ 301
+/breakout/ /games/ 301
+/centipede /games/ 301
+/centipede/ /games/ 301
+/endless-runner /games/ 301
+/endless-runner/ /games/ 301
+/flappy-bird /games/ 301
+/flappy-bird/ /games/ 301
+/frogger /games/ 301
+/frogger/ /games/ 301
+/joust /games/ 301
+/joust/ /games/ 301
+/lunar-lander /games/ 301
+/lunar-lander/ /games/ 301
+/mini-golf /games/ 301
+/mini-golf/ /games/ 301
+/missile-command /games/ 301
+/missile-command/ /games/ 301
+/pong /games/ 301
+/pong/ /games/ 301
+/space-invaders /games/ 301
+/space-invaders/ /games/ 301
+/tempest /games/ 301
+/tempest/ /games/ 301
+/territory-capture /games/ 301
+/territory-capture/ /games/ 301
+/snake /games/ 301
+/snake/ /games/ 301
+/tetris /games/ 301
+/tetris/ /games/ 301
+/2048 /games/ 301
+/2048/ /games/ 301
+/light-cycles /games/ 301
+/light-cycles/ /games/ 301
+
+# The wall (saves and best runs) went on 21 Oct 2026. The saves themselves
+# are still in each game; the page that listed them is not.
+/wall    /    301
+/wall/   /    301
+/rhythm   /games/   302
+/rhythm/   /games/   302
+/circuitverse   /logic/   302
+/circuitverse/   /logic/   302
+/nand2tetris   /logic/   302
+/nand2tetris/   /logic/   302

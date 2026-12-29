@@ -1,0 +1,211 @@
+<!--
+title: Distributions · sayer
+desc: Binomial, Poisson and normal probabilities, exact or cumulative, with the inverse normal.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/maths/kit.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Distributions</h1>
+      </div>
+    </header>
+
+    <style>
+      .ds-tabs { display: flex; gap: 7px; flex-wrap: wrap; }
+      .ds-tab { font: inherit; font-size: 13px; padding: 8px 16px; border-radius: 999px;
+                cursor: pointer; color: var(--text-2);
+                background: rgba(255,255,255,.07); border: 1px solid transparent; }
+      .ds-tab.on { color: #000; background: #f5f5f7; border-color: transparent; }
+      .ds-fields { display: grid; gap: 12px; margin-top: 14px;
+                   grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+      .ds-res { display: grid; gap: 9px; margin-top: 4px; }
+      .ds-line { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; font-size: 13.5px; }
+      .ds-line b { flex: none; min-width: 128px; color: var(--text-3); font-weight: 500;
+                   font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+      .ds-line code { font-variant-numeric: tabular-nums; }
+      canvas.ds-canvas { width: 100%; display: block; border-radius: 14px; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="ds-tabs" id="tabs">
+          <button class="ds-tab on" data-d="binomial" type="button">Binomial</button>
+          <button class="ds-tab" data-d="poisson" type="button">Poisson</button>
+          <button class="ds-tab" data-d="normal" type="button">Normal</button>
+        </div>
+        <div class="ds-fields" id="fields"></div>
+      </div>
+
+      <div class="t-panel">
+        <div class="ds-res" id="out"></div>
+      </div>
+
+      <div class="t-panel" style="padding:0; overflow:hidden">
+        <canvas class="ds-canvas" id="plot"></canvas>
+      </div>
+      <p class="t-note" id="plotNote"></p>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var D = MathsKit.Dist, K = MathsKit;
+  var kind = "binomial";
+  var fieldsEl = document.getElementById("fields");
+  var outEl = document.getElementById("out");
+  var noteEl = document.getElementById("plotNote");
+  var cv = document.getElementById("plot");
+  var ctx = cv.getContext("2d");
+
+  var SHAPES = {
+    binomial: [["n", "Trials n", "20"], ["p", "Probability p", "0.3"], ["k", "Value k", "6"]],
+    poisson: [["lam", "Mean &lambda;", "4"], ["k", "Value k", "3"]],
+    normal: [["mu", "Mean &mu;", "0"], ["sd", "Standard deviation &sigma;", "1"],
+             ["x", "Value x", "1.5"], ["prob", "Inverse: P(X < x) =", "0.975"]]
+  };
+
+  function buildFields() {
+    fieldsEl.innerHTML = SHAPES[kind].map(function (f) {
+      return '<div><label class="t-label" for="' + f[0] + '">' + f[1] + "</label>" +
+        '<input class="t-field t-mono" id="' + f[0] + '" value="' + f[2] + '"></div>';
+    }).join("");
+    fieldsEl.querySelectorAll("input").forEach(function (i) {
+      i.addEventListener("input", Tool.debounce(update, 120));
+    });
+  }
+  function num(id, fallback) {
+    var el = document.getElementById(id);
+    var v = parseFloat(el && el.value);
+    return isFinite(v) ? v : fallback;
+  }
+  function p(v) { return K.round(v, 8); }
+  function line(label, body) { return '<div class="ds-line"><b>' + label + "</b><code>" + body + "</code></div>"; }
+
+  function plotBars(values, highlight, labels) {
+    var r = cv.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var W = Math.max(320, Math.round(r.width)), H = 220;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+
+    var pad = 26, top = Math.max.apply(null, values) || 1;
+    var bw = (W - pad * 2) / values.length;
+    values.forEach(function (v, i) {
+      var h = v / top * (H - 54);
+      ctx.fillStyle = i === highlight ? "#0a84ff" : "rgba(255,255,255,.22)";
+      ctx.fillRect(pad + i * bw + 1, H - 34 - h, Math.max(1, bw - 2), h);
+    });
+    ctx.fillStyle = "rgba(161,161,166,.9)";
+    ctx.font = "10.5px -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    var step = Math.ceil(values.length / 14);
+    for (var i2 = 0; i2 < values.length; i2 += step) {
+      ctx.fillText(labels ? labels[i2] : i2, pad + i2 * bw + bw / 2, H - 18);
+    }
+    ctx.textAlign = "left";
+  }
+
+  function plotCurve(mu, sd, x) {
+    var r = cv.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var W = Math.max(320, Math.round(r.width)), H = 220;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+
+    var lo = mu - 4 * sd, hi = mu + 4 * sd, pad = 20;
+    var sx = function (v) { return pad + (v - lo) / (hi - lo) * (W - pad * 2); };
+    var peak = D.normalPdf(mu, mu, sd);
+    var sy = function (v) { return H - 30 - v / peak * (H - 60); };
+
+    /* shade the tail being asked about, since that is the answer */
+    ctx.beginPath();
+    ctx.moveTo(sx(lo), sy(0));
+    for (var v = lo; v <= Math.min(x, hi); v += (hi - lo) / 400) { ctx.lineTo(sx(v), sy(D.normalPdf(v, mu, sd))); }
+    ctx.lineTo(sx(Math.min(x, hi)), sy(0));
+    ctx.closePath();
+    ctx.fillStyle = "rgba(10,132,255,.26)"; ctx.fill();
+
+    ctx.beginPath();
+    for (var v2 = lo; v2 <= hi; v2 += (hi - lo) / 400) {
+      var px = sx(v2), py = sy(D.normalPdf(v2, mu, sd));
+      if (v2 === lo) { ctx.moveTo(px, py); } else { ctx.lineTo(px, py); }
+    }
+    ctx.strokeStyle = "#f5f5f7"; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad, sy(0)); ctx.lineTo(W - pad, sy(0)); ctx.stroke();
+    if (x > lo && x < hi) {
+      ctx.strokeStyle = "#0a84ff"; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(sx(x), 14); ctx.lineTo(sx(x), sy(0)); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.fillStyle = "rgba(161,161,166,.9)"; ctx.font = "11px -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    [-3, -2, -1, 0, 1, 2, 3].forEach(function (z) {
+      ctx.fillText(K.round(mu + z * sd, 3), sx(mu + z * sd), H - 12);
+    });
+    ctx.textAlign = "left";
+  }
+
+  function update() {
+    var html = "";
+    if (kind === "binomial") {
+      var n = Math.max(0, Math.round(num("n", 20)));
+      var pr = Math.min(1, Math.max(0, num("p", 0.3)));
+      var k = Math.round(num("k", 6));
+      html += line("P(X = k)", p(D.binomialPmf(k, n, pr)));
+      html += line("P(X &le; k)", p(D.binomialCdf(k, n, pr)));
+      html += line("P(X &lt; k)", p(D.binomialCdf(k - 1, n, pr)));
+      html += line("P(X &ge; k)", p(1 - D.binomialCdf(k - 1, n, pr)));
+      html += line("P(X &gt; k)", p(1 - D.binomialCdf(k, n, pr)));
+      html += line("mean np", p(n * pr));
+      html += line("variance np(1&minus;p)", p(n * pr * (1 - pr)));
+      html += line("sd", p(Math.sqrt(n * pr * (1 - pr))));
+      var vals = [];
+      for (var i = 0; i <= n; i++) { vals.push(D.binomialPmf(i, n, pr)); }
+      plotBars(vals, k >= 0 && k <= n ? k : -1);
+      noteEl.textContent = "Each bar is P(X = k). The highlighted one is the value you asked about.";
+    } else if (kind === "poisson") {
+      var lam = Math.max(0, num("lam", 4));
+      var k2 = Math.round(num("k", 3));
+      html += line("P(X = k)", p(D.poissonPmf(k2, lam)));
+      html += line("P(X &le; k)", p(D.poissonCdf(k2, lam)));
+      html += line("P(X &lt; k)", p(D.poissonCdf(k2 - 1, lam)));
+      html += line("P(X &ge; k)", p(1 - D.poissonCdf(k2 - 1, lam)));
+      html += line("P(X &gt; k)", p(1 - D.poissonCdf(k2, lam)));
+      html += line("mean and variance", p(lam));
+      html += line("sd", p(Math.sqrt(lam)));
+      var top = Math.max(12, Math.ceil(lam + 4 * Math.sqrt(lam) + 1));
+      var vals2 = [];
+      for (var j = 0; j <= top; j++) { vals2.push(D.poissonPmf(j, lam)); }
+      plotBars(vals2, k2 >= 0 && k2 <= top ? k2 : -1);
+      noteEl.textContent = "Each bar is P(X = k). Mean and variance are both λ, which is the whole shape of it.";
+    } else {
+      var mu = num("mu", 0), sd = Math.abs(num("sd", 1)) || 1;
+      var x = num("x", 1.5), q = num("prob", 0.975);
+      var below = D.normalCdf(x, mu, sd);
+      html += line("P(X &lt; x)", p(below));
+      html += line("P(X &gt; x)", p(1 - below));
+      html += line("z score", p((x - mu) / sd));
+      html += line("density at x", p(D.normalPdf(x, mu, sd)));
+      html += line("inverse: x for P", q > 0 && q < 1 ? p(D.normalInv(q, mu, sd)) : "P must be between 0 and 1");
+      html += line("central 95%", p(D.normalInv(0.025, mu, sd)) + " to " + p(D.normalInv(0.975, mu, sd)));
+      plotCurve(mu, sd, x);
+      noteEl.textContent = "The shaded area is P(X < x), which is the number the question usually wants.";
+    }
+    outEl.innerHTML = html;
+  }
+
+  document.getElementById("tabs").addEventListener("click", function (e) {
+    var b = e.target.closest(".ds-tab");
+    if (!b) { return; }
+    kind = b.dataset.d;
+    document.querySelectorAll(".ds-tab").forEach(function (t) { t.classList.toggle("on", t === b); });
+    buildFields(); update();
+  });
+  window.addEventListener("resize", Tool.debounce(update, 160));
+  buildFields();
+  update();
+})();
+</script>

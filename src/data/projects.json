@@ -1,0 +1,183 @@
+{
+  "owner": "pointofpressure",
+  "note": "The projects page reads this. `repo: null` means there is nothing public to link yet, so the card renders without a repository rather than 404ing someone. `commit` is the snapshot tools/fetch-projects.mjs pulls; change it to move a project's code browser forward, then rerun the fetcher with --hashes. Entries with `href` and no repo link out instead of getting a page of their own. The list on /projects/ follows this order, newest first; `status: archived` rows go in their own section. `site` adds a link to the live thing beside a project that has its own page.",
+  "featured": [
+    {
+      "name": "Sheltr",
+      "repo": null,
+      "href": "https://sheltr.sayer.dev/",
+      "status": "live",
+      "lang": "Minecraft server",
+      "blurb": "Minecraft server and Discord community."
+    },
+    {
+      "name": "CG100+",
+      "repo": "cg100-plus",
+      "branch": "main",
+      "commit": "b1d8fb65349b1072a4d77a45611601fb76568245",
+      "lang": "C",
+      "status": "live",
+      "blurb": "The fx-CG100 OS rebuilt as an add-in, with A-level maths tools inside its apps."
+    },
+    {
+      "name": "Casio Unlocked",
+      "repo": "casio-unlocked",
+      "branch": "main",
+      "commit": "530a9fbe961f2d9b4072278ca6d8f29f8e4822b9",
+      "lang": "Rust",
+      "status": "live",
+      "site": "https://casio.sayer.dev/",
+      "blurb": "One-click jailbreak for the Casio fx-CG100. Windows and Linux."
+    },
+    {
+      "name": "CG100 SDK",
+      "repo": "cg100-sdk",
+      "branch": "main",
+      "commit": "b294b1032dbcadb77f0f2c07863f2eb0553f7a96",
+      "lang": "C",
+      "status": "live",
+      "blurb": "Base, template and guide for writing your own fx-CG100 add-ins."
+    },
+    {
+      "name": "Sunset",
+      "repo": null,
+      "href": "https://sunset.sayer.dev/",
+      "lang": "Horizon mod",
+      "status": "live",
+      "blurb": "Utility client for Horizon: modules, a ClickGUI, key binds and profiles."
+    },
+    {
+      "name": "Rooq",
+      "repo": null,
+      "href": "https://rooq.sayer.dev/",
+      "lang": "Chess",
+      "status": "live",
+      "blurb": "Play bots and the engine, review your games, analyse positions."
+    },
+    {
+      "name": "Tint",
+      "repo": null,
+      "href": "https://tint.sayer.dev/",
+      "lang": "Game",
+      "status": "live",
+      "blurb": "A block game you can mod."
+    },
+    {
+      "name": "V1 Client",
+      "repo": "v1-client",
+      "branch": "main",
+      "commit": "87c6309e2972350191fa4c5556dc4f29225f3bef",
+      "lang": "JavaScript",
+      "status": "live",
+      "blurb": "Use Discord as your bot."
+    },
+    {
+      "name": "V1",
+      "repo": null,
+      "status": "live",
+      "lang": "Discord bot",
+      "blurb": "Discord bot for Sheltr."
+    },
+    {
+      "name": "Crimson Fade",
+      "repo": null,
+      "lang": "Kettu theme",
+      "blurb": "Red Discord theme for Kettu. Made for Pyrenad.",
+      "theme": {
+        "url": "https://sayer.dev/themes/crimson-fade.json",
+        "json": "/themes/crimson-fade.json",
+        "bg": "/themes/crimson-fade-bg.png",
+        "preview": "/themes/crimson-fade-preview.webp",
+        "what": "Works in Kettu and other Bunny or Revenge based clients."
+      },
+      "status": "live"
+    },
+    {
+      "name": "Duelkit",
+      "repo": "duelkit",
+      "branch": "main",
+      "commit": "a769d89da1e23e6937d9e8f022e997710694f717",
+      "blurb": "PvP mod for Fabric 1.21.11 and 26.3.",
+      "lang": "Java",
+      "status": "live"
+    },
+    {
+      "name": "Livewire",
+      "repo": null,
+      "href": "https://livewire.sayer.dev/",
+      "status": "live",
+      "lang": "Game",
+      "blurb": "Multiplayer game like powerline.io."
+    },
+    {
+      "name": "Feathercord",
+      "repo": "Feathercord",
+      "branch": "main",
+      "commit": "1785766a16b41211c694753d4e3b2b78e865468f",
+      "blurb": "Discord client for Windows. 1.6 MB.",
+      "lang": "C#",
+      "status": "live"
+    },
+    {
+      "name": "chaser",
+      "repo": "chaser",
+      "branch": "main",
+      "commit": "eac5245c8d1b4050b230a01fcb84259da1cc3e21",
+      "blurb": "Launcher for Sober, Roblox on Linux.",
+      "lang": "Rust",
+      "status": "live"
+    },
+    {
+      "name": "claude-os",
+      "repo": "claude-os",
+      "branch": "main",
+      "commit": "a2a3cff76abaaccb7ce70ebc2a35769abf461a6d",
+      "blurb": "Debian 13 setup with btrfs snapshots.",
+      "lang": "Shell",
+      "status": "live"
+    },
+    {
+      "name": "Maths Toolkit",
+      "repo": "maths-toolkit-cg100",
+      "branch": "main",
+      "commit": "06187676d4d1ec37eb5047b938bc2649ea0d8ef8",
+      "blurb": "A-level maths tools for the Casio fx-CG100.",
+      "lang": "MicroPython",
+      "status": "live"
+    },
+    {
+      "name": "VSC# Online",
+      "repo": null,
+      "href": "https://cshp.pages.dev/",
+      "lang": "C#",
+      "status": "live",
+      "blurb": "C# editor and runner for A-level Computer Science."
+    },
+    {
+      "name": "This site",
+      "repo": null,
+      "href": "/apps/",
+      "status": "live",
+      "lang": "Website",
+      "blurb": "Games and tools."
+    },
+    {
+      "name": "gritmc",
+      "repo": "gritmc",
+      "branch": "main",
+      "commit": "dc5ee31621b70ceaacbad149f586859d968f0511",
+      "lang": "Rust",
+      "status": "archived",
+      "blurb": "Vanilla Minecraft server in Rust."
+    },
+    {
+      "name": "minecom",
+      "repo": "minecom",
+      "branch": "main",
+      "commit": "63f3b53623ef908e93c98c357064a2e5b933595c",
+      "status": "archived",
+      "blurb": "Vanilla Minecraft on Minestom.",
+      "lang": "Java"
+    }
+  ]
+}

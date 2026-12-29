@@ -1,0 +1,1085 @@
+<!--
+title: Action Mock · sayer
+desc: Discord right-click menus with your own text, colours and cursor, saved as a GIF or PNG.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script><script src="/assets/js/vendor/gifenc/gifenc.js"></script><script src="/assets/js/vendor/apple-cursor/cursors.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Action Mock</h1>
+        <p>Type the menu, and give any row its own colour, font and icon. Drag the cursor on the picture to where it should point. The row under its tip lights up. Arrow keys nudge it, with Shift for bigger steps. Record keeps the way you move your own mouse over the menu, clicks included, for up to ten seconds. A share link holds the whole menu, so whoever opens it gets your copy to save or change.</p>
+        <p>GIFs: <a href="https://github.com/mattdesl/gifenc" target="_blank" rel="noopener">gifenc</a> by Matt DesLauriers, MIT licence. Mac cursors: <a href="https://github.com/ful1e5/apple_cursor" target="_blank" rel="noopener">apple_cursor</a> by Abdulkaiz Khatri, GPL-3.0. Icons: Discord&rsquo;s own, the property of Discord Inc. Other fonts: <a href="https://fontsource.org" target="_blank" rel="noopener">Fontsource</a>, delivered by <a href="https://www.jsdelivr.com" target="_blank" rel="noopener">jsDelivr</a>. The Discord font is your computer&rsquo;s own gg sans when it is installed, and otherwise <a href="https://github.com/erikdkennedy/figtree" target="_blank" rel="noopener">Figtree</a> by Erik Kennedy, Open Font License.</p>
+      </div>
+    </header>
+
+    <style>
+      @font-face { font-family: "Figtree Mock"; src: local("gg sans Medium"), local("ggsans-Medium"), url("/assets/fonts/figtree.woff2") format("woff2"); font-weight: 300 900; font-display: block; }
+      .am { align-items: start; }
+      .am-col { display: grid; gap: 14px; min-width: 0; }
+      /* two columns: the picture stays put and everything else scrolls past it;
+         three: the panels are dealt out so the columns end near each other;
+         a phone gets one column, colours straight after the rows */
+      @media (max-width: 1179px) {
+        .am-col { display: contents; }
+        .am-view { order: 1; } .am-p-menu { order: 2; } .am-p-col { order: 3; } .am-p-mot { order: 4; } .am-p-cur { order: 5; }
+      }
+      @media (min-width: 820px) and (max-width: 1179px) {
+        .am { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+        .am .t-panel { grid-column: 2; }
+        .am .am-view { grid-column: 1; grid-row: 1 / span 4; position: sticky; top: 76px; }
+      }
+      @media (min-width: 1180px) { .am { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .95fr); } }
+      .am-stage { display: flex; align-items: center; justify-content: center; min-height: 300px; }
+      .am-stage canvas { display: block; border-radius: 6px; touch-action: none; cursor: grab; outline: none; -webkit-touch-callout: none; }
+      .am-stage canvas:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: 3px; }
+      .am-stage canvas.drag { cursor: grabbing; }
+      .am-stage canvas.rec { cursor: none; outline: 2px solid #ff453a; outline-offset: 3px; }
+      .am-check { background-color: #2a2a2e;
+                  background-image: linear-gradient(45deg, #3d3d42 25%, transparent 25%, transparent 75%, #3d3d42 75%),
+                                    linear-gradient(45deg, #3d3d42 25%, transparent 25%, transparent 75%, #3d3d42 75%);
+                  background-size: 16px 16px; background-position: 0 0, 8px 8px; }
+      .am-say { margin: 14px 0 0; text-align: center; font-size: 14px; min-height: 21px; font-variant-numeric: tabular-nums; }
+      .am-save { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 424px; margin: 14px auto 0; }
+      .am .btn { height: 44px; padding: 0 16px; justify-content: center; font-family: inherit; }
+      .am-share { grid-column: 1 / -1; }
+      .am-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 4px; border-radius: 999px;
+                background-color: rgba(255,255,255,.07); }
+      .am-seg > button { height: 36px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .am-seg > button:hover { background-color: rgba(255,255,255,.08); }
+      .am-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .am-list { border-radius: 16px; background-color: rgba(255,255,255,.06); }
+      .am-list > * + * { box-shadow: 0 -1px 0 rgba(255,255,255,.09); }
+      .am-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 6px 0 12px; }
+      .am-row > span:not(.cp) { flex: 1 1 auto; min-width: 0; font-size: 14.5px; }
+      .am-row .cp { flex: none; display: flex; }
+      .am-row .cp-swatch { width: 28px; height: 28px; border-radius: 50%; border: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
+      .am-row input[type="text"] { min-width: 0; height: 48px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 16px; outline: none; }
+      .am-row .am-text { flex: 1 1 auto; }
+      .am-rows .am-ib { width: 34px; }
+      .am-rows .am-row { gap: 6px; }
+      .am-aa { font-size: 17px; line-height: 1; overflow: hidden; white-space: nowrap; }
+      .am-ic { font-size: 17px; line-height: 1; overflow: hidden; white-space: nowrap; }
+      .am-ib.am-ic svg { width: 20px; height: 20px; }
+      .am-ib.open { background-color: rgba(255,255,255,.18); }
+      .am-all { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; height: 48px; padding: 0 16px; border: 0; border-radius: 16px;
+                background-color: rgba(255,255,255,.06); color: var(--text); font: inherit; font-size: 15px; cursor: pointer; }
+      .am-all:hover { background-color: rgba(255,255,255,.1); }
+      .am-all svg { width: 16px; height: 16px; flex: none; }
+      .am-all b { font-weight: 400; font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.6; }
+      /* the presets are small menus in their own colours */
+      .am-pre { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+      .am-pre button { height: 58px; padding: 0 6px; border: 0; border-radius: 14px; cursor: pointer; font: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
+      .am-pre button span { display: grid; place-items: center; height: 32px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+      .am-pre button:hover { box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
+      .am-pre button[aria-pressed="true"] { outline: 2px solid #fff; outline-offset: 2px; }
+      .am-cols .am-row { min-height: 54px; gap: 12px; cursor: pointer; padding-right: 14px; }
+      .am-cols .am-row:hover { background-color: rgba(255,255,255,.05); }
+      .am-cols .am-row:last-child { border-radius: 0 0 16px 16px; }
+      .am-cols .am-row .cp-swatch { width: 52px; height: 34px; border-radius: 10px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.4); }
+      .am-cols .am-row:hover .cp-swatch { box-shadow: inset 0 0 0 2px #fff; }
+      .am-cols output { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .am-cols .am-tg { margin-right: -4px; }
+      .am-pop { position: fixed; z-index: 90; display: flex; flex-direction: column; gap: 10px; width: 372px; height: 460px; max-width: calc(100vw - 16px); padding: 12px;
+                border-radius: 20px; background-color: #0c0c0e; border: 1px solid var(--mat-edge-hi); box-shadow: 0 24px 70px rgba(0,0,0,.8); }
+      .am-pop[hidden] { display: none; }
+      .am-pop input { width: 100%; height: 42px; padding: 0 14px; border: 0; border-radius: 12px; background-color: rgba(255,255,255,.08); color: var(--text); font: inherit; font-size: 16px; outline: none; flex: none; }
+      .am-pop input:focus { background-color: rgba(255,255,255,.13); }
+      .am-pop input::placeholder { color: #fff; opacity: .7; }
+      .am-chips { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; flex: none; margin: 0 -12px; padding: 0 12px; }
+      .am-chips::-webkit-scrollbar { display: none; }
+      .am-chips button { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
+      .am-chips button:hover { background-color: rgba(255,255,255,.08); }
+      .am-chips button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .tl-vlist { position: relative; overflow-y: auto; flex: 1 1 0; min-height: 0; overscroll-behavior: contain; border-radius: 12px; outline: none; }
+      .tl-vspace { position: relative; }
+      .am-fr { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px; border-radius: 10px; cursor: pointer; }
+      .am-fr:hover { background-color: rgba(255,255,255,.08); }
+      .am-fr.on { background-color: rgba(255,255,255,.2); }
+      .am-fr b { flex: 1 1 auto; min-width: 0; font-weight: 400; font-size: 20px; line-height: 50px; white-space: nowrap; overflow: hidden; visibility: hidden; }
+      .am-fr.in b { visibility: visible; }
+      .am-fr span { flex: none; max-width: 46%; font-size: 12.5px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .am-icons { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); grid-auto-rows: 46px; align-content: start; }
+      .am-icons button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; background: none; color: #fff; cursor: pointer; }
+      .am-icons button:hover { background-color: rgba(255,255,255,.12); }
+      .am-icons button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .am-icons svg { width: 24px; height: 24px; }
+      .am-foot { display: flex; gap: 8px; flex: none; }
+      .am-foot input { flex: 1 1 0; width: 0; min-width: 0; }
+      .am-foot button { flex: none; height: 42px; padding: 0 16px; border: 0; border-radius: 12px; background-color: rgba(255,255,255,.08); color: var(--text); font: inherit; font-size: 14.5px; cursor: pointer; }
+      .am-foot button:hover { background-color: rgba(255,255,255,.14); }
+      @media (max-width: 819px) { .am-pop { left: 8px !important; right: 8px; top: auto !important; bottom: calc(8px + var(--kb, 0px)); width: auto; height: min(420px, 52vh); } }
+      .am-row:focus-within { background-color: rgba(255,255,255,.045); }
+      .am-row:first-child { border-radius: 16px 16px 0 0; }
+      .am-row.lift { background-color: #2b2b2f; position: relative; z-index: 2; }
+      .am-ib { flex: none; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px;
+               background: none; color: var(--text); cursor: pointer; }
+      .am-ib:hover { background-color: rgba(255,255,255,.1); }
+      .am-ib:disabled { opacity: .3; pointer-events: none; }
+      .am-ib svg { width: 16px; height: 16px; }
+      .am-grip { width: 24px; margin-left: -8px; cursor: grab; touch-action: none; }
+      .am-add { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 48px; border: 0; background: none;
+                border-radius: 0 0 16px 16px; color: var(--text); font: inherit; font-size: 14.5px; cursor: pointer; }
+      .am-add:hover { background-color: rgba(255,255,255,.06); }
+      .am-add svg { width: 16px; height: 16px; }
+      .am-tg { flex: none; height: 32px; padding: 0 12px; margin-right: 4px; border: 0; border-radius: 999px; background-color: rgba(255,255,255,.08); color: var(--text);
+               font: inherit; font-size: 13px; cursor: pointer; }
+      .am-tg:hover { background-color: rgba(255,255,255,.14); }
+      .am-tg[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .am-curs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 16px; overflow: hidden; background-color: rgba(255,255,255,.06); gap: 1px; }
+      .am-curs button { display: grid; place-items: center; align-content: center; gap: 4px; height: 82px; padding: 0; border: 0; background: transparent; color: var(--text); cursor: pointer;
+                        font: inherit; font-size: 12px; box-shadow: 0 0 0 1px rgba(255,255,255,.07); }
+      .am-curs button:hover { background-color: rgba(255,255,255,.07); }
+      .am-curs button[aria-pressed="true"] { background-color: rgba(255,255,255,.2); }
+      .am-curs canvas { width: 44px; height: 44px; pointer-events: none; }
+      .am-gap { margin-top: 18px; }
+      .am-sl label { display: flex; justify-content: space-between; gap: 10px; }
+      .am-sl .t-label { margin: 0; }
+      .am-sl output { font-size: 13px; font-variant-numeric: tabular-nums; }
+      .am-sl input { display: block; height: 34px; margin: 0; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 819px) { .am-stage { min-height: 0; } }
+    </style>
+
+    <div class="t-wrap am">
+      <div class="am-col">
+        <div class="t-panel am-view">
+          <div class="am-stage" id="stage"><canvas id="view" tabindex="0" role="img" aria-label="The menu. Drag, or use the arrow keys, to move the cursor"></canvas></div>
+          <p class="am-say" id="say" aria-live="polite"></p>
+          <div class="am-save">
+            <div class="am-seg" id="scale" role="group" aria-label="Size">
+              <button type="button" data-v="1" aria-pressed="false">1x</button>
+              <button type="button" data-v="2" aria-pressed="true">2x</button>
+              <button type="button" data-v="3" aria-pressed="false">3x</button>
+            </div>
+            <button class="btn btn-primary" type="button" id="saveGif">Save GIF</button>
+            <button class="btn" type="button" id="savePng">Save PNG</button>
+            <button class="btn" type="button" id="copyPng">Copy PNG</button>
+            <button class="btn am-share" type="button" id="share">Copy share link</button>
+          </div>
+        </div>
+        <div class="t-panel am-p-mot">
+          <span class="t-label">Motion</span>
+          <div class="am-seg" id="motion" role="group" aria-label="Motion">
+            <button type="button" data-v="slide" aria-pressed="true">Click</button>
+            <button type="button" data-v="list" aria-pressed="false">Browse</button>
+            <button type="button" data-v="shake" aria-pressed="false">Shake</button>
+            <button type="button" data-v="own" aria-pressed="false">Record</button>
+            <button type="button" data-v="still" aria-pressed="false">Still</button>
+          </div>
+          <div class="am-sl am-gap" id="speedWrap">
+            <label for="speed"><span class="t-label">Speed</span><output id="speedOut">1x</output></label>
+            <input type="range" id="speed" min="0.25" max="3" step="0.25" value="1">
+          </div>
+          <button class="btn am-gap" type="button" id="again" hidden>Record again</button>
+        </div>
+      </div>
+      <div class="am-col">
+        <div class="t-panel am-p-menu">
+          <span class="t-label">Menu</span>
+          <div class="am-list am-rows" id="rows"></div>
+          <span class="t-label am-gap">Font for every row</span>
+          <button class="am-all" type="button" id="font" aria-haspopup="dialog"><b id="fontName">Discord</b><svg class="ic" aria-hidden="true"><use href="#ic-chevron-down"></use></svg></button>
+        </div>
+        <div class="t-panel am-p-cur">
+          <span class="t-label">Cursor</span>
+          <div class="am-curs" id="curs" role="group" aria-label="Cursor"></div>
+          <input type="file" id="file" accept="image/*" hidden>
+          <div class="am-sl am-gap">
+            <label for="size"><span class="t-label">Cursor size</span><output id="sizeOut">1x</output></label>
+            <input type="range" id="size" min="0.5" max="5" step="0.1" value="1">
+          </div>
+        </div>
+      </div>
+      <div class="am-col">
+        <div class="t-panel am-p-col">
+          <span class="t-label">Colours</span>
+          <div class="am-pre" id="theme" role="group" aria-label="Presets"></div>
+          <div class="am-list am-cols" id="cols">
+            <div class="am-row"><input type="color" id="cMenu" aria-label="Menu colour"><span>Menu</span><output id="cMenuX"></output></div>
+            <div class="am-row"><input type="color" id="cHl" aria-label="Highlight colour"><span>Highlight</span><output id="cHlX"></output></div>
+            <div class="am-row"><input type="color" id="cHlText" aria-label="Highlighted text colour"><span>Highlighted text</span><button class="am-tg" type="button" id="keep" aria-pressed="false">Unchanged</button></div>
+            <div class="am-row"><input type="color" id="cBack" aria-label="Background colour"><span>Background</span><button class="am-tg" type="button" id="clear" aria-pressed="false">Transparent</button></div>
+            <div class="am-row"><input type="color" id="cFill" aria-label="Cursor colour"><span>Cursor</span><output id="cFillX"></output></div>
+            <div class="am-row"><input type="color" id="cLine" aria-label="Cursor outline colour"><span>Cursor outline</span><output id="cLineX"></output></div>
+          </div>
+          <div class="am-sl am-gap">
+            <label for="pad"><span class="t-label">Space around</span><output id="padOut">12</output></label>
+            <input type="range" id="pad" min="0" max="120" step="2" value="12">
+          </div>
+        </div>
+      </div>
+    </div>
+
+<div class="am-pop" id="pop" role="dialog" hidden></div>
+
+<script type="module">
+import { loadCatalogue, filter, all as ALLFONTS, font as fontById, load as loadFace, familyOf, faceKey, defaultWeight, protect, VList } from "/assets/js/type-lab/fonts.js";
+import { deflateSync, inflateSync, strToU8, strFromU8 } from "/assets/js/vendor/fflate/fflate.min.mjs";
+(function () {
+var $ = function (id) { return document.getElementById(id); };
+var view = $("view"), vx = view.getContext("2d");
+
+/* ---------- what a menu is ----------
+   Lengths are Discord's own pixels; everything is drawn through one scale, so
+   the preview, the PNG and every GIF frame come out of the same function. */
+var ROW = 36, INSET = 4, PADX = 10, MINW = 188, STEP = 40, MAXMS = 10000;
+var THEMES = {
+  dark:    { name: "Dark", menu: "#1a1a1e", hl: "#2b2b30", hlText: null, text: "#e3e3e6", rest: "#f0726e" },
+  light:   { name: "Light", menu: "#ffffff", hl: "#e4e4e8", hlText: null, text: "#2f3035", rest: "#d22d39" },
+  onyx:    { name: "Onyx", menu: "#000000", hl: "#232327", hlText: null, text: "#ffffff", rest: "#f0726e" },
+  blurple: { name: "Blurple", menu: "#1a1a1e", hl: "#5865f2", hlText: "#ffffff", text: "#a5adff", rest: "#a5adff" },
+  red:     { name: "Red", menu: "#111111", hl: "#e60000", hlText: "#ffffff", text: "#e0101c", rest: "#e0101c" },
+  green:   { name: "Green", menu: "#111516", hl: "#62d155", hlText: "#ffffff", text: "#4fc24b", rest: "#4fc24b" },
+  pink:    { name: "Pink", menu: "#1d1118", hl: "#ff4fa3", hlText: "#ffffff", text: "#ff7dbb", rest: "#ff7dbb" },
+  gold:    { name: "Gold", menu: "#15120a", hl: "#f0b232", hlText: "#1a1300", text: "#f0b232", rest: "#f0b232" }
+};
+var WORDS = ["Ignore", "Block", "Torture Indefinitely", "Report User Profile"];
+
+/* ---------- fonts ----------
+   A row draws in its own font, or the one for every row. Each is sized so its
+   capitals stand as tall as Discord's, within reason, which keeps a tiny pixel
+   face and a huge script both readable on one menu. */
+var GG = { id: "discord", family: "Discord", kind: "", gg: true };
+var WILD = ("nosifer creepster butcherman eater rubik-glitch rubik-wet-paint rubik-burned rubik-puddles rubik-beastly rubik-microbe rubik-maze rubik-vinyl rubik-spray-paint rubik-gemstones " +
+  "rubik-80s-fade rubik-iso rubik-dirt rubik-distressed rubik-marker-hatch rubik-storm rubik-pixels rubik-broken-fax rubik-doodle-shadow rubik-scribble honk nabla bungee-spice bungee-shade kablammo climate-crisis foldit " +
+  "unifrakturmaguntia unifrakturcook pirata-one new-rocker metal-mania metal jacquard-24 jacquarda-bastarda-9 jacquard-12 grenze-gotisch astloch blaka blaka-hollow blaka-ink uncial-antiqua press-start-2p silkscreen vt323 " +
+  "pixelify-sans jersey-10 jersey-25-charted micro-5 micro-5-charted tiny5 sixtyfour workbench dotgothic16 monoton faster-one fascinate fascinate-inline ewert sancreek smokum rye frijole flavors hanalei hanalei-fill " +
+  "moo-lah-lah londrina-sketch londrina-shadow rampart-one rock-3d train-one zen-tokyo-zoo reggae-one dela-gothic-one rocknroll-one codystar snowburst-one mystery-quest trade-winds piedra slackey emilys-candy " +
+  "mountains-of-christmas henny-penny griffy jolly-lodger akronim barrio bahiana bigelow-rules ruge-boogie risque sevillana miltonian miltonian-tattoo ribeye-marrow love-ya-like-a-sister permanent-marker rock-salt " +
+  "reenie-beanie zeyada great-vibes monsieur-la-doulaise mrs-saint-delafield herr-von-muellerhoff ballet lavishly-yours comic-neue comic-relief bangers luckiest-guy chewy anton bowlby-one ultra " +
+  "danfo matemasie bitcount bitcount-grid-double libre-barcode-39-text libre-barcode-128-text redacted redacted-script flow-circular flow-rounded flow-block").split(" ");
+var CHIPS = [["wild", "Wild"], ["all", "All"], ["display", "Display"], ["handwriting", "Handwriting"], ["sans-serif", "Sans"], ["serif", "Serif"], ["monospace", "Mono"]];
+var looks = new Map();      /* font id -> { css, cap } */
+function look(f) {
+  var k = f.id, got = looks.get(k);
+  if (got) { return got; }
+  var fam = f.gg ? '"gg sans", "Figtree Mock"' : '"' + familyOf(f, f.w) + '"', w = f.gg ? "500 " : "", px = 14.5;
+  if (!f.gg) {
+    vx.save(); vx.font = "100px " + fam + ", sans-serif";
+    var up = vx.measureText("H").actualBoundingBoxAscent || 70; vx.restore();
+    px = Math.max(10, Math.min(22, 1020 / up));
+    got = { css: px.toFixed(2) + "px " + fam + ', "Noto Sans", sans-serif', cap: Math.min(up * px / 100, 16) };
+  } else { got = { css: w + px + "px " + fam + ', "Noto Sans", sans-serif', cap: 10.2 }; }
+  looks.set(k, got);
+  return got;
+}
+var fontOf = function (it) { return it.font || S.font; };
+/* the family for showing a font in the page itself */
+var domFamily = function (f) { return f.gg ? '"gg sans", "Figtree Mock", sans-serif' : '"' + familyOf(f, f.w || defaultWeight(f)) + '", sans-serif'; };
+function ready(f) { if (f.gg) { return document.fonts.load('500 14px "Figtree Mock"'); } f.w = f.w || defaultWeight(f); return loadFace(f, f.w, false); }
+protect(function () {
+  var s = new Set(); [S.font].concat(S.items.map(function (i) { return i.font; })).forEach(function (f) { if (f && !f.gg) { s.add(faceKey(f, f.w, false)); } });
+  return s;
+});
+
+/* ---------- Discord's icons, fetched the first time they are wanted ---------- */
+var ICONS = null, iconP = null;
+function loadIcons() {
+  iconP = iconP || fetch("/assets/data/discord-icons.json").then(function (r) { if (!r.ok) { throw new Error(String(r.status)); } return r.json(); }).then(function (j) { ICONS = j; return j; });
+  iconP.catch(function () { iconP = null; });
+  return iconP;
+}
+var iconPaths = new Map();
+function pathsOf(n) {
+  if (!iconPaths.has(n)) { iconPaths.set(n, ICONS[n].p.map(function (p) { return [new Path2D(p[0]), p[1] ? "evenodd" : "nonzero"]; })); }
+  return iconPaths.get(n);
+}
+function iconSvg(n) { return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + ICONS[n].p.map(function (p) { return '<path d="' + p[0] + '"' + (p[1] ? ' fill-rule="evenodd"' : "") + "/>"; }).join("") + "</svg>"; }
+
+var S = { items: [], menu: "", hl: "", hlText: "#ffffff", keep: true, back: "#000000", clear: false,
+          font: GG, cur: "hand", size: 1, fill: "#ffffff", line: "#000000", x: 138, y: 102, pad: 12,
+          motion: "slide", speed: 1, scale: 2, path: null };
+var ownImg = null;
+
+/* ---------- cursors ----------
+   Each draws in its own units with its tip at [hx, hy]; u is how many menu
+   pixels one unit is, so size 1x is the size it has on a real screen. The
+   outline goes down first and is twice as wide as it shows. */
+function solid(d, join) {
+  var p = new Path2D(d);
+  return function (c, fill, line) { c.lineJoin = join; c.strokeStyle = line; c.lineWidth = 2; c.stroke(p); c.fillStyle = fill; c.fill(p); };
+}
+function mac(name) {
+  var parts = window.MacCursors[name].paths.map(function (q) { return { p: new Path2D(q.d), q: q }; });
+  return function (c, fill, line) {
+    parts.forEach(function (a) {
+      var q = a.q;
+      if (q.fill) { c.fillStyle = q.fill === "f" ? fill : line; c.fill(a.p, q.rule || "nonzero"); }
+      if (q.stroke) { c.strokeStyle = q.stroke === "f" ? fill : line; c.lineWidth = q.w; c.lineCap = q.cap || "butt"; c.lineJoin = q.join || "miter"; c.stroke(a.p); }
+    });
+  };
+}
+function pixels(rows) {
+  return function (c, fill, line) {
+    rows.forEach(function (r, y) {
+      for (var x = 0; x < r.length; x++) {
+        if (r[x] === " ") { continue; }
+        c.fillStyle = r[x] === "X" ? line : fill; c.fillRect(x, y, 1, 1);
+      }
+    });
+  };
+}
+var PIXHAND = ["     XX", "    X..X", "    X..X", "    X..X", "    X..X", "    X..XXX", "    X..X..XXX", "    X..X..X..XX", "    X..X..X..X.X",
+  "XXX X..X..X..X..X", "X..XX........X..X", "X...X...........X", " X..X...........X", "  X.X...........X", "  X.............X", "   X............X",
+  "   X...........X", "    X..........X", "    X.........X", "     X........X", "     X........X", "     XXXXXXXXXX"];
+var PIXARROW = ["X", "XX", "X.X", "X..X", "X...X", "X....X", "X.....X", "X......X", "X.......X", "X........X", "X.........X", "X......XXXXX",
+  "X...X..X", "X..XX..X", "X.X  X..X", "XX   X..X", "X     X..X", "      X..X", "       XX"];
+var BW = ["#ffffff", "#000000"], WB = ["#000000", "#ffffff"];
+var MC = window.MacCursors, at = function (n) { return MC[n].hot; };
+var CURSORS = [
+  { id: "hand", set: "Windows", name: "Windows hand", ink: BW, hx: 10.25, hy: 0.5, u: 0.72, box: [0, 0, 24, 30.5],
+    draw: solid("M8.75 19.6V2A1.5 1.5 0 0 1 11.75 2V14.9H12.75V8.5A1.5 1.5 0 0 1 15.75 8.5V14.9H16.75V9.2A1.5 1.5 0 0 1 19.75 9.2V14.9H20.75V10.4A1.5 1.5 0 0 1 23.75 10.4V22.5C23.75 27 20.3 30 16 30H15.5C11.5 30 8.6 28 6.4 24.6L1.1 17.9C-0.1 16.2 1.5 14.6 3.2 15.4C5 16.3 7 17.9 8.75 19.6Z", "round") },
+  { id: "arrow", set: "Windows", name: "Windows arrow", ink: BW, hx: 0, hy: 0, u: 0.68, box: [-1, -2, 17.5, 28.5],
+    draw: solid("M0 0V23L5 18.1L9.25 27.25L12.4 25.75L8.25 16.5H16.5Z", "miter") },
+  { id: "machand", set: "Mac", name: "Mac hand", ink: BW, hx: at("hand2")[0], hy: at("hand2")[1], u: 0.112, box: [40, 36, 216, 222], draw: mac("hand2") },
+  { id: "macarrow", set: "Mac", name: "Mac arrow", ink: WB, hx: at("left_ptr")[0], hy: at("left_ptr")[1], u: 0.104, box: [78, 35, 186, 215], draw: mac("left_ptr") },
+  { id: "pixhand", set: "Classic", name: "Classic Windows hand", ink: BW, hx: 5.5, hy: 0.5, u: 0.9, box: [0, 0, 17, 22], px: true, draw: pixels(PIXHAND) },
+  { id: "pixarrow", set: "Classic", name: "Classic Windows arrow", ink: BW, hx: 0, hy: 0, u: 0.9, box: [0, 0, 12, 19], px: true, draw: pixels(PIXARROW) },
+  { id: "macopen", set: "Mac", name: "Mac open hand", ink: BW, hx: at("hand1")[0], hy: at("hand1")[1], u: 0.112, box: [40, 36, 216, 222], draw: mac("hand1") },
+  { id: "macgrab", set: "Mac", name: "Mac grabbing hand", ink: BW, hx: at("move")[0], hy: at("move")[1], u: 0.112, box: [40, 48, 216, 222], draw: mac("move") },
+  { id: "text", set: "Windows", name: "Windows text cursor", ink: BW, hx: 3.5, hy: 9, u: 1, box: [-1, -1, 8, 19],
+    draw: solid("M0 0H3V0.5H4V0H7V1H4V17H7V18H4V17.5H3V18H0V17H3V1H0Z", "miter") },
+  { id: "mactext", set: "Mac", name: "Mac text cursor", ink: WB, hx: at("xterm")[0], hy: at("xterm")[1], u: 0.1, box: [78, 23, 178, 233], draw: mac("xterm") },
+  { id: "none", name: "None" },
+  { id: "own", name: "Your own" }
+];
+var inked = false;          /* true once a cursor colour was picked by hand */
+function cursorOf(id) { return CURSORS.find(function (c) { return c.id === id; }); }
+/* the tip lands on x, y; k is device pixels per menu pixel, size included */
+function drawCursor(c, id, x, y, k, fill, line) {
+  var d = cursorOf(id);
+  if (id === "own") {
+    if (!ownImg) { return; }
+    var f = 22 * k / Math.max(ownImg.width, ownImg.height);
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+    c.drawImage(ownImg, x, y, ownImg.width * f, ownImg.height * f);
+    return;
+  }
+  if (!d.draw) { return; }
+  k *= d.u;
+  c.save();
+  if (d.px) {          /* whole device pixels, or the grid shows seams */
+    k = Math.max(1, Math.round(k)); x = Math.round(x - d.hx * k) + d.hx * k; y = Math.round(y - d.hy * k) + d.hy * k;
+  }
+  c.translate(x, y); c.scale(k, k); c.translate(-d.hx, -d.hy); c.miterLimit = 10;
+  d.draw(c, fill, line); c.restore();
+}
+
+/* ---------- layout and drawing ---------- */
+var L = { w: MINW, h: 0, W: 0, H: 0 };
+var SIDE = '500 14.5px "gg sans", "Figtree Mock", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+function layout() {
+  var w = 0;
+  vx.save(); vx.setTransform(1, 0, 0, 1, 0, 0);
+  S.items.forEach(function (it) {
+    vx.font = look(fontOf(it)).css;
+    var n = vx.measureText(it.text).width;
+    if (it.icon) { n += 18; if (it.icon.n) { n += 18; } else { vx.font = SIDE; n += vx.measureText(it.icon.t).width; } }
+    w = Math.max(w, n);
+  });
+  vx.restore();
+  L.w = Math.max(MINW, Math.ceil(w) + 2 * (INSET + PADX));
+  L.h = S.items.length * ROW + 2 * INSET;
+  L.W = L.w + 2 * S.pad; L.H = L.h + 2 * S.pad;
+}
+function rowAt(x, y) {
+  if (x < 0 || x > L.w || y < 0 || y > L.h) { return -1; }
+  return Math.max(0, Math.min(S.items.length - 1, Math.floor((y - INSET) / ROW)));
+}
+function paint(c, k, at) {
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+  if (!S.clear) { c.fillStyle = S.back; c.fillRect(0, 0, c.canvas.width, c.canvas.height); }
+  c.setTransform(k, 0, 0, k, S.pad * k, S.pad * k);
+  c.fillStyle = S.menu; c.beginPath(); c.roundRect(0, 0, L.w, L.h, 8); c.fill();
+  var on = rowAt(at.x, at.y);
+  S.items.forEach(function (it, i) {
+    var y = INSET + i * ROW, hot = i === on, f = look(fontOf(it));
+    if (hot) { c.fillStyle = S.hl; c.beginPath(); c.roundRect(INSET, y, L.w - 2 * INSET, ROW, 4); c.fill(); }
+    c.fillStyle = hot && !S.keep ? S.hlText : it.color;
+    c.font = f.css; c.textAlign = "left"; c.textBaseline = "alphabetic";
+    c.fillText(it.text, INSET + PADX, y + (ROW + f.cap) / 2);
+    if (it.icon && it.icon.n) {
+      c.save(); c.translate(L.w - INSET - PADX - 18, y + (ROW - 18) / 2); c.scale(0.75, 0.75);
+      pathsOf(it.icon.n).forEach(function (p) { c.fill(p[0], p[1]); });
+      c.restore();
+    } else if (it.icon) {
+      c.font = SIDE; c.textAlign = "right"; c.fillText(it.icon.t, L.w - INSET - PADX, y + (ROW + 10.2) / 2);
+    }
+  });
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  drawCursor(c, S.cur, (S.pad + at.x) * k, (S.pad + at.y) * k, k * S.size * (at.press ? 0.86 : 1), S.fill, S.line);
+}
+
+/* ---------- motion: a length in ms and where the cursor is at t ---------- */
+function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+function clip() {
+  var x = S.x, y = S.y, v = S.speed;
+  if (S.motion === "slide") {
+    var sx = L.w + S.pad - 4, sy = L.h + S.pad - 4,   /* just inside, so the first frame has a cursor in it */
+        go = 750, wait = 250, hit = 160, hold = 1000;
+    return { ms: (go + wait + hit + hold) / v, at: function (t) {
+      t *= v;
+      var e = 1 - Math.pow(1 - Math.min(1, t / go), 3), bend = Math.sin(Math.PI * e) * 14;
+      return { x: sx + (x - sx) * e - bend, y: sy + (y - sy) * e + bend, press: t > go + wait && t <= go + wait + hit };
+    } };
+  }
+  if (S.motion === "list") {
+    var n = S.items.length, stay = 380, move = 240, back = n > 1 ? 500 : 0;
+    var spot = function (i) { return { x: x + Math.sin(i * 2.4) * 7, y: INSET + ROW * (i + 0.6) }; };
+    return { ms: (n * stay + (n - 1) * move + back) / v, at: function (t) {
+      t *= v;
+      var i = Math.min(n - 1, Math.floor(t / (stay + move))), r = t - i * (stay + move) - stay;
+      if (r <= 0) { return spot(i); }
+      var a = spot(i), b = spot((i + 1) % n), e = ease(Math.min(1, r / (i === n - 1 ? back || 1 : move)));
+      return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e };
+    } };
+  }
+  if (S.motion === "shake") {
+    return { ms: 480 / v, at: function (t) { var a = t * v / 480 * 2 * Math.PI; return { x: x + Math.sin(a * 3) * 5, y: y + Math.sin(a * 2) * 2.5 }; } };
+  }
+  if (S.motion === "own" && S.path) {
+    var p = S.path, end = p[p.length - 1].t;
+    return { ms: end / v, at: function (t) {
+      t *= v;
+      var lo = 0, hi = p.length - 1;
+      while (lo < hi) { var m = (lo + hi + 1) >> 1; if (p[m].t <= t) { lo = m; } else { hi = m - 1; } }
+      var a = p[lo], b = p[Math.min(p.length - 1, lo + 1)], e = b.t > a.t ? Math.min(1, (t - a.t) / (b.t - a.t)) : 0;
+      return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, press: a.press };
+    } };
+  }
+  return { ms: 0, at: function () { return { x: x, y: y }; } };
+}
+
+/* ---------- preview ---------- */
+var shown = 1, dirty = true, t0 = performance.now(), dragging = false, rec = null, play = null;
+function fit() {
+  layout();
+  var room = $("stage").clientWidth, tall = Math.max(260, Math.min(innerHeight * 0.6, 560));
+  shown = Math.min(2, room / L.W, tall / L.H);
+  var d = Math.min(3, window.devicePixelRatio || 1);
+  var w = Math.round(L.W * shown * d), h = Math.round(L.H * shown * d);
+  if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
+  view.style.width = w / d + "px"; view.style.height = h / d + "px";
+  view.classList.toggle("am-check", S.clear);
+  play = clip(); dirty = true;
+}
+function change() { if (!rec) { say(""); } fit(); }
+function restart() { t0 = performance.now(); fit(); }
+function tick(now) {
+  requestAnimationFrame(tick);
+  var at;
+  if (rec) { at = rec.now; }
+  else if (dragging || !play.ms) { at = { x: S.x, y: S.y }; }
+  else { at = play.at((now - t0) % play.ms); }
+  if (rec && rec.pts && now - rec.t0 > MAXMS) { finish(); return; }
+  if (!dirty && !rec && !dragging && !play.ms) { return; }
+  dirty = false;
+  paint(vx, view.width / L.W, at);
+}
+function spotOf(e) {
+  var r = view.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / r.width * L.W - S.pad, y: (e.clientY - r.top) / r.height * L.H - S.pad };
+}
+function place(x, y) {
+  S.x = Math.max(-S.pad, Math.min(L.w + S.pad, x)); S.y = Math.max(-S.pad, Math.min(L.h + S.pad, y));
+  play = clip(); dirty = true;
+}
+var say = function (m) { $("say").textContent = m || ""; };
+
+/* ---------- recording ---------- */
+var before = "slide";
+function arm() {
+  rec = { now: { x: -999, y: -999 }, pts: null, t0: 0, press: false };
+  view.classList.add("rec");
+  say(matchMedia("(hover: none)").matches ? "Drag across the menu. It stops when you let go." : "Move over the menu. It stops when you leave it.");
+}
+function note(p) {
+  var now = performance.now();
+  if (!rec.pts) { rec.pts = []; rec.t0 = now; say("Recording"); }
+  rec.now = { x: p.x, y: p.y, press: rec.press };
+  rec.pts.push({ t: now - rec.t0, x: p.x, y: p.y, press: rec.press });
+}
+function finish() {
+  var r = rec;
+  if (!r || !r.pts) { return; }
+  var last = r.pts[r.pts.length - 1], ms = Math.min(MAXMS, performance.now() - r.t0);
+  if (r.pts.length < 4 || ms < 300) { arm(); return; }       /* a brush past the edge, not a take */
+  r.pts.push({ t: ms, x: last.x, y: last.y, press: false });
+  S.path = r.pts; rec = null; view.classList.remove("rec");
+  $("again").hidden = false; say(""); restart();
+}
+function cancel() {
+  if (!rec) { return; }
+  rec = null; view.classList.remove("rec"); say("");
+  if (!S.path) { setMotion(before); } else { restart(); }
+}
+view.addEventListener("pointerdown", function (e) {
+  if (e.button > 0) { return; }
+  e.preventDefault(); view.focus({ preventScroll: true });
+  if (rec) {
+    rec.press = e.pointerType === "mouse";
+    if (e.pointerType !== "mouse") { view.setPointerCapture(e.pointerId); }
+    note(spotOf(e)); return;
+  }
+  view.setPointerCapture(e.pointerId); dragging = true; view.classList.add("drag");
+  var p = spotOf(e); place(p.x, p.y);
+});
+view.addEventListener("pointermove", function (e) {
+  if (rec) { if (e.pointerType === "mouse" || rec.pts) { note(spotOf(e)); } return; }
+  if (dragging) { var p = spotOf(e); place(p.x, p.y); }
+});
+function drop(e) {
+  if (rec) {
+    if (!rec.pts) { return; }
+    rec.press = false;
+    if (e.pointerType === "mouse") { note(spotOf(e)); } else { finish(); }
+    return;
+  }
+  if (dragging) { dragging = false; view.classList.remove("drag"); restart(); }
+}
+view.addEventListener("pointerup", drop);
+view.addEventListener("pointercancel", drop);
+view.addEventListener("pointerleave", function (e) { if (rec && rec.pts && e.pointerType === "mouse") { finish(); } });
+view.addEventListener("keydown", function (e) {
+  var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!d || rec) { return; }
+  e.preventDefault(); e.stopPropagation();
+  var n = e.shiftKey ? 10 : 2; place(S.x + d[0] * n, S.y + d[1] * n);
+});
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") { cancel(); } });
+
+/* ---------- controls ---------- */
+function press(id, v) { $(id).querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === String(v))); }); }
+function seg(id, fn) { $(id).addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) { fn(b.dataset.v); } }); }
+function setColour(id, v) { var el = $(id); el.value = v; el.dispatchEvent(new Event("change")); hex(id); }
+function hex(id) { var o = $(id + "X"); if (o) { o.textContent = $(id).value; } }
+function size() { var n = L.W * S.scale, h = L.H * S.scale; $("saveGif").title = $("savePng").title = n + " × " + h; }
+
+function setMotion(m) {
+  if (m === "own") {
+    if (S.motion !== "own") { before = S.motion; }
+    S.motion = "own"; press("motion", m); $("speedWrap").hidden = false; $("again").hidden = !S.path;
+    if (S.path) { restart(); } else { arm(); fit(); }
+    return;
+  }
+  S.motion = m; rec = null; view.classList.remove("rec"); say("");
+  press("motion", m); $("speedWrap").hidden = m === "still"; $("again").hidden = true;
+  restart();
+}
+seg("motion", setMotion);
+$("again").addEventListener("click", function () { arm(); });
+seg("scale", function (v) { S.scale = Number(v); press("scale", v); size(); });
+
+function setTheme(id) {
+  var t = THEMES[id]; press("theme", id);
+  S.menu = t.menu; S.hl = t.hl; S.keep = !t.hlText; S.hlText = t.hlText || "#ffffff";
+  S.items.forEach(function (it, i) { it.color = i ? t.rest : t.text; });
+  rows(); setColour("cMenu", S.menu); setColour("cHl", S.hl); setColour("cHlText", S.hlText);
+  $("keep").setAttribute("aria-pressed", String(S.keep));
+  change();
+}
+Object.keys(THEMES).forEach(function (id) {
+  var t = THEMES[id], b = document.createElement("button"), s = document.createElement("span");
+  b.type = "button"; b.dataset.v = id; b.style.backgroundColor = t.menu; s.style.backgroundColor = t.hl; s.style.color = t.hlText || t.text; s.textContent = t.name;
+  b.appendChild(s); $("theme").appendChild(b);
+});
+seg("theme", setTheme);
+/* the whole row opens its picker, not only the swatch */
+$("cols").addEventListener("click", function (e) {
+  var r = e.target.closest(".am-row");
+  if (!r || e.target.closest(".cp, button")) { return; }
+  setTimeout(function () { r.querySelector(".cp-swatch").click(); }, 0);
+});
+
+[["cMenu", "menu"], ["cHl", "hl"], ["cHlText", "hlText"], ["cBack", "back"], ["cFill", "fill"], ["cLine", "line"]].forEach(function (p) {
+  $(p[0]).addEventListener("input", function () {
+    S[p[1]] = $(p[0]).value; hex(p[0]);
+    if (p[1] !== "fill" && p[1] !== "line" && p[1] !== "back") { press("theme", ""); }
+    if (p[1] === "hlText") { S.keep = false; $("keep").setAttribute("aria-pressed", "false"); }
+    if (p[1] === "back") { S.clear = false; $("clear").setAttribute("aria-pressed", "false"); }
+    if (p[1] === "fill" || p[1] === "line") { inked = true; tiles(); }
+    change();
+  });
+});
+$("keep").addEventListener("click", function () { S.keep = !S.keep; $("keep").setAttribute("aria-pressed", String(S.keep)); change(); });
+$("clear").addEventListener("click", function () { S.clear = !S.clear; $("clear").setAttribute("aria-pressed", String(S.clear)); change(); });
+function slider(id, key, out) {
+  $(id).addEventListener("input", function () {
+    S[key] = Number($(id).value); $(id + "Out").textContent = out(S[key]);
+    if (key === "speed") { restart(); } else { change(); }
+    size();
+  });
+}
+var times = function (v) { return +v.toFixed(2) + "x"; };
+slider("speed", "speed", times); slider("size", "size", times); slider("pad", "pad", String);
+/* ---------- the rows ---------- */
+var GRIP = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>';
+function rows() {
+  var host = $("rows"); host.textContent = "";
+  S.items.forEach(function (it, i) {
+    var r = document.createElement("div"); r.className = "am-row";
+    r.innerHTML = '<button class="am-ib am-grip" type="button" aria-label="Move row ' + (i + 1) + ', arrow keys work too">' + GRIP + '</button>' +
+      '<input type="color" aria-label="Text colour">' +
+      '<input class="am-text" type="text" maxlength="60" autocomplete="off" spellcheck="false" aria-label="Row ' + (i + 1) + ' text">' +
+      '<button class="am-ib am-aa" type="button" aria-haspopup="dialog" title="Font" aria-label="Font for row ' + (i + 1) + '">Aa</button>' +
+      '<button class="am-ib am-ic" type="button" aria-haspopup="dialog" title="Icon" aria-label="Icon for row ' + (i + 1) + '"></button>' +
+      '<button class="am-ib" type="button" data-x aria-label="Remove">' + Tool.icon("close") + '</button>';
+    var col = r.querySelector('[type="color"]'), tx = r.querySelector(".am-text"), ic = r.querySelector(".am-ic"), aa = r.querySelector(".am-aa"), x = r.querySelector("[data-x]"), g = r.querySelector(".am-grip");
+    col.value = it.color; tx.value = it.text; face(it, aa, ic);
+    col.addEventListener("input", function () { it.color = col.value; press("theme", ""); change(); });
+    tx.addEventListener("input", function () { it.text = tx.value; change(); size(); });
+    aa.addEventListener("click", function () { openFonts(aa, it); });
+    ic.addEventListener("click", function () { openIcons(ic, it); });
+    tx.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(S.items.indexOf(it) + 1); } });
+    x.disabled = S.items.length < 2;
+    x.addEventListener("click", function () { shut(); S.items.splice(S.items.indexOf(it), 1); rows(); restart(); size(); });
+    g.addEventListener("keydown", function (e) {
+      var d = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0, a = S.items.indexOf(it);
+      if (!d || a + d < 0 || a + d >= S.items.length) { return; }
+      e.preventDefault(); e.stopPropagation(); swap(a, a + d); rows(); change();
+      host.children[a + d].querySelector(".am-grip").focus();
+    });
+    g.addEventListener("pointerdown", function (e) {
+      if (e.button > 0) { return; }
+      e.preventDefault(); g.setPointerCapture(e.pointerId); r.classList.add("lift");
+      var y0 = e.clientY, h = r.offsetHeight;
+      var mv = function (ev) {
+        var a = S.items.indexOf(it), dy = ev.clientY - y0;
+        var to = Math.max(0, Math.min(S.items.length - 1, a + Math.round(dy / h)));
+        if (to !== a) {
+          /* the neighbours move round the lifted row, which keeps its capture */
+          while (a !== to) {
+            var s = to > a ? 1 : -1;
+            if (s > 0) { host.insertBefore(r.nextElementSibling, r); } else { host.insertBefore(r.previousElementSibling, r.nextElementSibling); }
+            swap(a, a + s); a += s; y0 += s * h;
+          }
+          change();
+        }
+        r.style.transform = "translateY(" + (ev.clientY - y0) + "px)";
+      };
+      var up = function () {
+        g.removeEventListener("pointermove", mv); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up);
+        rows();
+      };
+      g.addEventListener("pointermove", mv); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
+    });
+    host.appendChild(r);
+  });
+  var b = document.createElement("button"); b.type = "button"; b.className = "am-add"; b.innerHTML = Tool.icon("plus") + "Add row";
+  b.disabled = S.items.length >= 20;
+  b.addEventListener("click", function () { add(S.items.length); });
+  host.appendChild(b);
+  if (window.rescanPickers) { window.rescanPickers(); }
+}
+function swap(a, b) { var t = S.items[a]; S.items[a] = S.items[b]; S.items[b] = t; }
+function add(i) {
+  if (S.items.length >= 20) { return; }
+  var up = S.items[Math.max(0, i - 1)];
+  S.items.splice(i, 0, { text: "", icon: null, color: up.color, font: up.font });
+  rows(); restart(); size(); $("rows").children[i].querySelector(".am-text").focus();
+}
+
+/* what a row's two buttons show: its font, and its icon */
+var SMILE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14c1 1.6 2.2 2.2 3.5 2.2s2.5-.6 3.5-2.2M9 9.5v.5M15 9.5v.5"/></svg>';
+function face(it, aa, ic) {
+  aa.style.fontFamily = domFamily(fontOf(it));
+  if (!it.icon) { ic.innerHTML = SMILE; } else if (it.icon.n) { ic.innerHTML = iconSvg(it.icon.n); } else { ic.textContent = it.icon.t; }
+}
+function faces() {
+  Array.from($("rows").querySelectorAll(".am-row")).forEach(function (r, i) { face(S.items[i], r.querySelector(".am-aa"), r.querySelector(".am-ic")); });
+  $("fontName").textContent = S.font.family; $("fontName").style.fontFamily = domFamily(S.font);
+}
+
+/* ---------- the panel: one at a time, fonts or icons ---------- */
+var pop = $("pop"), anchor = null;
+function shut(back) {
+  if (!anchor) { return; }
+  anchor.classList.remove("open"); if (back) { anchor.focus(); }
+  anchor = null; pop.hidden = true; pop.textContent = "";
+}
+function open(btn, label) {
+  var same = anchor === btn; shut();
+  if (same) { return false; }
+  anchor = btn; btn.classList.add("open"); pop.hidden = false; pop.setAttribute("aria-label", label); sit();
+  return true;
+}
+function sit() {
+  if (!anchor) { return; }
+  if (!anchor.isConnected) { shut(); return; }
+  var a = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, vv = window.visualViewport;
+  var below = a.bottom + 8, top = below + h <= innerHeight - 8 ? below : Math.max(8, Math.min(a.top - h - 8, innerHeight - h - 8));
+  if (top < 8) { top = 8; }
+  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, a.right - w)) + "px"; pop.style.top = top + "px";
+  /* a phone's keyboard covers the foot of the page, so the sheet sits on it */
+  pop.style.setProperty("--kb", vv ? Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + "px" : "0px");
+}
+addEventListener("scroll", sit, { passive: true }); addEventListener("resize", sit);
+if (window.visualViewport) { visualViewport.addEventListener("resize", sit); }
+document.addEventListener("pointerdown", function (e) { if (anchor && !pop.contains(e.target) && !anchor.contains(e.target)) { shut(); } }, true);
+document.addEventListener("keydown", function (e) { if (e.key === "Escape" && anchor) { e.stopPropagation(); shut(true); } }, true);
+var mouse = function () { return matchMedia("(hover: hover)").matches; };
+
+var chip = "wild";
+function openFonts(btn, it) {          /* it is the row, or null for every row */
+  if (!open(btn, it ? "Font for this row" : "Font for every row")) { return; }
+  pop.innerHTML = '<input type="text" placeholder="Search fonts" aria-label="Search fonts" autocomplete="off" spellcheck="false"><div class="am-chips" role="group" aria-label="Kind"></div><div role="listbox" tabindex="0" aria-label="Fonts"></div>';
+  var find = pop.children[0], chips = pop.children[1], host = pop.children[2];
+  var sample = (it ? it.text : S.items[0].text) || "Torture Indefinitely", now = function () { return it ? fontOf(it) : S.font; };
+  CHIPS.forEach(function (c) { var b = document.createElement("button"); b.type = "button"; b.dataset.v = c[0]; b.textContent = c[1]; chips.appendChild(b); });
+  var list = new VList(host, { rowHeight: 50, make: function (f) {
+    var el = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span");
+    el.className = "am-fr"; b.textContent = sample; s.textContent = f.family; el.append(b, s);
+    if (f.gg) { b.style.fontFamily = domFamily(f); el.classList.add("in"); return el; }
+    el.font = f;
+    return el;
+  }, seen: function (el, on) {
+    var f = el.font; el.inview = on;
+    if (!f || !on || el.classList.contains("in")) { return; }
+    f.w = f.w || defaultWeight(f);
+    loadFace(f, f.w, false, true, function () { return el.inview && el.isConnected; }).then(function () {
+      el.firstChild.style.fontFamily = domFamily(f); el.classList.add("in");
+    }, function () {});
+  } });
+  function fill() {
+    var t = find.value.trim().toLowerCase(), l;
+    if (t) { l = filter("all", t); if ("discord gg sans".includes(t)) { l = [GG].concat(l); } }
+    else if (chip === "wild") { l = [GG].concat(WILD.map(fontById).filter(Boolean)); }
+    else { l = [GG].concat(filter(chip, "")); }
+    chips.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(!t && b.dataset.v === chip)); });
+    host.scrollTop = 0; list.active = l.indexOf(now()); list.set(l); if (list.active > 0) { list.setActive(list.active, true); }
+  }
+  function choose(i) {
+    var f = list.items[i]; if (!f) { return; }
+    list.setActive(i, true);
+    ready(f).then(function () {
+      if (list.items[list.active] !== f && anchor === btn) { return; }          /* another was picked while this one loaded */
+      if (it) { it.font = f === S.font ? null : f; } else { S.font = f; S.items.forEach(function (x) { x.font = null; }); }
+      looks.delete(f.id); faces(); change(); size();
+    }, function () { say(f.family + " did not load."); });
+  }
+  chips.addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) { chip = b.dataset.v; find.value = ""; fill(); } });
+  find.addEventListener("input", fill);
+  host.addEventListener("click", function (e) { var r = e.target.closest(".am-fr"); if (r) { choose(Number(r.dataset.i)); } });
+  pop.onkeydown = function (e) {
+    var d = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (d && list.items.length) { e.preventDefault(); choose(Math.max(0, Math.min(list.items.length - 1, list.active + d))); }
+    if (e.key === "Enter") { e.preventDefault(); shut(true); }
+  };
+  fill(); loadCatalogue().then(function () { if (anchor === btn) { fill(); } }, function () {});
+  if (mouse()) { find.focus(); }
+}
+
+function openIcons(btn, it) {
+  if (!open(btn, "Icon")) { return; }
+  pop.innerHTML = '<input type="text" placeholder="Search icons" aria-label="Search icons" autocomplete="off" spellcheck="false"><div class="am-icons"></div>' +
+    '<div class="am-foot"><input type="text" maxlength="16" placeholder="Or type an emoji or text" aria-label="Emoji or text" autocomplete="off"><button type="button">None</button></div>';
+  var find = pop.children[0], grid = pop.children[1], own = pop.children[2].children[0], none = pop.children[2].children[1];
+  if (it.icon && it.icon.t) { own.value = it.icon.t; }
+  var set = function (v) { it.icon = v; faces(); change(); size(); mark(); };
+  function mark() { grid.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(!!(it.icon && it.icon.n === b.dataset.n))); }); }
+  function fill() {
+    var t = find.value.trim().toLowerCase().replace(/\s+/g, "");
+    grid.innerHTML = Object.keys(ICONS).filter(function (n) { return (n + (ALSO[n] || "")).toLowerCase().includes(t); }).map(function (n) {
+      var name = n.replace(/([a-z])([A-Z0-9])/g, "$1 $2");
+      return '<button type="button" data-n="' + n + '" title="' + name + '" aria-label="' + name + '">' + iconSvg(n) + "</button>";
+    }).join("");
+    mark();
+  }
+  grid.addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) { own.value = ""; set({ n: b.dataset.n }); } });
+  own.addEventListener("input", function () { set(own.value ? { t: own.value } : null); });
+  none.addEventListener("click", function () { own.value = ""; set(null); shut(true); });
+  find.addEventListener("input", function () { if (ICONS) { fill(); } });
+  pop.onkeydown = function (e) { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); shut(true); } };
+  loadIcons().then(function () { if (anchor === btn) { fill(); } }, function () { say("The icons did not load."); });
+  if (mouse()) { find.focus(); }
+}
+/* what people call them, where Discord's name is something else */
+var ALSO = { Deny: "ban block", Hammer: "ban", DoorExit: "leave kick", ArrowAngleLeftUp: "reply", ArrowAngleRightUp: "forward", Trash: "delete bin", Pencil: "edit", Id: "copy id", XSmall: "close", XLarge: "close",
+  MicrophoneSlash: "mute", HeadphonesSlash: "deafen", BellSlash: "mute", Clock: "timeout", Timer: "timeout", NitroWheel: "nitro", BoostGem: "boost", Flag: "report", EyeSlash: "hide ignore", UserCircle: "profile", Skull: "kill dead", Friends: "add friend", MagnifyingGlass: "search" };
+$("font").addEventListener("click", function () { openFonts($("font"), null); });
+
+/* ---------- the cursor tiles ---------- */
+function tiles() {
+  var host = $("curs");
+  if (!host.children.length) {
+    CURSORS.forEach(function (c) {
+      var b = document.createElement("button"); b.type = "button"; b.dataset.v = c.id; b.setAttribute("aria-label", c.name); b.title = c.name;
+      if (c.draw) { var k = document.createElement("canvas"); k.width = k.height = 132; b.appendChild(k); }
+      b.appendChild(document.createElement("span")).textContent = c.set || c.name;
+      host.appendChild(b);
+    });
+  }
+  CURSORS.forEach(function (c, i) {
+    var b = host.children[i], k = b.querySelector("canvas");
+    b.setAttribute("aria-pressed", String(c.id === S.cur));
+    if (!k) { return; }
+    var x = k.getContext("2d"), B = c.box, w = B[2] - B[0], h = B[3] - B[1], q = c.px ? 5 : 112 / Math.max(w, h);
+    x.clearRect(0, 0, 132, 132);
+    drawCursor(x, c.id, (132 - w * q) / 2 + (c.hx - B[0]) * q, (132 - h * q) / 2 + (c.hy - B[1]) * q, q / c.u, inked ? S.fill : c.ink[0], inked ? S.line : c.ink[1]);
+  });
+}
+$("curs").addEventListener("click", function (e) {
+  var b = e.target.closest("button"); if (!b) { return; }
+  if (b.dataset.v === "own" && (!ownImg || S.cur === "own")) { $("file").click(); return; }
+  S.cur = b.dataset.v; inked = false; ink(); tiles(); change();
+});
+function ink() {          /* a Mac arrow is black on white, the rest white on black */
+  var c = cursorOf(S.cur);
+  if (inked || !c.ink) { return; }
+  S.fill = c.ink[0]; S.line = c.ink[1]; setColour("cFill", S.fill); setColour("cLine", S.line);
+}
+$("file").addEventListener("change", function () {
+  var f = $("file").files[0]; $("file").value = "";
+  if (!f) { return; }
+  var im = new Image(), u = URL.createObjectURL(f);
+  im.onload = function () {
+    /* kept at 512 at most: a cursor is small, and a GIF redraws it every frame */
+    var iw = im.naturalWidth || 256, ih = im.naturalHeight || 256, k = Math.min(1, 512 / Math.max(iw, ih));
+    var c = document.createElement("canvas"); c.width = Math.max(1, Math.round(iw * k)); c.height = Math.max(1, Math.round(ih * k));
+    c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+    ownImg = c; URL.revokeObjectURL(u); S.cur = "own"; say(""); tiles(); change();
+  };
+  im.onerror = function () { URL.revokeObjectURL(u); say("That file is not a picture this browser can open."); };
+  im.src = u;
+});
+
+/* ---------- saving ---------- */
+function sheet() { layout(); var c = document.createElement("canvas"); c.width = L.W * S.scale; c.height = L.H * S.scale; return c; }
+function fileName(ext) { var i = rowAt(S.x, S.y), t = (S.items[i < 0 ? 0 : i].text || "menu").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); return (t || "menu") + "." + ext; }
+function pngBlob() {
+  var c = sheet(); paint(c.getContext("2d"), S.scale, { x: S.x, y: S.y });
+  return new Promise(function (ok, no) { c.toBlob(function (b) { if (b) { ok(b); } else { no(new Error("no png")); } }, "image/png"); });
+}
+$("savePng").addEventListener("click", function () {
+  pngBlob().then(function (b) { return OSFS.saveFile(b, fileName("png"), "/Pictures"); }).catch(function () { say("The PNG could not be made."); });
+});
+$("copyPng").addEventListener("click", function () {
+  var b = $("copyPng"), done = function (t) { b.textContent = t; setTimeout(function () { b.textContent = "Copy PNG"; }, 1400); };
+  /* Safari wants the promise itself, inside the click */
+  try { navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob() })]).then(function () { done("Copied"); }, function () { done("Not allowed"); }); }
+  catch (e) { done("Not allowed"); }
+});
+
+/* A menu has few colours, so the palette is the exact ones when they fit. When
+   they do not (an emoji, a photo for a cursor) the flat colours are still kept
+   exact and the rest is quantised round them. */
+var rgb = function (h) { var n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; };
+function makeGif(progress) {
+  var G = window.gifenc, c = sheet(), x = c.getContext("2d", { willReadFrequently: true }), w = c.width, h = c.height;
+  var run = clip(), n = Math.max(1, Math.round(run.ms / STEP)), frames = [], clear = S.clear;
+  for (var i = 0; i < n; i++) {
+    var a = run.at(i * STEP), key = [a.x.toFixed(1), a.y.toFixed(1), !!a.press].join(), last = frames[frames.length - 1];
+    if (last && last.key === key) { last.ms += STEP; } else { frames.push({ key: key, at: a, ms: STEP }); }
+  }
+  var matte = [26, 26, 30];
+  function read(f) {          /* one int per pixel, -1 where it is see-through */
+    paint(x, S.scale, f.at);
+    var d = x.getImageData(0, 0, w, h).data, o = new Int32Array(w * h);
+    for (var p = 0, q = 0; p < o.length; p++, q += 4) {
+      var al = d[q + 3];
+      if (al === 255) { o[p] = d[q] << 16 | d[q + 1] << 8 | d[q + 2]; }
+      else if (al < 128) { o[p] = -1; }
+      else { var m = al / 255, u = 1 - m; o[p] = Math.round(d[q] * m + matte[0] * u) << 16 | Math.round(d[q + 1] * m + matte[1] * u) << 8 | Math.round(d[q + 2] * m + matte[2] * u); }
+    }
+    return o;
+  }
+  var count = new Map(), take = Math.min(frames.length, 14), room = clear ? 255 : 256;
+  for (var s = 0; s < take; s++) {
+    var o = read(frames[Math.floor(s * frames.length / take)]);
+    for (var p = 0; p < o.length; p++) { if (o[p] >= 0) { count.set(o[p], (count.get(o[p]) || 0) + 1); } }
+  }
+  var pal;
+  if (count.size <= room) { pal = Array.from(count.keys(), function (k) { return [k >> 16, k >> 8 & 255, k & 255]; }); }
+  else {
+    var flat = [S.menu, S.hl].concat(clear ? [] : [S.back], S.keep ? [] : [S.hlText], S.cur === "none" || S.cur === "own" ? [] : [S.fill, S.line], S.items.map(function (it) { return it.color; }));
+    flat = Array.from(new Set(flat)).map(rgb);
+    var px = [];
+    count.forEach(function (v, k) { for (var r = Math.min(40, Math.ceil(Math.sqrt(v))); r > 0; r--) { px.push(k >> 16, k >> 8 & 255, k & 255, 255); } });
+    pal = flat.concat(G.quantize(new Uint8Array(px), room - flat.length, { format: "rgb565" }).map(function (q) { return q.slice(0, 3); }));
+  }
+  while (pal.length < 2) { pal.push([0, 0, 0]); }
+  var hole = pal.length, near = new Map();
+  if (clear) { pal.push(matte); }
+  function index(k) {
+    var v = near.get(k);
+    if (v !== undefined) { return v; }
+    var r = k >> 16, g = k >> 8 & 255, b = k & 255, best = 0, bd = Infinity;
+    for (var i = 0; i < hole; i++) { var q = pal[i], d = (q[0] - r) * (q[0] - r) + (q[1] - g) * (q[1] - g) + (q[2] - b) * (q[2] - b); if (d < bd) { bd = d; best = i; if (!d) { break; } } }
+    near.set(k, best); return best;
+  }
+  var enc = G.GIFEncoder(), f = 0;
+  return new Promise(function (ok, no) {
+    (function some() {
+      try {
+        var until = performance.now() + 30;
+        do {
+          var fr = frames[f], o = read(fr), out = new Uint8Array(o.length);
+          for (var p = 0; p < o.length; p++) { out[p] = o[p] < 0 ? hole : index(o[p]); }
+          enc.writeFrame(out, w, h, { palette: f ? undefined : pal, delay: fr.ms, repeat: 0, transparent: clear, transparentIndex: clear ? hole : 0, dispose: clear ? 2 : 1 });
+          f++;
+        } while (f < frames.length && performance.now() < until);
+      } catch (e) { no(e); return; }
+      if (f < frames.length) { progress(f / frames.length); setTimeout(some, 0); return; }
+      enc.finish(); ok(new Blob([enc.bytes()], { type: "image/gif" }));
+    })();
+  });
+}
+$("saveGif").addEventListener("click", function () {
+  var b = $("saveGif");
+  if (rec) { cancel(); }
+  b.disabled = true; b.style.minWidth = b.offsetWidth + "px"; b.style.justifyContent = "center";
+  var ctl = document.querySelector(".am");
+  ctl.inert = true;                  /* every frame reads the same settings */
+  makeGif(function (p) { b.textContent = Math.round(p * 100) + "%"; }).then(function (g) {
+    say(L.W * S.scale + " × " + L.H * S.scale + ", " + (g.size < 1048576 ? Math.ceil(g.size / 1024) + " KB" : (g.size / 1048576).toFixed(1) + " MB"));
+    return OSFS.saveFile(g, fileName("gif"), "/Pictures");
+  }).catch(function () { say("The GIF could not be made."); }).then(function () { ctl.inert = false; b.disabled = false; b.textContent = "Save GIF"; });
+});
+
+/* ---------- share links ----------
+   The whole menu is in the address, after the #: JSON, deflated, base64url.
+   Nothing is stored anywhere. It is kept under 1,900 characters because a
+   Discord message stops at 2,000. Reading one trusts nothing: every value is
+   checked against what the controls here could have made. */
+var FITS = 1900;
+function pack(o) {
+  var b = deflateSync(strToU8(JSON.stringify(o)), { level: 9 }), s = "";
+  for (var i = 0; i < b.length; i++) { s += String.fromCharCode(b[i]); }
+  return "1" + btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function unpack(h) {
+  if (h[0] !== "1" || h.length > 12000 || /[^\w-]/.test(h)) { throw new Error("not a template"); }
+  var s = atob(h.slice(1).replace(/-/g, "+").replace(/_/g, "/")), b = new Uint8Array(s.length);
+  for (var i = 0; i < s.length; i++) { b[i] = s.charCodeAt(i); }
+  /* a fixed buffer, so a small link cannot unpack into a huge one */
+  return JSON.parse(strFromU8(inflateSync(b, { out: new Uint8Array(65536) })).replace(/\0+$/, ""));
+}
+/* a recording has a point per mouse event; only the ones that bend it are kept */
+function thin(p, slack) {
+  var keep = new Set([0, p.length - 1]), jobs = [[0, p.length - 1]];
+  for (var i = 1; i < p.length; i++) { if (!!p[i].press !== !!p[i - 1].press) { keep.add(i); keep.add(i - 1); } }
+  while (jobs.length) {
+    var j = jobs.pop(), a = p[j[0]], b = p[j[1]], far = slack, at = -1;
+    for (var n = j[0] + 1; n < j[1]; n++) {
+      var e = b.t > a.t ? (p[n].t - a.t) / (b.t - a.t) : 0, d = Math.hypot(a.x + (b.x - a.x) * e - p[n].x, a.y + (b.y - a.y) * e - p[n].y);
+      if (d > far) { far = d; at = n; }
+    }
+    if (at > 0) { keep.add(at); jobs.push([j[0], at], [at, j[1]]); }
+  }
+  var t = 0, x = 0, y = 0, out = [];
+  Array.from(keep).sort(function (m, n) { return m - n; }).forEach(function (n) {
+    var q = p[n], T = Math.round(q.t / 10), X = Math.round(q.x), Y = Math.round(q.y);
+    out.push(T - t, X - x, Y - y, q.press ? 1 : 0); t = T; x = X; y = Y;
+  });
+  return out;
+}
+function template(slack, img) {
+  var o = { r: S.items.map(function (it) {
+      var r = [it.text, it.color, it.font ? it.font.id : 0, it.icon ? (it.icon.n ? "i" + it.icon.n : "t" + it.icon.t) : 0];
+      while (r[r.length - 1] === 0) { r.pop(); }
+      return r;
+    }), c: [S.menu, S.hl, S.hlText, S.keep ? 1 : 0, S.back, S.clear ? 1 : 0, S.fill, S.line],
+    k: S.cur, z: S.size, p: [Math.round(S.x), Math.round(S.y)], d: S.pad, m: S.motion, v: S.speed };
+  if (S.font !== GG) { o.f = S.font.id; }
+  if (S.motion === "own") { if (S.path) { o.t = thin(S.path, slack); } else { o.m = "slide"; } }
+  if (S.cur === "own") { if (img) { o.i = img; } else { o.k = "hand"; } }
+  return o;
+}
+function small(px) {
+  var k = px / Math.max(ownImg.width, ownImg.height), c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(ownImg.width * k)); c.height = Math.max(1, Math.round(ownImg.height * k));
+  var x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(ownImg, 0, 0, c.width, c.height);
+  return c.toDataURL("image/webp", 0.7);          /* a PNG where WebP cannot be written */
+}
+function link() {
+  var base = location.origin + location.pathname + "#", own = S.cur === "own" && ownImg, u = "";
+  var slacks = [1, 2, 4, 8], sizes = own ? [64, 48, 36, 28, 20, 0] : [0];
+  for (var a = 0; a < sizes.length; a++) {
+    var img = sizes[a] ? small(sizes[a]) : null;
+    for (var s = 0; s < slacks.length; s++) { u = base + pack(template(slacks[s], img)); if (u.length <= FITS) { return { url: u, lost: own && !img }; } }
+  }
+  return { url: u, lost: own };
+}
+$("share").addEventListener("click", function () {
+  var b = $("share"), l = link();
+  navigator.clipboard.writeText(l.url).then(function () {
+    b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy share link"; }, 1400);
+    say(l.lost ? "Your own cursor is too big for a link, so it has a hand instead." : "");
+  }, function () { history.replaceState(null, "", l.url); say("Copying is not allowed here. The link is in the address bar."); });
+});
+
+var HEX = /^#[0-9a-f]{6}$/i;
+var num = function (n, lo, hi, or) { return typeof n === "number" && isFinite(n) ? Math.max(lo, Math.min(hi, n)) : or; };
+function openLink() {
+  var o, h = location.hash.slice(1);
+  if (!h) { return Promise.resolve(); }
+  try {
+    o = unpack(h);
+    if (!Array.isArray(o.r) || !o.r.length || !Array.isArray(o.c) || ![0, 1, 2, 4, 6, 7].every(function (i) { return HEX.test(o.c[i]); })) { throw new Error("not a template"); }
+  } catch (e) { if (h[0] === "1" && h.length > 40) { say("That share link is broken or cut short."); } return Promise.resolve(); }
+  var list = o.r.slice(0, 20).filter(Array.isArray), ids = [o.f].concat(list.map(function (r) { return r[2]; })).filter(function (f) { return typeof f === "string" && f !== "discord"; });
+  var wants = [ids.length ? loadCatalogue().catch(function () {}) : null, list.some(function (r) { return typeof r[3] === "string" && r[3][0] === "i"; }) ? loadIcons().catch(function () {}) : null];
+  if (o.k === "own" && typeof o.i === "string" && /^data:image\/(webp|png);base64,[\w+\/=]+$/.test(o.i)) {
+    wants.push(new Promise(function (ok) {
+      var im = new Image(); im.onerror = function () { ok(); };
+      im.onload = function () { var c = document.createElement("canvas"); c.width = Math.min(512, im.naturalWidth || 1); c.height = Math.min(512, im.naturalHeight || 1); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); ok(c); };
+      im.src = o.i;
+    }));
+  }
+  var got = new Map();
+  return Promise.all(wants).then(function (w) {
+    return Promise.all(Array.from(new Set(ids)).map(function (id) {
+      var f = fontById(id); return f ? ready(f).then(function () { got.set(id, f); }, function () {}) : null;
+    })).then(function () { return w[2]; });
+  }).then(function (img) {
+    shut();
+    S.font = got.get(o.f) || GG;
+    S.items = list.map(function (r) {
+      var t = typeof r[3] === "string" ? r[3] : "", n = t.slice(1), icon = null;
+      if (t[0] === "i" && ICONS && Object.prototype.hasOwnProperty.call(ICONS, n)) { icon = { n: n }; } else if (t[0] === "t" && n) { icon = { t: n.slice(0, 16) }; }
+      return { text: String(r[0] == null ? "" : r[0]).slice(0, 60), color: HEX.test(r[1]) ? r[1] : "#e3e3e6", font: r[2] === "discord" ? GG : got.get(r[2]) || null, icon: icon };
+    });
+    S.menu = o.c[0]; S.hl = o.c[1]; S.hlText = o.c[2]; S.keep = !!o.c[3]; S.back = o.c[4]; S.clear = !!o.c[5]; S.fill = o.c[6]; S.line = o.c[7];
+    if (img) { ownImg = img; }
+    S.cur = cursorOf(o.k) && (o.k !== "own" || img) ? o.k : "hand";
+    var k = cursorOf(S.cur).ink; inked = !k || k[0] !== S.fill || k[1] !== S.line;
+    S.size = num(o.z, 0.5, 5, 1); S.pad = Math.round(num(o.d, 0, 120, 12)); S.speed = num(o.v, 0.25, 3, 1);
+    S.path = null;
+    if (o.m === "own" && Array.isArray(o.t) && o.t.length >= 8 && o.t.length <= 8000) {
+      var t = 0, x = 0, y = 0, p = [];
+      for (var i = 0; i + 3 < o.t.length; i += 4) {
+        t += num(o.t[i], 0, 2000, 0); x += num(o.t[i + 1], -5000, 5000, 0); y += num(o.t[i + 2], -5000, 5000, 0);
+        if (t * 10 > MAXMS + 100) { break; }
+        p.push({ t: t * 10, x: x, y: y, press: !!o.t[i + 3] });
+      }
+      if (p.length > 1 && p[p.length - 1].t >= 100) { S.path = p; }
+    }
+    looks.clear(); layout();
+    var at = Array.isArray(o.p) ? o.p : [];
+    place(num(at[0], -5000, 5000, 138), num(at[1], -5000, 5000, 102));
+    press("theme", ""); rows(); faces(); tiles();
+    [["cMenu", "menu"], ["cHl", "hl"], ["cHlText", "hlText"], ["cBack", "back"], ["cFill", "fill"], ["cLine", "line"]].forEach(function (p) { setColour(p[0], S[p[1]]); });
+    $("keep").setAttribute("aria-pressed", String(S.keep)); $("clear").setAttribute("aria-pressed", String(S.clear));
+    [["size", times], ["pad", String], ["speed", times]].forEach(function (p) { $(p[0]).value = S[p[0]]; $(p[0] + "Out").textContent = p[1](S[p[0]]); });
+    setMotion(["slide", "list", "shake", "still"].includes(o.m) || (o.m === "own" && S.path) ? o.m : "slide");
+    size();
+  });
+}
+addEventListener("hashchange", openLink);
+
+/* ---------- start ---------- */
+setColour("cBack", S.back); setColour("cFill", S.fill); setColour("cLine", S.line);
+tiles(); S.items = WORDS.map(function (w) { return { text: w, icon: null, color: "", font: null }; });
+setTheme("dark"); faces(); size();
+new ResizeObserver(fit).observe($("stage"));
+requestAnimationFrame(tick);
+var up = ready(GG).then(change, change);
+/* a shared menu should not open on somebody else's: hold the picture back until it is ready */
+if (location.hash.length > 1) {
+  var lift = function () { view.style.visibility = ""; };
+  view.style.visibility = "hidden"; setTimeout(lift, 4000);
+  up.then(openLink).then(lift, function () { lift(); say("That share link did not open."); });
+}
+})();
+</script>

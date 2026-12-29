@@ -1,0 +1,211 @@
+<!--
+title: Code Formatter · sayer
+desc: Tidy JavaScript, TypeScript, JSON, CSS, SCSS, HTML, Vue, Markdown, YAML and GraphQL to one consistent style.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Code Formatter</h1>
+        <p>Paste code or open a file. The formatted copy updates as you type.</p>
+        <p>Engine: <a href="https://github.com/prettier/prettier" target="_blank" rel="noopener">Prettier</a> by James Long and contributors, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .cf-opts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .cf-opts select.t-field { width: auto; }
+      .cf-opts .btn[aria-pressed="true"] { color: #000; background-color: #f5f5f7; }
+      .cf-panes { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+      .cf-panes textarea { min-height: 360px; tab-size: 2; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+      .cf-status { font-size: 13px; margin: 12px 0 0; }
+      /* textarea.t-field sets font: inherit, which outranks .t-mono */
+      textarea.t-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px;
+                        font-variant-ligatures: none; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label">Options</label>
+        <div class="cf-opts" role="toolbar" aria-label="Options">
+          <select class="t-field" id="lang" aria-label="Language">
+            <option value="babel">JavaScript</option>
+            <option value="typescript">TypeScript</option>
+            <option value="json">JSON</option>
+            <option value="css">CSS</option>
+            <option value="scss">SCSS</option>
+            <option value="less">Less</option>
+            <option value="html">HTML</option>
+            <option value="vue">Vue</option>
+            <option value="markdown">Markdown</option>
+            <option value="yaml">YAML</option>
+            <option value="graphql">GraphQL</option>
+          </select>
+          <select class="t-field" id="width" aria-label="Line width">
+            <option value="60">60 wide</option><option value="80" selected>80 wide</option>
+            <option value="100">100 wide</option><option value="120">120 wide</option>
+          </select>
+          <select class="t-field" id="indent" aria-label="Indent">
+            <option value="2" selected>2 spaces</option><option value="4">4 spaces</option><option value="tab">Tabs</option>
+          </select>
+          <button class="btn" type="button" data-opt="semi" aria-pressed="true">Semicolons</button>
+          <button class="btn" type="button" data-opt="single" aria-pressed="false">Single quotes</button>
+          <button class="btn" type="button" data-opt="trailing" aria-pressed="true">Trailing commas</button>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="cf-panes">
+          <div>
+            <label class="t-label" for="src">Code</label>
+            <textarea class="t-field t-mono" id="src" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+            <input type="file" id="file" hidden />
+            <div class="t-row" style="gap:8px; margin-top:12px">
+              <button class="btn" id="open" type="button">Open a file</button>
+            </div>
+          </div>
+          <div>
+            <label class="t-label" for="out">Formatted</label>
+            <textarea class="t-field t-mono" id="out" readonly spellcheck="false"></textarea>
+            <div class="t-row" style="gap:8px; margin-top:12px">
+              <button class="btn btn-primary" id="copy" type="button">Copy</button>
+              <button class="btn" id="use" type="button">Replace the code</button>
+              <button class="btn" id="save" type="button">Download</button>
+            </div>
+          </div>
+        </div>
+        <p class="cf-status" id="status"></p>
+      </div>
+    </div>
+
+<script type="module">
+import * as prettier from "/assets/js/vendor/prettier/standalone.mjs";
+
+const $ = (id) => document.getElementById(id);
+const src = $("src"), out = $("out"), status = $("status"), lang = $("lang");
+
+/* which plugins each parser needs: HTML and Vue embed scripts and styles, and
+   Markdown embeds code blocks, so they pull in the others */
+const NEEDS = {
+  babel: ["babel", "estree"], json: ["babel", "estree"], typescript: ["typescript", "estree"],
+  css: ["postcss"], scss: ["postcss"], less: ["postcss"],
+  html: ["html", "babel", "estree", "postcss"], vue: ["html", "babel", "estree", "postcss", "typescript"],
+  markdown: ["markdown", "babel", "estree", "postcss", "yaml"], yaml: ["yaml"], graphql: ["graphql"]
+};
+const EXT = {
+  js: "babel", mjs: "babel", cjs: "babel", jsx: "babel", ts: "typescript", tsx: "typescript", mts: "typescript",
+  json: "json", css: "css", scss: "scss", less: "less", html: "html", htm: "html", vue: "vue",
+  md: "markdown", markdown: "markdown", yml: "yaml", yaml: "yaml", graphql: "graphql", gql: "graphql"
+};
+const SAMPLE = {
+  babel: `const greet=(name,{loud=false}={})=>{const msg=\`Hello, \${name}\`
+return loud?msg.toUpperCase()+"!":msg}
+export default function list(items){return items.filter(x=>x!=null).map((x,i)=>({id:i,label:greet(x),done:false}))}`,
+  typescript: `interface Point{x:number;y:number}
+export function dist(a:Point,b:Point):number{return Math.hypot(a.x-b.x,a.y-b.y)}
+const pts:Array<Point>=[{x:0,y:0},{x:3,y:4}]`,
+  json: `{"name":"sayer","tools":["formatter","optimiser"],"settings":{"width":80,"tabs":false}}`,
+  css: `.card{display:flex;gap:12px;padding:16px 20px}.card>h2{margin:0;font:600 17px/1.3 system-ui}@media (max-width:600px){.card{flex-direction:column}}`,
+  scss: `$gap:12px;.card{display:flex;gap:$gap;&:hover{opacity:.9}h2{margin:0}}`,
+  less: `@gap:12px;.card{display:flex;gap:@gap;&:hover{opacity:.9}h2{margin:0}}`,
+  html: `<!doctype html><html><head><title>Page</title><style>body{margin:0;background:#000}</style></head><body><main><h1>Hello</h1><p>One <b>short</b> paragraph.</p><ul><li>One</li><li>Two</li></ul></main><script>document.querySelector("h1").onclick=()=>alert("hi")<\/script></body></html>`,
+  vue: `<template><button @click="count++">Clicked {{ count }} times</button></template>
+<script setup>import {ref} from "vue";const count=ref(0)<\/script>
+<style scoped>button{padding:8px 14px}</style>`,
+  markdown: `# Title
+Some *text*   with    spacing.
+* one
+* two
++ three
+
+\`\`\`js
+const a={b:1,c:2}
+\`\`\``,
+  yaml: `name:   build
+on: [push,   pull_request]
+jobs:
+    test:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4`,
+  graphql: `query User($id:ID!){user(id:$id){name,email,posts(first:5){edges{node{title}}}}}`
+};
+
+const loaded = {};
+function plugin(name) {
+  return loaded[name] || (loaded[name] = import(`/assets/js/vendor/prettier/plugins/${name}.mjs`).then((m) => m.default || m));
+}
+
+const opt = (k) => document.querySelector(`[data-opt="${k}"]`).getAttribute("aria-pressed") === "true";
+let gen = 0, name = "";
+
+async function run() {
+  const my = ++gen, parser = lang.value, indent = $("indent").value;
+  try {
+    const plugins = await Promise.all(NEEDS[parser].map(plugin));
+    const res = await prettier.format(src.value, {
+      parser, plugins, printWidth: Number($("width").value),
+      useTabs: indent === "tab", tabWidth: indent === "tab" ? 2 : Number(indent),
+      semi: opt("semi"), singleQuote: opt("single"), trailingComma: opt("trailing") ? "all" : "none"
+    });
+    if (my !== gen) { return; }
+    out.value = res;
+    const a = src.value.split("\n").length, b = res.split("\n").length;
+    status.className = "cf-status";
+    status.textContent = res === src.value ? "Already formatted." : a + (a === 1 ? " line" : " lines") + " in, " + b + " out.";
+  } catch (e) {
+    if (my !== gen) { return; }
+    status.className = "cf-status t-err";
+    /* the first line names the problem and where it is; the rest is a code frame */
+    status.textContent = String(e.message || e).split("\n")[0];
+  }
+}
+
+let t = 0;
+src.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 200); });
+[lang, $("width"), $("indent")].forEach((el) => el.addEventListener("change", run));
+lang.addEventListener("change", () => {
+  /* swapping language on an untouched sample swaps the sample too */
+  if (Object.values(SAMPLE).includes(src.value)) { src.value = SAMPLE[lang.value]; run(); }
+});
+document.querySelectorAll("[data-opt]").forEach((b) => b.addEventListener("click", () => {
+  b.setAttribute("aria-pressed", opt(b.dataset.opt) ? "false" : "true"); run();
+}));
+
+/* Tab types a tab in the code box instead of leaving it */
+src.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) { return; }
+  e.preventDefault(); document.execCommand("insertText", false, "\t");
+});
+
+function load(file) {
+  if (!file) { return; }
+  name = file.name;
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  if (EXT[ext]) { lang.value = EXT[ext]; lang.dispatchEvent(new Event("change")); }
+  file.text().then((text) => { src.value = text; run(); });
+}
+$("open").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", () => load($("file").files[0]));
+src.addEventListener("dragover", (e) => e.preventDefault());
+src.addEventListener("drop", (e) => {
+  if (!e.dataTransfer.files.length) { return; }
+  e.preventDefault(); load(e.dataTransfer.files[0]);
+});
+
+function flash(btn, text) {
+  const old = btn.textContent; btn.textContent = text;
+  setTimeout(() => { btn.textContent = old; }, 1200);
+}
+$("copy").addEventListener("click", (e) => navigator.clipboard.writeText(out.value).then(() => flash(e.target, "Copied")));
+$("use").addEventListener("click", () => { src.value = out.value; run(); });
+$("save").addEventListener("click", () => {
+  const ext = Object.keys(EXT).find((k) => EXT[k] === lang.value) || "txt";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([out.value], { type: "text/plain" }));
+  a.download = name || "formatted." + ext; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+
+src.value = SAMPLE.babel;
+run();
+</script>

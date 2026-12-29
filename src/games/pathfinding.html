@@ -1,0 +1,403 @@
+<!--
+title: Pathfinding · sayer
+desc: A grid you draw walls on, and ten search algorithms, from A* and Dijkstra to jump point search, finding a way round them.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Pathfinding</h1>
+        <p>Drag on the grid to draw walls; a drag that starts on a wall rubs walls out. Drag the green start and the red finish to move them. Find path shows the search as it spreads: light blue cells are waiting to be looked at, dark blue cells have been looked at, and the yellow line is the path found. The two-way searches colour the finish side green. Jump point search and IDA* also show, in purple, the cells they only glance at on the way. Once a search has run, moving anything finds the path again at once.</p>
+        <p>Length counts a straight step as 1 and a diagonal step as √2. Visited is how many cells the search touched. Breadth-first and best-first find a way but not always the shortest; a weight above 1 trades the shortest path for speed. IDA* repeats its search with a rising limit and can be slow on a big open grid, so it stops after four seconds.</p>
+        <p>Engine: <a href="https://github.com/qiao/PathFinding.js" target="_blank" rel="noopener">PathFinding.js</a> by Xueqiao Xu, MIT licence.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed pf-stage" id="stage">
+      <canvas id="c" aria-label="Grid of walls, with the start, the finish and the search drawn on it"></canvas>
+    </div>
+
+    <div class="g-controls pf-controls">
+      <div class="pf-acts" role="toolbar" aria-label="Actions">
+        <button class="btn btn-primary" id="goBtn" type="button">Find path</button>
+        <button class="btn" id="mazeBtn" type="button">Maze</button>
+        <button class="btn" id="wallsBtn" type="button">Clear walls</button>
+        <button class="btn" id="pathBtn" type="button">Clear path</button>
+      </div>
+      <select class="t-field" id="algo" aria-label="Algorithm">
+        <option value="astar">A*</option>
+        <option value="dijkstra">Dijkstra</option>
+        <option value="best">Best-first</option>
+        <option value="bfs">Breadth-first</option>
+        <option value="ida">IDA*</option>
+        <option value="jps">Jump point search</option>
+        <option value="biastar">Two-way A*</option>
+        <option value="bidijkstra">Two-way Dijkstra</option>
+        <option value="bibest">Two-way best-first</option>
+        <option value="bibfs">Two-way breadth-first</option>
+      </select>
+      <select class="t-field" id="diag" aria-label="Diagonal moves">
+        <option value="2">Never</option>
+        <option value="1">Always</option>
+        <option value="3">If at most one wall is in the way</option>
+        <option value="4">Only with no walls in the way</option>
+      </select>
+      <select class="t-field" id="heur" aria-label="Heuristic">
+        <option value="manhattan">Manhattan</option>
+        <option value="euclidean">Euclidean</option>
+        <option value="octile">Octile</option>
+        <option value="chebyshev">Chebyshev</option>
+      </select>
+      <select class="t-field" id="weight" aria-label="Weight">
+        <option value="1">1</option>
+        <option value="1.5">1.5</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="5">5</option>
+      </select>
+      <select class="t-field" id="mazeKind" aria-label="Maze">
+        <option value="back">Winding maze</option>
+        <option value="div">Rooms and doors</option>
+        <option value="rand">Scattered walls</option>
+      </select>
+      <select class="t-field" id="size" aria-label="Cells">
+        <option value="34">Big</option>
+        <option value="24" selected>Medium</option>
+        <option value="16">Small</option>
+      </select>
+      <div class="pf-speed">
+        <label for="speed">Speed</label>
+        <input type="range" id="speed" min="0" max="100" value="45" step="1">
+      </div>
+    </div>
+
+<style>
+  .g-stage.pf-stage { --stage-w: none; height: clamp(360px, calc(100vh - 330px), 680px); display: block; position: relative; background: #000; }
+  .pf-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .g-stage.pf-stage.g-full, .g-stage.pf-stage.g-full-css { height: 100%; }
+  .g-stage.pf-stage.g-full canvas, .g-stage.pf-stage.g-full-css canvas { width: 100%; height: 100%; max-height: none; }
+  .pf-controls { gap: 8px; align-items: end; }
+  .pf-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pf-speed { display: grid; gap: 4px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+  .pf-speed input { width: 130px; }
+  .g-set-pop select:disabled { opacity: 1; text-decoration: line-through; }
+  @media (max-width: 560px) {
+    .g-stage.pf-stage { height: clamp(340px, calc(100vh - 360px), 520px); }
+    .pf-acts .btn { padding-inline: 14px; }
+  }
+</style>
+
+<script type="module">
+import PF from "/assets/js/vendor/pathfinding/pathfinding.min.mjs";
+
+const $ = (id) => document.getElementById(id);
+const el = $("c"), stage = $("stage"), ctx = el.getContext("2d");
+Shell.fullscreen(stage);
+const setVisited = Shell.stat($("stats"), "Visited"), setLength = Shell.stat($("stats"), "Length"), setTime = Shell.stat($("stats"), "Time");
+setVisited("–"); setLength("–"); setTime("–");
+
+const ALGOS = {
+  astar: { make: (o) => new PF.AStarFinder(o), heur: true, weight: true },
+  dijkstra: { make: (o) => new PF.DijkstraFinder(o) },
+  best: { make: (o) => new PF.BestFirstFinder(o), heur: true },
+  bfs: { make: (o) => new PF.BreadthFirstFinder(o) },
+  ida: { make: (o) => new PF.IDAStarFinder({ ...o, trackRecursion: true, timeLimit: 4 }), heur: true, weight: true },
+  jps: { make: (o) => new PF.JumpPointFinder({ ...o, trackJumpRecursion: true }), heur: true },
+  biastar: { make: (o) => new PF.BiAStarFinder(o), heur: true, weight: true },
+  bidijkstra: { make: (o) => new PF.BiDijkstraFinder(o) },
+  bibest: { make: (o) => new PF.BiBestFirstFinder(o), heur: true },
+  bibfs: { make: (o) => new PF.BiBreadthFirstFinder(o) },
+};
+
+/* ---------- the grid ---------- */
+let cols = 0, rows = 0, walls = null, start = [0, 0], end = [0, 0];
+let cell = 20, ox = 0, oy = 0, W = 0, H = 0, DPR = 1;
+const odd = (n) => (n % 2 ? n : n - 1);
+const even = (n, max) => Math.max(0, Math.min(max - 1, n % 2 ? n - 1 : n));
+const idx = (x, y) => y * cols + x;
+
+function newGrid() {
+  const t = +$("size").value, w = stage.clientWidth || 800, h = stage.clientHeight || 500;
+  /* a phone gets slightly smaller cells than the setting, so the grid is not too coarse to draw on */
+  const tt = w < 560 ? t * 0.8 : t;
+  cols = Math.max(9, odd(Math.floor(w / tt))); rows = Math.max(9, odd(Math.floor(h / tt)));
+  walls = new Uint8Array(cols * rows);
+  const my = even(Math.floor(rows / 2), rows);
+  start = [even(Math.round(cols * 0.2), cols), my];
+  end = [even(Math.round(cols * 0.8), cols), my];
+  clearRun(); fit();
+}
+function fit() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = el.clientWidth; H = el.clientHeight;
+  el.width = Math.round(W * DPR); el.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  cell = Math.min(W / cols, H / rows);
+  ox = (W - cell * cols) / 2; oy = (H - cell * rows) / 2;
+  /* for the tests: where the grid sits on the canvas */
+  Object.assign(el.dataset, { cols, rows, cell: cell.toFixed(3), ox: ox.toFixed(3), oy: oy.toFixed(3) });
+  draw();
+}
+
+/* ---------- searching ---------- */
+/* PathFinding.js marks nodes opened, closed and tested as it goes but keeps no
+   order, so each node of the grid it searches gets setters that write every
+   change to a list, and the list is played back */
+const CAP = 3000000;
+function instrument(grid, ev) {
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const n = grid.nodes[y][x], id = idx(x, y);
+      let o, c, t;
+      Object.defineProperty(n, "opened", { configurable: true, get: () => o, set: (v) => { o = v; if (v && ev.length < CAP) { ev.push(id, v === 2 ? 2 : 1); } } });
+      Object.defineProperty(n, "closed", { configurable: true, get: () => c, set: (v) => { c = v; if (v && ev.length < CAP) { ev.push(id, 3); } } });
+      Object.defineProperty(n, "tested", { configurable: true, get: () => t, set: (v) => { t = v; if (ev.length < CAP) { ev.push(id, v ? 4 : 5); } } });
+    }
+  }
+}
+function makeGrid() {
+  const g = new PF.Grid(cols, rows);
+  for (let i = 0; i < walls.length; i++) { if (walls[i]) { g.setWalkableAt(i % cols, (i / cols) | 0, false); } }
+  return g;
+}
+function options() {
+  return { diagonalMovement: +$("diag").value, heuristic: PF.Heuristic[$("heur").value], weight: +$("weight").value };
+}
+function pathLength(p) {
+  let s = 0;
+  for (let i = 1; i < p.length; i++) { s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); }
+  return s;
+}
+let run = null;   /* { ev, path, ms, len, visited, timedOut } */
+function search() {
+  const algo = $("algo").value, A = ALGOS[algo], base = makeGrid(), opt = options();
+  let ms, path, timedOut = false;
+  const ev = [];
+  if (algo === "ida") {
+    /* IDA* can take seconds, so it runs once, recorded, and that run is timed */
+    const g = base.clone(); instrument(g, ev);
+    const t0 = performance.now();
+    path = A.make(opt).findPath(start[0], start[1], end[0], end[1], g);
+    ms = performance.now() - t0;
+    timedOut = !path.length && ms >= 3900;
+  } else {
+    /* timed on a plain copy, repeated when it is quick, so the setters below are not counted */
+    let n = 0; const t0 = performance.now();
+    do { path = A.make(opt).findPath(start[0], start[1], end[0], end[1], base.clone()); n++; } while (performance.now() - t0 < 40 && n < 200);
+    ms = (performance.now() - t0) / n;
+    const g = base.clone(); instrument(g, ev);
+    A.make(opt).findPath(start[0], start[1], end[0], end[1], g);
+  }
+  const seen = new Uint8Array(cols * rows);
+  let visited = 0;
+  for (let i = 0; i < ev.length; i += 2) { if (!seen[ev[i]]) { seen[ev[i]] = 1; visited++; } }
+  return { ev, path, ms, len: pathLength(path), visited, timedOut, capped: ev.length >= CAP };
+}
+
+/* ---------- playback ---------- */
+/* per cell: 0 none, 1 open, 2 open from the finish, 3 closed, 4 closed from the finish, 5 glanced at, 6 glanced and let go */
+let cells = new Uint8Array(1), at = 0, pathShown = 0, playing = false, live = false;
+function apply(i) {
+  const id = run.ev[i], k = run.ev[i + 1], s = cells[id];
+  if (k === 1) { cells[id] = s === 3 ? 3 : 1; }
+  else if (k === 2) { cells[id] = s === 4 ? 4 : 2; }
+  else if (k === 3) { cells[id] = s === 2 || s === 4 ? 4 : 3; }
+  else if (k === 4) { if (s === 0 || s === 6) { cells[id] = 5; } }
+  else if (k === 5) { if (s === 5) { cells[id] = 6; } }
+}
+function speed() { const v = +$("speed").value; return Math.max(1, Math.round(Math.pow(2, v / 9) / 2)); }
+function frame() {
+  if (!playing) { return; }
+  if (at < run.ev.length) {
+    const end2 = Math.min(run.ev.length, at + speed() * 2);
+    for (; at < end2; at += 2) { apply(at); }
+  } else if (pathShown < run.path.length) {
+    pathShown = Math.min(run.path.length, pathShown + Math.max(1, Math.ceil(speed() / 6)));
+  } else { playing = false; showStats(); draw(); return; }
+  draw();
+  requestAnimationFrame(frame);
+}
+function showStats() {
+  setVisited(String(run.visited));
+  setLength(run.path.length ? (+run.len.toFixed(2)).toString() : run.timedOut ? "gave up" : "no path");
+  setTime(run.ms < 1 ? run.ms.toFixed(3) + " ms" : run.ms < 100 ? run.ms.toFixed(2) + " ms" : Math.round(run.ms) + " ms");
+}
+function go(animate) {
+  run = search();
+  cells = new Uint8Array(cols * rows);
+  live = true;
+  if (animate) {
+    at = 0; pathShown = 0;
+    setVisited("…"); setLength("…"); setTime("…");
+    if (!playing) { playing = true; requestAnimationFrame(frame); }
+  } else {
+    playing = false;
+    for (at = 0; at < run.ev.length; at += 2) { apply(at); }
+    pathShown = run.path.length;
+    showStats(); draw();
+  }
+}
+function clearRun() {
+  run = null; playing = false; live = false; cells = new Uint8Array(cols * rows); pathShown = 0;
+  setVisited("–"); setLength("–"); setTime("–");
+  draw();
+}
+/* after a change: find the path again at once if one was showing, IDA* aside, which can take seconds */
+function changed() {
+  if (live && $("algo").value !== "ida") { go(false); } else { clearRun(); }
+}
+
+/* ---------- drawing ---------- */
+const FILL = [null, "#2c5fb8", "#1f8a5c", "#16305e", "#124a33", "#6a4bc4", "#33285e"];
+function draw() {
+  if (!walls) { return; }
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  const c = cell, gap = c > 12 ? 1 : 0.5;
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const i = idx(x, y), px = ox + x * c, py = oy + y * c;
+      if (walls[i]) { ctx.fillStyle = "#e9e9ee"; ctx.fillRect(px, py, c, c); continue; }
+      ctx.fillStyle = cells[i] ? FILL[cells[i]] : "#111114";
+      ctx.fillRect(px + gap, py + gap, c - gap * 2, c - gap * 2);
+    }
+  }
+  /* the path */
+  if (run && pathShown > 1) {
+    ctx.strokeStyle = "#ffd60a"; ctx.lineWidth = Math.max(2.5, c * 0.28); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath();
+    for (let k = 0; k < pathShown; k++) {
+      const [x, y] = run.path[k], X = ox + (x + 0.5) * c, Y = oy + (y + 0.5) * c;
+      if (k) { ctx.lineTo(X, Y); } else { ctx.moveTo(X, Y); }
+    }
+    ctx.stroke();
+  }
+  marker(start, "#30d158"); marker(end, "#ff453a");
+}
+function marker([x, y], col) {
+  const c = cell, X = ox + (x + 0.5) * c, Y = oy + (y + 0.5) * c, r = Math.max(5, c * 0.42);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X, Y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#000"; ctx.lineWidth = Math.max(1.5, c * 0.08); ctx.stroke();
+}
+
+/* ---------- drawing walls and moving the ends ---------- */
+let drag = null;   /* { kind: "wall" | "erase" | "start" | "end", last: [x, y] } */
+function cellAt(e) {
+  const r = el.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left - ox) / cell), y = Math.floor((e.clientY - r.top - oy) / cell);
+  return x >= 0 && y >= 0 && x < cols && y < rows ? [x, y] : null;
+}
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+function paint(p) {
+  if (same(p, start) || same(p, end)) { return false; }
+  const i = idx(p[0], p[1]), v = drag.kind === "wall" ? 1 : 0;
+  if (walls[i] === v) { return false; }
+  walls[i] = v; return true;
+}
+/* every cell on the line between two pointer positions, so a fast drag leaves no gaps */
+function line(a, b, fn) {
+  let [x0, y0] = a; const [x1, y1] = b, dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy, any = false;
+  for (;;) {
+    if (fn([x0, y0])) { any = true; }
+    if (x0 === x1 && y0 === y1) { break; }
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+  return any;
+}
+el.addEventListener("pointerdown", (e) => {
+  const p = cellAt(e); if (!p) { return; }
+  e.preventDefault();
+  try { el.setPointerCapture(e.pointerId); } catch (_) { /* a pointer the page made up */ }
+  if (playing) { playing = false; if (run) { for (; at < run.ev.length; at += 2) { apply(at); } pathShown = run.path.length; showStats(); } }
+  const kind = same(p, start) ? "start" : same(p, end) ? "end" : walls[idx(p[0], p[1])] ? "erase" : "wall";
+  drag = { kind, last: p, id: e.pointerId };
+  if (kind === "wall" || kind === "erase") { if (paint(p)) { changed(); } }
+});
+el.addEventListener("pointermove", (e) => {
+  if (!drag || e.pointerId !== drag.id) { return; }
+  const p = cellAt(e); if (!p || same(p, drag.last)) { return; }
+  if (drag.kind === "start" || drag.kind === "end") {
+    const other = drag.kind === "start" ? end : start;
+    if (walls[idx(p[0], p[1])] || same(p, other)) { return; }
+    if (drag.kind === "start") { start = p; } else { end = p; }
+    drag.last = p; changed(); draw(); return;
+  }
+  const any = line(drag.last, p, paint);
+  drag.last = p;
+  if (any) { changed(); }
+});
+function lift(e) { if (drag && e.pointerId === drag.id) { drag = null; } }
+el.addEventListener("pointerup", lift);
+el.addEventListener("pointercancel", lift);
+
+/* ---------- mazes ---------- */
+/* open cells sit on even rows and columns, walls between them on odd ones,
+   so both maze kinds and the ends line up */
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function mazeBack() {
+  walls.fill(1);
+  const st = [[0, 0]]; walls[0] = 0;
+  while (st.length) {
+    const [x, y] = st[st.length - 1];
+    const nb = shuffle([[2, 0], [-2, 0], [0, 2], [0, -2]]).map(([dx, dy]) => [x + dx, y + dy, x + dx / 2, y + dy / 2])
+      .filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < cols && ny < rows && walls[idx(nx, ny)]);
+    if (!nb.length) { st.pop(); continue; }
+    const [nx, ny, mx, my] = nb[0];
+    walls[idx(mx, my)] = 0; walls[idx(nx, ny)] = 0; st.push([nx, ny]);
+  }
+}
+function mazeDiv() {
+  walls.fill(0);
+  const rnd = (lo, hi, par) => { const c = []; for (let v = lo; v <= hi; v++) { if (v % 2 === par) { c.push(v); } } return c.length ? c[(Math.random() * c.length) | 0] : null; };
+  const divide = (x0, y0, x1, y1) => {
+    const w = x1 - x0, h = y1 - y0;
+    if (w < 2 || h < 2) { return; }
+    /* some smaller spaces are left whole, as rooms */
+    if (w < 9 && h < 9 && Math.random() < 0.55) { return; }
+    const across = h > w ? true : w > h ? false : Math.random() < 0.5;
+    if (across) {
+      const wy = rnd(y0 + 1, y1 - 1, 1), gx = rnd(x0, x1, 0);
+      if (wy === null) { return; }
+      for (let x = x0; x <= x1; x++) { if (x !== gx) { walls[idx(x, wy)] = 1; } }
+      divide(x0, y0, x1, wy - 1); divide(x0, wy + 1, x1, y1);
+    } else {
+      const wx = rnd(x0 + 1, x1 - 1, 1), gy = rnd(y0, y1, 0);
+      if (wx === null) { return; }
+      for (let y = y0; y <= y1; y++) { if (y !== gy) { walls[idx(wx, y)] = 1; } }
+      divide(x0, y0, wx - 1, y1); divide(wx + 1, y0, x1, y1);
+    }
+  };
+  divide(0, 0, cols - 1, rows - 1);
+}
+function mazeRand() { for (let i = 0; i < walls.length; i++) { walls[i] = Math.random() < 0.3 ? 1 : 0; } }
+$("mazeBtn").addEventListener("click", () => {
+  const k = $("mazeKind").value;
+  if (k === "back") { mazeBack(); } else if (k === "div") { mazeDiv(); } else { mazeRand(); }
+  start = [even(start[0], cols), even(start[1], rows)]; end = [even(end[0], cols), even(end[1], rows)];
+  if (same(start, end)) { end = [even(cols - 1, cols), even(rows - 1, rows)]; }
+  walls[idx(...start)] = 0; walls[idx(...end)] = 0;
+  clearRun();
+});
+
+/* ---------- controls ---------- */
+function sync() {
+  const A = ALGOS[$("algo").value];
+  $("heur").disabled = !A.heur; $("weight").disabled = !A.weight;
+}
+$("algo").addEventListener("change", () => { sync(); changed(); });
+["diag", "heur", "weight"].forEach((id) => $(id).addEventListener("change", changed));
+$("goBtn").addEventListener("click", () => go(true));
+$("wallsBtn").addEventListener("click", () => { walls.fill(0); changed(); draw(); });
+$("pathBtn").addEventListener("click", clearRun);
+$("size").addEventListener("change", newGrid);
+window.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, select, textarea, button, [contenteditable]")) { return; }
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(true); }
+});
+new ResizeObserver(() => { if (walls) { fit(); } }).observe(stage);
+
+sync();
+newGrid();
+</script>

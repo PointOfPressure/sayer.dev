@@ -1,0 +1,390 @@
+<!--
+title: Float Visualizer · sayer
+desc: IEEE 754 32-bit and 64-bit floats, bit by bit.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Float Visualizer</h1>
+      </div>
+    </header>
+
+    <style>
+      .fv-tabs { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 16px; }
+      .fv-tab { font: inherit; font-size: 13px; padding: 8px 16px; border-radius: 999px;
+                cursor: pointer; color: var(--text-2);
+                background: rgba(255,255,255,.07); border: 1px solid transparent; }
+      .fv-tab.on { color: #000; background: #f5f5f7; border-color: transparent; }
+
+      .fv-presets { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 14px; }
+      .fv-chip { font: inherit; font-size: 12.5px; padding: 7px 13px; border-radius: 999px;
+                 cursor: pointer; color: var(--text-2);
+                 background: rgba(255,255,255,.07); border: 1px solid transparent;
+                 font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                 transition: background-color .2s var(--ease), color .2s var(--ease); }
+      .fv-chip:hover { background-color: var(--mat-hover); color: var(--text); }
+
+      .fv-groups { display: grid; gap: 18px; min-width: 0; }
+      .fv-group { min-width: 0; }
+      .fv-group-head { display: flex; justify-content: space-between; align-items: baseline;
+                        gap: 10px; flex-wrap: wrap; margin-bottom: 9px; }
+      .fv-group-head .fv-decoded { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                                    font-size: 12.5px; color: var(--text-2); text-align: right;
+                                    min-width: 0; word-break: break-all; flex: 1 1 auto; }
+      .fv-group-head label { min-width: 0; }
+      .fv-swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px;
+                   margin-right: 7px; vertical-align: middle; }
+      .fv-bits { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
+      .fv-bit {
+        flex: 0 0 auto; width: 29px; height: 34px; border-radius: 8px;
+        font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 13px; font-weight: 600; cursor: pointer; padding: 0;
+        color: var(--text-3); background: rgba(255,255,255,.07); border: 1px solid transparent;
+        transition: background-color .2s var(--ease), border-color .2s var(--ease), color .2s var(--ease);
+      }
+      .fv-bit:hover { border-color: transparent; }
+      .fv-bit.on.g-sign { color: #000; background: #f5f5f7; border-color: #f5f5f7; }
+      .fv-bit.on.g-exp  { color: #000; background: #64b5ff; border-color: #64b5ff; }
+      .fv-bit.on.g-mant { color: #000; background: #5fe08a; border-color: #5fe08a; }
+      .fv-bit:nth-child(4n) { margin-right: 5px; }
+      @media (max-width: 480px) {
+        .fv-bit { width: 23px; height: 28px; font-size: 11.5px; border-radius: 6px; }
+      }
+
+      .fv-flag { font-size: 13.5px; margin: 0 0 14px; color: var(--text-2); }
+      .fv-flag.warn { color: #ff6b60; }
+      .fv-rows { margin-top: 2px; }
+      .fv-row { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap;
+                font-size: 13.5px; line-height: 1.75; }
+      .fv-row b { flex: none; min-width: 128px; color: var(--text-3); font-weight: 500;
+                  font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+      .fv-row code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                      font-size: 13px; word-break: break-all; }
+      .fv-outs { display: grid; gap: 10px; margin-top: 14px; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="fv-tabs" id="fmtTabs">
+          <button class="fv-tab on" data-fmt="f32" type="button">32-bit (float)</button>
+          <button class="fv-tab" data-fmt="f64" type="button">64-bit (double)</button>
+        </div>
+
+        <label class="t-label" for="dec">Decimal value</label>
+        <input id="dec" class="t-field t-mono" value="1" autocomplete="off" spellcheck="false" />
+        <p class="t-err" id="err" style="display:none"></p>
+
+        <div class="fv-presets" id="presets"></div>
+      </div>
+
+      <div class="t-panel">
+        <div class="fv-groups">
+          <div class="fv-group">
+            <div class="fv-group-head">
+              <label class="t-label" style="margin-bottom:0"><span class="fv-swatch" style="background:#f5f5f7"></span>Sign &middot; 1 bit</label>
+              <span class="fv-decoded" id="signDecoded"></span>
+            </div>
+            <div class="fv-bits" id="signBits"></div>
+          </div>
+          <div class="fv-group">
+            <div class="fv-group-head">
+              <label class="t-label" id="expLabel" style="margin-bottom:0"><span class="fv-swatch" style="background:#64b5ff"></span>Exponent</label>
+              <span class="fv-decoded" id="expDecoded"></span>
+            </div>
+            <div class="fv-bits" id="expBits"></div>
+          </div>
+          <div class="fv-group">
+            <div class="fv-group-head">
+              <label class="t-label" id="mantLabel" style="margin-bottom:0"><span class="fv-swatch" style="background:#5fe08a"></span>Mantissa</label>
+              <span class="fv-decoded" id="mantDecoded"></span>
+            </div>
+            <div class="fv-bits" id="mantBits"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <p class="fv-flag" id="flag"></p>
+        <div class="fv-rows" id="rows"></div>
+        <div class="fv-outs">
+          <div>
+            <label class="t-label">Hex</label>
+            <div id="hexOut"></div>
+          </div>
+          <div>
+            <label class="t-label">Raw bits (sign · exponent · mantissa)</label>
+            <div id="bitsOut"></div>
+          </div>
+        </div>
+      </div>
+
+      <p class="t-note">Click a bit to flip it.</p>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+
+  var SHAPES = {
+    f32: { total: 32, expBits: 8, mantBits: 23, bias: 127, name: "32-bit float" },
+    f64: { total: 64, expBits: 11, mantBits: 52, bias: 1023, name: "64-bit double" }
+  };
+
+  var buf = new ArrayBuffer(8);
+  var dv = new DataView(buf);
+
+  var state = { format: "f32", bits: 0n };
+
+  function shape() { return SHAPES[state.format]; }
+
+  /* ---------- the only two places that touch the real float hardware ---------- */
+
+  function encode(format, num) {
+    if (format === "f32") { dv.setFloat32(0, num, false); return BigInt(dv.getUint32(0, false)); }
+    dv.setFloat64(0, num, false); return dv.getBigUint64(0, false);
+  }
+  function decode(format, bits) {
+    if (format === "f32") { dv.setUint32(0, Number(bits), false); return dv.getFloat32(0, false); }
+    dv.setBigUint64(0, bits, false); return dv.getFloat64(0, false);
+  }
+
+  /* ---------- field extraction (pure bit-shifting on the already-decoded pattern) ---------- */
+
+  function fields() {
+    var s = shape();
+    var mantMask = (1n << BigInt(s.mantBits)) - 1n;
+    var expMask = (1n << BigInt(s.expBits)) - 1n;
+    var sign = Number((state.bits >> BigInt(s.total - 1)) & 1n);
+    var expRaw = Number((state.bits >> BigInt(s.mantBits)) & expMask);
+    var mantRaw = state.bits & mantMask;
+    var allOnes = (1 << s.expBits) - 1;
+    var kind;
+    if (expRaw === 0 && mantRaw === 0n) { kind = sign ? "negzero" : "poszero"; }
+    else if (expRaw === 0) { kind = "subnormal"; }
+    else if (expRaw === allOnes && mantRaw === 0n) { kind = sign ? "neginf" : "posinf"; }
+    else if (expRaw === allOnes) { kind = "nan"; }
+    else { kind = "normal"; }
+    return { sign: sign, expRaw: expRaw, mantRaw: mantRaw, allOnes: allOnes, kind: kind };
+  }
+
+  /* ---------- formatting ---------- */
+
+  function fmtValue(v) {
+    if (Object.is(v, -0)) { return "-0"; }
+    return String(v);
+  }
+  function fmtPrecise(v) {
+    if (v === 0) { return Object.is(v, -0) ? "-0" : "0"; }
+    if (!isFinite(v)) { return String(v); }
+    return v.toPrecision(20);
+  }
+  function bin(n, width) { return n.toString(2).padStart(width, "0"); }
+
+  var KIND_LABEL = {
+    poszero: "Positive zero", negzero: "Negative zero &minus; a distinct bit pattern that still compares equal to +0",
+    subnormal: "Subnormal (denormalized) &minus; no implicit leading 1", posinf: "Positive infinity",
+    neginf: "Negative infinity", nan: "NaN &middot; not a number", normal: "Normal"
+  };
+
+  /* ---------- presets, recomputed per format so the format-relative ones stay exact ---------- */
+
+  function presets() {
+    var s = shape();
+    var smallestSub = state.format === "f32" ? Math.pow(2, -149) : Number.MIN_VALUE;
+    var maxVal = state.format === "f32"
+      ? (2 - Math.pow(2, -23)) * Math.pow(2, 127)
+      : Number.MAX_VALUE;
+    return [
+      ["0", 0], ["-0", -0], ["1", 1], ["0.1", 0.1],
+      ["Infinity", Infinity], ["-Infinity", -Infinity], ["NaN", NaN],
+      ["smallest subnormal", smallestSub], ["MAX_VALUE", maxVal]
+    ];
+  }
+
+  /* ---------- decimal text parsing ---------- */
+
+  function parseDecimal(text) {
+    text = (text || "").trim();
+    if (!text.length) { return { error: "enter a number" }; }
+    var lower = text.toLowerCase();
+    if (lower === "nan" || lower === "-nan" || lower === "+nan") { return { value: NaN }; }
+    if (lower === "infinity" || lower === "inf" || lower === "+infinity" || lower === "+inf") { return { value: Infinity }; }
+    if (lower === "-infinity" || lower === "-inf") { return { value: -Infinity }; }
+    var n = Number(text);
+    if (Number.isNaN(n)) { return { error: "not a valid number" }; }
+    return { value: n };
+  }
+
+  /* ---------- DOM ---------- */
+
+  var el = {};
+  ["fmtTabs", "dec", "err", "presets", "signBits", "expBits", "mantBits",
+   "signDecoded", "expDecoded", "mantDecoded", "expLabel", "mantLabel",
+   "flag", "rows", "hexOut", "bitsOut"].forEach(function (id) { el[id] = document.getElementById(id); });
+
+  var setHex = Tool.out(el.hexOut, "Hex");
+  var setBitsOut = Tool.out(el.bitsOut, "Bits");
+
+  function bitButton(pos, groupClass) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "fv-bit " + groupClass;
+    b.dataset.pos = pos;
+    return b;
+  }
+
+  function buildBitGrid() {
+    var s = shape();
+    el.signBits.innerHTML = "";
+    el.expBits.innerHTML = "";
+    el.mantBits.innerHTML = "";
+    el.signBits.appendChild(bitButton(s.total - 1, "g-sign"));
+    for (var e = s.total - 2; e >= s.mantBits; e--) { el.expBits.appendChild(bitButton(e, "g-exp")); }
+    for (var m = s.mantBits - 1; m >= 0; m--) { el.mantBits.appendChild(bitButton(m, "g-mant")); }
+    el.expLabel.innerHTML = '<span class="fv-swatch" style="background:#64b5ff"></span>Exponent &middot; ' + s.expBits + " bits";
+    el.mantLabel.innerHTML = '<span class="fv-swatch" style="background:#5fe08a"></span>Mantissa &middot; ' + s.mantBits + " bits";
+  }
+
+  function buildPresets() {
+    el.presets.innerHTML = "";
+    presets().forEach(function (p) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "fv-chip"; b.textContent = p[0];
+      b.addEventListener("click", function () { applyValue(p[1]); });
+      el.presets.appendChild(b);
+    });
+  }
+
+  function row(label, body) { return '<div class="fv-row"><b>' + label + "</b><code>" + body + "</code></div>"; }
+
+  function render(updateInput) {
+    var s = shape();
+    var f = fields();
+    var value = decode(state.format, state.bits);
+
+    /* bit cells */
+    el.signBits.querySelectorAll(".fv-bit").forEach(paintBit);
+    el.expBits.querySelectorAll(".fv-bit").forEach(paintBit);
+    el.mantBits.querySelectorAll(".fv-bit").forEach(paintBit);
+    function paintBit(btn) {
+      var pos = parseInt(btn.dataset.pos, 10);
+      var bit = Number((state.bits >> BigInt(pos)) & 1n);
+      btn.textContent = String(bit);
+      btn.classList.toggle("on", bit === 1);
+      btn.setAttribute("aria-pressed", bit === 1 ? "true" : "false");
+      btn.title = "bit " + pos;
+    }
+
+    /* group decode chips */
+    el.signDecoded.textContent = f.sign ? "1  →  negative" : "0  →  positive";
+    var mantFraction = Number(f.mantRaw) / Math.pow(2, s.mantBits);
+    if (f.kind === "normal") {
+      el.expDecoded.textContent = f.expRaw + " (raw)  −  " + s.bias + " (bias)  =  " + (f.expRaw - s.bias);
+      el.mantDecoded.textContent = "raw " + f.mantRaw.toString() + "  →  1 + " + K(mantFraction);
+    } else if (f.kind === "subnormal") {
+      el.expDecoded.textContent = "0 (raw)  →  no implicit leading bit, effective exponent 1 − " + s.bias + " = " + (1 - s.bias);
+      el.mantDecoded.textContent = "raw " + f.mantRaw.toString() + "  →  fraction " + K(mantFraction);
+    } else if (f.kind === "poszero" || f.kind === "negzero") {
+      el.expDecoded.textContent = "0 (raw)  →  zero exponent field";
+      el.mantDecoded.textContent = "all zero";
+    } else if (f.kind === "posinf" || f.kind === "neginf") {
+      el.expDecoded.textContent = f.allOnes + " (raw, all 1s)  →  infinite exponent";
+      el.mantDecoded.textContent = "all zero → infinity, not NaN";
+    } else {
+      el.expDecoded.textContent = f.allOnes + " (raw, all 1s)  →  infinite exponent";
+      el.mantDecoded.textContent = "raw " + f.mantRaw.toString() + "  ≠  0  →  NaN payload";
+    }
+
+    /* flag + formula + value rows */
+    el.flag.innerHTML = "Classification: " + KIND_LABEL[f.kind];
+    el.flag.classList.toggle("warn", f.kind === "nan");
+
+    var formula;
+    if (f.kind === "normal") {
+      formula = "(&minus;1)<sup>" + f.sign + "</sup> &times; 1." + bin(f.mantRaw, s.mantBits) + "&#8322; &times; 2<sup>(" + f.expRaw + "&minus;" + s.bias + ")</sup>";
+    } else if (f.kind === "subnormal") {
+      formula = "(&minus;1)<sup>" + f.sign + "</sup> &times; 0." + bin(f.mantRaw, s.mantBits) + "&#8322; &times; 2<sup>(1&minus;" + s.bias + ")</sup>";
+    } else if (f.kind === "poszero" || f.kind === "negzero") {
+      formula = "(&minus;1)<sup>" + f.sign + "</sup> &times; 0";
+    } else if (f.kind === "posinf" || f.kind === "neginf") {
+      formula = (f.sign ? "&minus;" : "+") + "&infin;, direct from sign " + f.sign + " with an all-1s exponent and zero mantissa";
+    } else {
+      formula = "all-1s exponent with a non-zero mantissa is defined to mean “not a number”";
+    }
+
+    el.rows.innerHTML =
+      row("Formula", formula) +
+      row("Value", fmtValue(value)) +
+      row("Full precision (20 s.f.)", fmtPrecise(value));
+
+    /* hex + raw bits */
+    var hexDigits = s.total / 4;
+    setHex("0x" + state.bits.toString(16).toUpperCase().padStart(hexDigits, "0"));
+    var full = bin(state.bits, s.total);
+    setBitsOut(full.slice(0, 1) + "  " + full.slice(1, 1 + s.expBits) + "  " + full.slice(1 + s.expBits));
+
+    if (updateInput) { el.dec.value = fmtValue(value); }
+
+    window.__floatVisualizerDebug = {
+      format: state.format,
+      bits: full,
+      hex: "0x" + state.bits.toString(16).toUpperCase().padStart(hexDigits, "0"),
+      sign: f.sign,
+      exponentRaw: f.expRaw,
+      exponentDecoded: f.kind === "normal" ? f.expRaw - s.bias : (f.kind === "subnormal" ? 1 - s.bias : null),
+      mantissaRaw: f.mantRaw.toString(),
+      mantissaFraction: mantFraction,
+      kind: f.kind,
+      value: value
+    };
+  }
+
+  function K(x) { return x.toString(); }
+
+  function applyValue(num) {
+    el.err.style.display = "none";
+    state.bits = encode(state.format, num);
+    render(true);
+  }
+
+  function onDecInput() {
+    var r = parseDecimal(el.dec.value);
+    if (r.error) { el.err.textContent = r.error; el.err.style.display = "block"; return; }
+    el.err.style.display = "none";
+    state.bits = encode(state.format, r.value);
+    render(false);
+  }
+
+  function onBitClick(e) {
+    var btn = e.target.closest(".fv-bit");
+    if (!btn) { return; }
+    var pos = BigInt(btn.dataset.pos);
+    state.bits = state.bits ^ (1n << pos);
+    render(true);
+  }
+
+  function switchFormat(fmt) {
+    if (fmt === state.format) { return; }
+    var current = decode(state.format, state.bits);
+    state.format = fmt;
+    document.querySelectorAll(".fv-tab").forEach(function (t) { t.classList.toggle("on", t.dataset.fmt === fmt); });
+    buildBitGrid();
+    buildPresets();
+    state.bits = encode(state.format, current);
+    render(true);
+  }
+
+  el.fmtTabs.addEventListener("click", function (e) {
+    var b = e.target.closest(".fv-tab");
+    if (!b) { return; }
+    switchFormat(b.dataset.fmt);
+  });
+  el.dec.addEventListener("input", Tool.debounce(onDecInput, 90));
+  [el.signBits, el.expBits, el.mantBits].forEach(function (host) { host.addEventListener("click", onBitClick); });
+
+  buildBitGrid();
+  buildPresets();
+  state.bits = encode(state.format, 1);
+  render(true);
+})();
+</script>

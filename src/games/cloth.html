@@ -1,0 +1,532 @@
+<!--
+title: Cloth · sayer
+desc: Cloth and rope simulation under gravity and wind; pull it or cut it.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Cloth</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Verlet cloth simulation"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <div class="cl-seg" role="group" aria-label="Structure" id="structSeg">
+        <button type="button" class="on" data-structure="cloth" aria-pressed="true">Cloth</button>
+        <button type="button" data-structure="rope" aria-pressed="false">Rope</button>
+      </div>
+      <div class="cl-seg" role="group" aria-label="Interaction" id="modeSeg">
+        <button type="button" class="on" data-mode="drag" aria-pressed="true">Drag</button>
+        <button type="button" data-mode="cut" aria-pressed="false">Cut</button>
+      </div>
+      <button class="btn" id="resetBtn" type="button">Reset</button>
+      <button class="btn" id="windBtn" type="button">Wind: on</button>
+      <button class="btn" id="gustBtn" type="button">Gust</button>
+      <select id="sizeSel" aria-label="Grid size">
+        <option value="small">Small grid</option>
+        <option value="medium" selected>Medium grid</option>
+        <option value="large">Large grid</option>
+      </select>
+    </div>
+    <div class="g-keys">
+      Drag: pull a point &middot; Cut: drag across links to tear &middot;
+      <kbd>F</kbd> fullscreen
+    </div>
+
+<style>
+  .cl-seg { display: inline-flex; padding: 3px; border-radius: 999px;
+            background-color: var(--mat); border: 1px solid var(--mat-edge); }
+  .cl-seg button { border: none; background: none; color: var(--text-3); cursor: pointer;
+                   font: inherit; font-size: 13.5px; padding: 8px 15px; border-radius: 999px;
+                   transition: color .2s var(--ease), background-color .2s var(--ease); }
+  .cl-seg button.on { color: #000; background-color: #f5f5f7; }
+  .cl-seg button:not(.on):hover { color: var(--text); }
+  #c { cursor: grab; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- the algorithm ----------
+     Verlet integration, the standard technique behind every cloth demo since
+     Jakobsen's "Advanced Character Physics": a point stores only its current
+     and previous position, never a velocity field. Velocity is whatever
+     (current - previous) works out to be, so each step just projects that
+     implied motion forward -
+
+       next = current + (current - previous) * damping + acceleration * dt^2
+
+     - and then a distance constraint is satisfied by nudging both of a
+     link's points directly along the line between them until they are back
+     at rest length, run a handful of times per frame so every link has a
+     chance to settle against its neighbours before the frame is drawn. That
+     loop, repeated, is the entire simulation: there is no separate cloth
+     model, a rope below is built from exactly the same points-and-links
+     machinery with one row instead of a grid.
+
+     Constants were tuned by watching a fresh cloth and a fresh rope settle
+     from a scrunched start (see scrunchAll below) - per-step total movement
+     should fall off within the first couple of seconds into a small,
+     bounded wobble from wind, never a growing or endlessly noisy signal.
+     GRAVITY and ITERATIONS interact: too few iterations under this gravity
+     and a coarse cloth looks rubbery (links visibly overshoot rest length
+     before catching up); this landed on 8, which settles clean at all three
+     grid sizes without needing to scale iterations with point count. */
+  var GRAVITY = 950;          /* px/s^2 */
+  var DAMPING = 0.992;        /* fraction of implied velocity kept per step, the "air" */
+  var ITERATIONS = 8;         /* constraint relaxation passes per physics step */
+  var WIND_STRENGTH = 210;    /* px/s^2, ambient wind amplitude */
+  var WIND_FREQ = 1.3;        /* radians/s */
+  var GUST_MIN = 22, GUST_RANGE = 12; /* one-off impulse, px, applied to x directly */
+  var CUT_RADIUS = 11;        /* px, fallback tear radius for a tap with no drag */
+
+  var W = 640, H = 460;
+  var TOP_MARGIN = 34;
+  var CLOTH_SPAN = 460;       /* horizontal extent of the pinned top row */
+  var ROPE_LEN = 320;
+
+  var GRID_SIZES = {
+    small:  { cols: 12, rows: 9,  rope: 16 },
+    medium: { cols: 18, rows: 13, rope: 26 },
+    large:  { cols: 24, rows: 17, rope: 40 }
+  };
+
+  /* ---------- state ---------- */
+  var points = [];       /* { x, y, px, py, anchored, held } */
+  var constraints = [];  /* { a, b, rest } - indices into points */
+  var structure = "cloth";
+  var gridSize = "medium";
+  var windOn = true;
+  var windTime = 0;
+  var lastTotalMove = 0; /* summed |dx|+|dy| across all points, last step - exposed for tests */
+
+  function addConstraint(a, b, rest) { constraints.push({ a: a, b: b, rest: rest }); }
+
+  function buildCloth(cols, rows) {
+    points.length = 0; constraints.length = 0;
+    var spacingX = CLOTH_SPAN / (cols - 1);
+    var spacingY = spacingX * 0.92;
+    var startX = (W - CLOTH_SPAN) / 2;
+    var startY = TOP_MARGIN;
+    var idx = function (r, c) { return r * cols + c; };
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        var x = startX + c * spacingX, y = startY + r * spacingY;
+        points.push({ x: x, y: y, px: x, py: y, anchored: r === 0, held: false });
+      }
+    }
+    var diag = Math.hypot(spacingX, spacingY);
+    for (r = 0; r < rows; r++) {
+      for (c = 0; c < cols; c++) {
+        if (c + 1 < cols) { addConstraint(idx(r, c), idx(r, c + 1), spacingX); }
+        if (r + 1 < rows) { addConstraint(idx(r, c), idx(r + 1, c), spacingY); }
+        /* shear (diagonal) links: without these a grid of pure structural
+           links folds flat under its own weight with no resistance to
+           skewing, which reads as floppy rather than woven */
+        if (r + 1 < rows && c + 1 < cols) {
+          addConstraint(idx(r, c), idx(r + 1, c + 1), diag);
+          addConstraint(idx(r, c + 1), idx(r + 1, c), diag);
+        }
+      }
+    }
+    structure = "cloth";
+  }
+
+  function buildRope(n) {
+    points.length = 0; constraints.length = 0;
+    var spacing = ROPE_LEN / (n - 1);
+    var x = W / 2, startY = TOP_MARGIN;
+    for (var i = 0; i < n; i++) {
+      var y = startY + i * spacing;
+      points.push({ x: x, y: y, px: x, py: y, anchored: i === 0, held: false });
+    }
+    for (i = 0; i < n - 1; i++) { addConstraint(i, i + 1, spacing); }
+    structure = "rope";
+  }
+
+  function rebuild() {
+    var g = GRID_SIZES[gridSize];
+    if (structure === "rope") { buildRope(g.rope); } else { buildCloth(g.cols, g.rows); }
+    dragIdx = null; cutting = false;
+    updateStats();
+  }
+
+  /* ---------- physics ---------- */
+  var dragX = 0, dragY = 0;
+
+  function integrate(dt) {
+    windTime += dt;
+    for (var i = 0; i < points.length; i++) {
+      var p = points[i];
+      if (p.anchored) { continue; }
+      if (p.held) { p.px = p.x; p.py = p.y; p.x = dragX; p.y = dragY; continue; }
+      var vx = (p.x - p.px) * DAMPING;
+      var vy = (p.y - p.py) * DAMPING;
+      var wx = windOn
+        ? Math.sin(windTime * WIND_FREQ + p.y * 0.02 + p.x * 0.008) * WIND_STRENGTH
+        : 0;
+      var nx = p.x + vx + wx * dt * dt;
+      var ny = p.y + vy + GRAVITY * dt * dt;
+      p.px = p.x; p.py = p.y;
+      p.x = nx; p.y = ny;
+    }
+  }
+
+  /* Two points landing on (or arriving extremely near) the same coordinate
+     have no meaningful direction to pull apart along - normalizing a
+     near-zero vector is the classic divide-by-zero here - so a stable
+     pseudo-random direction is manufactured from the pair's own indices
+     instead of ever dividing by it. */
+  function satisfy(c) {
+    var p1 = points[c.a], p2 = points[c.b];
+    var dx = p2.x - p1.x, dy = p2.y - p1.y;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 1e-6) {
+      var ang = ((c.a * 7 + c.b * 13) % 360) * Math.PI / 180;
+      dx = Math.cos(ang); dy = Math.sin(ang); dist = 0.01;
+    }
+    var diff = (dist - c.rest) / dist;
+    var fixed1 = p1.anchored || p1.held;
+    var fixed2 = p2.anchored || p2.held;
+    if (fixed1 && fixed2) { return; }
+    if (fixed1) {
+      p2.x -= dx * diff; p2.y -= dy * diff;
+    } else if (fixed2) {
+      p1.x += dx * diff; p1.y += dy * diff;
+    } else {
+      var ox = dx * diff * 0.5, oy = dy * diff * 0.5;
+      p1.x += ox; p1.y += oy;
+      p2.x -= ox; p2.y -= oy;
+    }
+  }
+
+  function clampBounds() {
+    for (var i = 0; i < points.length; i++) {
+      var p = points[i];
+      if (p.anchored) { continue; }
+      if (p.x < 4) { p.x = 4; } else if (p.x > W - 4) { p.x = W - 4; }
+      if (p.y > H - 4) { p.y = H - 4; }
+    }
+  }
+
+  /* The passes a step can afford. Eight is the stiff cloth; on a machine
+     where eight passes take longer than the frame has, the fixed step falls
+     behind, runs twice in one frame to catch up, and the motion stutters.
+     So the count follows the time a step actually takes: down a pass at a
+     time while a step costs more than 6 ms, back up once it is under 3. A
+     slow laptop gets a slightly softer cloth that moves smoothly. */
+  var passes = ITERATIONS, stepCost = 0;
+  function stepPhysics(dt) {
+    var t0 = performance.now();
+    integrate(dt);
+    for (var k = 0; k < passes; k++) {
+      for (var i = 0; i < constraints.length; i++) { satisfy(constraints[i]); }
+    }
+    stepCost = stepCost * 0.9 + (performance.now() - t0) * 0.1;
+    if (stepCost > 6 && passes > 4) { passes--; stepCost = 4.5; }
+    else if (stepCost < 3 && passes < ITERATIONS) { passes++; stepCost = 4.5; }
+    clampBounds();
+    var total = 0;
+    for (i = 0; i < points.length; i++) {
+      var p = points[i];
+      total += Math.abs(p.x - p.px) + Math.abs(p.y - p.py);
+    }
+    lastTotalMove = total;
+  }
+
+  /* A one-off kick, applied as a position offset rather than an eased force,
+     so it registers instantly as implied velocity next step. It has to stay
+     COHERENT across neighbours: giving every point its own independent random
+     strength (the first version of this did) shoves adjacent points by very
+     different amounts, and because nothing here stops a link from crossing
+     another, a big enough relative kick folds the mesh through itself into a
+     tangle the constraint solver then holds as a perfectly valid - if
+     unrecognisable - set of satisfied distances forever. A single shared
+     strength keeps every free point moving together, so the tug is on the
+     links to the pinned row, not between neighbours. */
+  function gust() {
+    var strength = GUST_MIN + Math.random() * GUST_RANGE;
+    for (var i = 0; i < points.length; i++) {
+      var p = points[i];
+      if (p.anchored || p.held) { continue; }
+      p.x += strength;
+    }
+  }
+
+  /* ---------- geometry helpers (tearing) ---------- */
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+  function pointSegDist(px, py, x1, y1, x2, y2) {
+    var dx = x2 - x1, dy = y2 - y1;
+    var len2 = dx * dx + dy * dy;
+    var t = len2 > 0 ? ((px - x1) * dx + (py - y1) * dy) / len2 : 0;
+    t = clamp(t, 0, 1);
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function cross(ox, oy, ax, ay, bx, by) { return (ax - ox) * (by - oy) - (ay - oy) * (bx - ox); }
+  function segsIntersect(p1, p2, p3, p4) {
+    var d1 = cross(p3.x, p3.y, p4.x, p4.y, p1.x, p1.y);
+    var d2 = cross(p3.x, p3.y, p4.x, p4.y, p2.x, p2.y);
+    var d3 = cross(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
+    var d4 = cross(p1.x, p1.y, p2.x, p2.y, p4.x, p4.y);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+           ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  }
+
+  /* Removes every constraint the segment (p1 -> p2) actually crosses, plus -
+     so a plain tap with no movement still tears something - any constraint
+     passing within CUT_RADIUS of the segment's end point. Returns how many
+     links were cut. */
+  function cutSegment(p1, p2) {
+    var cut = 0;
+    for (var i = constraints.length - 1; i >= 0; i--) {
+      var c = constraints[i], a = points[c.a], b = points[c.b];
+      var hit = segsIntersect(p1, p2, a, b) ||
+                pointSegDist(p2.x, p2.y, a.x, a.y, b.x, b.y) < CUT_RADIUS;
+      if (hit) { constraints.splice(i, 1); cut++; }
+    }
+    if (cut) { updateStats(); }
+    return cut;
+  }
+
+  /* ---------- rendering ----------
+     Constraints are bucketed by tension (current length / rest length) into
+     a handful of alpha/width tiers and each tier is stroked as one path, so
+     the frame cost stays a few draw calls instead of one per link regardless
+     of grid size. Slack links fade; stretched ones read brighter and wider,
+     which is the only "colour" this page ever uses. */
+  var TIERS = [
+    { max: 0.92, alpha: 0.16, width: 1.0 },
+    { max: 1.04, alpha: 0.36, width: 1.3 },
+    { max: 1.18, alpha: 0.58, width: 1.7 },
+    { max: 1.38, alpha: 0.80, width: 2.2 },
+    { max: Infinity, alpha: 0.96, width: 2.8 }
+  ];
+
+  function draw(ctx) {
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+
+    var buckets = TIERS.map(function () { return []; });
+    for (var i = 0; i < constraints.length; i++) {
+      var c = constraints[i], a = points[c.a], b = points[c.b];
+      var dx = b.x - a.x, dy = b.y - a.y;
+      var ratio = Math.sqrt(dx * dx + dy * dy) / c.rest;
+      var t = 0;
+      while (t < TIERS.length - 1 && ratio > TIERS[t].max) { t++; }
+      buckets[t].push(a.x, a.y, b.x, b.y);
+    }
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#f5f5f7";
+    for (i = 0; i < TIERS.length; i++) {
+      var seg = buckets[i];
+      if (!seg.length) { continue; }
+      ctx.globalAlpha = TIERS[i].alpha; ctx.lineWidth = TIERS[i].width;
+      ctx.beginPath();
+      for (var s = 0; s < seg.length; s += 4) {
+        ctx.moveTo(seg[s], seg[s + 1]); ctx.lineTo(seg[s + 2], seg[s + 3]);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    /* anchors: small bright dots so it reads as "pinned to a rail", not as
+       cloth that has simply stopped moving */
+    ctx.fillStyle = "#f5f5f7";
+    for (i = 0; i < points.length; i++) {
+      if (!points[i].anchored) { continue; }
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath(); ctx.arc(points[i].x, points[i].y, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    if (dragIdx !== null) {
+      var dp = points[dragIdx];
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(dp.x, dp.y, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(dp.x, dp.y, 9, 0, Math.PI * 2);
+      ctx.globalAlpha = 0.5; ctx.lineWidth = 1.4; ctx.strokeStyle = "#f5f5f7"; ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    /* a faint trailing line while actively cutting, so the gesture itself
+       gives feedback even before a link gives way */
+    if (cutting && cutLast && lastPointerPos) {
+      ctx.strokeStyle = "#f5f5f7"; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(cutLast.x, cutLast.y);
+      ctx.lineTo(lastPointerPos.x, lastPointerPos.y); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+  }
+
+  /* ---------- stats ---------- */
+  var statsHost = document.getElementById("stats");
+  var setPointStat = Shell.stat(statsHost, "Points");
+  var setLinkStat = Shell.stat(statsHost, "Links");
+  var setFps = Shell.stat(statsHost, "FPS");
+  function updateStats() { setPointStat(points.length); setLinkStat(constraints.length); }
+
+  /* ---------- canvas + loop ---------- */
+  var el = document.getElementById("c");
+  var view = Shell.canvas(el, W, H);
+  Shell.fullscreen(document.getElementById("stage"));
+
+  var frames = 0, last = performance.now();
+  setInterval(function () {
+    var now = performance.now(), acc = (now - last) / 1000; last = now;
+    setFps(Math.round(frames / acc)); frames = 0;
+  }, 1000);
+
+  Shell.loop(stepPhysics, function () { draw(view.ctx); frames++; });
+
+  /* ---------- pointer input ---------- */
+  var mode = "drag";
+  var dragIdx = null, dragPointerId = null;
+  var cutting = false, cutPointerId = null, cutLast = null;
+  var lastPointerPos = null;
+
+  function toCanvasXY(e) {
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height) { return null; }
+    return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+  }
+  function hitRadiusFor(e) { return e.pointerType === "touch" ? 28 : 17; }
+
+  function hitTest(x, y, radius) {
+    var best = null, bestD = radius;
+    for (var i = 0; i < points.length; i++) {
+      var p = points[i];
+      if (p.anchored) { continue; }
+      var d = Math.hypot(x - p.x, y - p.y);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  function updateCursor() {
+    if (dragIdx !== null) { el.style.cursor = "grabbing"; return; }
+    el.style.cursor = mode === "cut" ? "crosshair" : "grab";
+  }
+
+  function releaseDrag() {
+    if (dragIdx !== null) { points[dragIdx].held = false; }
+    dragIdx = null; dragPointerId = null;
+  }
+  function releaseCut() { cutting = false; cutPointerId = null; cutLast = null; }
+
+  el.addEventListener("pointerdown", function (e) {
+    var p = toCanvasXY(e); if (!p) { return; }
+    lastPointerPos = p;
+    if (mode === "drag") {
+      var hit = hitTest(p.x, p.y, hitRadiusFor(e));
+      if (hit !== null) {
+        points[hit].held = true; dragIdx = hit; dragPointerId = e.pointerId;
+        dragX = p.x; dragY = p.y;
+        try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+    } else {
+      cutting = true; cutPointerId = e.pointerId; cutLast = p;
+      cutSegment(p, p);
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    updateCursor();
+    e.preventDefault();
+  }, { passive: false });
+
+  el.addEventListener("pointermove", function (e) {
+    var p = toCanvasXY(e); if (!p) { return; }
+    lastPointerPos = p;
+    if (dragIdx !== null && e.pointerId === dragPointerId) {
+      dragX = clamp(p.x, 4, W - 4); dragY = clamp(p.y, 0, H - 4);
+    } else if (cutting && e.pointerId === cutPointerId) {
+      cutSegment(cutLast, p);
+      cutLast = p;
+    }
+  });
+
+  function endPointer(e) {
+    if (dragIdx !== null && e.pointerId === dragPointerId) { releaseDrag(); updateCursor(); }
+    if (cutting && e.pointerId === cutPointerId) { releaseCut(); }
+  }
+  window.addEventListener("pointerup", endPointer);
+  window.addEventListener("pointercancel", endPointer);
+
+  /* ---------- controls ---------- */
+  function segSetup(hostId, attr, onPick) {
+    var host = document.getElementById(hostId);
+    Array.prototype.forEach.call(host.querySelectorAll("button"), function (b) {
+      b.addEventListener("click", function () {
+        if (b.classList.contains("on")) { return; }
+        Array.prototype.forEach.call(host.querySelectorAll("button"), function (x) {
+          x.classList.remove("on"); x.setAttribute("aria-pressed", "false");
+        });
+        b.classList.add("on"); b.setAttribute("aria-pressed", "true");
+        onPick(b.getAttribute(attr));
+      });
+    });
+  }
+
+  segSetup("structSeg", "data-structure", function (v) {
+    releaseDrag(); releaseCut();
+    structure = v;
+    rebuild();
+  });
+  segSetup("modeSeg", "data-mode", function (v) {
+    releaseDrag(); releaseCut();
+    mode = v;
+    updateCursor();
+  });
+
+  document.getElementById("resetBtn").addEventListener("click", function () {
+    releaseDrag(); releaseCut();
+    rebuild();
+  });
+
+  var windBtn = document.getElementById("windBtn");
+  windBtn.addEventListener("click", function () {
+    windOn = !windOn;
+    windBtn.textContent = "Wind: " + (windOn ? "on" : "off");
+  });
+
+  document.getElementById("gustBtn").addEventListener("click", gust);
+
+  document.getElementById("sizeSel").addEventListener("change", function () {
+    gridSize = this.value;
+    releaseDrag(); releaseCut();
+    rebuild();
+  });
+
+  /* ---------- debug/test surface ----------
+     Exposed so behaviour can be checked against real simulation state rather
+     than a screenshot: point/constraint arrays (mutated in place, so a test
+     can snapshot before/after), current mode/structure, the last step's
+     total |Δposition| (the convergence signal), and scrunchAll - collapsing
+     every free point onto one coordinate - which is the worst case for the
+     near-zero-distance guard in satisfy() above. */
+  window.__cloth = {
+    points: points,
+    constraints: constraints,
+    getStructure: function () { return structure; },
+    getMode: function () { return mode; },
+    getWindOn: function () { return windOn; },
+    getLastMove: function () { return lastTotalMove; },
+    scrunchAll: function () {
+      var ax = points.length ? points[0].x : W / 2;
+      var ay = points.length ? points[0].y : H / 2;
+      for (var i = 0; i < points.length; i++) {
+        var p = points[i];
+        if (!p.anchored) { p.x = ax; p.y = ay; p.px = ax; p.py = ay; p.held = false; }
+      }
+    },
+    cutAt: function (x1, y1, x2, y2) { return cutSegment({ x: x1, y: y1 }, { x: x2, y: y2 }); }
+  };
+
+  /* ---------- start ---------- */
+  updateCursor();
+  rebuild();
+})();
+</script>

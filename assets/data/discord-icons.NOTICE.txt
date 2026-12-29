@@ -1,0 +1,1 @@
+discord-icons.json: the named 24 px icons of Discord's own web app, taken from its public scripts on 9 Dec 2026 as path data ([path, evenodd]). They belong to Discord Inc. and are here only so Action Mock can draw a Discord menu; they are not licensed by this site.

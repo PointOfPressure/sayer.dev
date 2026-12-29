@@ -1,0 +1,520 @@
+<!--
+title: Chord & Scale Finder · sayer
+desc: A piano keyboard showing any of 92 scales and 107 chords, spelled properly, and naming whatever notes you pick.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/vendor/tonal/tonal.min.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Chord &amp; Scale Finder</h1>
+        <p>Pick a root and a scale or chord to see it, or switch to Name notes and tap keys to find out what they make.</p>
+        <p>Theory: <a href="https://github.com/tonaljs/tonal" target="_blank" rel="noopener">Tonal</a> by danigb and contributors, MIT licence.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="cf-seg" role="tablist" aria-label="Mode">
+          <button type="button" role="tab" id="tabShow" aria-selected="true">Look up</button>
+          <button type="button" role="tab" id="tabFind" aria-selected="false">Name notes</button>
+        </div>
+        <div id="showCtl">
+          <div class="t-grid2" style="margin-top:14px">
+            <div>
+              <label class="t-label" for="rootSel">Root</label>
+              <select id="rootSel" class="t-field"></select>
+            </div>
+            <div>
+              <label class="t-label" for="modeSel">Scale / chord</label>
+              <select id="modeSel" class="t-field"></select>
+            </div>
+          </div>
+          <div class="t-row" style="margin-top:14px">
+            <button class="btn btn-primary" id="playBtn" type="button">Play scale</button>
+          </div>
+        </div>
+        <div id="findCtl" hidden>
+          <div class="t-row" style="margin-top:14px">
+            <button class="btn btn-primary" id="playPicked" type="button">Play notes</button>
+            <button class="btn" id="clearPicked" type="button">Clear</button>
+            <span id="pickedTxt"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="cf-kb-wrap" id="kbWrap">
+          <div class="cf-kb" id="kb"></div>
+        </div>
+        <p class="t-note" id="kbNote">Click or tap a key to hear it. Filled labels are in the scale or chord; the ringed one is the root.</p>
+      </div>
+
+      <div class="t-panel" id="showOut">
+        <div class="t-grid2">
+          <div>
+            <label class="t-label">Notes</label>
+            <div id="notesHost"></div>
+          </div>
+          <div>
+            <label class="t-label">Interval formula</label>
+            <div id="formulaHost"></div>
+          </div>
+        </div>
+        <div id="diaWrap" style="margin-top:18px">
+          <span class="t-label">Chords in this scale</span>
+          <div class="cf-chips" id="triads"></div>
+          <div class="cf-chips" id="sevenths" style="margin-top:8px"></div>
+        </div>
+        <p class="t-note" id="aka" style="margin-top:14px"></p>
+      </div>
+
+      <div class="t-panel" id="findOut" hidden>
+        <span class="t-label">Chord</span>
+        <div class="cf-chips" id="chordHits"></div>
+        <span class="t-label" style="margin-top:18px">Scales with these notes</span>
+        <div class="cf-chips" id="scaleHits"></div>
+      </div>
+    </div>
+
+<style>
+  /* ---------- keyboard ----------
+     A real two-octave keyboard laid out with plain absolute positioning: white
+     keys sit in a row at a fixed width, black keys are dropped on top at the
+     boundary between the white key before them and the one after: the same
+     simplification most from-scratch web pianos use, since a piano key's
+     precise offset only matters if you are building an instrument, not a
+     reference chart. The wrapper scrolls horizontally on its own; the page
+     body never does. */
+  .cf-kb-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+  .cf-kb { position: relative; height: 150px; }
+
+  .cf-key {
+    position: absolute; top: 0; bottom: 0; padding: 0; margin: 0;
+    border-radius: 0 0 8px 8px; cursor: pointer; touch-action: manipulation;
+    transition: background-color .15s var(--ease), filter .1s var(--ease);
+  }
+  .cf-key:active { filter: brightness(0.88); }
+
+  .cf-key-white {
+    z-index: 1; background-color: rgba(255,255,255,.86);
+    border: 1px solid rgba(0,0,0,.4); border-top: none;
+  }
+  .cf-key-white:hover { background-color: rgba(255,255,255,.96); }
+
+  .cf-key-black {
+    z-index: 2; height: 62%; background-color: #16161a;
+    border: 1px solid rgba(0,0,0,.7);
+    box-shadow: inset 0 -8px 12px rgba(0,0,0,.55);
+  }
+  .cf-key-black:hover { background-color: #232328; }
+
+  /* A brief flash on click or scheduled playback. This is the essential
+     feedback for "this note just sounded", so it is never gated behind
+     prefers-reduced-motion (this site's own visitor always has it on). */
+  .cf-key.cf-pressed, .cf-key.cf-playing { filter: brightness(1.35); }
+  .cf-key-black.cf-pressed, .cf-key-black.cf-playing { filter: brightness(2.2); }
+
+  .cf-key-label {
+    position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+    font-size: 10.5px; font-weight: 600; letter-spacing: .01em;
+    padding: 2px 5px; border-radius: var(--r-pill); white-space: nowrap;
+    transition: background-color .15s var(--ease), color .15s var(--ease), opacity .15s var(--ease);
+  }
+  .cf-key-white .cf-key-label { color: #000; }
+  .cf-key-black .cf-key-label { color: #fff; }
+
+  /* Highlighted = a note in the current scale/chord: the label gets a solid,
+     opposite-tone chip so it reads instantly regardless of which key colour
+     it sits on. The root gets a ring on top of that, so it is never just
+     "one of the highlighted notes" but visibly the anchor. */
+  .cf-key-white.hl .cf-key-label { background-color: #000; color: #fff; }
+  .cf-key-black.hl .cf-key-label { background-color: #fff; color: #000; }
+  /* A ring in a mid grey reads against both the near-white key surface and the
+     near-black one, so the root marker never needs a colour flip of its own
+     the way the chip fill above does. */
+  .cf-key.hl.cf-root .cf-key-label { outline: 2px solid rgba(150,150,150,.95); outline-offset: 2px; }
+
+  @media (max-width: 480px) { .cf-kb { height: 128px; } }
+
+  /* picked keys in Name notes: the same chip as a highlighted note */
+  .cf-key-white.pk .cf-key-label { background-color: #000; color: #fff; }
+  .cf-key-black.pk .cf-key-label { background-color: #fff; color: #000; }
+
+  .cf-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background-color: rgba(255,255,255,.07); }
+  .cf-seg > button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                     font: inherit; font-size: 14px; cursor: pointer; }
+  .cf-seg > button[aria-selected="true"] { background-color: #f5f5f7; color: #000; }
+  .cf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cf-chips:empty::before { content: attr(data-empty); font-size: 14px; }
+  .cf-chip { display: inline-flex; align-items: baseline; gap: 7px; padding: 7px 13px; border-radius: 999px; border: 0;
+             background-color: rgba(255,255,255,.08); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+  .cf-chip:hover { background-color: rgba(255,255,255,.14); }
+  .cf-chip b { font-weight: 650; }
+  .cf-chip small { font-size: 12.5px; }
+  .t-wrap [hidden] { display: none !important; }
+</style>
+<script>
+/* A piano reference on Tonal (assets/js/vendor/tonal): the scales, the
+   chords, their spelling and the naming of picked notes all come from it.
+   The keyboard and the one small synthesized voice per key are ours: two
+   detuned triangles under a short exponential envelope, started and stopped
+   by the audio clock, every voice tracked until it ends. Nothing here loops. */
+(function () {
+  "use strict";
+  var T = window.Tonal;
+
+  var WHITE_PC = [0, 2, 4, 5, 7, 9, 11];
+  /* a key's own name when nothing spells it: the usual one for each black key */
+  var PC_NAME = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+  var ROOTS = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"];
+  var BASE_MIDI = 60;  /* C4: the keyboard's leftmost key */
+  var KB_SPAN = 24;    /* two octaves, C to C: semitones 0..24, 25 keys */
+  var WKW = 40, BKW = 25;
+
+  /* ---------------- what can be looked up ----------------
+     Everything Tonal knows, with the ones people reach for first at the top
+     of each list and the rest after them alphabetically. */
+  var COMMON_SCALES = ["major", "minor", "harmonic minor", "melodic minor", "dorian", "phrygian", "lydian",
+    "mixolydian", "locrian", "major pentatonic", "minor pentatonic", "minor blues"];
+  var COMMON_CHORDS = ["major", "minor", "diminished", "augmented", "major seventh", "minor seventh",
+    "dominant seventh", "half-diminished", "diminished seventh", "suspended second", "suspended fourth",
+    "major add ninth", "sixth", "minor sixth", "dominant ninth", "fifth"];
+  var cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+
+  var MODES = [];
+  var scaleTypes = T.ScaleType.all(), chordTypes = T.ChordType.all();
+  var byName = function (list) { return function (n) { return list.filter(function (x) { return x.name === n; })[0]; }; };
+  COMMON_SCALES.map(byName(scaleTypes)).filter(Boolean).forEach(function (s) {
+    MODES.push({ id: "s:" + s.name, group: "Scales", label: cap(s.name), kind: "scale", type: s.name });
+  });
+  scaleTypes.filter(function (s) { return COMMON_SCALES.indexOf(s.name) < 0; })
+    .sort(function (a, b) { return a.name.localeCompare(b.name); })
+    .forEach(function (s) { MODES.push({ id: "s:" + s.name, group: "More scales", label: cap(s.name), kind: "scale", type: s.name }); });
+  var chordLabel = function (c) { return (c.name ? cap(c.name) + " (" : "") + (c.aliases[0] || "") + (c.name ? ")" : ""); };
+  COMMON_CHORDS.map(byName(chordTypes)).filter(Boolean).forEach(function (c) {
+    MODES.push({ id: "c:" + c.aliases[0], group: "Chords", label: chordLabel(c), kind: "chord", type: c.aliases[0] });
+  });
+  chordTypes.filter(function (c) { return COMMON_CHORDS.indexOf(c.name) < 0 && c.aliases.length; })
+    .sort(function (a, b) { return (a.name ? 0 : 1) - (b.name ? 0 : 1) || (a.name || a.aliases[0]).localeCompare(b.name || b.aliases[0]); })
+    .forEach(function (c) { MODES.push({ id: "c:" + c.aliases[0], group: "More chords", label: chordLabel(c), kind: "chord", type: c.aliases[0] }); });
+  var MODE_BY_ID = {};
+  MODES.forEach(function (m) { MODE_BY_ID[m.id] = m; });
+
+  /* 3m reads b3, 5A reads #5, 7d reads bb7: degree numbers with accidentals */
+  function degreeOf(iv) {
+    var i = T.Interval.get(iv);
+    if (i.empty) { return iv; }
+    var perfect = [1, 4, 5].indexOf(((i.num - 1) % 7) + 1) >= 0;
+    var q = i.q, acc = "";
+    if (q === "m") { acc = "b"; }
+    else if (q[0] === "d") { acc = new Array(q.length + (perfect ? 1 : 2)).join("b"); }
+    else if (q[0] === "A") { acc = new Array(q.length + 1).join("#"); }
+    return acc + i.num;
+  }
+
+  /* the current look-up as notes, intervals and semitones from the root */
+  function current() {
+    var m = MODE_BY_ID[modeSel.value] || MODES[0];
+    var root = rootSel.value;
+    var r = m.kind === "scale" ? T.Scale.get(root + " " + m.type) : T.Chord.getChord(m.type, root);
+    return {
+      mode: m, root: root, notes: r.notes, intervals: r.intervals,
+      offsets: r.intervals.map(function (iv) { return T.Interval.semitones(iv); }),
+      aka: m.kind === "scale" ? (T.ScaleType.get(m.type).aliases || []) : (T.ChordType.get(m.type).aliases || []).slice(1)
+    };
+  }
+
+  function midiFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+  /* ---------------- keyboard model ---------------- */
+  var keys = [];
+  (function buildKeyModel() {
+    var whiteCount = 0;
+    for (var s = 0; s <= KB_SPAN; s++) {
+      var pc = s % 12;
+      if (WHITE_PC.indexOf(pc) !== -1) {
+        keys.push({ semitone: s, pc: pc, white: true, x: whiteCount * WKW, w: WKW });
+        whiteCount++;
+      } else {
+        keys.push({ semitone: s, pc: pc, white: false, x: whiteCount * WKW - BKW / 2, w: BKW });
+      }
+    }
+  })();
+  var totalWhiteKeys = keys.filter(function (k) { return k.white; }).length;
+
+  /* ---------------- audio ---------------- */
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var ac = null, masterGain = null, pending = [];
+
+  function ensureAudio() {
+    if (!ac) {
+      ac = new AC();
+      masterGain = ac.createGain();
+      masterGain.gain.value = 0.85;
+      masterGain.connect(ac.destination);
+    }
+    if (ac.state === "suspended") { ac.resume(); }
+  }
+  function voice(source, gain) {
+    var entry = { source: source, gain: gain };
+    pending.push(entry);
+    source.onended = function () { var i = pending.indexOf(entry); if (i >= 0) { pending.splice(i, 1); } };
+  }
+  function triggerNote(freq, t, dur) {
+    var g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.55, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    var o1 = ac.createOscillator(), o2 = ac.createOscillator();
+    o1.type = "triangle"; o2.type = "triangle";
+    o1.frequency.value = freq; o2.frequency.value = freq;
+    o1.detune.value = -5; o2.detune.value = 5;
+    o1.connect(g); o2.connect(g); g.connect(masterGain);
+    o1.start(t); o2.start(t);
+    o1.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+    voice(o1, g);
+  }
+  function flashKey(semitone, ms) {
+    var el = keyEls[semitone];
+    if (!el) { return; }
+    el.classList.add("cf-playing");
+    setTimeout(function () { el.classList.remove("cf-playing"); }, ms);
+  }
+  /* semitones from the keyboard's C: a chord rings together, a scale walks */
+  function playSemis(semis, together) {
+    ensureAudio();
+    var gapMs = together ? 15 : 230, durSec = together ? 1.1 : 0.32;
+    semis.forEach(function (s, i) {
+      setTimeout(function () {
+        triggerNote(midiFreq(BASE_MIDI + s), ac.currentTime + 0.005, durSec);
+        flashKey(s, Math.round(durSec * 1000) + 40);
+      }, i * gapMs);
+    });
+  }
+
+  /* ---------------- state + DOM ---------------- */
+  var finding = false;
+  var picked = [];          /* semitones, in Name notes */
+  var keyEls = {};
+
+  var $ = function (id) { return document.getElementById(id); };
+  var rootSel = $("rootSel"), modeSel = $("modeSel"), playBtn = $("playBtn"), kb = $("kb");
+
+  ROOTS.forEach(function (name) {
+    var opt = document.createElement("option");
+    opt.value = name; opt.textContent = name.replace("b", "♭").replace("#", "♯");
+    rootSel.appendChild(opt);
+  });
+  rootSel.value = "C";
+
+  var groups = {};
+  MODES.forEach(function (m) {
+    if (!groups[m.group]) {
+      groups[m.group] = document.createElement("optgroup");
+      groups[m.group].label = m.group;
+      modeSel.appendChild(groups[m.group]);
+    }
+    var opt = document.createElement("option");
+    opt.value = m.id; opt.textContent = m.label;
+    groups[m.group].appendChild(opt);
+  });
+  modeSel.value = "s:major";
+
+  var pretty = function (n) { return String(n).replace(/b/g, "♭").replace(/#/g, "♯"); };
+  var prettyName = function (n) { return n.length > 1 ? n.charAt(0) + pretty(n.slice(1)) : n; };
+  /* Tonal writes a major triad CM; everyone else writes C */
+  var chordSym = function (sym) { return prettyName(sym.replace(/^([A-G][b#]*)M(?=\/|$)/, "$1")); };
+
+  function makeKeyBtn(k) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cf-key " + (k.white ? "cf-key-white" : "cf-key-black");
+    btn.style.left = k.x + "px";
+    btn.style.width = k.w + "px";
+    var label = document.createElement("span");
+    label.className = "cf-key-label";
+    label.textContent = prettyName(PC_NAME[k.pc]);
+    btn.appendChild(label);
+    btn.addEventListener("click", function () {
+      playSemis([k.semitone], true);
+      btn.classList.add("cf-pressed");
+      setTimeout(function () { btn.classList.remove("cf-pressed"); }, 150);
+      if (finding) { toggle(k.semitone); }
+    });
+    return btn;
+  }
+  kb.style.width = (totalWhiteKeys * WKW) + "px";
+  keys.forEach(function (k) { if (k.white) { keyEls[k.semitone] = kb.appendChild(makeKeyBtn(k)); } });
+  keys.forEach(function (k) { if (!k.white) { keyEls[k.semitone] = kb.appendChild(makeKeyBtn(k)); } });
+
+  var setNotes = Tool.out($("notesHost"), "Notes");
+  var setFormula = Tool.out($("formulaHost"), "Formula");
+
+  function chip(host, main, sub, onClick) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "cf-chip";
+    var bm = document.createElement("b"); bm.textContent = main; b.appendChild(bm);
+    if (sub) { var s = document.createElement("small"); s.textContent = sub; b.appendChild(s); }
+    b.addEventListener("click", onClick);
+    host.appendChild(b);
+  }
+
+  /* label every key: spelled the way the current scale spells it when it is in it */
+  function label(spell) {
+    keys.forEach(function (k) {
+      keyEls[k.semitone].firstChild.textContent = prettyName(spell[k.pc] || PC_NAME[k.pc]);
+    });
+  }
+
+  /* ---------------- look up ---------------- */
+  /* the chords built on each degree of a seven note scale, in thirds */
+  function stacked(notes, size) {
+    return notes.map(function (n, i) {
+      var tones = [];
+      for (var j = 0; j < size; j++) { tones.push(notes[(i + j * 2) % 7]); }
+      return best(T.Chord.detect(tones), tones[0]);
+    });
+  }
+  var ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"];
+  function numeral(sym, i) {
+    var c = T.Chord.get(sym), r = ROMAN[i];
+    if (c.quality === "Minor") { return r.toLowerCase(); }
+    if (c.quality === "Diminished") { return r.toLowerCase() + "°"; }
+    if (c.quality === "Augmented") { return r + "+"; }
+    return r;
+  }
+
+  function render() {
+    var cur = current(), m = cur.mode;
+    var rootPc = T.Note.chroma(cur.root);
+    var spell = {}, pcSet = {};
+    cur.notes.forEach(function (n) { spell[T.Note.chroma(n)] = n; pcSet[T.Note.chroma(n)] = true; });
+    label(spell);
+    keys.forEach(function (k) {
+      var el = keyEls[k.semitone], hl = !!pcSet[k.pc], isRoot = k.pc === rootPc;
+      el.classList.toggle("hl", hl);
+      el.classList.toggle("cf-root", hl && isRoot);
+      el.classList.remove("pk");
+      el.setAttribute("aria-pressed", hl ? "true" : "false");
+      el.setAttribute("aria-label", prettyName(spell[k.pc] || PC_NAME[k.pc]) + (isRoot ? ", root" : hl ? ", in " + m.label : ""));
+    });
+    setNotes(cur.notes.map(prettyName).join(" "));
+    setFormula(cur.intervals.map(degreeOf).map(pretty).join(" "));
+    playBtn.textContent = m.kind === "chord" ? "Play chord" : "Play scale";
+    $("aka").textContent = cur.aka.length ? "Also called " + cur.aka.join(", ") + "." : "";
+
+    var seven = m.kind === "scale" && cur.notes.length === 7;
+    $("diaWrap").hidden = !seven;
+    $("triads").textContent = ""; $("sevenths").textContent = "";
+    if (seven) {
+      var base = rootPc;
+      [[3, "triads"], [4, "sevenths"]].forEach(function (row) {
+        stacked(cur.notes, row[0]).forEach(function (sym, i) {
+          if (!sym) { return; }
+          chip($(row[1]), numeral(sym, i), chordSym(sym), function () {
+            var start = base + cur.offsets[i];
+            playSemis(T.Chord.get(sym).intervals.map(function (iv) { return start + T.Interval.semitones(iv); }), true);
+          });
+        });
+      });
+    }
+  }
+
+  function playCurrent() {
+    var cur = current(), rootPc = T.Note.chroma(cur.root);
+    playSemis(cur.offsets.map(function (o) { return rootPc + o; }), cur.mode.kind === "chord");
+  }
+
+  /* ---------------- name notes ----------------
+     Tonal can return several names for one set of notes. The everyday chord
+     types come first, then root position before an inversion, then the
+     shorter symbol: C E G with E at the bottom reads C over E before E minor
+     sharp five, and D F A C reads Dm7 before F6 over D. */
+  function rank(list) {
+    var score = function (sym) {
+      var c = T.Chord.get(sym);
+      return (COMMON_CHORDS.indexOf(c.type) >= 0 ? 0 : T.ChordType.get(c.type).name ? 2 : 4) + (sym.indexOf("/") >= 0 ? 1 : 0);
+    };
+    return list.slice().sort(function (a, b) { return score(a) - score(b) || a.length - b.length; });
+  }
+  function best(list) { return rank(list)[0] || ""; }
+
+  function toggle(s) {
+    var i = picked.indexOf(s);
+    if (i >= 0) { picked.splice(i, 1); } else { picked.push(s); }
+    picked.sort(function (a, b) { return a - b; });
+    renderFind();
+  }
+
+  function pickedNotes() {
+    var seen = {}, out = [];
+    picked.forEach(function (s) { var n = PC_NAME[s % 12]; if (!seen[n]) { seen[n] = 1; out.push(n); } });
+    return out;
+  }
+
+  function renderFind() {
+    label({});
+    var set = {};
+    picked.forEach(function (s) { set[s] = true; });
+    keys.forEach(function (k) {
+      var el = keyEls[k.semitone];
+      el.classList.remove("hl", "cf-root");
+      el.classList.toggle("pk", !!set[k.semitone]);
+      el.setAttribute("aria-pressed", set[k.semitone] ? "true" : "false");
+      el.setAttribute("aria-label", prettyName(PC_NAME[k.pc]));
+    });
+    var notes = pickedNotes();
+    $("pickedTxt").textContent = notes.length ? notes.map(prettyName).join(" ") : "";
+    $("playPicked").disabled = $("clearPicked").disabled = !picked.length;
+    var ch = $("chordHits"), sc = $("scaleHits");
+    ch.textContent = ""; sc.textContent = "";
+    ch.dataset.empty = notes.length < 2 ? "Tap two or more keys." : "No chord has exactly these notes.";
+    sc.dataset.empty = notes.length ? "No scale has all of these notes." : "Tap some keys.";
+    if (notes.length >= 2) {
+      rank(T.Chord.detect(notes)).slice(0, 6).forEach(function (sym) {
+        var c = T.Chord.get(sym);
+        chip(ch, chordSym(sym), c.name.replace(/^([A-G][b#]*) major over/, "$1 over"), function () { lookUp("c", c.type, c.tonic); });
+      });
+    }
+    if (notes.length) {
+      var seen = {};
+      T.Scale.detect(notes, { match: "fit" }).forEach(function (name) {
+        var s = T.Scale.get(name);
+        if (seen[s.type] || sc.children.length >= 14) { return; }
+        seen[s.type] = 1;
+        chip(sc, prettyName(s.tonic) + " " + s.type, "", function () { lookUp("s", s.type, s.tonic); });
+      });
+    }
+  }
+
+  /* a found chord or scale opens in Look up */
+  function lookUp(kind, type, tonic) {
+    var id = kind + ":" + (kind === "c" ? (T.ChordType.get(type).aliases[0] || type) : type);
+    if (!MODE_BY_ID[id]) { return; }
+    var root = ROOTS.indexOf(tonic) >= 0 ? tonic : PC_NAME[T.Note.chroma(tonic)];
+    rootSel.value = root; modeSel.value = id;
+    setMode(false);
+  }
+
+  function setMode(find) {
+    finding = find;
+    $("tabShow").setAttribute("aria-selected", !find);
+    $("tabFind").setAttribute("aria-selected", find);
+    $("showCtl").hidden = $("showOut").hidden = find;
+    $("findCtl").hidden = $("findOut").hidden = !find;
+    $("kbNote").textContent = find
+      ? "Tap keys to add or take away notes. The lowest one counts as the bass."
+      : "Click or tap a key to hear it. Filled labels are in the scale or chord; the ringed one is the root.";
+    if (find) { renderFind(); } else { render(); }
+  }
+
+  rootSel.addEventListener("change", render);
+  modeSel.addEventListener("change", render);
+  playBtn.addEventListener("click", playCurrent);
+  $("tabShow").addEventListener("click", function () { setMode(false); });
+  $("tabFind").addEventListener("click", function () { setMode(true); });
+  $("playPicked").addEventListener("click", function () { playSemis(picked, true); });
+  $("clearPicked").addEventListener("click", function () { picked = []; renderFind(); });
+
+  render();
+})();
+</script>

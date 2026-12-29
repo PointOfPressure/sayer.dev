@@ -1,0 +1,232 @@
+<!--
+title: Speech to Text · sayer
+desc: Turn a recording or a video's sound into text with timings, in about a hundred languages, and save it as subtitles.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Speech to Text</h1>
+        <p>Open a recording or a video. The model downloads once, 40 MB for Fast and 80 MB for Better, and is kept for next time. A graphics card makes it several times quicker where the browser can use one.</p>
+        <p>Model: <a href="https://github.com/openai/whisper" target="_blank" rel="noopener">Whisper</a> by OpenAI, MIT licence, run by <a href="https://github.com/huggingface/transformers.js" target="_blank" rel="noopener">Transformers.js</a> from Hugging Face, Apache licence 2.0.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="t-row">
+          <button class="btn btn-primary" id="open" type="button">Open a recording</button>
+          <button class="btn" id="rec" type="button">Record</button>
+          <select class="t-field" id="model" style="width:auto" aria-label="Model">
+            <option value="onnx-community/whisper-tiny">Fast</option>
+            <option value="onnx-community/whisper-base">Better</option>
+          </select>
+          <select class="t-field" id="lang" style="width:auto" aria-label="Language">
+            <option value="auto">Any language</option>
+            <option value="english">English</option>
+            <option value="french">French</option>
+            <option value="german">German</option>
+            <option value="spanish">Spanish</option>
+            <option value="italian">Italian</option>
+            <option value="portuguese">Portuguese</option>
+            <option value="polish">Polish</option>
+            <option value="dutch">Dutch</option>
+            <option value="romanian">Romanian</option>
+            <option value="russian">Russian</option>
+            <option value="ukrainian">Ukrainian</option>
+            <option value="turkish">Turkish</option>
+            <option value="arabic">Arabic</option>
+            <option value="hindi">Hindi</option>
+            <option value="chinese">Chinese</option>
+            <option value="japanese">Japanese</option>
+            <option value="korean">Korean</option>
+          </select>
+          <label class="flag-lab"><input type="checkbox" id="translate"> into English</label>
+          <span id="status"></span>
+        </div>
+        <div class="st-prog" id="prog" hidden><div id="progBar"></div></div>
+        <p class="t-note" id="file" style="margin-top:10px"></p>
+      </div>
+
+      <div class="t-panel" id="outPanel" hidden>
+        <span class="t-label">Text</span>
+        <audio id="player" controls preload="metadata" class="st-player"></audio>
+        <div class="st-lines" id="lines"></div>
+        <div class="t-row" style="gap:6px; margin-top:12px">
+          <button class="t-copy" id="copy" type="button">Copy</button>
+          <button class="t-copy" id="txt" type="button">Save .txt</button>
+          <button class="t-copy" id="srt" type="button">Save .srt</button>
+          <button class="t-copy" id="vtt" type="button">Save .vtt</button>
+        </div>
+      </div>
+    </div>
+
+<style>
+  .flag-lab { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+  #status { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .st-prog { height: 6px; margin-top: 14px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .st-prog div { height: 100%; width: 0; background: #f5f5f7; transition: width .2s linear; }
+  .st-player { width: 100%; margin-bottom: 12px; }
+  .st-lines { display: grid; gap: 2px; max-height: 60vh; overflow: auto; }
+  .st-line { all: unset; display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 7px 10px; border-radius: 10px;
+             cursor: pointer; line-height: 1.5; }
+  .st-line:hover, .st-line.on { background: rgba(255,255,255,.07); }
+  .st-line b { font-weight: 600; font-variant-numeric: tabular-nums; font-size: 13px; padding-top: 2px; }
+  .t-wrap [hidden] { display: none !important; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var statusEl = $("status"), lines = $("lines"), player = $("player");
+  var worker = null, job = 0, chunks = [], name = "speech", src = null;
+
+  try {
+    var saved = JSON.parse(localStorage.getItem("sayer:stt") || "{}");
+    if (saved.model) { $("model").value = saved.model; }
+    if (saved.lang) { $("lang").value = saved.lang; }
+  } catch (e) {}
+  function remember() {
+    try { localStorage.setItem("sayer:stt", JSON.stringify({ model: $("model").value, lang: $("lang").value })); } catch (e) {}
+  }
+
+  function bar(p) {
+    $("prog").hidden = p === null;
+    if (p !== null) { $("progBar").style.width = (p * 100).toFixed(1) + "%"; }
+  }
+
+  /* Whisper hears 16 kHz mono; the browser's own decoder turns any recording,
+     or a video's sound, into that */
+  async function toPcm(blob) {
+    var buf = await blob.arrayBuffer();
+    var ac = new (window.AudioContext || window.webkitAudioContext)();
+    var decoded;
+    try { decoded = await ac.decodeAudioData(buf); } finally { ac.close(); }
+    var len = Math.ceil(decoded.duration * 16000);
+    var off = new OfflineAudioContext(1, len, 16000);
+    var s = off.createBufferSource(); s.buffer = decoded; s.connect(off.destination); s.start();
+    var r = await off.startRendering();
+    return r.getChannelData(0);
+  }
+
+  function ensureWorker() {
+    if (worker) { return worker; }
+    worker = new Worker("/assets/js/stt-worker.js", { type: "module" });
+    worker.onmessage = function (e) {
+      var m = e.data;
+      if (m.id !== undefined && m.id !== job) { return; }
+      if (m.type === "download") { bar(m.got / m.all); statusEl.textContent = "Downloading the model, " + Math.round(m.got / 1048576) + " of " + Math.round(m.all / 1048576) + " MB"; }
+      else if (m.type === "stage") { statusEl.textContent = m.text; bar(null); }
+      else if (m.type === "done") { show(m); }
+      else if (m.type === "error") { statusEl.textContent = "That did not work: " + m.text; bar(null); }
+    };
+    worker.onerror = function () { statusEl.textContent = "The speech engine could not start in this browser."; bar(null); worker = null; };
+    return worker;
+  }
+
+  async function run(blob, label) {
+    var my = ++job;
+    name = label.replace(/\.[^.]+$/, "") || "speech";
+    $("file").textContent = label;
+    $("outPanel").hidden = true; lines.textContent = ""; chunks = [];
+    if (src) { URL.revokeObjectURL(src); }
+    src = URL.createObjectURL(blob); player.src = src;
+    statusEl.textContent = "Reading the sound";
+    var pcm;
+    try { pcm = await toPcm(blob); }
+    catch (e) { statusEl.textContent = "That file has no sound this browser can read."; return; }
+    if (my !== job) { return; }
+    $("file").textContent = label + ", " + clock(pcm.length / 16000) + " long";
+    remember();
+    ensureWorker().postMessage({
+      id: my, audio: pcm, model: $("model").value, language: $("lang").value,
+      task: $("translate").checked ? "translate" : "transcribe"
+    }, [pcm.buffer]);
+  }
+
+  function clock(t) {
+    t = Math.max(0, t || 0);
+    var h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = Math.floor(t % 60);
+    return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0");
+  }
+  function stamp(t, sep) {
+    t = Math.max(0, t || 0);
+    var ms = Math.round(t * 1000), h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60;
+    return [h, m, s].map(function (v) { return String(v).padStart(2, "0"); }).join(":") + sep + String(ms % 1000).padStart(3, "0");
+  }
+
+  function show(m) {
+    bar(null);
+    chunks = m.chunks.map(function (c) { return { a: c.timestamp[0] || 0, b: c.timestamp[1] == null ? (c.timestamp[0] || 0) + 5 : c.timestamp[1], text: String(c.text || "").trim() }; })
+      .filter(function (c) { return c.text; });
+    statusEl.textContent = chunks.length ? "Done in " + (m.ms / 1000).toFixed(1) + " s" + (m.onGpu ? ", on the graphics card" : "") : "No speech heard.";
+    lines.textContent = "";
+    chunks.forEach(function (c) {
+      var row = document.createElement("button");
+      row.type = "button"; row.className = "st-line";
+      var t = document.createElement("b"); t.textContent = clock(c.a);
+      var s = document.createElement("span"); s.textContent = c.text;
+      row.append(t, s);
+      row.addEventListener("click", function () { player.currentTime = c.a; player.play(); });
+      lines.appendChild(row);
+      c.row = row;
+    });
+    $("outPanel").hidden = !chunks.length;
+  }
+
+  /* the line being spoken is the lit one */
+  player.addEventListener("timeupdate", function () {
+    var t = player.currentTime;
+    chunks.forEach(function (c) { if (c.row) { c.row.classList.toggle("on", t >= c.a && t < c.b); } });
+  });
+
+  var plain = function () { return chunks.map(function (c) { return c.text; }).join("\n"); };
+  function subs(vtt) {
+    var sep = vtt ? "." : ",";
+    var body = chunks.map(function (c, i) {
+      return (vtt ? "" : (i + 1) + "\n") + stamp(c.a, sep) + " --> " + stamp(c.b, sep) + "\n" + c.text + "\n";
+    }).join("\n");
+    return (vtt ? "WEBVTT\n\n" : "") + body;
+  }
+  function download(text, ext, type) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" }));
+    a.download = name + "." + ext; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+  }
+  Tool.copy($("copy"), plain);
+  $("txt").addEventListener("click", function () { download(plain(), "txt", "text/plain"); });
+  $("srt").addEventListener("click", function () { download(subs(false), "srt", "application/x-subrip"); });
+  $("vtt").addEventListener("click", function () { download(subs(true), "vtt", "text/vtt"); });
+
+  /* ---------- opening and recording ---------- */
+  var fileIn = document.createElement("input");
+  fileIn.type = "file"; fileIn.accept = "audio/*,video/*";
+  fileIn.addEventListener("change", function () { if (fileIn.files[0]) { run(fileIn.files[0], fileIn.files[0].name); } fileIn.value = ""; });
+  $("open").addEventListener("click", function () { fileIn.click(); });
+  var wrap = document.querySelector(".t-wrap");
+  wrap.addEventListener("dragover", function (e) { e.preventDefault(); });
+  wrap.addEventListener("drop", function (e) { e.preventDefault(); var f = e.dataTransfer.files[0]; if (f) { run(f, f.name); } });
+
+  var rec = null, parts = [];
+  $("rec").addEventListener("click", async function () {
+    var btn = this;
+    if (rec) { rec.stop(); return; }
+    var stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { statusEl.textContent = "The microphone is blocked. Allow it in the site settings, then try again."; return; }
+    parts = [];
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = function (e) { if (e.data.size) { parts.push(e.data); } };
+    rec.onstop = function () {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      btn.textContent = "Record"; rec = null;
+      var blob = new Blob(parts, { type: parts[0] ? parts[0].type : "audio/webm" });
+      run(blob, "Recording");
+    };
+    rec.start();
+    btn.textContent = "Stop recording";
+    statusEl.textContent = "Recording";
+  });
+})();
+</script>

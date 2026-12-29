@@ -1,0 +1,640 @@
+<!--
+title: sayer
+ogtitle: sayer · games, tools and experiments
+desc: Browser games and tools by Sayer.
+-->
+    <script>
+      /* What paints first, decided before anything is painted. This runs at
+         the top of the body, after the stylesheet has arrived and before any
+         of the page below it exists, and puts one of two classes on <html>:
+         orr-home for a phone, orr-desk for a desktop. Every rule that decides
+         what the first frame shows is keyed on those two classes and on
+         nothing else. The media queries further down only tune sizes, because
+         on his iPhone they answered "desktop" on the first frame and the
+         tiles that hung off them were exactly the thing that did not paint.
+
+         The desktop also gets the renderer from here rather than from a
+         <script> in the head, so a phone never downloads it: 59 KB it would
+         have fetched, parsed and thrown away. A module added this way runs as
+         soon as it arrives, which may be before the list below is parsed, and
+         orrery.js waits for the document itself.
+
+         What counts as a phone is the same test orrery.js makes; keep the two
+         identical. Neither witness is enough alone: on his iPhone the media
+         queries answered "desktop" on the first frame, and on a desktop with a
+         touch device of any kind maxTouchPoints is above zero, which took the
+         orb off his PC. So: a narrow or coarse pointer viewport is a phone,
+         and touch points count only on a device whose agent string or
+         platform says it is handheld (an iPad in desktop mode reports a Mac
+         platform with touch).
+
+         Without JS none of this runs and the list is the page. */
+      (function () {
+        var h = document.documentElement;
+        var touch = (navigator.maxTouchPoints || 0) > 0;
+        var handheld = /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent) ||
+          (navigator.platform === "MacIntel" && touch);
+        var phone = window.matchMedia("(max-width: 620px), (hover: none) and (pointer: coarse)").matches ||
+          (touch && handheld);
+        if (phone) {
+          h.classList.add("orr-home");
+          /* a link straight to a section opens on that section, from the
+             first frame: the attribute is what the stylesheet keys the
+             section's rows and name on, and orrery.js keeps it in step with
+             the hash from then on */
+          var m = /^#([a-z]+)$/.exec(location.hash);
+          if (m) { h.setAttribute("data-orr-tile", m[1]); }
+          return;
+        }
+        /* Since 29 Oct 2026 a desktop gets the wall of apps instead of the
+           orrery, which was beautiful and told nobody what the site was.
+           orrery.js stays in the repo; nothing loads it. */
+        h.classList.add("home-wall");
+        return;
+        /* eslint-disable no-unreachable */
+        h.classList.add("orr-desk");
+        var s = document.createElement("script");
+        s.type = "module";
+        s.src = "/assets/js/orrery.js";
+        /* a module that fails to fetch or to parse reports here rather than
+           to window.onerror; a module that throws while running takes the
+           class off itself, and the listener below is the net under both */
+        s.onerror = function () { h.classList.remove("orr-desk"); };
+        window.addEventListener("error", function (e) {
+          if (/orrery\.js/.test(e.filename || "") && !h.classList.contains("orr-gl")) {
+            h.classList.remove("orr-desk");
+          }
+        });
+        document.head.appendChild(s);
+      })();
+    </script>
+
+    <style>
+      /* Three homepages out of one document, and one of them is the truth.
+         Without JS at all this is a plain index: a heading, a sentence, two
+         buttons and every link on the site. The script above turns that into
+         a desktop (orr-desk: the copy in the bottom corner and the list held
+         out of sight for tab and screen readers) or a phone (orr-home: nine
+         section tiles, then one section as a grid). The renderer adds orr-gl
+         only once it has a context and a first frame, and that class shows
+         the canvas and nothing else: the desktop layout is already in place
+         underneath it, so the system fades in over words that have not
+         moved. */
+
+      /* The site's loading screen holds every page at opacity 0 behind a black
+         sheet until site.js has run, which on a page with glass objects to
+         compile is the point of it. This page has none to compile, so here it
+         was 640ms of black before a heading, on a phone as well, and then a
+         fade the tiles did not need. Off, for this page only: the heading is
+         on screen the moment the stylesheet is. */
+      #load { display: none; }
+      .page { opacity: 1; transition: none; }
+
+      .orr-canvas, .orr-veil, .orr-labels { display: none; }
+      /* the phone's two extra blocks, the tiles and the section head, are
+         off everywhere by default; only the phone rules below turn them on */
+      .orr-tiles, .orr-sec { display: none; }
+
+      /* ---------- the plain index (the default) ---------- */
+      .orr-hero { padding: clamp(38px, 8vw, 96px) 0 0; }
+      .orr-copy { max-width: 48ch; }
+      /* .eyebrow is inline-flex, so this sits as its own item and the flex gap
+         does the spacing; the middot is the separator, not a margin */
+      .orr-plays { color: var(--text-3); font-variant-numeric: tabular-nums; }
+      .orr-plays b { font-weight: 600; color: var(--text-2); }
+      .orr-copy h1 { margin: 20px 0 0; font-size: clamp(2.1rem, 5.6vw, 3.5rem);
+                     line-height: 1.04; letter-spacing: -.045em; font-weight: 600; }
+      .orr-sub { margin: 18px 0 0; color: var(--text-2); font-size: clamp(15px, 1.6vw, 16.5px);
+                 line-height: 1.6; max-width: 44ch; }
+      .orr-cta { display: flex; gap: 11px; margin-top: 28px; flex-wrap: wrap; }
+      /* the drag hint and the filter pill are the field's controls, so with no
+         field neither exists and the page is heading, sentence, list */
+      .orr-hint, .orr-hint-touch, .orr-find, .orr-list-btn { display: none; }
+      /* up here, before the phone block, or the phone's own padding-top below
+         loses to this on order and the list sits 44px under the filter */
+      .orr-index { padding: clamp(44px, 7vw, 80px) 0 0; }
+      /* .orr-list a sets display:flex, and an author rule beats the user
+         agent's [hidden]{display:none} whatever the order, so filtered-out
+         rows stayed on screen while the count went down */
+      .orr-list a[hidden] { display: none !important; }
+
+      /* A narrow screen, with or without JS, gets the plain index tightened:
+         heading, buttons, filter, list, with the first row about a thumb's
+         reach from the top. Sizes only; nothing structural hangs off this
+         query, see the script at the top. */
+      @media (max-width: 620px), (hover: none) and (pointer: coarse) {
+        .orr-hero { padding-top: 22px; }
+        .orr-copy h1 { margin-top: 12px; font-size: clamp(1.9rem, 8vw, 2.4rem); }
+        .orr-sub { margin-top: 10px; }
+        .orr-cta { margin-top: 18px; }
+        .orr-index { padding-top: 18px; }
+        /* The list keeps the site's own panel: full bleed square rows were
+           tried and read as a settings screen rather than this site. Just
+           tighter padding, and no slide on tap since there is no hover. */
+        .orr-list a { padding: 13px 15px; }
+        .orr-list a:hover { transform: none; }
+      }
+
+      /* ---------- the phone ----------
+         A list of everything is a long scroll before the thing you came for,
+         so the phone homepage is two screens out of this one document: the
+         heading and a grid of tiles, one per section, and then, once a tile
+         is tapped, that section. Which section is open is an attribute on
+         <html>, data-orr-tile, set from the hash: the build writes one rule
+         per tile that hides every row not filed under it and one that puts
+         its name in the heading, so a link to /#maths paints as Maths, with
+         its 25 rows, from the first frame, and orrery.js only moves the
+         attribute. The tiles are three across, thumb sized, and
+         minmax(0, 1fr) so a long label wraps inside its square rather than
+         pushing the row past the screen edge, which on iOS widens the layout
+         viewport and breaks every media query on the page. */
+      html.orr-home .orr-cta { display: none; }
+      html.orr-home .orr-hero { padding-top: 22px; }
+      html.orr-home .orr-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+                                 gap: 8px; margin-top: 20px; }
+      /* a tablet is on this path too and three squares across 768px are
+         slabs, so past a phone's width the grid fills with tiles of about
+         the size a phone gets */
+      @media (min-width: 621px) {
+        html.orr-home .orr-tiles { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+      }
+      .orr-tile { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center;
+                  justify-content: center; gap: 5px; padding: 10px 6px; min-width: 0; min-height: 44px;
+                  border-radius: var(--r-md); cursor: pointer; text-align: center;
+                  font: inherit; color: var(--text);
+                  background-color: var(--mat); border: 1px solid var(--mat-edge);
+                  box-shadow: inset 0 1px 0 var(--mat-lip);
+                  -webkit-tap-highlight-color: transparent;
+                  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      .orr-tile:active { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+      .orr-tile:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: 3px; }
+      /* flex: none, or a two line label at 320px squeezes the icon to a
+         speck; the square gives up its ratio for that one row instead */
+      .orr-tile svg { width: 26px; height: 26px; flex: none; color: var(--text-2); margin-bottom: 3px; }
+      .orr-tile b { font-size: 12.5px; font-weight: 550; letter-spacing: -.015em; line-height: 1.2;
+                    max-width: 100%; overflow-wrap: anywhere; }
+      .orr-tile i { font-style: normal; font-size: 11px; color: var(--text-3);
+                    font-variant-numeric: tabular-nums; }
+
+      /* the tiles screen has no list and no filter; the section screen has
+         no heading and no tiles */
+      html.orr-home:not([data-orr-tile]) .orr-index,
+      html.orr-home:not([data-orr-tile]) .orr-find-wrap { display: none; }
+      html.orr-home[data-orr-tile] .orr-hero,
+      html.orr-home[data-orr-tile] .orr-tiles { display: none; }
+
+      /* the section screen: a way back, then the section's name where the
+         heading was, then the filter and the grid */
+      html.orr-home[data-orr-tile] .orr-sec { display: block; padding-top: 22px; }
+      .orr-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+                  padding: 7px 14px 7px 11px; border-radius: var(--r-pill); cursor: pointer;
+                  font: inherit; font-size: 13px; color: var(--text-2);
+                  background-color: rgba(255,255,255,0.05); border: 1px solid var(--mat-edge);
+                  -webkit-tap-highlight-color: transparent;
+                  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      .orr-back:active { color: var(--text); background-color: var(--mat-hover); }
+      .orr-back:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: 3px; }
+      .orr-back-k { font-size: 17px; line-height: 1; }
+      /* the name is generated content off the same attribute the rows are
+         filtered on, so the heading and the rows cannot disagree, and a
+         min-height so an id no tile owns leaves a gap rather than a jump */
+      .orr-sec h2 { margin: 14px 0 0; min-height: 1.04em; font-size: clamp(1.9rem, 8vw, 2.4rem);
+                    line-height: 1.04; letter-spacing: -.045em; font-weight: 600; }
+      /* TILECSS:START */
+      /* TILECSS:END */
+      html.orr-home .orr-find-wrap { margin-top: 18px; }
+      html.orr-home .orr-find { display: flex; margin-top: 0; }
+      /* Not sticky, though it was worth trying: this sits inside the hero
+         block, and a sticky element only travels as far as its own parent,
+         so it left the screen the moment the list began. The search that
+         does stay reachable is the one in the nav, which is sticky, and it
+         opens the same index. One filter here, one search up there, neither
+         pretending to follow you. A section is two screens now, so there
+         is not much to follow. */
+      html.orr-home .orr-index { padding-top: 16px; }
+      html.orr-home .orr-index h2, html.orr-home .orr-index > p { display: none; }
+
+      /* The section as a grid of small tiles, the same material as the nine
+         above, three across, the title and its tag and nothing else. The
+         two line rows were "a bible of scrolling": Arcade's 43 ran to six
+         screens. As tiles it is fifteen short rows, about a screen and a
+         half. The description is not lost, it is one tap away on the page
+         itself, and the tag is what tells a row of remakes apart. The tag is
+         generated content off the attribute the build already wrote, so the
+         markup is the same list the desktop and the no JS page read. */
+      html.orr-home .orr-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+                                gap: 8px; background: none; border: 0; border-radius: 0;
+                                overflow: visible; }
+      html.orr-home .orr-list a { display: flex; flex-direction: column; align-items: center;
+                                  justify-content: center; gap: 4px; min-height: 64px;
+                                  padding: 10px 7px; text-align: center; min-width: 0;
+                                  border-radius: var(--r-md);
+                                  background-color: var(--mat); border: 1px solid var(--mat-edge);
+                                  box-shadow: inset 0 1px 0 var(--mat-lip); transition: none;
+                                  -webkit-tap-highlight-color: transparent;
+                                  -webkit-user-select: none; user-select: none;
+                                  -webkit-touch-callout: none; }
+      html.orr-home .orr-list a:hover { transform: none; background-color: var(--mat); }
+      html.orr-home .orr-list a:active { background-color: var(--mat-hover);
+                                         border-color: var(--mat-edge-hi); }
+      html.orr-home .orr-list b { font-size: 12.5px; font-weight: 550; letter-spacing: -.015em;
+                                  line-height: 1.2; max-width: 100%; overflow-wrap: anywhere; }
+      html.orr-home .orr-list span { display: none; }
+      html.orr-home .orr-list a::after { content: attr(data-tag); font-size: 9.5px;
+                                         letter-spacing: .1em; text-transform: uppercase;
+                                         color: var(--text-3); line-height: 1.2; }
+      /* Everything is 168 rows and no tag would tell them apart, so it goes
+         four across, titles only, at the 44px a thumb needs and no more:
+         42 rows, under three screens. Three across at 320px, where a fourth
+         column would split most titles mid word. */
+      html.orr-home[data-orr-tile="all"] .orr-list { grid-template-columns: repeat(4, minmax(0, 1fr));
+                                                      gap: 6px; }
+      html.orr-home[data-orr-tile="all"] .orr-list a { min-height: 44px; padding: 7px 5px; gap: 0; }
+      html.orr-home[data-orr-tile="all"] .orr-list b { font-size: 11.5px; }
+      html.orr-home[data-orr-tile="all"] .orr-list a::after { display: none; }
+      @media (max-width: 359px) {
+        html.orr-home[data-orr-tile="all"] .orr-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      }
+      /* a phone on its side, or a tablet: the same tiles, as many across as
+         fit at the size a phone gets them, rather than three slabs */
+      @media (min-width: 621px) {
+        html.orr-home .orr-list { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+        html.orr-home[data-orr-tile="all"] .orr-list { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); }
+      }
+
+      .orr-hint { margin: 22px 0 0; font-size: 12.5px; color: var(--text-3); line-height: 1.7; }
+      .orr-hint kbd { font: inherit; font-size: 11px; padding: 2px 7px; border-radius: 7px;
+                      color: var(--text-2); background-color: rgba(255,255,255,.06);
+                      border: 1px solid var(--mat-edge); }
+      .orr-hint-touch { margin: 22px 0 0; font-size: 12.5px; color: var(--text-3); line-height: 1.7; }
+
+      .orr-find { align-items: center; gap: 10px; margin-top: 26px; flex: none;
+                  padding: 9px 15px; border-radius: var(--r-pill);
+                  background-color: var(--mat); border: 1px solid var(--mat-edge);
+                  box-shadow: inset 0 1px 0 var(--mat-lip);
+                  transition: border-color .3s var(--ease), background-color .3s var(--ease); }
+      .orr-find:focus-within { border-color: var(--mat-edge-hi); background-color: var(--mat-hover); }
+      .orr-slash { font-size: 12px; color: var(--text-3); line-height: 1; }
+      .orr-input { flex: 1; min-width: 0; width: 15ch; border: 0; outline: none; background: transparent;
+                   color: var(--text); font: inherit; font-size: 14px; letter-spacing: -.01em; padding: 0; }
+      .orr-input::placeholder { color: var(--text-3); }
+      .orr-count { flex: none; font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+                   color: var(--text-3); font-variant-numeric: tabular-nums; }
+      /* the field is big enough for a pointer and small for a thumb, so the
+         phone gets the row's own padding back without the pill growing for
+         anyone else */
+      html.orr-home .orr-find { min-height: 44px; }
+      html.orr-home .orr-list-btn { padding: 10px 2px; }
+      @media (hover: none) { .orr-find { min-height: 44px; } }
+
+      /* the only click/tap path to the semantic list once the field is up:
+         everything else reaches it by tabbing into :focus-within */
+      .orr-list-btn { font: inherit; font-size: 12.5px; color: var(--text-3);
+                       background: none; border: 0; padding: 4px 2px; cursor: pointer;
+                       text-decoration: underline; text-underline-offset: 3px;
+                       text-decoration-color: var(--mat-edge-hi); border-radius: 4px; }
+      .orr-list-btn:hover { color: var(--text-2); }
+      .orr-list-btn:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: 3px; }
+
+      .orr-index h2 { margin: 0 0 6px; font-size: 1.4rem; letter-spacing: -.035em; }
+      .orr-index > p { margin: 0 0 20px; color: var(--text-3); font-size: 13.5px; }
+      .orr-list { display: grid; grid-template-columns: 1fr; gap: 1px;
+                  background: var(--mat-edge); border: 1px solid var(--mat-edge);
+                  border-radius: var(--r-lg); overflow: hidden; }
+      @media (min-width: 620px) { .orr-list { grid-template-columns: 1fr 1fr; } }
+      @media (min-width: 1000px) { .orr-list { grid-template-columns: 1fr 1fr 1fr; } }
+      .orr-list a { display: flex; flex-direction: column; gap: 3px; padding: 14px 18px;
+                    background: #050506; text-decoration: none; color: inherit;
+                    transition: background-color .28s var(--ease), transform .28s var(--ease); }
+      .orr-list a:hover { background-color: var(--mat); transform: translateX(6px); }
+      .orr-list b { font-size: 14px; font-weight: 550; letter-spacing: -.02em; }
+      .orr-list span { font-size: 12px; color: var(--text-3); line-height: 1.45;
+                       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+                       overflow: hidden; }
+
+      /* ================= the desktop =================
+         The layout is on orr-desk, which the script at the top sets before
+         the first paint, so the words are in their corner from the first
+         frame and the list is already held out of sight. The canvas, the
+         veil and the names are on orr-gl, which the renderer adds with its
+         first frame: the system fades in and nothing else changes. Both come
+         off together if the renderer cannot run, and the page is the plain
+         index again. */
+      html.orr-desk, html.orr-desk body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+
+      /* the furniture holds the top and the bottom and leaves the middle to the
+         system, so everything in .page is inert until something says otherwise */
+      html.orr-desk .page { position: fixed; inset: 0; pointer-events: none;
+                            display: grid; grid-template-rows: auto 1fr; }
+      html.orr-desk .nav-wrap { position: static; }
+      html.orr-desk .nav { pointer-events: auto; }
+      html.orr-desk footer { display: none; }
+      html.orr-desk main.shell { grid-row: 2; position: relative; z-index: 6;
+                                 display: flex; align-items: flex-end;
+                                 padding-bottom: clamp(18px, 2.6vw, 34px); }
+
+      html.orr-gl .orr-canvas { display: block; position: fixed; inset: 0; z-index: 0;
+                                width: 100%; height: 100%; pointer-events: auto;
+                                touch-action: none; cursor: grab;
+                                opacity: 0; transition: opacity 1.1s var(--ease); }
+      html.orr-gl .orr-canvas.up { opacity: 1; }
+      html.orr-gl .orr-canvas.grab { cursor: grabbing; }
+
+      /* The words sit over the system, so they need their own ground. A
+         backdrop-filter over a WebGL canvas draws a hard black rectangle in
+         Chromium, so this is plain gradients: one corner for the copy, one band
+         under the nav, one along the floor, and nothing in the middle. */
+      html.orr-gl .orr-veil { display: block; position: fixed; inset: 0; z-index: 1;
+                              pointer-events: none;
+                              background:
+                                radial-gradient(78% 62% at 0% 104%, rgba(0,0,0,.95) 0%,
+                                                rgba(0,0,0,.72) 34%, rgba(0,0,0,0) 74%),
+                                linear-gradient(180deg, rgba(0,0,0,.62) 0%, rgba(0,0,0,0) 13%),
+                                linear-gradient(0deg, rgba(0,0,0,.50) 0%, rgba(0,0,0,0) 17%); }
+
+      /* overflow hidden as well as contain: a name parked off the left edge
+         while it is not in use must never be a reason for any viewport to
+         grow, whatever contain means to the engine in question */
+      html.orr-gl .orr-labels { display: block; position: fixed; inset: 0; z-index: 4;
+                                pointer-events: none; contain: strict; overflow: hidden; }
+
+      html.orr-desk .orr-foot { position: relative; z-index: 5; width: 100%;
+                                display: flex; align-items: flex-end;
+                                justify-content: space-between; gap: 26px; }
+      html.orr-desk .orr-hero { padding: 0; }
+      html.orr-desk .orr-copy { max-width: min(46ch, 44vw); }
+      html.orr-desk .orr-copy h1 { font-size: clamp(1.5rem, 2.4vw, 2.0rem); margin-top: 13px;
+                                   letter-spacing: -.04em; max-width: 15ch; }
+      html.orr-desk .orr-sub { margin-top: 11px; font-size: 14px; max-width: 32ch; }
+      html.orr-desk .orr-cta { margin-top: 19px; pointer-events: auto; }
+      html.orr-desk .orr-hint { display: block; margin-top: 17px; max-width: 33ch; }
+      html.orr-desk .orr-find-wrap { display: flex; flex-direction: column;
+                                     align-items: flex-end; gap: 9px; pointer-events: auto; }
+      html.orr-desk .orr-find { display: inline-flex; margin: 0; }
+      html.orr-desk .orr-list-btn { display: inline-block; }
+
+      html.orr-desk .orr-index { position: fixed; inset: 0; z-index: 9; padding: 0;
+                                 overflow: auto; opacity: 0; pointer-events: none;
+                                 background: rgba(0,0,0,.94); }
+      /* tab into the hidden index and it becomes a real, usable list */
+      html.orr-desk .orr-index:focus-within { opacity: 1; pointer-events: auto; padding: 24px 0 60px; }
+      html.orr-desk .orr-index > * { width: min(100% - 40px, 1120px); margin-inline: auto; }
+
+      /* ---------- names ----------
+         Placed by orrery.js in whole device pixels, with the half size taken
+         off in the script rather than by translate(-50%): a box an odd number
+         of pixels wide landed on a half pixel and the text in it was soft at
+         every scale but two. A name that is not in use is hidden as well as
+         transparent, so it is out of the accessibility tree and off the edge
+         of nothing; the delay keeps the fade out. The ground is darker than
+         it was: at 62% black a name over a blazing facet read at about 1.6:1,
+         and 82% clears 4.5:1 over anything the field can draw. */
+      .orr-lab { position: absolute; left: 0; top: 0; white-space: nowrap;
+                 opacity: 0; visibility: hidden;
+                 display: grid; grid-template-columns: auto auto; align-items: baseline;
+                 column-gap: 9px; row-gap: 3px;
+                 padding: 6px 13px; border-radius: var(--r-pill);
+                 background-color: rgba(0,0,0,.82); border: 1px solid var(--mat-edge);
+                 box-shadow: inset 0 1px 0 var(--mat-lip); will-change: transform;
+                 transition: opacity .16s linear, visibility 0s linear .16s; }
+      .orr-lab.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+      .orr-lab b { font-size: 13px; font-weight: 550; letter-spacing: -.02em; color: var(--text); }
+      .orr-lab i { font-style: normal; font-size: 9.5px; letter-spacing: .14em;
+                   text-transform: uppercase; color: var(--text-3); }
+      /* the second line, under the pointer only: what the thing is, in a few
+         words, one step smaller and one step dimmer than its name and set in
+         the same face, arriving with it */
+      .orr-lab span { grid-column: 1 / -1; font-size: 11.5px; font-weight: 450;
+                      letter-spacing: -.012em; line-height: 1.25; color: var(--text-2); }
+      .orr-lab span:empty { display: none; }
+      .orr-lab.lead { padding: 9px 16px; }
+      .orr-lab.lead b { font-size: 15px; }
+      .orr-lab.lead span { font-size: 13px; }
+
+      /* Motion is never withheld here. site.css shortens every transition
+         to nothing under prefers-reduced-motion, which his own desktop
+         reports; the field arriving and a name arriving with it are the
+         page, not decoration, so both keep their time whatever the query
+         says. */
+      
+      /* A short window puts the words over the busiest part of the field
+         instead of under it, and at 1242x557 the copy was sitting on a dozen
+         bodies at once. The ground under it is deepened rather than the field
+         thinned: the system is the page, and taking bodies out of it to make
+         room for a paragraph is the wrong way round. */
+      @media (max-height: 660px) and (min-width: 761px) {
+        html.orr-gl .orr-veil { background:
+          radial-gradient(92% 86% at 0% 108%, rgba(0,0,0,.985) 0%,
+                          rgba(0,0,0,.90) 40%, rgba(0,0,0,0) 82%),
+          linear-gradient(180deg, rgba(0,0,0,.66) 0%, rgba(0,0,0,0) 15%),
+          linear-gradient(0deg, rgba(0,0,0,.58) 0%, rgba(0,0,0,0) 20%); }
+        html.orr-desk .orr-copy h1 { font-size: clamp(1.35rem, 2.1vw, 1.7rem); }
+        html.orr-desk .orr-sub { font-size: 13px; margin-top: 9px; }
+        html.orr-desk .orr-cta { margin-top: 14px; }
+        html.orr-desk .orr-hint { display: none; }
+      }
+
+      /* ---------- narrow ---------- */
+      @media (max-width: 760px) {
+        html.orr-desk .orr-foot { flex-direction: column; align-items: stretch; gap: 14px; }
+        html.orr-desk .orr-find-wrap { align-items: flex-start; }
+        /* the eyebrow is one long sentence in a pill built for a short badge;
+           on a phone the sentence wins and the pill relaxes into a rounded
+           block instead of breaking mid-word across two lines of a shape that
+           only ever looked right as one */
+        .orr-copy .eyebrow { display: inline-block; max-width: 100%;
+                              border-radius: var(--r-md); line-height: 1.5; }
+        html.orr-desk .orr-copy { max-width: none; }
+        html.orr-desk .orr-copy h1 { font-size: clamp(1.5rem, 6.4vw, 1.95rem); }
+        html.orr-desk .orr-sub { font-size: 13.5px; max-width: 34ch; }
+        html.orr-desk .orr-hint { display: none; }
+        /* the desktop hint talks about dragging and pointing, neither of
+           which a thumb does, so touch gets its own line instead of none */
+        html.orr-desk .orr-hint-touch { display: block; max-width: 34ch; }
+        html.orr-gl .orr-veil { background:
+                                  linear-gradient(180deg, rgba(0,0,0,.62) 0%, rgba(0,0,0,0) 11%,
+                                                  rgba(0,0,0,0) 42%, rgba(0,0,0,.88) 68%,
+                                                  rgba(0,0,0,.98) 82%); }
+      }
+
+      /* ---- the wall (desktop): pictures of the apps, edge to edge ---- */
+      .hw { display: none; }
+      html.home-wall .hw { display: block; }
+      html.home-wall .orr-foot, html.home-wall .orr-index { display: none; }
+      .hw-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 34px 0 22px; flex-wrap: wrap; }
+      .hw-head h1 { font-size: clamp(28px, 3.4vw, 44px); font-weight: 600; letter-spacing: -.03em; margin: 0; }
+      .hw-search { display: flex; align-items: center; gap: 11px; max-width: 460px; flex: 1 1 320px; height: 48px; padding: 0 16px 0 18px;
+                   cursor: pointer; border-radius: var(--r-pill); font: inherit; font-size: 15px; color: var(--text); text-align: left;
+                   background-color: var(--mat); border: 1px solid var(--mat-edge); }
+      .hw-search:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+      .hw-search span { flex: 1; }
+      .hw-search kbd { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 7px; background-color: rgba(255,255,255,.06); color: var(--text); }
+      .hw-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: clamp(150px, 13vw, 230px);
+                 grid-auto-flow: dense; gap: 10px; }
+      .hw-t { position: relative; border-radius: 20px; overflow: hidden; background: #121214 center / cover no-repeat;
+              corner-shape: squircle; color: var(--text); text-decoration: none;
+              transition: box-shadow .25s var(--ease); }
+      /* no border on a picture: a hairline over the image read as a second
+         edge at the corners. The ring on hover sits outside it. */
+      .hw-t:hover, .hw-t:focus-visible { box-shadow: 0 0 0 1px rgba(255,255,255,.5), 0 0 28px rgba(255,255,255,.08); outline: none; }
+      .hw-w { grid-column: span 2; } .hw-big { grid-column: span 2; grid-row: span 2; }
+      .hw-t span { position: absolute; inset: auto 0 0 0; padding: 44px 18px 15px; display: grid; gap: 3px;
+                   background: linear-gradient(transparent, rgba(0,0,0,.86)); }
+      .hw-t b { font-size: 17px; font-weight: 600; letter-spacing: -.015em; }
+      .hw-t i { font-style: normal; font-size: 13px; }
+      .hw-big b { font-size: 22px; } .hw-big i { font-size: 14.5px; }
+      .hw-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 22px 0 6px; }
+      .hw-chips a { display: inline-flex; align-items: center; padding: 10px 17px; border-radius: 999px; font-size: 14px; font-weight: 500;
+                    color: var(--text); text-decoration: none; background-color: var(--mat); border: 1px solid var(--mat-edge);
+                    transition: border-color .25s var(--ease), background-color .25s var(--ease); }
+      .hw-chips a:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+      .hw-chips a.hw-all { background: #f5f5f7; color: #000; border-color: transparent; }
+    </style>
+
+    <canvas class="orr-canvas" id="orrCanvas" aria-hidden="true"></canvas>
+    <div class="orr-veil" aria-hidden="true"></div>
+    <div class="orr-labels" id="orrLabels" aria-hidden="true"></div>
+
+    <section class="hw" aria-label="Apps">
+      <div class="hw-head">
+        <h1>Games, tools and simulations.</h1>
+        <button class="hw-search" type="button" data-palette>
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.6"></circle><path d="M10.4 10.4 14 14"></path></svg>
+          <span>Search {{total}} pages</span><kbd>ctrl K</kbd>
+        </button>
+      </div>
+      <div class="hw-grid">
+        <a class="hw-t hw-big" href="/fractals/" style="background-image: url(/assets/img/home/fractals.jpg)"><span><b>Fractals</b><i>Mandelbrot, Julia, Burning Ship and Tricorn</i></span></a>
+        <a class="hw-t hw-w" href="/falling-sand/" style="background-image: url(/assets/img/home/falling-sand.jpg)"><span><b>Falling Sand</b><i>Falling-sand material sandbox</i></span></a>
+        <a class="hw-t hw-w" href="/flock/" style="background-image: url(/assets/img/home/flock.jpg)"><span><b>Murmuration</b><i>3D flocking with a hawk</i></span></a>
+        <a class="hw-t hw-w" href="/slime-mould/" style="background-image: url(/assets/img/home/slime-mould.jpg)"><span><b>Slime Mould</b><i>A million agents laying trails</i></span></a>
+        <a class="hw-t hw-w" href="/sky/" style="background-image: url(/assets/img/home/sky.jpg)"><span><b>Night Sky</b><i>A live planetarium</i></span></a>
+        <a class="hw-t hw-w" href="/type-lab/" style="background-image: url(/assets/img/home/type-lab.jpg)"><span><b>Type Lab</b><i>Text effects, fancy text, font files</i></span></a>
+        <a class="hw-t hw-w" href="/solar-system/" style="background-image: url(/assets/img/home/solar-system.jpg)"><span><b>Solar System</b><i>The planets where they really are</i></span></a>
+        <a class="hw-t " href="/rubiks-cube/" style="background-image: url(/assets/img/home/rubiks-cube.jpg)"><span><b>Rubik&rsquo;s Cube</b><i>A 3D Rubik&rsquo;s cube</i></span></a>
+        <a class="hw-t " href="/brine/" style="background-image: url(/assets/img/home/brine.jpg)"><span><b>Brine</b><i>Text adventure in a salt mine</i></span></a>
+      </div>
+      <nav class="hw-chips" aria-label="Sections"><a href="/games/#arcade">Arcade</a><a href="/games/#board">Board and cards</a><a href="/games/#puzzle">Puzzles</a><a href="/chaos/">Chaos</a><a href="/maths/">Maths</a><a href="/utilities/">Utilities</a><a href="/tools/#sound">Sound</a><a class="hw-all" href="/apps/">Everything</a></nav>
+    </section>
+
+    <div class="orr-foot">
+      <div class="orr-hero" id="orrHero" data-type-keys>
+        <div class="orr-copy">
+          <!-- the word in the site icon's glass (tools/glass-icon/glass_word.py),
+               transparent, so the orrery shows through its faces -->
+          <h1>Apps</h1>
+          <!-- one way in: games and tools are one place since 21 Oct 2026 -->
+          <div class="orr-cta">
+            <a class="btn btn-primary" href="/apps/">Browse all</a>
+          </div>
+        </div>
+      </div>
+
+      <nav class="orr-tiles" id="orrTiles" aria-label="Sections">
+<!-- TILES:START -->
+<!-- TILES:END -->
+      </nav>
+
+      <div class="orr-sec" id="orrSec">
+        <button class="orr-back" id="orrBack" type="button"><span class="orr-back-k" aria-hidden="true">&lsaquo;</span>Sections</button>
+        <h2 id="orrSecName"></h2>
+      </div>
+
+      <div class="orr-find-wrap">
+        <div class="orr-find" id="orrFind">
+          <span class="orr-slash" aria-hidden="true">/</span>
+          <input class="orr-input" id="orrQ" type="text" autocomplete="off" autocapitalize="off"
+                 spellcheck="false" placeholder="Filter" aria-label="Filter everything on the site" />
+          <span class="orr-count" id="orrCount">{{total}}</span>
+        </div>
+        <button class="orr-list-btn" id="orrListBtn" type="button">Browse as a list</button>
+      </div>
+    </div>
+
+    <nav class="orr-index" id="orrIndex" aria-label="Everything on the site">
+      <h2>All pages</h2>
+      <div class="orr-list">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite",
+ "name":"sayer","url":"https://sayer.dev/",
+ "description":"Browser games and tools by Sayer.",
+ "inLanguage":"en-GB",
+ "potentialAction":{"@type":"SearchAction",
+   "target":{"@type":"EntryPoint","urlTemplate":"https://sayer.dev/?q={query}"},
+   "query-input":"required name=query"}}
+</script>
+<!-- INDEX:START -->
+<!-- INDEX:END -->
+      </div>
+    </nav>
+
+    <script>
+      /* The phone's two screens, and all the script a phone gets: it never
+         loads the renderer. Nothing here is built; the open section is one
+         attribute on <html>, data-orr-tile, and the stylesheet above does the
+         rest, hides the rows not filed under it, writes its name into the
+         heading, swaps the tiles for the section head. The boot script at
+         the top set the same attribute from the hash before the first paint,
+         so a link to /#maths landed on Maths with no frame of anything else;
+         from here on the attribute follows the hash, so the phone's own back
+         gesture leaves a section the way the button does. The filter narrows
+         the open section by the title and description text the row already
+         carries, and the count in the pill is what is left, so the number on
+         a tile and the number the list shows are the same number. Which
+         tiles a row belongs to was stamped on it by the build. */
+      (function () {
+        var h = document.documentElement;
+        if (!h.classList.contains("orr-home")) { return; }
+        var rows = Array.prototype.slice.call(document.querySelectorAll("#orrIndex a[data-kind]"));
+        var tiles = document.getElementById("orrTiles");
+        var input = document.getElementById("orrQ");
+        var countEl = document.getElementById("orrCount");
+        var back = document.getElementById("orrBack");
+        var tile = "";
+        function known(id) { return !!(id && tiles.querySelector('[data-tile="' + id + '"]')); }
+        function filter() {
+          var q = input.value.trim().toLowerCase();
+          var shown = 0;
+          for (var i = 0; i < rows.length; i++) {
+            var a = rows[i];
+            var inTile = !tile || (" " + (a.getAttribute("data-tiles") || "") + " ").indexOf(" " + tile + " ") !== -1;
+            var hit = inTile && (!q || a.textContent.toLowerCase().indexOf(q) !== -1);
+            a.hidden = !hit;
+            if (hit) { shown++; }
+          }
+          countEl.textContent = String(shown);
+        }
+        /* show(id) is the section screen, show("") the tiles; an id no tile
+           owns is the tiles too, so a stale link cannot open an empty list */
+        function show(id) {
+          tile = known(id) ? id : "";
+          if (tile) { h.setAttribute("data-orr-tile", tile); } else { h.removeAttribute("data-orr-tile"); }
+          if (!tile) { input.value = ""; }
+          filter();
+          if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
+          window.scrollTo(0, 0);
+          requestAnimationFrame(function () { window.scrollTo(0, 0); });
+        }
+        function fromHash() { return decodeURIComponent(location.hash.replace(/^#/, "")); }
+        input.addEventListener("input", filter);
+        input.addEventListener("keydown", function (e) {
+          if (e.key === "Escape") { input.value = ""; filter(); input.blur(); }
+        });
+        tiles.addEventListener("click", function (e) {
+          var btn = e.target.closest("[data-tile]");
+          if (!btn) { return; }
+          var id = btn.getAttribute("data-tile");
+          history.pushState({ tile: id }, "", "#" + id);
+          show(id);
+        });
+        /* a section opened from the tiles is one step back in history; one
+           arrived at by link has nothing behind it, so the tiles are shown in
+           place rather than sending the phone back off the site */
+        back.addEventListener("click", function () {
+          if (history.state && history.state.tile) { history.back(); }
+          else { history.replaceState(null, "", location.pathname + location.search); show(""); }
+        });
+        window.addEventListener("popstate", function () { show(fromHash()); });
+        show(fromHash());
+      })();
+    </script>

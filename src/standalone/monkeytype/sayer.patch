@@ -1,0 +1,1396 @@
+diff --git a/frontend/src/index.html b/frontend/src/index.html
+index 4939e87..cc49a0a 100644
+--- a/frontend/src/index.html
++++ b/frontend/src/index.html
+@@ -1,10 +1,6 @@
+ <!doctype html>
+ <html lang="en">
+   <head>
+-    <link rel="preconnect" href="https://api.monkeytype.com" />
+-    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" />
+-    <link rel="preconnect" href="https://www.google.com" />
+-    <link rel="preconnect" href="https://www.gstatic.com" />
+     <link
+       rel="preload"
+       href="/webfonts/RobotoMono-Regular.woff2"
+@@ -27,21 +23,25 @@
+     </script>
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+-    <title>Monkeytype | A minimalistic, customizable typing test</title>
++    <title>Typing Test</title>
++    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'" />
+     <!-- fallback theme colors -->
+     <style>
+       :root {
+-        --bg-color: #323437;
+-        --main-color: #e2b714;
+-        --caret-color: #e2b714;
+-        --sub-color: #646669;
+-        --sub-alt-color: #2c2e31;
+-        --text-color: #d1d0c5;
+-        --error-color: #ca4754;
+-        --error-extra-color: #7e2a33;
+-        --colorful-error-color: #ca4754;
+-        --colorful-error-extra-color: #7e2a33;
++        --bg-color: #000000;
++        --main-color: #f5f5f7;
++        --caret-color: #ffffff;
++        --sub-color: #ededf0;
++        --sub-alt-color: #0e0e10;
++        --text-color: #ffffff;
++        --error-color: #ff453a;
++        --error-extra-color: #a8302a;
++        --colorful-error-color: #ff453a;
++        --colorful-error-extra-color: #a8302a;
+         --nav-focus-opacity: 0;
++        --notif-notice-border: transparent;
++        --notif-success-border: transparent;
++        --notif-error-border: transparent;
+       }
+     </style>
+     <link
+@@ -69,44 +69,6 @@
+       name="name"
+       content="Monkeytype | A minimalistic, customizable typing test"
+     />
+-    <meta name="image" content="https://monkeytype.com/images/mtsocial.png" />
+-    <meta
+-      name="description"
+-      content="The most customizable typing test website with a minimal design and a ton of features. Test yourself in various modes, track your progress and improve your speed."
+-    />
+-    <!-- <meta
+-    name="keywords"
+-    content="typing speed test, typing speedtest, typing test, speedtest, speed test, typing, test, typing-test, typing test, monkey-type, monkeytype, monkey type, monkey-types, monkeytypes, monkey types, types, monkey, type, miodec, wpm, words per minute, typing website, minimalistic, custom typing test, customizable, customisable, themes, random words, smooth caret, smooth, new, new typing site, new typing website, minimalist typing website, minimalistic typing website, minimalist typing test"
+-
+-  /> -->
+-    <meta
+-      name="keywords"
+-      content="typing test, monkeytype, speed test, typing, test, speed"
+-    />
+-    <meta name="author" content="Miodec" />
+-    <meta
+-      property="og:title"
+-      content="Monkeytype | A minimalistic, customizable typing test"
+-    />
+-    <meta property="og:url" content="https://monkeytype.com/" />
+-    <meta property="og:type" content="website" />
+-    <meta
+-      property="og:image"
+-      content="https://monkeytype.com/images/mtsocial.png"
+-    />
+-    <meta
+-      property="og:description"
+-      content="The most customizable typing test website with a minimal design and a ton of features. Test yourself in various modes, track your progress and improve your speed."
+-    />
+-    <meta
+-      name="twitter:title"
+-      content="Monkeytype | A minimalistic, customizable typing test"
+-    />
+-    <meta
+-      name="twitter:image"
+-      content="https://monkeytype.com/images/mtsocial.png"
+-    />
+-    <meta name="twitter:card" content="summary_large_image" />
+     <meta name="darkreader-lock" />
+     <meta http-equiv="Cache-Control" content="no-store" />
+     <style>
+@@ -128,17 +90,45 @@
+     <link rel="stylesheet" class="testtesttest" href="styles/index.scss" />
+     <link rel="stylesheet" class="testtest" href="styles/tailwind.css" />
+     <link rel="stylesheet" class="test" href="styles/vendor.scss" />
++    <style>
++:root { --fill-hover: #1c1c1f; --fill-press: #26262a; --on-accent: #ffffff; --sys-font: -apple-system, BlinkMacSystemFont, ui-sans-serif, "SF Pro Text", "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
++html, body { background: #000; }
++html, body, * { scrollbar-width: none; }
++::-webkit-scrollbar { display: none; width: 0; height: 0; }
++/* monkeytype's own default face, Roboto Mono, everywhere */
++body { font-family: var(--font); -webkit-font-smoothing: antialiased; }
++/* the mode bar: its fills sit inside it instead of flush to its edge */
++[data-ui-element=testConfig] .card { padding: 4px !important; border-radius: 999px !important; }
++[data-ui-element=testConfig] .card button { border-radius: 999px !important; }
++/* no About page: it is about monkeytype.com, its stats, ads and Discord */
++[data-nav-item=about] { display: none !important; }
++#typingTest, #resultWordsHistory, #resultReplay { font-family: var(--font); }
++[data-ui-element="resultStatValue"] { color: var(--text-color); }
++::selection { background: rgba(255, 255, 255, 0.28); color: #fff; }
++/* a chosen mode is a fill, since the accent is the same white as the text */
++button[class*="[--themable-button-text:var(--themable-button-active)]"] { background-color: rgba(255, 255, 255, 0.14) !important; }
++/* the one dim text on the site: words not yet typed, so progress shows */
++#words .word:not(.typed) letter:not(.correct):not(.incorrect):not(.extra) { color: rgba(255, 255, 255, 0.4); }
++    </style>
++    <script>
++      // in-page links (#group_behavior, #supporters_title) would be read as
++      // routes now that routes live in the hash: scroll to them instead
++      document.addEventListener("click", function (e) {
++        var a = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
++        if (!a) return;
++        var h = a.getAttribute("href");
++        if (h === "#" || h.indexOf("#/") === 0) return;
++        e.preventDefault();
++        var el = document.getElementById(h.slice(1));
++        if (el) window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 16, behavior: "smooth" });
++      }, true);
++    </script>
+   </head>
+ 
+   <body class="loading">
+     <!-- shown without js or css, so it can't be rendered by solid -->
+     <load src="html/warnings.html" />
+     <link rel="stylesheet" href="" id="globalFunBoxTheme" type="text/css" />
+-    <script
+-      src="https://www.google.com/recaptcha/api.js?render=explicit"
+-      async
+-      defer
+-    ></script>
+     <!-- renders the app after the markup above -->
+     <script type="module" src="ts/index.tsx"></script>
+   </body>
+diff --git a/frontend/src/styles/core.scss b/frontend/src/styles/core.scss
+index 2f8f25b..2d3a913 100644
+--- a/frontend/src/styles/core.scss
++++ b/frontend/src/styles/core.scss
+@@ -176,8 +176,8 @@ body {
+ }
+ 
+ kbd {
+-  color: var(--bg-color);
+-  background-color: var(--sub-color);
++  color: var(--text-color);
++  background-color: var(--sub-alt-color);
+ 
+   // color: var(--text-color);
+   // background: var(--sub-alt-color);
+diff --git a/frontend/src/ts/ape/adapters/ts-rest-adapter.ts b/frontend/src/ts/ape/adapters/ts-rest-adapter.ts
+index 6df7a3b..502271a 100644
+--- a/frontend/src/ts/ape/adapters/ts-rest-adapter.ts
++++ b/frontend/src/ts/ape/adapters/ts-rest-adapter.ts
+@@ -28,6 +28,10 @@ function buildApi(timeout: number): (args: ApiFetcherArgs) => Promise<{
+   headers: Headers;
+ }> {
+   return async (request: ApiFetcherArgs) => {
++    // sayer.pages.dev build: there is no server, nothing is sent anywhere
++    if (request.path !== "") {
++      return { status: 503, body: { message: "Offline build: no server" }, headers: new Headers() };
++    }
+     try {
+       const token = await getIdToken();
+       if (token !== null) {
+diff --git a/frontend/src/ts/ape/server-configuration.ts b/frontend/src/ts/ape/server-configuration.ts
+index c631009..d1f0b71 100644
+--- a/frontend/src/ts/ape/server-configuration.ts
++++ b/frontend/src/ts/ape/server-configuration.ts
+@@ -22,6 +22,8 @@ export async function sync(): Promise<void> {
+     await queryClient.fetchQuery(getServerConfigurationQueryOptions());
+     resolve(true);
+   } catch (e) {
+-    reject(e);
++    void e;
++    void reject;
++    resolve(false);
+   }
+ }
+diff --git a/frontend/src/ts/commandline/lists.ts b/frontend/src/ts/commandline/lists.ts
+index 5ee410e..030fde5 100644
+--- a/frontend/src/ts/commandline/lists.ts
++++ b/frontend/src/ts/commandline/lists.ts
+@@ -169,31 +169,6 @@ export const commands: CommandsSubgroup = {
+       "keymapKeys",
+     ),
+ 
+-    //theme
+-    ...buildCommands(
+-      ...ThemesCommands,
+-      "customTheme",
+-
+-      ...CustomThemesListCommands,
+-      "flipTestColors",
+-      "colorfulMode",
+-      ...AddOrRemoveThemeToFavorite,
+-      ...CustomBackgroundCommands,
+-      "customBackgroundSize",
+-      ...CustomBackgroundFilterCommands,
+-      "randomTheme",
+-    ),
+-
+-    {
+-      id: "randomizeTheme",
+-      display: "Next random theme",
+-      icon: "fa-random",
+-      exec: async (): Promise<void> => randomizeTheme(),
+-      available: (): boolean => {
+-        return Config.randomTheme !== "off";
+-      },
+-    },
+-
+     //showhide elements
+     ...buildCommands(
+       "showKeyTips",
+diff --git a/frontend/src/ts/components/common/Button.tsx b/frontend/src/ts/components/common/Button.tsx
+index 36e9a6e..98eb243 100644
+--- a/frontend/src/ts/components/common/Button.tsx
++++ b/frontend/src/ts/components/common/Button.tsx
+@@ -62,16 +62,16 @@ function getButtonClasses(options: {
+     variant === "text" &&
+       "[--themable-button-bg:transparent] [--themable-button-hover-bg:transparent] [--themable-button-hover-text:var(--text-color)] [--themable-button-text:var(--sub-color)] active:text-sub",
+     variant === "button" &&
+-      "[--themable-button-bg:var(--sub-alt-color)] [--themable-button-hover-bg:var(--text-color)] [--themable-button-hover-text:var(--bg-color)] [--themable-button-text:var(--text-color)] active:bg-sub",
++      "[--themable-button-bg:var(--sub-alt-color)] [--themable-button-hover-bg:var(--fill-hover)] [--themable-button-hover-text:var(--text-color)] [--themable-button-text:var(--text-color)] active:bg-(--fill-press)",
+     variant === "button" &&
+       active &&
+-      "[--themable-button-bg:var(--themable-button-active)] [--themable-button-hover-bg:var(--text-color)] [--themable-button-hover-text:var(--bg-color)] [--themable-button-text:var(--bg-color)]",
++      "[--themable-button-bg:var(--themable-button-active)] [--themable-button-hover-bg:var(--themable-button-active)] [--themable-button-hover-text:var(--bg-color)] [--themable-button-text:var(--bg-color)]",
+     variant === "text" &&
+       active &&
+       "[--themable-button-hover-text:var(--themable-button-hover-text)] [--themable-button-text:var(--themable-button-active)]",
+     danger &&
+-      "[--themable-button-bg:var(--error-color)] [--themable-button-hover-bg:var(--text-color)] [--themable-button-hover-text:var(--bg-color)] [--themable-button-text:var(--bg-color)]",
+-    disabled && "pointer-events-none opacity-[0.33]",
++      "[--themable-button-bg:var(--error-color)] [--themable-button-hover-bg:var(--error-color)] [--themable-button-hover-text:var(--on-accent)] [--themable-button-text:var(--on-accent)]",
++    disabled && "pointer-events-none opacity-[0.42]",
+     options.class,
+   );
+ }
+diff --git a/frontend/src/ts/components/core/Theme.tsx b/frontend/src/ts/components/core/Theme.tsx
+index 4b2dd23..6b408e4 100644
+--- a/frontend/src/ts/components/core/Theme.tsx
++++ b/frontend/src/ts/components/core/Theme.tsx
+@@ -70,7 +70,7 @@ export function Theme(): JSXElement {
+     } else {
+       hideLoaderBar();
+     }
+-    linkEl()?.setAttribute("href", hasCss ? `/themes/${name}.css` : "");
++    linkEl()?.setAttribute("href", hasCss ? `${import.meta.env.BASE_URL}themes/${name}.css` : "");
+   });
+ 
+   // tailwind's dark: variant
+diff --git a/frontend/src/ts/components/layout/footer/Footer.tsx b/frontend/src/ts/components/layout/footer/Footer.tsx
+index 71e3204..c138f3c 100644
+--- a/frontend/src/ts/components/layout/footer/Footer.tsx
++++ b/frontend/src/ts/components/layout/footer/Footer.tsx
+@@ -25,85 +25,8 @@ export function Footer(): JSXElement {
+           "opacity-0": getFocus(),
+         })}
+       >
+-        <div class="grid grid-cols-1 justify-items-start xs:grid-cols-2 sm:grid-cols-4 lg:flex">
+-          <Button
+-            variant="text"
+-            text="contact"
+-            fa={{
+-              icon: "fa-envelope",
+-              fixedWidth: true,
+-            }}
+-            onClick={() => showModal("Contact")}
+-          />
+-          <Button
+-            variant="text"
+-            text="support"
+-            fa={{
+-              icon: "fa-donate",
+-              fixedWidth: true,
+-            }}
+-            onClick={() => showModal("Support")}
+-          />
+-          <Button
+-            variant="text"
+-            text="github"
+-            fa={{
+-              icon: "fa-code",
+-              fixedWidth: true,
+-            }}
+-            href="https://github.com/monkeytypegame/monkeytype"
+-          />
+-          <Button
+-            variant="text"
+-            text="discord"
+-            fa={{
+-              icon: "fa-discord",
+-              variant: "brand",
+-              fixedWidth: true,
+-            }}
+-            href="https://www.discord.gg/monkeytype"
+-          />
+-          <Button
+-            variant="text"
+-            text="twitter"
+-            fa={{
+-              icon: "fa-twitter",
+-              variant: "brand",
+-              fixedWidth: true,
+-            }}
+-            href="https://x.com/monkeytype"
+-          />
+-          <Button
+-            variant="text"
+-            text="terms"
+-            fa={{
+-              icon: "fa-file-contract",
+-              fixedWidth: true,
+-            }}
+-            href="/terms-of-service.html"
+-          />
+-          <Button
+-            href="/security-policy.html"
+-            variant="text"
+-            text="security"
+-            fa={{
+-              icon: "fa-shield-alt",
+-              fixedWidth: true,
+-            }}
+-          />
+-          <Button
+-            href="/privacy-policy.html"
+-            variant="text"
+-            text="privacy"
+-            fa={{
+-              icon: "fa-lock",
+-              fixedWidth: true,
+-            }}
+-          />
+-        </div>
++        <div></div>
+         <div class="flex flex-col items-end text-right lg:flex-row">
+-          <ThemeIndicator />
+-          <VersionButton />
+         </div>
+       </div>
+     </footer>
+diff --git a/frontend/src/ts/components/layout/footer/Keytips.tsx b/frontend/src/ts/components/layout/footer/Keytips.tsx
+index d78e118..ea4047b 100644
+--- a/frontend/src/ts/components/layout/footer/Keytips.tsx
++++ b/frontend/src/ts/components/layout/footer/Keytips.tsx
+@@ -8,7 +8,7 @@ import { QuickRestartHotkey } from "../../hotkeys/QuickRestartHotkey";
+ 
+ export function Keytips(): JSXElement {
+   return (
+-    <Show when={getConfig.showKeyTips}>
++    <Show when={getConfig.showKeyTips && !window.matchMedia("(pointer: coarse)").matches}>
+       <div
+         class={cn("mb-8 flex flex-col items-center gap-2 transition-opacity", {
+           "opacity-0": getFocus(),
+diff --git a/frontend/src/ts/components/layout/header/Header.tsx b/frontend/src/ts/components/layout/header/Header.tsx
+index 073d23f..35c0c48 100644
+--- a/frontend/src/ts/components/layout/header/Header.tsx
++++ b/frontend/src/ts/components/layout/header/Header.tsx
+@@ -17,7 +17,6 @@ export function Header(): JSXElement {
+       data-focused={getFocus() ? "" : undefined}
+       inert={isLoadingShown()}
+     >
+-      <Logo />
+       <Nav />
+     </header>
+   );
+diff --git a/frontend/src/ts/components/layout/header/Nav.tsx b/frontend/src/ts/components/layout/header/Nav.tsx
+index d86cc8a..4b67a4e 100644
+--- a/frontend/src/ts/components/layout/header/Nav.tsx
++++ b/frontend/src/ts/components/layout/header/Nav.tsx
+@@ -92,18 +92,6 @@ export function Nav(): JSXElement {
+           if (getRoutePage() === "test") void restartTest();
+         }}
+       />
+-      <Button
+-        variant="text"
+-        fa={{
+-          icon: "fa-crown",
+-          fixedWidth: true,
+-        }}
+-        dataset={{
+-          "data-nav-item": "leaderboards",
+-        }}
+-        class={buttonClass()}
+-        to="/leaderboards"
+-      />
+       <Button
+         variant="text"
+         fa={{
+@@ -128,116 +116,6 @@ export function Nav(): JSXElement {
+           "data-nav-item": "settings",
+         }}
+       />
+-      <div class="grow"></div>
+-      <Button
+-        variant="text"
+-        fa={{
+-          icon: "fa-bell",
+-          fixedWidth: true,
+-        }}
+-        dataset={{
+-          "data-nav-item": "alerts",
+-        }}
+-        onClick={() => {
+-          showModal("Alerts");
+-        }}
+-        class={cn(buttonClass(), "relative")}
+-      >
+-        <NotificationBubble
+-          variant="fromCorner"
+-          show={showAlertsNotificationBubble()}
+-        />
+-      </Button>
+-      <AnimePresence exitBeforeEnter>
+-        <Show
+-          when={getSnapshot()}
+-          fallback={
+-            <Anime
+-              initial={{ opacity: 0 }}
+-              animate={{ opacity: 1, duration: 125 }}
+-              exit={{ opacity: 0, duration: 125 }}
+-            >
+-              <Show when={showLoginButton()}>
+-                <Button
+-                  variant="text"
+-                  to="/login"
+-                  dataset={{
+-                    "data-nav-item": "login",
+-                  }}
+-                  fa={{
+-                    icon: "fa-user",
+-                    variant: "regular",
+-                    fixedWidth: true,
+-                  }}
+-                  class={buttonClass()}
+-                />
+-              </Show>
+-            </Anime>
+-          }
+-        >
+-          {(snap) => (
+-            <Anime
+-              initial={{ opacity: 0 }}
+-              animate={{ opacity: 1, duration: 125 }}
+-              exit={{ opacity: 0, duration: 125 }}
+-            >
+-              <div
+-                ref={accountMenuRef}
+-                class={cn(
+-                  "relative",
+-                  !getFocus() &&
+-                    "hover:**:data-[ui-element='accountMenu']:pointer-events-auto hover:**:data-[ui-element='accountMenu']:opacity-100",
+-                  "has-focus-visible:**:data-[ui-element='accountMenu']:pointer-events-auto has-focus-visible:**:data-[ui-element='accountMenu']:opacity-100",
+-                  getAccountMenuOpen() &&
+-                    "**:data-[ui-element='accountMenu']:pointer-events-auto **:data-[ui-element='accountMenu']:opacity-100",
+-                )}
+-                // oxlint-disable-next-line react/no-unknown-property
+-                on:click={(e: MouseEvent) => {
+-                  if (isCoarse()) {
+-                    if (e.target instanceof HTMLAnchorElement) {
+-                      if (e.target.dataset["navItem"] === "account") {
+-                        e.preventDefault();
+-                        e.stopPropagation();
+-                      }
+-                      setAccountMenuOpen((prev) => !prev);
+-                    }
+-                  }
+-                }}
+-              >
+-                <Button
+-                  variant="text"
+-                  class={cn(
+-                    "h-full",
+-                    "hover:**:data-[ui-element='userLevel']:bg-(--themable-button-hover-text)",
+-                    { "opacity-(--nav-focus-opacity)": getFocus() },
+-                  )}
+-                  to="/account"
+-                  dataset={{
+-                    "data-nav-item": "account",
+-                  }}
+-                >
+-                  <User
+-                    user={snap()}
+-                    showAvatar={true}
+-                    iconsOnly={true}
+-                    hideNameOnSmallScreens={true}
+-                    level={getAnimatedLevel()}
+-                    showSpinner={getAccountButtonSpinner()}
+-                    showNotificationBubble={showFriendsNotificationBubble()}
+-                    fontClass="text-em-xs"
+-                  />
+-                </Button>
+-                <AccountMenu
+-                  showFriendsNotificationBubble={showFriendsNotificationBubble()}
+-                />
+-              </div>
+-              <div class="relative">
+-                <AccountXpBar />
+-              </div>
+-            </Anime>
+-          )}
+-        </Show>
+-      </AnimePresence>
+     </nav>
+   );
+ }
+diff --git a/frontend/src/ts/components/layout/overlays/Overlays.tsx b/frontend/src/ts/components/layout/overlays/Overlays.tsx
+index d6f69d3..1e6945e 100644
+--- a/frontend/src/ts/components/layout/overlays/Overlays.tsx
++++ b/frontend/src/ts/components/layout/overlays/Overlays.tsx
+@@ -23,7 +23,7 @@ export function Overlays(): JSXElement {
+         type="button"
+         id="commandLineMobileButton"
+         class={cn(
+-          "fixed bottom-8 left-8 z-99 hidden h-12 w-12 rounded-full bg-main text-center leading-12 text-bg",
++          "fixed bottom-4 left-4 z-99 hidden h-11 w-11 rounded-full bg-sub-alt text-center leading-11 text-text",
+           {
+             "opacity-0": getIsScreenshotting(),
+           },
+diff --git a/frontend/src/ts/components/pages/404Page.tsx b/frontend/src/ts/components/pages/404Page.tsx
+index 3af5dd8..ff0a4e7 100644
+--- a/frontend/src/ts/components/pages/404Page.tsx
++++ b/frontend/src/ts/components/pages/404Page.tsx
+@@ -6,7 +6,7 @@ export function NotFoundPage() {
+     <div class="flex h-full items-center justify-center">
+       <div class="flex flex-col gap-16 md:flex-row">
+         <div class="place-self-center">
+-          <img src="/images/monkeymeme.jpg" class="rounded-xl" />
++          <img src={import.meta.env.BASE_URL + "images/monkeymeme.jpg"} class="rounded-xl" />
+         </div>
+         <div class="flex max-w-md flex-col items-center gap-4">
+           <H2 text="404" class="pb-0 text-7xl text-main" />
+diff --git a/frontend/src/ts/components/pages/AboutPage.tsx b/frontend/src/ts/components/pages/AboutPage.tsx
+index 675e7fd..4ce7a0c 100644
+--- a/frontend/src/ts/components/pages/AboutPage.tsx
++++ b/frontend/src/ts/components/pages/AboutPage.tsx
+@@ -45,7 +45,7 @@ export function AboutPage(): JSXElement {
+         <br />
+         Launched on 15th of May, 2020.
+       </section>
+-      <section>
++      <section class="hidden">
+         <AsyncContent
+           alwaysShowContent
+           queries={{ typingStats }}
+@@ -80,7 +80,7 @@ export function AboutPage(): JSXElement {
+           )}
+         </AsyncContent>
+       </section>
+-      <section class="h-48 w-full">
++      <section class="hidden">
+         <AsyncContent
+           alwaysShowContent
+           queries={{ speedHistogram }}
+diff --git a/frontend/src/ts/components/pages/settings/QuickNav.tsx b/frontend/src/ts/components/pages/settings/QuickNav.tsx
+index e03dff2..4d72879 100644
+--- a/frontend/src/ts/components/pages/settings/QuickNav.tsx
++++ b/frontend/src/ts/components/pages/settings/QuickNav.tsx
+@@ -59,15 +59,6 @@ export function QuickNav(props: { class?: string }): JSXElement {
+             icon: "fa-palette",
+           }}
+         />
+-        <Button
+-          class={buttonClass}
+-          variant="text"
+-          href="#group_theme"
+-          text="theme"
+-          fa={{
+-            icon: "fa-brush",
+-          }}
+-        />
+         <Button
+           class={buttonClass}
+           variant="text"
+diff --git a/frontend/src/ts/components/pages/settings/SettingsPage.tsx b/frontend/src/ts/components/pages/settings/SettingsPage.tsx
+index ce0118f..0a2bcd3 100644
+--- a/frontend/src/ts/components/pages/settings/SettingsPage.tsx
++++ b/frontend/src/ts/components/pages/settings/SettingsPage.tsx
+@@ -170,45 +170,15 @@ export function SettingsPage(): JSXElement {
+             <KeymapSize />
+           </Show>
+         </Section>
+-        <Section title="theme">
+-          <SearchableAutoSetting key="flipTestColors" />
+-          <SearchableAutoSetting key="colorfulMode" />
+-          <CustomBackground />
+-          <Show when={isCustomBackgroundLoaded()}>
+-            <CustomBackgroundFilters />
+-          </Show>
+-          <AutoSwitchTheme />
+-          <SearchableAutoSetting key="randomTheme" wide />
+-          <Theme />
+-        </Section>
+         <Advertisement id="ad-settings-3" visible="sellout" />
+         <Section title="hide elements">
+           <SearchableAutoSetting key="showKeyTips" />
+           <SearchableAutoSetting key="showOutOfFocusWarning" />
+           <SearchableAutoSetting key="capsLockWarning" />
+           <SearchableAutoSetting key="showAverage" />
+-          <SearchableAutoSetting key="ads" />
+         </Section>
+         <Section title="danger zone">
+           <ImportExport />
+-          <SearchableSetting
+-            key="cookies"
+-            title="update cookie preferences"
+-            description="If you changed your mind about which cookies you consent to, you can change your preferences here."
+-            fa={{
+-              icon: "fa-cookie-bite",
+-            }}
+-            inputs={
+-              <Button
+-                class="w-full"
+-                onClick={() => {
+-                  showModal("Cookies");
+-                }}
+-              >
+-                open
+-              </Button>
+-            }
+-          />
+           <SearchableSetting
+             key="theRest"
+             title="the rest"
+@@ -280,7 +250,7 @@ function AccountSettingsNotice(): JSXElement {
+     fallback: false,
+   });
+   return (
+-    <Show when={!dismissed()}>
++    <Show when={false}>
+       <div
+         class={cn(
+           "grid grid-cols-[auto_1fr] items-center gap-4 rounded px-4 py-4 ring-4 ring-sub-alt md:grid-cols-[auto_1fr_auto] md:gap-8",
+diff --git a/frontend/src/ts/components/pages/test/Monkey.tsx b/frontend/src/ts/components/pages/test/Monkey.tsx
+index 4aaeba4..32ffeec 100644
+--- a/frontend/src/ts/components/pages/test/Monkey.tsx
++++ b/frontend/src/ts/components/pages/test/Monkey.tsx
+@@ -32,19 +32,19 @@ export function Monkey() {
+     return (
+       <>
+         <img
+-          src={`/images/monkey/m1${suffix ?? ""}.png`}
++          src={`${import.meta.env.BASE_URL}images/monkey/m1${suffix ?? ""}.png`}
+           class={`absolute inset-0 ${cur === "left" ? "visible" : "hidden"}`}
+         />
+         <img
+-          src={`/images/monkey/m2${suffix ?? ""}.png`}
++          src={`${import.meta.env.BASE_URL}images/monkey/m2${suffix ?? ""}.png`}
+           class={`absolute inset-0 ${cur === "right" ? "visible" : "hidden"}`}
+         />
+         <img
+-          src={`/images/monkey/m3${suffix ?? ""}.png`}
++          src={`${import.meta.env.BASE_URL}images/monkey/m3${suffix ?? ""}.png`}
+           class={`absolute inset-0 ${cur === "none" ? "visible" : "hidden"}`}
+         />
+         <img
+-          src={`/images/monkey/m4${suffix ?? ""}.png`}
++          src={`${import.meta.env.BASE_URL}images/monkey/m4${suffix ?? ""}.png`}
+           class={`absolute inset-0 ${cur === "both" ? "visible" : "hidden"}`}
+         />
+       </>
+diff --git a/frontend/src/ts/components/pages/test/result/ResultButtons.tsx b/frontend/src/ts/components/pages/test/result/ResultButtons.tsx
+index 70bc9f6..d2f22d2 100644
+--- a/frontend/src/ts/components/pages/test/result/ResultButtons.tsx
++++ b/frontend/src/ts/components/pages/test/result/ResultButtons.tsx
+@@ -32,13 +32,13 @@ export function ResultButtons(props: { glarses: boolean }): JSXElement {
+       ></div>
+       <div
+         class={cn(
+-          "grid grid-flow-col justify-center gap-4 max-sm:grid-flow-row max-sm:grid-cols-2 md:col-span-2",
++          "grid grid-flow-col justify-center gap-4 max-sm:gap-1 md:col-span-2",
+           getIsScreenshotting() && "hidden",
+         )}
+       >
+         <ResultButton
+           data-ui-element="restartTestButton"
+-          class="max-sm:col-span-2"
++          class=""
+           text="Next test"
+           fa={{ icon: "fa-chevron-right" }}
+           onClick={() => void restartTest()}
+@@ -78,7 +78,7 @@ export function ResultButtons(props: { glarses: boolean }): JSXElement {
+           />
+           <ResultButton
+             id="saveScreenshotButton"
+-            class="max-sm:col-span-2"
++            class=""
+             text={"Copy screenshot to clipboard\n(shift click to download)"}
+             fa={
+               isShiftHeld()
+@@ -110,7 +110,7 @@ function ResultButton(props: {
+   return (
+     <button
+       type="button"
+-      class={cn("text px-[2em] py-[1em]", props.class)}
++      class={cn("text px-[2em] py-[1em] max-sm:px-[0.9em]", props.class)}
+       id={props.id}
+       data-ui-element={props["data-ui-element"]}
+       {...buildBalloonHtmlProperties({
+diff --git a/frontend/src/ts/components/pages/test/result/ResultMainStats.tsx b/frontend/src/ts/components/pages/test/result/ResultMainStats.tsx
+index d900051..0f54b21 100644
+--- a/frontend/src/ts/components/pages/test/result/ResultMainStats.tsx
++++ b/frontend/src/ts/components/pages/test/result/ResultMainStats.tsx
+@@ -41,7 +41,7 @@ export function ResultMainStats(props: Props): JSXElement {
+   return (
+     <div
+       class={cn(
+-        "grid items-center justify-center gap-2",
++        "grid grid-cols-2 items-center justify-start gap-2",
+         "sm:grid-cols-2 sm:justify-items-center",
+         "md:grid-cols-1 md:justify-items-start",
+       )}
+diff --git a/frontend/src/ts/components/pages/test/result/ResultSecondaryStats.tsx b/frontend/src/ts/components/pages/test/result/ResultSecondaryStats.tsx
+index 1b2d654..49cfdda 100644
+--- a/frontend/src/ts/components/pages/test/result/ResultSecondaryStats.tsx
++++ b/frontend/src/ts/components/pages/test/result/ResultSecondaryStats.tsx
+@@ -83,7 +83,7 @@ export function ResultSecondaryStats(props: Props): JSXElement {
+         "mb-4 grid grid-flow-col items-start justify-between gap-2 gap-x-8 md:col-span-2",
+         "max-lg:grid-cols-[repeat(3,max-content)] max-lg:grid-rows-[1fr_1fr]",
+         "max-md:grid-cols-2 max-md:grid-rows-[1fr_1fr_1fr] max-md:justify-items-start max-md:gap-4",
+-        "max-xs:grid-flow-row max-xs:grid-cols-1 max-xs:grid-rows-none",
++        "max-xs:gap-x-6",
+       )}
+     >
+       <div data-ui-element="resultStat">
+diff --git a/frontend/src/ts/components/pages/test/result/TestResult.tsx b/frontend/src/ts/components/pages/test/result/TestResult.tsx
+index ddbaadf..50dc483 100644
+--- a/frontend/src/ts/components/pages/test/result/TestResult.tsx
++++ b/frontend/src/ts/components/pages/test/result/TestResult.tsx
+@@ -112,7 +112,7 @@ export function TestResult(): JSXElement {
+ 
+ function LoginPrompt(): JSXElement {
+   return (
+-    <Show when={!isAuthenticated() && !getIsScreenshotting()}>
++    <Show when={false}>
+       <div class="mb-4 text-center text-sub">
+         <Link to="/login">Sign in</Link> to save your result
+       </div>
+diff --git a/frontend/src/ts/config/setters.ts b/frontend/src/ts/config/setters.ts
+index 1571a4f..32c9b7a 100644
+--- a/frontend/src/ts/config/setters.ts
++++ b/frontend/src/ts/config/setters.ts
+@@ -10,6 +10,7 @@ import {
+ import { triggerResize, escapeHTML } from "../utils/misc";
+ import { camelCaseToWords, capitalizeFirstLetter } from "../utils/strings";
+ import { configMetadata } from "./metadata";
++import { getDefaultConfig } from "../constants/default-config";
+ import { Config, setConfigStore } from "./store";
+ import { isConfigValueValid } from "./validation";
+ import { FunboxName } from "@monkeytype/schemas/configs";
+@@ -36,6 +37,11 @@ export function setConfig<T extends keyof ConfigSchemas.Config>(
+     });
+   }
+ 
++  // sayer.pages.dev build: the theme is fixed
++  if (metadata.group === "theme") {
++    value = getDefaultConfig()[key];
++  }
++
+   const previousValue = Config[key];
+ 
+   if (
+diff --git a/frontend/src/ts/constants/default-config.ts b/frontend/src/ts/constants/default-config.ts
+index b2a43d4..94538d2 100644
+--- a/frontend/src/ts/constants/default-config.ts
++++ b/frontend/src/ts/constants/default-config.ts
+@@ -1,9 +1,9 @@
+ import { Config, CustomThemeColors } from "@monkeytype/schemas/configs";
+ 
+ const obj: Config = {
+-  theme: "serika_dark",
++  theme: "sayer",
+   themeLight: "serika",
+-  themeDark: "serika_dark",
++  themeDark: "sayer",
+   autoSwitchTheme: false,
+   customTheme: false,
+   customThemeColors: [
+@@ -80,7 +80,7 @@ const obj: Config = {
+   highlightMode: "letter",
+   typedEffect: "keep",
+   typingSpeedUnit: "wpm",
+-  ads: "result",
++  ads: "off",
+   hideExtraLetters: false,
+   strictSpace: false,
+   minAcc: "off",
+diff --git a/frontend/src/ts/constants/sounds.ts b/frontend/src/ts/constants/sounds.ts
+index aefb645..9123238 100644
+--- a/frontend/src/ts/constants/sounds.ts
++++ b/frontend/src/ts/constants/sounds.ts
+@@ -78,7 +78,7 @@ function extractClickSounds(
+         const config = cfg as ClickSoundConfig;
+         const fullConfig = new Array(config.numberOfSounds)
+           .fill(0)
+-          .map((_, index) => `../sounds/click${key}/${index + 1}.wav`);
++          .map((_, index) => `${import.meta.env.BASE_URL}sounds/click${key}/${index + 1}.wav`);
+         return [key, fullConfig];
+       }),
+   );
+diff --git a/frontend/src/ts/constants/themes.ts b/frontend/src/ts/constants/themes.ts
+index 46c2043..d1b2c90 100644
+--- a/frontend/src/ts/constants/themes.ts
++++ b/frontend/src/ts/constants/themes.ts
+@@ -1840,6 +1840,18 @@ export const themes: Record<ThemeName, Theme> = {
+     colorfulError: "#da3333",
+     colorfulErrorExtra: "#791717",
+   },
++  sayer: {
++    bg: "#000000",
++    main: "#f5f5f7",
++    caret: "#ffffff",
++    sub: "#ededf0",
++    subAlt: "#0e0e10",
++    text: "#ffffff",
++    error: "#ff453a",
++    errorExtra: "#a8302a",
++    colorfulError: "#ff453a",
++    colorfulErrorExtra: "#a8302a",
++  },
+   serika_dark: {
+     bg: "#323437",
+     caret: "#e2b714",
+diff --git a/frontend/src/ts/controllers/ad-controller.ts b/frontend/src/ts/controllers/ad-controller.ts
+index 02194f1..463bf2e 100644
+--- a/frontend/src/ts/controllers/ad-controller.ts
++++ b/frontend/src/ts/controllers/ad-controller.ts
+@@ -103,7 +103,7 @@ export async function checkCookieblocker(): Promise<void> {
+ }
+ 
+ export async function reinstate(): Promise<boolean> {
+-  if (Config.ads === "off") return false;
++  if (true) return false;
+   if (!initialised) {
+     init();
+     return true;
+@@ -120,7 +120,7 @@ export async function reinstate(): Promise<boolean> {
+ }
+ 
+ export async function renderResult(): Promise<void> {
+-  if (Config.ads === "off") return;
++  if (true) return;
+   if (!initialised) {
+     init();
+   }
+@@ -161,7 +161,7 @@ export function destroyResult(): void {
+ 
+ // a slot shown or hidden at a breakpoint: PW only fills the visible slots
+ const onSlotBreakpoint = debounce(500, () => {
+-  if (Config.ads === "off" || !initialised) return;
++  if (true || !initialised) return;
+   void PW.reinstate();
+ });
+ for (const query of adSlotMediaQueries) {
+diff --git a/frontend/src/ts/controllers/challenge-controller.ts b/frontend/src/ts/controllers/challenge-controller.ts
+index acb79a6..7e8ff33 100644
+--- a/frontend/src/ts/controllers/challenge-controller.ts
++++ b/frontend/src/ts/controllers/challenge-controller.ts
+@@ -263,7 +263,7 @@ export async function setup(challengeName: ChallengeName): Promise<boolean> {
+       });
+     } else if (settings.type === "script") {
+       showLoaderBar();
+-      const response = await fetch(`/challenges/${settings.parameters.script}`);
++      const response = await fetch(`${import.meta.env.BASE_URL}challenges/${settings.parameters.script}`);
+       hideLoaderBar();
+       if (response.status !== 200) {
+         throw new Error(`${response.status} ${response.statusText}`);
+diff --git a/frontend/src/ts/controllers/quotes-controller.ts b/frontend/src/ts/controllers/quotes-controller.ts
+index 6f13d38..2df2699 100644
+--- a/frontend/src/ts/controllers/quotes-controller.ts
++++ b/frontend/src/ts/controllers/quotes-controller.ts
+@@ -42,7 +42,7 @@ class QuotesController {
+ 
+     if (this.quoteCollection.language !== normalizedLanguage) {
+       const { data, error } = await tryCatch(
+-        cachedFetchJson<QuoteData>(`quotes/${normalizedLanguage}.json`),
++        cachedFetchJson<QuoteData>(`${import.meta.env.BASE_URL}quotes/${normalizedLanguage}.json`),
+       );
+       if (error) {
+         if (
+diff --git a/frontend/src/ts/controllers/sound-controller.ts b/frontend/src/ts/controllers/sound-controller.ts
+index 374e71c..e8d7e20 100644
+--- a/frontend/src/ts/controllers/sound-controller.ts
++++ b/frontend/src/ts/controllers/sound-controller.ts
+@@ -49,23 +49,23 @@ let fartReverb: Howl | null = null;
+ 
+ async function initTimeWarning(): Promise<void> {
+   if (timeWarning !== null) return;
+-  timeWarning = await getHowl("../sounds/timeWarning.wav");
++  timeWarning = await getHowl(import.meta.env.BASE_URL + "sounds/timeWarning.wav");
+ }
+ 
+ async function initFartReverb(): Promise<void> {
+   if (fartReverb !== null) return;
+-  fartReverb = await getHowl("../sounds/fart-reverb.wav");
++  fartReverb = await getHowl(import.meta.env.BASE_URL + "sounds/fart-reverb.wav");
+ }
+ 
+ async function initErrorSound(): Promise<void> {
+   if (errorSounds !== null) return;
+   errorSounds = {
+-    1: [await getHowl("../sounds/error1/1.wav")],
+-    2: [await getHowl("../sounds/error2/1.wav")],
+-    3: [await getHowl("../sounds/error3/1.wav")],
++    1: [await getHowl(import.meta.env.BASE_URL + "sounds/error1/1.wav")],
++    2: [await getHowl(import.meta.env.BASE_URL + "sounds/error2/1.wav")],
++    3: [await getHowl(import.meta.env.BASE_URL + "sounds/error3/1.wav")],
+     4: [
+-      await getHowl("../sounds/error4/1.wav"),
+-      await getHowl("../sounds/error4/2.wav"),
++      await getHowl(import.meta.env.BASE_URL + "sounds/error4/1.wav"),
++      await getHowl(import.meta.env.BASE_URL + "sounds/error4/2.wav"),
+     ],
+   };
+   (await getHowlerModule()).Howler.volume(Config.soundVolume);
+diff --git a/frontend/src/ts/cookies.ts b/frontend/src/ts/cookies.ts
+index ad877ce..0358255 100644
+--- a/frontend/src/ts/cookies.ts
++++ b/frontend/src/ts/cookies.ts
+@@ -36,6 +36,7 @@ export function setAcceptedCookies(accepted: AcceptedCookies): void {
+ }
+ 
+ export function activateWhatsAccepted(): void {
++  return;
+   const accepted = getAcceptedCookies();
+   if (accepted?.analytics) {
+     activateAnalytics();
+diff --git a/frontend/src/ts/firebase.ts b/frontend/src/ts/firebase.ts
+index 70f9a69..a879b46 100644
+--- a/frontend/src/ts/firebase.ts
++++ b/frontend/src/ts/firebase.ts
+@@ -50,6 +50,14 @@ const { promise: authPromise, resolve: resolveAuthPromise } =
+   promiseWithResolvers();
+ 
+ export async function init(callback: ReadyCallback): Promise<void> {
++  // sayer.pages.dev build: no accounts, Firebase is never started
++  if (callback !== undefined) {
++    readyCallback = callback;
++    setUserState(null);
++    await callback(true, null);
++    resolveAuthPromise();
++    return;
++  }
+   try {
+     let firebaseConfig: FirebaseOptions | null;
+ 
+diff --git a/frontend/src/ts/index.tsx b/frontend/src/ts/index.tsx
+index 0fe9b34..3c66c9a 100644
+--- a/frontend/src/ts/index.tsx
++++ b/frontend/src/ts/index.tsx
+@@ -25,7 +25,6 @@ import * as Focus from "./test/focus";
+ import { fetchLatestVersion } from "./utils/version";
+ import * as Sentry from "./sentry";
+ import * as Cookies from "./cookies";
+-import "./elements/psa";
+ import { applyEngineSettings } from "./anim";
+ import { qs, qsa, qsr } from "./utils/dom";
+ import { render } from "solid-js/web";
+@@ -76,7 +75,7 @@ void fetchLatestVersion().then((data) => {
+ Focus.set(true, true);
+ const accepted = Cookies.getAcceptedCookies();
+ if (accepted === null) {
+-  showModal("Cookies");
++  Cookies.setAcceptedCookies({ security: true, analytics: false, sentry: false });
+ }
+ void init(onAuthStateChanged).then(() => {
+   if (accepted !== null) {
+diff --git a/frontend/src/ts/ready.ts b/frontend/src/ts/ready.ts
+index 5646ab2..5c937b4 100644
+--- a/frontend/src/ts/ready.ts
++++ b/frontend/src/ts/ready.ts
+@@ -16,7 +16,6 @@ onDOMReady(async () => {
+   qs("body")?.setStyle({
+     transition: "background .25s, transform .05s",
+   });
+-  MerchBanner.showIfNotClosedBefore();
+ 
+   setAppReady(true);
+ 
+@@ -33,7 +32,7 @@ onDOMReady(async () => {
+         }
+       });
+   } else {
+-    if ("serviceWorker" in navigator) {
++    if (false) {
+       window.addEventListener("load", () => {
+         navigator.serviceWorker
+           .register("/sw.js", { scope: "/" })
+diff --git a/frontend/src/ts/router/create-router.ts b/frontend/src/ts/router/create-router.ts
+index 23d99d3..3e6a85b 100644
+--- a/frontend/src/ts/router/create-router.ts
++++ b/frontend/src/ts/router/create-router.ts
+@@ -3,7 +3,7 @@
+ // loading bar)
+ 
+ import {
+-  createBrowserHistory,
++  createHashHistory,
+   createRouter,
+   RouterHistory,
+ } from "@tanstack/solid-router";
+@@ -52,7 +52,7 @@ export function createAppRouter(
+   context: RouterContext,
+   options: { history?: RouterHistory } = {},
+ ) {
+-  const history = options.history ?? createBrowserHistory();
++  const history = options.history ?? createHashHistory();
+   // TODO: remove once links started before the discord oauth redirect moved
+   // from /verify to / are gone (with its firebase.json rewrite)
+   if (history.location.pathname === "/verify") {
+diff --git a/frontend/src/ts/router/routes.ts b/frontend/src/ts/router/routes.ts
+index a80d2bb..a4d108a 100644
+--- a/frontend/src/ts/router/routes.ts
++++ b/frontend/src/ts/router/routes.ts
+@@ -227,6 +227,7 @@ const leaderboards = createRoute({
+     page: search.page,
+   }),
+   beforeLoad: ({ search }) => {
++    redirect({ to: "/", throw: true });
+     const missing = getMissingLeaderboardSearch(search);
+     if (missing !== undefined) {
+       redirect({
+@@ -332,6 +333,7 @@ const profileSearch = createRoute({
+   path: "/profile",
+   staticData: { page: "profileSearch" },
+   component: createRouterPage(ProfileSearchPage),
++  beforeLoad: () => redirect({ to: "/", throw: true }),
+ });
+ 
+ const profile = createRoute({
+@@ -339,6 +341,7 @@ const profile = createRoute({
+   path: "/profile/$uidOrName",
+   staticData: { page: "profile" },
+   component: createRouterPage(ProfilePage),
++  beforeLoad: () => redirect({ to: "/", throw: true }),
+   // background data: start the fetch, the page shows its section loaders
+   loader: ({ context: { queryClient }, params }) => {
+     void queryClient.prefetchQuery(getUserProfile(params.uidOrName));
+diff --git a/frontend/src/ts/states/settings-highlight.ts b/frontend/src/ts/states/settings-highlight.ts
+index 9169e42..31e49fc 100644
+--- a/frontend/src/ts/states/settings-highlight.ts
++++ b/frontend/src/ts/states/settings-highlight.ts
+@@ -17,5 +17,5 @@ export function linkToSetting(key: string): string {
+   const location = { to: "/settings", search: { highlight: key } } as const;
+   void navigate({ ...location, replace: true, resetScroll: false });
+   const href = getRouter()?.buildLocation(location).href ?? "/settings";
+-  return window.location.origin + href;
++  return window.location.origin + import.meta.env.BASE_URL + "#" + href;
+ }
+diff --git a/frontend/src/ts/states/theme.ts b/frontend/src/ts/states/theme.ts
+index e814bff..2ab3e87 100644
+--- a/frontend/src/ts/states/theme.ts
++++ b/frontend/src/ts/states/theme.ts
+@@ -4,26 +4,26 @@ import { ThemeName } from "@monkeytype/schemas/configs";
+ 
+ export type ThemeIdentifier = ThemeName | "custom";
+ const defaultTheme: Theme & { name: ThemeIdentifier } = {
+-  name: "serika_dark",
+-  bg: "#323437",
+-  main: "#e2b714",
+-  caret: "#e2b714",
+-  sub: "#646669",
+-  subAlt: "#2c2e31",
+-  text: "#d1d0c5",
+-  error: "#ca4754",
+-  errorExtra: "#7e2a33",
+-  colorfulError: "#ca4754",
+-  colorfulErrorExtra: "#7e2a33",
++  name: "sayer",
++  bg: "#000000",
++  main: "#f5f5f7",
++  caret: "#ffffff",
++  sub: "#ededf0",
++  subAlt: "#0e0e10",
++  text: "#ffffff",
++  error: "#ff453a",
++  errorExtra: "#a8302a",
++  colorfulError: "#ff453a",
++  colorfulErrorExtra: "#a8302a",
+ };
+ 
+-export const [getTheme, setTheme] = createSignal(defaultTheme);
++// sayer.pages.dev build: the theme is fixed, setTheme does nothing
++export const [getTheme] = createSignal(defaultTheme);
++export function setTheme(_theme: unknown): void {}
+ 
+ export function updateThemeColor(key: ColorName, color: string): void {
+-  setTheme((prev) => ({
+-    ...prev,
+-    [key]: color,
+-  }));
++  void key;
++  void color;
+ }
+ 
+ // slider values while dragging in settings, before they are saved to the config
+diff --git a/frontend/src/ts/test/funbox/funbox-functions.ts b/frontend/src/ts/test/funbox/funbox-functions.ts
+index 2529b62..f300d4d 100644
+--- a/frontend/src/ts/test/funbox/funbox-functions.ts
++++ b/frontend/src/ts/test/funbox/funbox-functions.ts
+@@ -622,7 +622,7 @@ const list: Partial<Record<FunboxName, FunboxFunctions>> = {
+       qs("#scanline")?.remove();
+       qs("body")?.appendHtml('<div id="scanline" />');
+       qs("body")?.addClass("crtmode");
+-      qs("#globalFunBoxTheme")?.setAttribute("href", `funbox/crt.css`);
++      qs("#globalFunBoxTheme")?.setAttribute("href", `${import.meta.env.BASE_URL}funbox/crt.css`);
+     },
+     clearGlobal(): void {
+       qs("#scanline")?.remove();
+diff --git a/frontend/src/ts/test/funbox/funbox.ts b/frontend/src/ts/test/funbox/funbox.ts
+index 700afc2..cb56c6f 100644
+--- a/frontend/src/ts/test/funbox/funbox.ts
++++ b/frontend/src/ts/test/funbox/funbox.ts
+@@ -227,7 +227,7 @@ async function applyFunboxCSS(): Promise<boolean> {
+     const css = document.createElement("link");
+     css.classList.add("funBoxTheme");
+     css.rel = "stylesheet";
+-    css.href = `funbox/${funbox.name}.css`;
++    css.href = `${import.meta.env.BASE_URL}funbox/${funbox.name}.css`;
+     document.head.appendChild(css);
+   }
+   return true;
+diff --git a/frontend/src/ts/test/funbox/list.ts b/frontend/src/ts/test/funbox/list.ts
+index 3548c9b..a040ecf 100644
+--- a/frontend/src/ts/test/funbox/list.ts
++++ b/frontend/src/ts/test/funbox/list.ts
+@@ -47,7 +47,9 @@ export function get(
+ }
+ 
+ export function getAllFunboxes(): FunboxMetadataWithFunctions[] {
+-  return Object.values(metadataWithFunctions);
++  return Object.values(metadataWithFunctions).filter(
++    (f) => !["wikipedia", "poetry", "crt", "space_balls"].includes(f.name),
++  );
+ }
+ 
+ export function getActiveFunboxes(): FunboxMetadataWithFunctions[] {
+diff --git a/frontend/src/ts/test/poetry.ts b/frontend/src/ts/test/poetry.ts
+index 11ef395..59f413c 100644
+--- a/frontend/src/ts/test/poetry.ts
++++ b/frontend/src/ts/test/poetry.ts
+@@ -45,7 +45,7 @@ type PoemObject = {
+ };
+ 
+ export async function getPoem(): Promise<Section | false> {
+-  console.log("Getting poem");
++  return false;
+ 
+   try {
+     const response = await fetch(apiURL);
+diff --git a/frontend/src/ts/test/test-ui.ts b/frontend/src/ts/test/test-ui.ts
+index 0b2a485..02a77f9 100644
+--- a/frontend/src/ts/test/test-ui.ts
++++ b/frontend/src/ts/test/test-ui.ts
+@@ -124,8 +124,8 @@ export function keepWordsInputInTheCenter(force = false): void {
+   // dont do anything if its above or at the center unless forced
+   if (!wordsInputBelowCenter && !force) return;
+ 
+-  wordsInput.scrollIntoView({
+-    block: "center",
++  window.scrollTo({
++    top: window.scrollY + wordsInputRect.top - (windowHeight - wordsInputRect.height) / 2,
+   });
+ }
+ 
+diff --git a/frontend/src/ts/test/wikipedia.ts b/frontend/src/ts/test/wikipedia.ts
+index 4519d06..b560dca 100644
+--- a/frontend/src/ts/test/wikipedia.ts
++++ b/frontend/src/ts/test/wikipedia.ts
+@@ -32,7 +32,7 @@ const SectionSchema = z.object({
+ export async function getSection(
+   language: Language,
+ ): Promise<JSONData.Section> {
+-  // console.log("Getting section");
++  throw new Error("Not available in this build");
+   showLoaderBar();
+ 
+   // get TLD for wikipedia according to language group
+diff --git a/frontend/src/ts/url-actions/action.ts b/frontend/src/ts/url-actions/action.ts
+index 46ed400..353f60a 100644
+--- a/frontend/src/ts/url-actions/action.ts
++++ b/frontend/src/ts/url-actions/action.ts
+@@ -62,7 +62,7 @@ export function buildUrlActionLink<Input>({
+   action: UrlSearchAction<unknown, Input>;
+   value: NoInfer<Input>;
+ }): string {
+-  return `${location.origin}?${action.param}=${encodeValue(action.encoding, value)}`;
++  return `${location.origin}${import.meta.env.BASE_URL}#/?${action.param}=${encodeValue(action.encoding, value)}`;
+ }
+ 
+ function encodeValue(encoding: UrlActionEncoding, value: unknown): string {
+diff --git a/frontend/src/ts/utils/json-data.ts b/frontend/src/ts/utils/json-data.ts
+index d1b8b47..dab29fa 100644
+--- a/frontend/src/ts/utils/json-data.ts
++++ b/frontend/src/ts/utils/json-data.ts
+@@ -75,7 +75,7 @@ export const cachedFetchJson = memoizeAsync(fetchJson);
+  * @throws {Error} If the layout list or layout doesn't exist.
+  */
+ export async function getLayout(layoutName: string): Promise<LayoutObject> {
+-  return await cachedFetchJson<LayoutObject>(`/layouts/${layoutName}.json`);
++  return await cachedFetchJson<LayoutObject>(`${import.meta.env.BASE_URL}layouts/${layoutName}.json`);
+ }
+ 
+ // used for polyglot wordset language-specific properties
+@@ -88,7 +88,7 @@ let currentLanguage: LanguageObject;
+ 
+ const cachedFetchLanguage = memoizeAsync(
+   async (lang: Language): Promise<LanguageObject> => {
+-    const loaded = await fetchJson<LanguageObject>(`/languages/${lang}.json`);
++    const loaded = await fetchJson<LanguageObject>(`${import.meta.env.BASE_URL}languages/${lang}.json`);
+ 
+     if (!isDevEnvironment()) {
+       //check the content to make it less easy to manipulate
+@@ -158,7 +158,7 @@ export type FunboxWordOrder = "normal" | "reverse";
+  * @returns A promise that resolves to the list of supporters.
+  */
+ export async function getSupportersList(): Promise<string[]> {
+-  const data = await fetchJson<string[]>("/supporters.json");
++  const data = await fetchJson<string[]>(import.meta.env.BASE_URL + "supporters.json");
+   return data;
+ }
+ 
+@@ -167,7 +167,7 @@ export async function getSupportersList(): Promise<string[]> {
+  * @returns A promise that resolves to the list of contributors.
+  */
+ export async function getContributorsList(): Promise<string[]> {
+-  const data = await fetchJson<string[]>("/contributors.json");
++  const data = await fetchJson<string[]>(import.meta.env.BASE_URL + "contributors.json");
+   return data;
+ }
+ 
+@@ -221,6 +221,7 @@ type GithubRelease = {
+  * @returns A promise that resolves to the latest release name.
+  */
+ export async function getLatestReleaseFromGitHub(): Promise<string> {
++  throw new Error("Offline build");
+   type releaseType = { name: string };
+   const releases = await cachedFetchJson<releaseType[]>(
+     "https://api.github.com/repos/monkeytypegame/monkeytype/releases?per_page=1",
+@@ -238,6 +239,7 @@ export async function getLatestReleaseFromGitHub(): Promise<string> {
+ export async function getReleasesFromGitHub(options?: {
+   page?: number;
+ }): Promise<GithubRelease[]> {
++  return [];
+   return fetchJson(
+     `https://api.github.com/repos/monkeytypegame/monkeytype/releases?per_page=5&page=${options?.page ?? 1}`,
+   );
+diff --git a/frontend/src/ts/utils/misc.ts b/frontend/src/ts/utils/misc.ts
+index 1b8dd0e..47cfb35 100644
+--- a/frontend/src/ts/utils/misc.ts
++++ b/frontend/src/ts/utils/misc.ts
+@@ -632,8 +632,9 @@ export function scrollToCenterOrTop(el: HTMLElement | null): void {
+   const elementHeight = el.offsetHeight;
+   const windowHeight = window.innerHeight;
+ 
+-  el.scrollIntoView({
+-    block: elementHeight < windowHeight ? "center" : "start",
++  const rect = el.getBoundingClientRect();
++  window.scrollTo({
++    top: window.scrollY + rect.top - (elementHeight < windowHeight ? (windowHeight - rect.height) / 2 : 0),
+   });
+ }
+ export function scrollToTop(): void {
+diff --git a/frontend/src/ts/utils/version.ts b/frontend/src/ts/utils/version.ts
+index f41bbdb..31f6b92 100644
+--- a/frontend/src/ts/utils/version.ts
++++ b/frontend/src/ts/utils/version.ts
+@@ -22,7 +22,7 @@ export async function fetchLatestVersion(): Promise<{
+   text: string;
+   isNew: boolean;
+ } | null> {
+-  if (isDevEnvironment()) return null;
++  return null;
+ 
+   const { data: currentVersion, error } = await tryCatch(
+     getLatestReleaseFromGitHub(),
+diff --git a/frontend/vite.config.ts b/frontend/vite.config.ts
+index e80170a..f8bb4f7 100644
+--- a/frontend/vite.config.ts
++++ b/frontend/vite.config.ts
+@@ -21,7 +21,6 @@ import { oxlintChecker } from "./vite-plugins/oxlint-checker";
+ import { injectPreload } from "./vite-plugins/inject-preload";
+ import Inspect from "vite-plugin-inspect";
+ import { ViteMinifyPlugin } from "vite-plugin-minify";
+-import { VitePWA } from "vite-plugin-pwa";
+ import { sentryVitePlugin } from "@sentry/vite-plugin";
+ import { KnownFontName } from "@monkeytype/schemas/fonts";
+ import solidPlugin from "vite-plugin-solid";
+@@ -123,59 +122,6 @@ function getPlugins({
+     fontawesomeSubset(),
+     versionFile({ clientVersion }),
+     ViteMinifyPlugin(),
+-    VitePWA({
+-      // injectRegister: "networkfirst",
+-      injectRegister: null,
+-      registerType: "autoUpdate",
+-      manifest: {
+-        short_name: "Monkeytype",
+-        name: "Monkeytype",
+-        start_url: "/",
+-        icons: [
+-          {
+-            src: "/images/icons/maskable_icon_x512.png",
+-            sizes: "512x512",
+-            type: "image/png",
+-            purpose: "maskable",
+-          },
+-          {
+-            src: "/images/icons/general_icon_x512.png",
+-            sizes: "512x512",
+-            type: "image/png",
+-            purpose: "any",
+-          },
+-        ],
+-        background_color: "#323437",
+-        display: "standalone",
+-        theme_color: "#323437",
+-      },
+-      manifestFilename: "manifest.json",
+-      workbox: {
+-        clientsClaim: true,
+-        cleanupOutdatedCaches: true,
+-        globIgnores: ["**/.*"],
+-        globPatterns: [],
+-        navigateFallback: "",
+-        runtimeCaching: [
+-          {
+-            urlPattern: (options) => {
+-              const isApi = options.url.hostname === "api.monkeytype.com";
+-              return options.sameOrigin && !isApi;
+-            },
+-            handler: "NetworkFirst",
+-            options: {},
+-          },
+-          {
+-            urlPattern: (options) => {
+-              //disable caching for version.json
+-              return options.url.pathname === "/version.json";
+-            },
+-            handler: "NetworkOnly",
+-            options: {},
+-          },
+-        ],
+-      },
+-    }),
+     useSentry
+       ? sentryVitePlugin({
+           authToken: env["SENTRY_AUTH_TOKEN"],
+@@ -209,11 +155,6 @@ function getBuildOptions({
+     rolldownOptions: {
+       input: {
+         monkeytype: path.resolve(__dirname, "src/index.html"),
+-        email: path.resolve(__dirname, "src/email-handler.html"),
+-        privacy: path.resolve(__dirname, "src/privacy-policy.html"),
+-        security: path.resolve(__dirname, "src/security-policy.html"),
+-        terms: path.resolve(__dirname, "src/terms-of-service.html"),
+-        404: path.resolve(__dirname, "src/404.html"),
+       },
+       output: {
+         assetFileNames: (assetInfo) => {
+@@ -342,6 +283,7 @@ export default defineConfig(({ mode }): UserConfig => {
+   }
+ 
+   return {
++    base: "/monkeytype/",
+     plugins: getPlugins({ isDevelopment, useSentry: useSentry, env }),
+     build: getBuildOptions({ enableSourceMaps: useSentry }),
+     css: getCssOptions({ isDevelopment }),
+diff --git a/packages/schemas/src/themes.ts b/packages/schemas/src/themes.ts
+index ace96ba..a4ea87b 100644
+--- a/packages/schemas/src/themes.ts
++++ b/packages/schemas/src/themes.ts
+@@ -149,6 +149,7 @@ export const ThemeNameSchema = z.enum(
+     "rose_pine_moon",
+     "rudy",
+     "ryujinscales",
++    "sayer",
+     "serika",
+     "serika_dark",
+     "sewing_tin",

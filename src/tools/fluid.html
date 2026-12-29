@@ -1,0 +1,2238 @@
+<!--
+title: Fluid · sayer
+desc: A 2D fluid simulation: drag to push ink through water.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Fluid</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Ink carried by a moving fluid. Drag on it to push the water around."></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="playBtn" type="button">Pause</button>
+      <button class="btn" id="clearBtn" type="button">Clear</button>
+      <button class="btn" id="pngBtn" type="button">Save image</button>
+
+      <label class="fl-sel">What is running
+        <select id="mode">
+          <option value="ink" selected>Free ink</option>
+          <option value="plume">Rising plume</option>
+          <option value="smoke">Smoke off a hot spot</option>
+          <option value="flow">Stream past obstacles</option>
+        </select>
+      </label>
+      <label class="fl-sel">Show
+        <select id="view">
+          <option value="0" selected>The ink</option>
+          <option value="1">Speed of the water</option>
+          <option value="2">Which way it spins</option>
+        </select>
+      </label>
+      <label class="fl-sel">Colour
+        <select id="palette">
+          <option value="0" selected>Neon</option>
+          <option value="1">Ember</option>
+          <option value="2">Ice</option>
+        </select>
+      </label>
+
+      <div class="fl-panel">
+        <span class="fl-h">Feel of the water</span>
+        <div class="fl-grid" id="knobs"></div>
+        <p class="fl-cap" id="knobCap">Swirl keeps small eddies alive. Too few pressure passes and the ink smears instead of swirling.</p>
+        <div id="readout"></div>
+      </div>
+
+      <details class="fl-more" id="more">
+        <summary>Walls, detail and what the pointer does<span class="fl-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="fl-more-in">
+          <div class="fl-sec" id="paintSec">
+            <span class="fl-h">What the pointer does</span>
+            <div class="fl-row" id="tools">
+              <button class="btn fl-mini fl-on" type="button" data-tool="push">Push the water</button>
+              <button class="btn fl-mini" type="button" data-tool="wall">Paint a wall</button>
+              <button class="btn fl-mini" type="button" data-tool="rub">Rub a wall out</button>
+              <button class="btn fl-mini" type="button" id="clearWalls">Clear walls</button>
+            </div>
+          </div>
+          <div class="fl-sec">
+            <span class="fl-h">Detail</span>
+            <label class="fl-sel fl-wide">Grid size
+              <select id="detail">
+                <option value="-1" selected>Automatic</option>
+                <option value="0">Finest</option>
+                <option value="2">Fine</option>
+                <option value="4">Coarse</option>
+                <option value="6">Coarsest</option>
+              </select>
+            </label>
+            <label class="fl-check"><input type="checkbox" id="sharp"> <span>Sharper ink</span></label>
+          </div>
+          <p class="fl-note" id="note" hidden></p>
+        </div>
+      </details>
+    </div>
+    <div class="g-keys">Drag to push the water &middot; multi-touch works &middot; <kbd>F</kbd> fullscreen</div>
+
+<style>
+  /* Same reasoning as the reaction page: this is a picture to stand in front
+     of, and the structure the fluid makes only reads at size. The 1000px cap
+     that said so is gone with .g-bleed, which runs the water to the frame
+     instead of leaving 60px of mat down each side of it. */
+  .g-stage canvas { cursor: crosshair; }
+  .g-stage { box-shadow: inset 0 1px 0 var(--mat-lip); }
+
+  .fl-sel { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); }
+  .fl-sel select { padding: 10px 34px 10px 13px; font-size: 13.5px; border-radius: var(--r-sm); }
+  .fl-sel.fl-wide { width: 100%; }
+  .fl-sel.fl-wide select { flex: 1; min-width: 0; }
+  .fl-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; }
+  .fl-grid { width: 100%; display: grid; gap: 12px 24px; min-width: 0;
+             grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); }
+  .fl-s { display: grid; gap: 1px; min-width: 0; }
+  .fl-l { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+          font-size: 12px; color: var(--text-2); }
+  .fl-v { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .btn.fl-mini { padding: 9px 16px; font-size: 13px; }
+  .btn.fl-on { background-color: #f5f5f7; color: #000; border-color: transparent; box-shadow: none; }
+  .btn.fl-on:hover { background-color: #ffffff; border-color: transparent; }
+
+  /* The sliders are the page as much as the canvas is, so they sit in the open
+     in a panel of their own rather than behind a disclosure triangle. */
+  .fl-panel { width: 100%; min-width: 0; border-radius: var(--r-lg); padding: 18px;
+              background-color: var(--mat); border: 1px solid var(--mat-edge);
+              box-shadow: inset 0 1px 0 var(--mat-lip);
+              display: grid; gap: 13px; }
+  .fl-h { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .fl-cap { margin: 0; font-size: 12.5px; color: var(--text-3); line-height: 1.6; max-width: 74ch; }
+  .fl-note { width: 100%; margin: 4px 0 0; font-size: 13px; color: var(--text-3); line-height: 1.6; }
+  #readout .t-out { font-size: 12.5px; padding: 11px 13px; }
+
+  .fl-check { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2);
+              cursor: pointer; }
+  .fl-check input { width: 16px; height: 16px; accent-color: #f5f5f7; }
+
+  .fl-more { width: 100%; margin-top: 2px; min-width: 0; }
+  .fl-more summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+                     list-style: none; padding: 10px 2px; font-size: 13px; color: var(--text-2);
+                     transition: color .22s var(--ease); }
+  .fl-more summary::-webkit-details-marker { display: none; }
+  .fl-more summary:hover { color: var(--text); }
+  .fl-chev { font-size: 10px; transition: transform .22s var(--ease); }
+  .fl-more[open] .fl-chev { transform: rotate(180deg); }
+  .fl-more-in { display: grid; gap: 20px; padding: 4px 0 6px; min-width: 0; }
+  .fl-sec { display: grid; gap: 9px; min-width: 0; justify-items: start; }
+
+  /* [hidden] is one attribute selector and loses to any author rule that sets
+     display, which .btn and .fl-sec both do. Without this, controls a machine
+     cannot honour stay on screen taking presses that do nothing. */
+  .btn[hidden], .fl-sel[hidden], .fl-sec[hidden], .fl-row[hidden], .fl-s[hidden],
+  .fl-check[hidden] { display: none; }
+</style>
+
+<script>
+/* Stable fluids. The water is a velocity field on a grid, and one frame moves
+   it forward in four moves that always happen in this order:
+
+     carry the velocity along itself     (advection)
+     add whatever force was applied      (the finger, swirl, buoyancy)
+     let it spread sideways a little     (viscosity, only when asked for)
+     take the squeeze back out of it     (the pressure solve)
+
+   The last one is the whole thing. A velocity field left alone after the first
+   three has divergence in it: places where more is arriving than leaving, which
+   is water piling up, which no liquid does. Removing it means solving for the
+   pressure whose gradient exactly cancels the pile-up, and that is a Poisson
+   equation on the grid, done here by Jacobi iteration. Skimp on those
+   iterations and the ink smears outward instead of rolling over itself, and
+   every vortex you make dies inside a second. Thirty passes is the default and
+   the slider goes to sixty four so you can watch the difference.
+
+   Two other things separate this from smoke in treacle. Vorticity confinement
+   puts back the small scale spin that carrying the field around on a grid keeps
+   quietly stealing, which is what lets an eddy live for half a minute. And the
+   ink is carried on a grid four times the area of the one the water is worked
+   out on, so a filament stays a filament even though the physics underneath it
+   is coarse.
+
+   All of it lives in textures on the graphics card and is stepped by fragment
+   shaders writing into a second copy, which is the long way round the compute
+   shader WebGL2 has not got. */
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("c");
+  var statsHost = document.getElementById("stats");
+  var noteEl = document.getElementById("note");
+  var setGridStat = Shell.stat(statsHost, "Water");
+  var setDyeStat = Shell.stat(statsHost, "Ink");
+  var setFpsStat = Shell.stat(statsHost, "FPS");
+
+  cv.style.aspectRatio = "3 / 2";
+
+  /* ---------------- settings ----------------
+     Everything here is in grid cells and seconds. Velocity is measured in
+     cells per second, which is what makes the finite differences below plain:
+     the spacing between two neighbours is one, so a central difference is just
+     half the difference of the two values, with no grid spacing to carry
+     around. It also means the numbers the debug hook reports are in units
+     somebody can check: curl is in radians per second, kinetic energy is half
+     the mean squared speed in cells per second. */
+  var P = {
+    swirl: 26,        /* vorticity confinement, in cells per second squared */
+    thick: 0,         /* viscosity, as a fraction of the useful range */
+    fade: 0.06,       /* how fast the ink goes, per second */
+    force: 26,        /* what one cell of finger travel is worth in velocity */
+    iters: 30,        /* Jacobi passes in the pressure solve */
+    brush: 0.030      /* splat radius, in units of the grid's height */
+  };
+
+  var KNOBS = [
+    { key: "swirl", label: "Swirl", min: 0, max: 40, step: 1, pct: true },
+    { key: "thick", label: "Thickness", min: 0, max: 1, step: 0.01, pct: true },
+    { key: "fade", label: "How fast ink fades", min: 0, max: 1.5, step: 0.01, pct: true },
+    { key: "force", label: "Push strength", min: 3, max: 70, step: 1, pct: true },
+    { key: "iters", label: "Pressure passes", min: 4, max: 64, step: 1, unit: " per frame" },
+    { key: "brush", label: "Brush size", min: 0.008, max: 0.09, step: 0.002, pct: true }
+  ];
+
+  /* How much motion survives a second with nothing driving it. Not a physical
+     viscosity, just the slow give up that keeps a closed box from ringing for
+     ever, and it is deliberately tiny: the brief the page has to meet is that a
+     vortex is still visibly turning many seconds after your finger left. */
+  var VEL_DECAY = 0.025;     /* per second at zero thickness */
+  var VEL_DECAY_MAX = 1.7;   /* per second at full thickness */
+  var VISC_MAX = 190;        /* cells squared per second at full thickness */
+  var VISC_ITERS = 14;
+  /* The two numbers that keep the swirl refund honest. Above CURL_REF the
+     refund starts shrinking again and SWIRL_CAP is the most it can ever be, and
+     between them they are what turns a control that ran away into one with a
+     settling point. Measured at the default: a stroke peaks, falls to about
+     half over the next four seconds and then sits there rather than either
+     fading to nothing or boiling. */
+  var CURL_REF = 110;        /* spin above which the refund starts backing off */
+  var SWIRL_CAP = 900;       /* the largest refund, in cells per second squared */
+  var GRAD_FLOOR = 0.4;      /* below this the spin gradient is noise */         /* spin at which the swirl refund is half strength */
+
+  /* What each mode adds on top of free ink. `buoy` is an upward acceleration
+     per unit of ink brightness, `open` lets the left and right edges of the box
+     flow out instead of standing as walls. */
+  var MODES = {
+    ink:   { open: 0, buoy: 0,   cool: 0,    emit: null,     walls: null },
+    plume: { open: 0, buoy: 210, cool: 0.35, emit: "plume",  walls: null },
+    smoke: { open: 0, buoy: 340, cool: 0.55, emit: "smoke",  walls: null },
+    flow:  { open: 1, buoy: 0,   cool: 0,    emit: "stream", walls: "pillars" }
+  };
+
+  /* ---------------- the ladder ----------------
+     Sim grid and ink grid together, because they are spent together and the
+     ratio between them is the point: four ink cells to one cell of water, all
+     the way down. A frame costs the sim grid times the pressure passes plus the
+     ink grid times what carrying it takes, and only the grids move
+     automatically. The pressure count is a number somebody chose and taking it
+     back would be answering a different question. */
+  var LEVELS = [
+    { sw: 768, sh: 512, dw: 1536, dh: 1024 },
+    { sw: 576, sh: 384, dw: 1152, dh: 768 },
+    { sw: 480, sh: 320, dw: 960, dh: 640 },
+    { sw: 384, sh: 256, dw: 768, dh: 512 },
+    { sw: 300, sh: 200, dw: 600, dh: 400 },
+    { sw: 216, sh: 144, dw: 432, dh: 288 },
+    { sw: 150, sh: 100, dw: 300, dh: 200 }
+  ];
+
+  /* ---------------- context ---------------- */
+  var gl = null;
+  try {
+    gl = cv.getContext("webgl2", { alpha: false, antialias: false, depth: false,
+                                   stencil: false, preserveDrawingBuffer: false,
+                                   powerPreference: "high-performance" });
+  } catch (e) { gl = null; }
+
+  /* Velocity in a closed box swings either side of zero and the useful part of
+     a pressure field is in the fourth decimal place, so eight bits a channel is
+     not a coarser picture, it is a different and wrong simulation. Half float
+     is the floor, and rendering into one is what this extension buys. */
+  var canFloat = !!(gl && (gl.getExtension("EXT_color_buffer_float") ||
+                           gl.getExtension("EXT_color_buffer_half_float")));
+
+  var dbgExt = gl && gl.getExtension("WEBGL_debug_renderer_info");
+  var rendName = String((gl && dbgExt && gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL)) ||
+                        (gl && gl.getParameter(gl.RENDERER)) || "");
+  var softGl = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(rendName);
+  var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  var devMem = navigator.deviceMemory || 0;
+  var devCpu = navigator.hardwareConcurrency || 0;
+  var tiny = (devMem > 0 && devMem <= 2) || (devCpu > 0 && devCpu <= 2);
+
+  var level = softGl ? 6 : tiny ? 5 : coarse ? 4 : 3;
+  var bestLevel = 0;      /* finest rung still allowed after the evidence so far */
+  var wantLevel = -1;     /* what the detail control asks for, -1 for automatic */
+  var dprCap = Math.min(window.devicePixelRatio || 1, softGl ? 1 : 1.75);
+  var macOn = !softGl && !tiny;
+
+  /* ---------------- shaders ---------------- */
+  var VS_QUAD = `#version 300 es
+void main() {
+  /* one triangle covering the clip box, so there is no vertex buffer to own */
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+  /* The boundary rules, shared by every pass that reaches for a neighbour.
+     There are three kinds of neighbour a cell can have and each wants a
+     different answer:
+
+       an ordinary cell        read it
+       a wall, or the edge     velocity mirrors, pressure copies
+       an open edge            velocity copies, pressure is zero
+
+     Mirroring the velocity is what makes a wall no slip: the average across the
+     face is zero, so nothing crosses it. Copying the pressure is the condition
+     that no pressure gradient points into the wall. An open edge is the
+     opposite pair, and it is what lets the stream mode run water in at the left
+     and out at the right instead of filling a sealed tank. */
+  var HEAD = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D uSolid;
+uniform float uOpenX;
+
+bool boxOut(vec2 uv) { return uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0; }
+bool openEdge(vec2 uv) { return uOpenX > 0.5 && (uv.x < 0.0 || uv.x > 1.0) && uv.y >= 0.0 && uv.y <= 1.0; }
+float solidAt(vec2 uv) {
+  if (openEdge(uv)) { return 0.0; }
+  if (boxOut(uv)) { return 1.0; }
+  return step(0.5, texture(uSolid, uv).r);
+}
+`;
+
+  /* Semi-Lagrangian advection. Look back along the velocity to where this
+     cell's contents came from a step ago and read it there, which is stable at
+     any step size because it never extrapolates: everything it can produce was
+     already somewhere in the field. */
+  var FS_ADVECT = HEAD + `
+uniform sampler2D uVel;
+uniform sampler2D uSrc;
+uniform vec2 uTexel;      /* one cell of the SIM grid, in uv */
+uniform vec2 uOut;
+uniform float uDt;
+uniform float uDiss;
+out vec4 outC;
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  if (solidAt(uv) > 0.5) { outC = vec4(0.0); return; }
+  vec2 back = uv - uDt * texture(uVel, uv).xy * uTexel;
+  back = clamp(back, vec2(0.0), vec2(1.0));
+  outC = uDiss * texture(uSrc, back);
+}`;
+
+  /* The same idea run twice and corrected. Reading back along the velocity and
+     then forward again should land where it started; the gap between the two is
+     the error one step of advection makes, and half of it added back cancels
+     most of the blur. The trick that makes it usable is the clamp: the answer
+     is held inside the range of the four cells the backward read sat between,
+     so the correction can sharpen an edge but can never invent a value that was
+     not already nearby, which is what stops it ringing into black and white
+     fringes along every filament.
+
+     Written as one pass rather than the usual three, because the forward result
+     at any point is itself just a backward read, so it can be worked out where
+     it is wanted instead of being stored in a texture first. */
+  var FS_ADVECT_MAC = HEAD + `
+uniform sampler2D uVel;
+uniform sampler2D uSrc;
+uniform vec2 uTexel;
+uniform vec2 uOut;
+uniform vec2 uSrcSize;
+uniform float uDt;
+uniform float uDiss;
+uniform float uRevert;
+out vec4 outC;
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  if (solidAt(uv) > 0.5) { outC = vec4(0.0); return; }
+
+  vec2 v0 = texture(uVel, uv).xy * uTexel;
+  vec2 back = clamp(uv - uDt * v0, vec2(0.0), vec2(1.0));
+  vec4 hat = texture(uSrc, back);
+
+  vec2 fwd = clamp(uv + uDt * v0, vec2(0.0), vec2(1.0));
+  vec2 v1 = texture(uVel, fwd).xy * uTexel;
+  vec4 bar = texture(uSrc, clamp(fwd - uDt * v1, vec2(0.0), vec2(1.0)));
+
+  vec4 res = hat + 0.5 * (texture(uSrc, uv) - bar);
+
+  vec2 base = (floor(back * uSrcSize - 0.5) + 0.5) / uSrcSize;
+  vec2 h = 1.0 / uSrcSize;
+  vec4 a = texture(uSrc, base);
+  vec4 b = texture(uSrc, base + vec2(h.x, 0.0));
+  vec4 c = texture(uSrc, base + vec2(0.0, h.y));
+  vec4 d = texture(uSrc, base + h);
+  vec4 lo = min(min(a, b), min(c, d));
+  vec4 hi = max(max(a, b), max(c, d));
+
+  /* Two ways to deal with a correction that leaves the range its own
+     neighbours span, and they suit the two fields differently.
+
+     For the ink, drop the correction and let the plain backward read stand.
+     Clamping looks like the same thing and is not: it leaves a value sitting
+     exactly on the bound next to neighbours that were left alone, and along a
+     strong shear layer that alternates cell by cell and draws a comb of black
+     teeth down the whole boundary.
+
+     For the water, clamp. Dropping the correction there is throwing away the
+     very thing that keeps a vortex alive, and it is thrown away exactly where
+     the field is busiest, so the tank went quiet in a couple of seconds. The
+     water has no visible edge for the comb to appear along. */
+  vec4 outside = max(step(res, lo), step(hi, res));
+  res = mix(clamp(res, lo, hi), mix(res, hat, outside), uRevert);
+
+  outC = uDiss * res;
+}`;
+
+  /* Every splat this frame in one pass: the finger, the second finger, and
+     whatever the mode is emitting. Doing it by drawing a small blended quad per
+     splat would be tidier, but blending into a half float target is not
+     something every driver will do, and a loop over a dozen soft discs costs
+     less than finding that out the hard way on somebody's phone. */
+  var FS_SPLAT = HEAD + `
+uniform sampler2D uSrc;
+uniform vec2 uOut;
+uniform float uAspect;
+uniform int uCount;
+uniform vec2 uPos[12];
+uniform vec3 uVal[12];
+uniform float uRad[12];
+out vec4 outC;
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  vec4 acc = texture(uSrc, uv);
+  float open = 1.0 - solidAt(uv);
+  for (int i = 0; i < 12; i++) {
+    if (i >= uCount) { break; }
+    vec2 d = (uv - uPos[i]) * vec2(uAspect, 1.0);
+    float r = max(uRad[i], 1e-4);
+    acc += vec4(uVal[i], 0.0) * exp(-dot(d, d) / (r * r)) * open;
+  }
+  outC = acc;
+}`;
+
+  /* Curl, the amount this patch of water is turning, and the only quantity on
+     the page you can read straight off the picture. */
+  var FS_CURL = HEAD + `
+uniform sampler2D uVel;
+uniform vec2 uTexel;
+uniform vec2 uOut;
+out vec4 outC;
+
+
+/* The velocity just outside a wall. Free slip: the part pointing at the wall is
+   reversed and the part sliding along it is kept, which is the condition the
+   pressure solve below is already imposing. Reversing the whole vector instead
+   is no slip, and on a grid this coarse no slip is not a subtler boundary, it
+   is a false one: it doubles the shear across a single cell, so the curl along
+   every wall came out enormous, the swirl refund fed on it, and the tank grew a
+   bright rim about ten cells thick that had nothing to do with the water. */
+vec2 ghost(vec2 uv, vec2 c, vec2 n) {
+  if (solidAt(uv) > 0.5) { return c - 2.0 * n * dot(c, n); }
+  return texture(uVel, clamp(uv, vec2(0.0), vec2(1.0))).xy;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  vec2 c = texture(uVel, uv).xy;
+  vec2 X = vec2(1.0, 0.0), Y = vec2(0.0, 1.0);
+  vec2 l = ghost(uv - vec2(uTexel.x, 0.0), c, X), r = ghost(uv + vec2(uTexel.x, 0.0), c, X);
+  vec2 b = ghost(uv - vec2(0.0, uTexel.y), c, Y), t = ghost(uv + vec2(0.0, uTexel.y), c, Y);
+  outC = vec4(0.5 * ((r.y - l.y) - (t.x - b.x)), 0.0, 0.0, 1.0);
+}`;
+
+  /* Vorticity confinement and buoyancy, in one pass because they are both just
+     a force added to the velocity and neither needs the other's output.
+
+     Confinement is the interesting half. Carrying the field around on a grid
+     loses spin every step, fastest at the smallest scale, which is exactly the
+     scale that makes a fluid look alive. So: find which way the spin is getting
+     stronger, and push along the direction that would tighten the existing
+     rotation rather than adding any new one. It is not a physical force and it
+     does not pretend to be. It is a refund. */
+  var FS_FORCES = HEAD + `
+uniform sampler2D uVel;
+uniform sampler2D uCurl;
+uniform sampler2D uDye;
+uniform vec2 uTexel;
+uniform vec2 uOut;
+uniform float uDt;
+uniform float uEps;
+uniform float uCurlRef;
+uniform float uFMax;
+uniform float uGFloor;
+uniform float uBuoy;
+uniform float uCool;
+out vec4 outC;
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  vec2 v = texture(uVel, uv).xy;
+  if (solidAt(uv) > 0.5) { outC = vec4(0.0); return; }
+
+  /* The spin this force is paid on, taken as it stands. Blurring it as well as
+     the direction below was tried and it costs most of what the control is for:
+     the refund is meant to be largest exactly where the structure is finest,
+     and an average over five cells is the one thing guaranteed to miss that.
+     Measured, blurring the magnitude took a vortex from still turning at a
+     fifth of its energy after ten seconds down to a twentieth. */
+  float wc = texture(uCurl, uv).r;
+  /* A cell and a half out rather than one, so the bilinear read averages the
+     two cells on that side. The direction below is a unit vector however small
+     the thing it was measured from, so anything read off a single cell hands
+     the confinement a direction made of noise, and confinement is an amplifier:
+     the curl view was a field of single cell speckle rather than eddies. Half a
+     cell of blur costs nothing here because the thing being looked for is where
+     the spin is getting stronger, which is a question about a region. */
+  float wl = texture(uCurl, uv - vec2(uTexel.x * 1.5, 0.0)).r;
+  float wr = texture(uCurl, uv + vec2(uTexel.x * 1.5, 0.0)).r;
+  float wb = texture(uCurl, uv - vec2(0.0, uTexel.y * 1.5)).r;
+  float wt = texture(uCurl, uv + vec2(0.0, uTexel.y * 1.5)).r;
+
+  vec2 g = 0.5 * vec2(abs(wr) - abs(wl), abs(wt) - abs(wb));
+  /* and the floor in the length is not a guard against dividing by zero, it is
+     the second half of the same idea: a gradient far below it produces a short
+     vector instead of a unit one, so flat water is left alone */
+  g /= length(g) + uGFloor;
+  /* The cross product of that direction with the spin, which in two dimensions
+     is one swap and one sign, and then the part that stops it running away.
+
+     The refund is proportional to the spin, and it feeds a rotation that then
+     spins faster, which feeds a larger refund. Left alone that is a loop with
+     no exit: measured over ten seconds the field gained energy instead of
+     losing it and ended up boiling. Rolling the strength off above a reference
+     spin turns the loop into something with a fixed point, because the refund
+     stops growing while the dissipation the grid charges keeps going up. The
+     reference is high enough that everything a finger makes is inside it and
+     the roll off only ever bites on the runaway. */
+  float q = wc / uCurlRef;
+  vec2 f = uEps * wc * vec2(g.y, -g.x) / (1.0 + q * q);
+  float fm = length(f);
+  if (fm > uFMax) { f *= uFMax / fm; }
+
+  if (uBuoy > 0.0) {
+    vec3 dye = texture(uDye, uv).rgb;
+    float lum = clamp(dot(dye, vec3(0.30, 0.59, 0.11)), 0.0, 3.0);
+    /* hot ink rises and the column above it is dragged down by its own weight,
+       which is what turns a straight jet into a stack of mushrooms */
+    f.y += uBuoy * lum - uCool * uBuoy * lum * lum;
+  }
+
+  outC = vec4(v + f * uDt, 0.0, 1.0);
+}`;
+
+  /* Implicit diffusion, which is what thickness actually is. Solving
+     (1 - nu*dt*laplacian) u_new = u by Jacobi rather than stepping the
+     laplacian forward, because the explicit version blows up the moment
+     nu*dt is more than a quarter and that is well inside the range the slider
+     needs to cover. */
+  var FS_VISC = HEAD + `
+uniform sampler2D uVel;
+uniform sampler2D uVel0;
+uniform vec2 uTexel;
+uniform vec2 uOut;
+uniform float uAlpha;
+out vec4 outC;
+
+
+/* The velocity just outside a wall. Free slip: the part pointing at the wall is
+   reversed and the part sliding along it is kept, which is the condition the
+   pressure solve below is already imposing. Reversing the whole vector instead
+   is no slip, and on a grid this coarse no slip is not a subtler boundary, it
+   is a false one: it doubles the shear across a single cell, so the curl along
+   every wall came out enormous, the swirl refund fed on it, and the tank grew a
+   bright rim about ten cells thick that had nothing to do with the water. */
+vec2 ghost(vec2 uv, vec2 c, vec2 n) {
+  if (solidAt(uv) > 0.5) { return c - 2.0 * n * dot(c, n); }
+  return texture(uVel, clamp(uv, vec2(0.0), vec2(1.0))).xy;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  if (solidAt(uv) > 0.5) { outC = vec4(0.0); return; }
+  vec2 c = texture(uVel, uv).xy;
+  vec2 X = vec2(1.0, 0.0), Y = vec2(0.0, 1.0);
+  vec2 s = ghost(uv - vec2(uTexel.x, 0.0), c, X) + ghost(uv + vec2(uTexel.x, 0.0), c, X)
+         + ghost(uv - vec2(0.0, uTexel.y), c, Y) + ghost(uv + vec2(0.0, uTexel.y), c, Y);
+  outC = vec4((texture(uVel0, uv).xy + uAlpha * s) / (1.0 + 4.0 * uAlpha), 0.0, 1.0);
+}`;
+
+  /* How much more is leaving this cell than arriving. Written as a balance over
+     the cell's four faces rather than as a central difference of its
+     neighbours, and that choice is the difference between a page that swirls
+     and a page that smears.
+
+     The reason is worth setting down. A central difference reaches two cells
+     across, so the divergence of the gradient of the pressure comes out as a
+     stencil two cells wide, while the Jacobi sweep below inverts the one cell
+     wide stencil. Those are not the same operator: the wide one splits the grid
+     into four lattices that never speak, and the part of the divergence living
+     in that split is invisible to the solve. Measured, that version left ninety
+     percent of the divergence standing after sixty passes, which is to say the
+     projection was not projecting. Reading x as the flow through the cell's
+     left face and y as the flow through its bottom face makes the difference
+     one cell wide, and then the two operators are exactly each other's
+     transpose and the passes actually buy something. */
+  var FS_DIV = HEAD + `
+uniform sampler2D uVel;
+uniform vec2 uTexel;
+uniform vec2 uOut;
+out vec4 outC;
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  vec2 c = texture(uVel, uv).xy;
+  vec2 luv = uv - vec2(uTexel.x, 0.0), ruv = uv + vec2(uTexel.x, 0.0);
+  vec2 buv = uv - vec2(0.0, uTexel.y), tuv = uv + vec2(0.0, uTexel.y);
+  /* a face with a wall on the far side of it carries nothing */
+  float xIn = solidAt(luv) > 0.5 ? 0.0 : c.x;
+  float yIn = solidAt(buv) > 0.5 ? 0.0 : c.y;
+  float xOut = solidAt(ruv) > 0.5 ? 0.0 : texture(uVel, clamp(ruv, vec2(0.0), vec2(1.0))).x;
+  float yOut = solidAt(tuv) > 0.5 ? 0.0 : texture(uVel, clamp(tuv, vec2(0.0), vec2(1.0))).y;
+  outC = vec4((xOut - xIn) + (yOut - yIn), 0.0, 0.0, 1.0);
+}`;
+
+  /* One Jacobi sweep of the pressure Poisson equation. With the grid spacing
+     taken as one, the whole of it is: every cell becomes the average of its
+     four neighbours minus a quarter of the divergence sitting on it. Run it
+     enough times and the pressure spreads across the picture, which is the
+     physical truth being modelled here: pressure is instantaneous, so a finger
+     at one corner has to be felt at the other in the same frame, and each pass
+     only carries the news one cell. That is why thirty passes on a grid seven
+     hundred cells across is a compromise and not a luxury. */
+  var FS_JACOBI = HEAD + `
+uniform sampler2D uP;
+uniform sampler2D uDiv;
+uniform vec2 uTexel;
+uniform vec2 uOut;
+out vec4 outC;
+
+float pAt(vec2 uv, float c) {
+  if (openEdge(uv)) { return 0.0; }
+  if (solidAt(uv) > 0.5) { return c; }
+  return texture(uP, clamp(uv, vec2(0.0), vec2(1.0))).r;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  float c = texture(uP, uv).r;
+  float l = pAt(uv - vec2(uTexel.x, 0.0), c), r = pAt(uv + vec2(uTexel.x, 0.0), c);
+  float b = pAt(uv - vec2(0.0, uTexel.y), c), t = pAt(uv + vec2(0.0, uTexel.y), c);
+  float j = (l + r + b + t - texture(uDiv, uv).r) * 0.25;
+  /* Three quarters of the way there rather than all of it, and this is not a
+     nicety. Taken whole, the sweep multiplies the finest pattern the grid can
+     hold, the one that alternates every other cell, by exactly minus one: it
+     never fades, it only changes sign. An even number of passes therefore
+     hands that pattern back untouched and an odd number hands it back
+     inverted, and since the pressure is carried over from the frame before,
+     an odd count made the whole field flip sign every frame and grow. Measured:
+     fourteen passes settled at a speed of 54, fifteen ran away to 343. Holding
+     a quarter of the old value back turns that factor from minus one into
+     minus a half, which fades, and it costs almost nothing on the long
+     wavelengths that carry the pressure across the picture. */
+  outC = vec4(mix(c, j, 0.75), 0.0, 0.0, 1.0);
+}`;
+
+  /* Last frame's pressure, faded, is a far better opening guess than zero: the
+     field changes slowly compared to how fast the solve has to run, so most of
+     the answer is already there and the passes are spent on the part that
+     moved. Faded rather than kept whole because a stale pressure that nothing
+     is correcting will drift. */
+  var FS_FADE = HEAD + `
+uniform sampler2D uSrc;
+uniform vec2 uOut;
+uniform float uAmt;
+out vec4 outC;
+void main() { outC = texture(uSrc, gl_FragCoord.xy / uOut) * uAmt; }`;
+
+  var FS_GRAD = HEAD + `
+uniform sampler2D uP;
+uniform sampler2D uVel;
+uniform vec2 uTexel;
+uniform vec2 uOut;
+out vec4 outC;
+
+float pAt(vec2 uv, float c) {
+  if (openEdge(uv)) { return 0.0; }
+  if (solidAt(uv) > 0.5) { return c; }
+  return texture(uP, clamp(uv, vec2(0.0), vec2(1.0))).r;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  if (solidAt(uv) > 0.5) { outC = vec4(0.0); return; }
+  vec2 luv = uv - vec2(uTexel.x, 0.0), buv = uv - vec2(0.0, uTexel.y);
+  float c = texture(uP, uv).r;
+  /* one cell back, matching the one cell forward the divergence took */
+  vec2 v = texture(uVel, uv).xy - vec2(c - pAt(luv, c), c - pAt(buv, c));
+  if (solidAt(luv) > 0.5) { v.x = 0.0; }
+  if (solidAt(buv) > 0.5) { v.y = 0.0; }
+  outC = vec4(v, 0.0, 1.0);
+}`;
+
+  /* Walls, painted with the same disc the ink uses so a dragged finger leaves a
+     continuous shape rather than a row of dots. */
+  var FS_PAINT = `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+uniform vec2 uOut;
+uniform float uAspect;
+uniform int uCount;
+uniform vec2 uPos[12];
+uniform float uRad[12];
+uniform float uSet;
+out vec4 outC;
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  float cur = texture(uSrc, uv).r;
+  float hit = 0.0;
+  for (int i = 0; i < 12; i++) {
+    if (i >= uCount) { break; }
+    vec2 d = (uv - uPos[i]) * vec2(uAspect, 1.0);
+    float r = max(uRad[i], 1e-4);
+    hit = max(hit, 1.0 - smoothstep(0.72, 1.0, length(d) / r));
+  }
+  outC = vec4(mix(cur, uSet, hit), 0.0, 0.0, 1.0);
+}`;
+
+  /* What ends up on screen. Three views over the same two fields: the ink
+     itself, how fast the water is going, and which way it is turning. The
+     second and third exist because the ink is a tracer and a tracer only shows
+     you where it has been. The curl view is the one that shows the machinery. */
+  var FS_PRESENT = HEAD + `
+uniform sampler2D uDye;
+uniform sampler2D uVel;
+uniform sampler2D uCurl;
+uniform sampler2D uStats;
+uniform vec2 uOut;
+uniform vec2 uDyeTexel;
+uniform vec2 uSimTexel;
+uniform int uView;
+uniform int uPal;
+uniform float uShade;
+out vec4 outC;
+
+/* A ramp for the speed view, one per palette. Powers of the same value rather
+   than a set of stops, so a page of it reads as one material lit from inside
+   instead of as a colour wheel. */
+vec3 ramp(float t) {
+  if (uPal == 1) {
+    return vec3(pow(t, 0.58), pow(t, 2.0) * 0.84 + pow(t, 5.0) * 0.16, pow(t, 3.6) * 0.66);
+  }
+  if (uPal == 2) {
+    return vec3(pow(t, 3.0) * 0.55 + pow(t, 6.0) * 0.45, pow(t, 1.35) * 0.90, pow(t, 0.72));
+  }
+  return vec3(pow(t, 1.8) * 0.55 + pow(t, 5.0) * 0.45, pow(t, 2.4) * 0.75, pow(t, 0.80));
+}
+
+/* Turning one way and turning the other are opposite things and want opposite
+   colours, with the still water between them dark rather than mid grey, so a
+   field at rest reads as empty and not as fog. */
+vec3 diverge(float s) {
+  /* the quiet parts lifted, because most of a settled tank is turning gently
+     and a straight scale renders all of it as black */
+  float m = pow(abs(s), 0.55);
+  vec3 warm = uPal == 1 ? vec3(1.00, 0.42, 0.10) : uPal == 2 ? vec3(0.42, 0.86, 1.00) : vec3(1.00, 0.22, 0.62);
+  vec3 cool = uPal == 1 ? vec3(0.25, 0.55, 1.00) : uPal == 2 ? vec3(0.62, 0.36, 1.00) : vec3(0.20, 1.00, 0.80);
+  vec3 c = s >= 0.0 ? warm : cool;
+  return c * (m * 0.80 + pow(m, 4.0) * 0.55);
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  vec3 col;
+
+  if (uView > 0) {
+    /* Both field views are exposed against the field itself rather than against
+       a number picked once. A fixed scale is wrong at both ends: a settled tank
+       renders as an empty blue sheet and a hard stir renders as a white one,
+       and the whole reason to look at the field rather than the ink is to see
+       what it is doing now. The reading comes off the same fold to one texel
+       that the debug numbers use, so it costs one fetch here and one small pass
+       a frame, and only while one of these views is up. */
+    vec4 st = texelFetch(uStats, ivec2(0, 0), 0);
+    if (uView == 1) {
+      float rms = sqrt(2.0 * max(st.r, 1e-6));
+      float sp = length(texture(uVel, uv).xy) / max(2.4 * rms, 25.0);
+      col = ramp(clamp(sp, 0.0, 1.0));
+    } else {
+      /* Averaged over a small patch, because a single cell of spin is not a
+         thing anybody is looking for and the grid always has some. */
+      vec2 h = uSimTexel * 1.4;
+      float w = texture(uCurl, uv).r * 0.28
+              + (texture(uCurl, uv + vec2(h.x, 0.0)).r + texture(uCurl, uv - vec2(h.x, 0.0)).r
+              +  texture(uCurl, uv + vec2(0.0, h.y)).r + texture(uCurl, uv - vec2(0.0, h.y)).r) * 0.12
+              + (texture(uCurl, uv + h).r + texture(uCurl, uv - h).r
+              +  texture(uCurl, uv + vec2(h.x, -h.y)).r
+              +  texture(uCurl, uv - vec2(h.x, -h.y)).r) * 0.06;
+      /* Scaled off the typical speed rather than off the largest spin in the
+         tank, because the largest is always the one cell against a wall and
+         letting that set the scale renders everything else as black. */
+      col = diverge(clamp(w / max(0.34 * sqrt(2.0 * max(st.r, 1e-6)), 7.0), -1.0, 1.0));
+    }
+  } else {
+    vec3 d = max(texture(uDye, uv).rgb, vec3(0.0));
+
+    /* A slope read off the ink's own brightness, lit from the top left. Not
+       lighting in any physical sense, an edge lift, and it is what stops a
+       filament reading as a flat decal on a black ground. Added to the ink
+       rather than to the colour, so that the roll off below carries it too:
+       done the other way round, a patch already at full brightness grew a coat
+       of white fur along every gradient in it. */
+    float gx = length(texture(uDye, uv + vec2(uDyeTexel.x, 0.0)).rgb)
+             - length(texture(uDye, uv - vec2(uDyeTexel.x, 0.0)).rgb);
+    float gy = length(texture(uDye, uv + vec2(0.0, uDyeTexel.y)).rgb)
+             - length(texture(uDye, uv - vec2(0.0, uDyeTexel.y)).rgb);
+    d = max(d + vec3(0.62, 0.68, 0.80) * (gx + gy) * uShade, vec3(0.0));
+
+    /* A soft roll off rather than a clamp. Two colours laid over each other add,
+       and adding is what makes them mix, so the top of the range has to bend
+       instead of stopping or every busy patch goes flat white. */
+    col = vec3(1.0) - exp(-d * 1.55);
+  }
+
+  col += vec3(0.016, 0.018, 0.024);
+  float w = solidAt(uv);
+  if (uView > 0) {
+    /* The cell against a wall carries the whole of the boundary layer in one
+       step, so the two field views drew a bright frame all the way round the
+       tank and a halo on every obstacle. It is not wrong, it is one cell of
+       something real blown up to twenty on screen, and it reads as a fault. */
+    vec2 e = uSimTexel * 1.5;
+    float near = max(max(solidAt(uv + vec2(e.x, 0.0)), solidAt(uv - vec2(e.x, 0.0))),
+                     max(solidAt(uv + vec2(0.0, e.y)), solidAt(uv - vec2(0.0, e.y))));
+    float near2 = max(max(solidAt(uv + vec2(e.x, e.y)), solidAt(uv - vec2(e.x, e.y))),
+                      max(solidAt(uv + vec2(e.x, -e.y)), solidAt(uv - vec2(e.x, -e.y))));
+    col *= 1.0 - 0.9 * max(near, near2);
+  }
+  col = mix(col, vec3(0.145, 0.155, 0.180), w);
+  outC = vec4(col, 1.0);
+}`;
+
+  /* ---------------- measurement ----------------
+     Four numbers about the field, worked out on the card and folded down to one
+     texel: the mean kinetic energy, the largest curl anywhere, and the mean and
+     largest divergence left after the pressure solve. The last two are the ones
+     that say whether the solve is doing its job, and they are recomputed from
+     the velocity rather than read off the divergence texture, because that one
+     holds the divergence from BEFORE the solve and reporting it would be
+     marking your own homework. */
+  var FS_STATS = HEAD + `
+uniform sampler2D uVel;
+uniform vec2 uTexel;
+uniform vec2 uIn;
+uniform vec2 uOut;
+out vec4 outC;
+
+
+/* The velocity just outside a wall. Free slip: the part pointing at the wall is
+   reversed and the part sliding along it is kept, which is the condition the
+   pressure solve below is already imposing. Reversing the whole vector instead
+   is no slip, and on a grid this coarse no slip is not a subtler boundary, it
+   is a false one: it doubles the shear across a single cell, so the curl along
+   every wall came out enormous, the swirl refund fed on it, and the tank grew a
+   bright rim about ten cells thick that had nothing to do with the water. */
+vec2 ghost(vec2 uv, vec2 c, vec2 n) {
+  if (solidAt(uv) > 0.5) { return c - 2.0 * n * dot(c, n); }
+  return texture(uVel, clamp(uv, vec2(0.0), vec2(1.0))).xy;
+}
+
+void main() {
+  ivec2 o = ivec2(gl_FragCoord.xy);
+  float ke = 0.0, dv = 0.0, n = 0.0, dn = 0.0, mxc = 0.0, mxd = 0.0;
+  for (int j = 0; j < 4; j++) {
+    for (int i = 0; i < 4; i++) {
+      vec2 cell = vec2(o * 4 + ivec2(i, j));
+      if (cell.x >= uIn.x || cell.y >= uIn.y) { continue; }
+      vec2 uv = (cell + 0.5) * uTexel;
+      n += 1.0;
+      if (solidAt(uv) > 0.5) { continue; }
+      vec2 c = texture(uVel, uv).xy;
+      vec2 luv = uv - vec2(uTexel.x, 0.0), ruv = uv + vec2(uTexel.x, 0.0);
+      vec2 buv = uv - vec2(0.0, uTexel.y), tuv = uv + vec2(0.0, uTexel.y);
+      vec2 X = vec2(1.0, 0.0), Y = vec2(0.0, 1.0);
+      vec2 l = ghost(luv, c, X), r = ghost(ruv, c, X), b = ghost(buv, c, Y), t = ghost(tuv, c, Y);
+      ke += 0.5 * dot(c, c);
+      mxc = max(mxc, abs(0.5 * ((r.y - l.y) - (t.x - b.x))));
+      /* the same face balance the solve is built on, so the number reported is
+         the residual of the equation actually being solved and not of a
+         different one that happens to be easier to write down */
+      float xIn = solidAt(luv) > 0.5 ? 0.0 : c.x;
+      float yIn = solidAt(buv) > 0.5 ? 0.0 : c.y;
+      float xOut = solidAt(ruv) > 0.5 ? 0.0 : r.x;
+      float yOut = solidAt(tuv) > 0.5 ? 0.0 : t.y;
+      float div = (xOut - xIn) + (yOut - yIn);
+      dv += abs(div); dn += 1.0;
+      mxd = max(mxd, abs(div));
+    }
+  }
+  outC = vec4(ke / max(n, 1.0), mxc, dv / max(dn, 1.0), mxd);
+}`;
+
+  /* The rest of the fold. Sums stay means and maxes stay maxes, four by four at
+     a time, until the whole field is one texel. */
+  var FS_REDUCE = `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+uniform vec2 uIn;
+out vec4 outC;
+void main() {
+  ivec2 o = ivec2(gl_FragCoord.xy);
+  float a = 0.0, c = 0.0, n = 0.0, mxc = 0.0, mxd = 0.0;
+  for (int j = 0; j < 4; j++) {
+    for (int i = 0; i < 4; i++) {
+      ivec2 p = o * 4 + ivec2(i, j);
+      if (float(p.x) >= uIn.x || float(p.y) >= uIn.y) { continue; }
+      vec4 s = texelFetch(uSrc, p, 0);
+      a += s.r; c += s.b; n += 1.0;
+      mxc = max(mxc, s.g); mxd = max(mxd, s.a);
+    }
+  }
+  n = max(n, 1.0);
+  outC = vec4(a / n, mxc, c / n, mxd);
+}`;
+
+  /* Reading a half float attachment back is allowed only where the driver says
+     so, and it says so in enough different ways to be worth avoiding. Instead
+     the four numbers are packed into four eight bit texels, two bytes each, on
+     a log scale spanning 2^-30 to 2^30. Sixteen bits over sixty stops is about
+     six parts in ten thousand, which is finer than any of these numbers is
+     meaningful to, and it holds that precision at a divergence of a millionth
+     as well as at a kinetic energy of a hundred thousand. */
+  var FS_ENCODE = `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+out vec4 outC;
+void main() {
+  vec4 s = texelFetch(uSrc, ivec2(0, 0), 0);
+  int i = int(gl_FragCoord.x);
+  float v = i == 0 ? s.r : i == 1 ? s.g : i == 2 ? s.b : s.a;
+  float e = clamp((log2(max(v, 1e-30)) + 30.0) / 60.0, 0.0, 1.0);
+  float hi = floor(e * 255.0);
+  outC = vec4(hi / 255.0, (e * 255.0 - hi), 0.0, 1.0);
+}`;
+
+  /* ---------------- gl plumbing ---------------- */
+  var progs = null, fbo = null;
+  var sw = 0, sh = 0, dw = 0, dh = 0, outW = 0, outH = 0;
+  var vel = [null, null], vcur = 0;
+  var dye = [null, null], dcur = 0;
+  var prs = [null, null], pcur = 0;
+  var divTex = null, curlTex = null, solidTex = null, viscTex = null;
+  var statsChain = [], encTex = null;
+
+  function shader(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s));
+      return null;
+    }
+    return s;
+  }
+  function program(vsrc, fsrc) {
+    var v = shader(gl.VERTEX_SHADER, vsrc), f = shader(gl.FRAGMENT_SHADER, fsrc);
+    if (!v || !f) { return null; }
+    var p = gl.createProgram();
+    gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(p));
+      return null;
+    }
+    var u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (var i = 0; i < n; i++) {
+      var nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
+      u[nm] = gl.getUniformLocation(p, nm);
+    }
+    return { p: p, u: u };
+  }
+
+  function buildProgs() {
+    var set = {
+      advect: program(VS_QUAD, FS_ADVECT),
+      advectMac: program(VS_QUAD, FS_ADVECT_MAC),
+      splat: program(VS_QUAD, FS_SPLAT),
+      curl: program(VS_QUAD, FS_CURL),
+      forces: program(VS_QUAD, FS_FORCES),
+      visc: program(VS_QUAD, FS_VISC),
+      div: program(VS_QUAD, FS_DIV),
+      jacobi: program(VS_QUAD, FS_JACOBI),
+      fade: program(VS_QUAD, FS_FADE),
+      grad: program(VS_QUAD, FS_GRAD),
+      paint: program(VS_QUAD, FS_PAINT),
+      present: program(VS_QUAD, FS_PRESENT),
+      stats: program(VS_QUAD, FS_STATS),
+      reduce: program(VS_QUAD, FS_REDUCE),
+      encode: program(VS_QUAD, FS_ENCODE)
+    };
+    for (var k in set) { if (!set[k]) { return null; } }
+    return set;
+  }
+
+  function makeTex(w, h, internal, format, type, filter) {
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  function target(tex, w, h) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.viewport(0, 0, w, h);
+  }
+  function draw() { gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  function bind(unit, tex, loc) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(loc, unit);
+  }
+  /* Every pass reads the walls and needs to know whether the sides are open, so
+     the two of them are set together rather than remembered at fourteen call
+     sites. */
+  function bindBounds(pr, unit) {
+    bind(unit, solidTex, pr.u.uSolid);
+    gl.uniform1f(pr.u.uOpenX, MODES[mode].open);
+  }
+  function clearTex(tex, w, h) {
+    target(tex, w, h);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+
+  function freeAll(list) {
+    for (var i = 0; i < list.length; i++) { if (list[i]) { gl.deleteTexture(list[i]); } }
+  }
+
+  function allocGrid(L) {
+    freeAll([vel[0], vel[1], dye[0], dye[1], prs[0], prs[1], divTex, curlTex, viscTex]);
+    viscTex = null;
+    for (var i = 0; i < statsChain.length; i++) { gl.deleteTexture(statsChain[i].tex); }
+    statsChain = [];
+
+    sw = L.sw; sh = L.sh; dw = L.dw; dh = L.dh;
+    vel = [makeTex(sw, sh, gl.RG16F, gl.RG, gl.HALF_FLOAT, gl.LINEAR),
+           makeTex(sw, sh, gl.RG16F, gl.RG, gl.HALF_FLOAT, gl.LINEAR)];
+    dye = [makeTex(dw, dh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR),
+           makeTex(dw, dh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR)];
+    prs = [makeTex(sw, sh, gl.R16F, gl.RED, gl.HALF_FLOAT, gl.NEAREST),
+           makeTex(sw, sh, gl.R16F, gl.RED, gl.HALF_FLOAT, gl.NEAREST)];
+    divTex = makeTex(sw, sh, gl.R16F, gl.RED, gl.HALF_FLOAT, gl.NEAREST);
+    curlTex = makeTex(sw, sh, gl.R16F, gl.RED, gl.HALF_FLOAT, gl.LINEAR);
+    vcur = 0; dcur = 0; pcur = 0;
+
+    var w = Math.ceil(sw / 4), h = Math.ceil(sh / 4);
+    while (true) {
+      statsChain.push({ tex: makeTex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST), w: w, h: h });
+      if (w === 1 && h === 1) { break; }
+      w = Math.max(1, Math.ceil(w / 4)); h = Math.max(1, Math.ceil(h / 4));
+    }
+
+    clearTex(vel[0], sw, sh); clearTex(vel[1], sw, sh);
+    clearTex(dye[0], dw, dh); clearTex(dye[1], dw, dh);
+    clearTex(prs[0], sw, sh); clearTex(prs[1], sw, sh);
+    setGridStat(sw + " x " + sh);
+    setDyeStat(dw + " x " + dh);
+    syncReadout();
+  }
+
+  /* Walls outlive a rung change, because they are a thing somebody drew and
+     starting again with a blank tank every time the meter changes its mind
+     would be the page throwing their work away. The old mask is rescaled into
+     the new one. */
+  function allocSolid(w, h, keep) {
+    var old = solidTex;
+    solidTex = makeTex(w, h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
+    solidW = w; solidH = h;
+    if (keep && old) {
+      gl.useProgram(progs.fade.p);
+      bind(0, old, progs.fade.u.uSrc);
+      gl.uniform2f(progs.fade.u.uOut, w, h);
+      gl.uniform1f(progs.fade.u.uAmt, 1);
+      target(solidTex, w, h);
+      draw();
+    } else {
+      clearTex(solidTex, w, h);
+    }
+    if (old) { gl.deleteTexture(old); }
+  }
+  var solidW = 0, solidH = 0;
+
+  /* ---------------- colour ----------------
+     Each stroke gets its own colour off the palette, so a second finger never
+     lands the same colour as the first and the two can be watched shearing past
+     each other. The hue walks by a step that does not divide the circle, which
+     is the cheap way to keep consecutive strokes far apart. */
+  var hueWalk = 0.137;
+  function hsv(h, s, v) {
+    h = h - Math.floor(h);
+    var i = Math.floor(h * 6), f = h * 6 - i;
+    var p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+    switch (i % 6) {
+      case 0: return [v, t, p];
+      case 1: return [q, v, p];
+      case 2: return [p, v, t];
+      case 3: return [p, q, v];
+      case 4: return [t, p, v];
+      default: return [v, p, q];
+    }
+  }
+  function inkColour() {
+    hueWalk += 0.3819;
+    var h = hueWalk - Math.floor(hueWalk);
+    if (palette === 1) { h = 0.015 + h * 0.13; return hsv(h, 0.92, 1.0); }
+    if (palette === 2) { h = 0.48 + h * 0.24; return hsv(h, 0.82, 1.0); }
+    return hsv(h, 0.96, 1.0);
+  }
+
+  /* ---------------- the frame ---------------- */
+  var paused = false, palette = 0, view = 0, mode = "ink", tool = "push";
+  var frameNo = 0, fpsNow = 0, simTime = 0;
+  var SHADE = 0.16, DYE_GAIN = 1.0;
+  var solveOn = true;      /* the debug hook can switch the projection off */
+
+  /* Splats waiting to go in this frame. Filled by the pointers and by whatever
+     the mode is emitting, drained by one pass over each field. */
+  var splats = [];
+  function addSplat(x, y, vx, vy, col, rad) {
+    if (splats.length >= 12) { return; }
+    splats.push({ x: x, y: y, vx: vx, vy: vy, r: col[0], g: col[1], b: col[2], rad: rad });
+  }
+
+  function runSplats(dt) {
+    if (!splats.length) { return; }
+    var n = splats.length, pos = new Float32Array(n * 2), rad = new Float32Array(n);
+    var val = new Float32Array(n * 3), i;
+    for (i = 0; i < n; i++) {
+      pos[i * 2] = splats[i].x; pos[i * 2 + 1] = splats[i].y;
+      rad[i] = splats[i].rad;
+      val[i * 3] = splats[i].vx; val[i * 3 + 1] = splats[i].vy; val[i * 3 + 2] = 0;
+    }
+    var pr = progs.splat;
+    gl.useProgram(pr.p);
+    gl.uniform1i(pr.u.uCount, n);
+    gl.uniform2fv(pr.u.uPos, pos);
+    gl.uniform1fv(pr.u.uRad, rad);
+    gl.uniform3fv(pr.u.uVal, val);
+    bindBounds(pr, 1);
+
+    gl.uniform1f(pr.u.uAspect, sw / sh);
+    gl.uniform2f(pr.u.uOut, sw, sh);
+    bind(0, vel[vcur], pr.u.uSrc);
+    target(vel[1 - vcur], sw, sh);
+    draw();
+    vcur = 1 - vcur;
+
+    for (i = 0; i < n; i++) {
+      val[i * 3] = splats[i].r; val[i * 3 + 1] = splats[i].g; val[i * 3 + 2] = splats[i].b;
+    }
+    gl.uniform3fv(pr.u.uVal, val);
+    gl.uniform1f(pr.u.uAspect, dw / dh);
+    gl.uniform2f(pr.u.uOut, dw, dh);
+    bind(0, dye[dcur], pr.u.uSrc);
+    target(dye[1 - dcur], dw, dh);
+    draw();
+    dcur = 1 - dcur;
+
+    splats.length = 0;
+  }
+
+  function advect(srcTex, dstTex, w, h, dt, diss, srcW, srcH, revert) {
+    var useMac = macOn && srcW !== undefined;
+    var pr = useMac ? progs.advectMac : progs.advect;
+    gl.useProgram(pr.p);
+    bind(0, vel[vcur], pr.u.uVel);
+    bind(1, srcTex, pr.u.uSrc);
+    bindBounds(pr, 2);
+    gl.uniform2f(pr.u.uTexel, 1 / sw, 1 / sh);
+    gl.uniform2f(pr.u.uOut, w, h);
+    gl.uniform1f(pr.u.uDt, dt);
+    gl.uniform1f(pr.u.uDiss, diss);
+    if (useMac) {
+      gl.uniform2f(pr.u.uSrcSize, srcW, srcH);
+      gl.uniform1f(pr.u.uRevert, revert ? 1 : 0);
+    }
+    target(dstTex, w, h);
+    draw();
+  }
+
+  function project(dt) {
+    var pr = progs.div;
+    gl.useProgram(pr.p);
+    bind(0, vel[vcur], pr.u.uVel);
+    bindBounds(pr, 1);
+    gl.uniform2f(pr.u.uTexel, 1 / sw, 1 / sh);
+    gl.uniform2f(pr.u.uOut, sw, sh);
+    target(divTex, sw, sh);
+    draw();
+
+    pr = progs.fade;
+    gl.useProgram(pr.p);
+    bind(0, prs[pcur], pr.u.uSrc);
+    gl.uniform2f(pr.u.uOut, sw, sh);
+    gl.uniform1f(pr.u.uAmt, 0.82);
+    target(prs[1 - pcur], sw, sh);
+    draw();
+    pcur = 1 - pcur;
+
+    pr = progs.jacobi;
+    gl.useProgram(pr.p);
+    bindBounds(pr, 2);
+    bind(1, divTex, pr.u.uDiv);
+    gl.uniform2f(pr.u.uTexel, 1 / sw, 1 / sh);
+    gl.uniform2f(pr.u.uOut, sw, sh);
+    var n = Math.round(P.iters);
+    for (var i = 0; i < n; i++) {
+      bind(0, prs[pcur], pr.u.uP);
+      target(prs[1 - pcur], sw, sh);
+      draw();
+      pcur = 1 - pcur;
+    }
+
+    pr = progs.grad;
+    gl.useProgram(pr.p);
+    bind(0, prs[pcur], pr.u.uP);
+    bind(1, vel[vcur], pr.u.uVel);
+    bindBounds(pr, 2);
+    gl.uniform2f(pr.u.uTexel, 1 / sw, 1 / sh);
+    gl.uniform2f(pr.u.uOut, sw, sh);
+    target(vel[1 - vcur], sw, sh);
+    draw();
+    vcur = 1 - vcur;
+  }
+
+  function step(dt) {
+    var M = MODES[mode];
+    emit(dt);
+
+    /* curl first, because confinement needs the spin as it stands before
+       anything this frame has touched it */
+    var pr = progs.curl;
+    gl.useProgram(pr.p);
+    bind(0, vel[vcur], pr.u.uVel);
+    bindBounds(pr, 1);
+    gl.uniform2f(pr.u.uTexel, 1 / sw, 1 / sh);
+    gl.uniform2f(pr.u.uOut, sw, sh);
+    target(curlTex, sw, sh);
+    draw();
+
+    if (P.swirl > 0 || M.buoy > 0) {
+      pr = progs.forces;
+      gl.useProgram(pr.p);
+      bind(0, vel[vcur], pr.u.uVel);
+      bind(1, curlTex, pr.u.uCurl);
+      bind(2, dye[dcur], pr.u.uDye);
+      bindBounds(pr, 3);
+      gl.uniform2f(pr.u.uTexel, 1 / sw, 1 / sh);
+      gl.uniform2f(pr.u.uOut, sw, sh);
+      gl.uniform1f(pr.u.uDt, dt);
+      gl.uniform1f(pr.u.uEps, P.swirl);
+      gl.uniform1f(pr.u.uCurlRef, CURL_REF);
+      gl.uniform1f(pr.u.uFMax, SWIRL_CAP);
+      gl.uniform1f(pr.u.uGFloor, GRAD_FLOOR);
+      gl.uniform1f(pr.u.uBuoy, M.buoy);
+      gl.uniform1f(pr.u.uCool, M.cool);
+      target(vel[1 - vcur], sw, sh);
+      draw();
+      vcur = 1 - vcur;
+    }
+
+    var decay = Math.exp(-dt * (VEL_DECAY + P.thick * (VEL_DECAY_MAX - VEL_DECAY)));
+    advect(vel[vcur], vel[1 - vcur], sw, sh, dt, decay, sw, sh, false);
+    vcur = 1 - vcur;
+
+    runSplats(dt);
+
+    /* Viscosity is off at the bottom of the slider, and off means not run at
+       all rather than run with a coefficient of nothing: fourteen full passes
+       over the grid is a third of the frame and nobody should pay it to be told
+       the water is thin. */
+    if (P.thick > 0.005) {
+      /* The right hand side is the velocity as it stands now and it has to
+         survive every pass, so it cannot be one of the two the sweep is
+         swinging between: the second pass would be reading the texture it is
+         about to write, which is a feedback loop and which the driver answers
+         by declining to draw at all. It gets a copy of its own. */
+      if (!viscTex) { viscTex = makeTex(sw, sh, gl.RG16F, gl.RG, gl.HALF_FLOAT, gl.LINEAR); }
+      pr = progs.fade;
+      gl.useProgram(pr.p);
+      bind(0, vel[vcur], pr.u.uSrc);
+      gl.uniform2f(pr.u.uOut, sw, sh);
+      gl.uniform1f(pr.u.uAmt, 1);
+      target(viscTex, sw, sh);
+      draw();
+
+      pr = progs.visc;
+      gl.useProgram(pr.p);
+      bind(1, viscTex, pr.u.uVel0);
+      bindBounds(pr, 2);
+      gl.uniform2f(pr.u.uTexel, 1 / sw, 1 / sh);
+      gl.uniform2f(pr.u.uOut, sw, sh);
+      gl.uniform1f(pr.u.uAlpha, VISC_MAX * P.thick * dt);
+      for (var i = 0; i < VISC_ITERS; i++) {
+        bind(0, vel[vcur], pr.u.uVel);
+        target(vel[1 - vcur], sw, sh);
+        draw();
+        vcur = 1 - vcur;
+      }
+    }
+
+    if (solveOn) { project(dt); }
+
+    advect(dye[dcur], dye[1 - dcur], dw, dh, dt, Math.exp(-dt * P.fade), dw, dh, true);
+    dcur = 1 - dcur;
+
+    simTime += dt;
+    statsAt = -1;
+  }
+
+  /* ---------------- what each mode puts in ----------------
+     Emitters are splats like any other, so they go through the same pass the
+     fingers do and cost nothing extra. The sway is what stops a plume being a
+     column: a jet fired dead straight into still water is symmetric, and a
+     symmetric jet has nothing to tell it which way to fall over. */
+  function emit(dt) {
+    var e = MODES[mode].emit;
+    if (!e) { return; }
+    var t = simTime;
+    if (e === "plume") {
+      var sx = 0.5 + Math.sin(t * 0.7) * 0.012 + Math.sin(t * 2.3) * 0.004;
+      var col = hsv((t * 0.06) % 1, palette === 2 ? 0.75 : 0.9, 1.0);
+      if (palette === 1) { col = hsv(0.015 + ((t * 0.06) % 1) * 0.13, 0.9, 1.0); }
+      if (palette === 2) { col = hsv(0.48 + ((t * 0.06) % 1) * 0.24, 0.8, 1.0); }
+      addSplat(sx, 0.08, Math.sin(t * 1.9) * 55 * dt * 60, 180 * dt * 60,
+               [col[0] * 1.0 * dt * 60, col[1] * 1.0 * dt * 60, col[2] * 1.0 * dt * 60], 0.030);
+    } else if (e === "smoke") {
+      var hx = 0.5 + Math.sin(t * 0.53) * 0.02;
+      addSplat(hx, 0.045, Math.sin(t * 3.1) * 70 * dt * 60, 60 * dt * 60,
+               [0.85 * dt * 60, 0.88 * dt * 60, 0.95 * dt * 60], 0.028);
+    } else if (e === "stream") {
+      /* Three bands of colour down the inlet, so what comes off the back of an
+         obstacle is a set of streaklines and the wake can be watched shedding.
+         Three rather than the six it wants to be, and gently: bands close
+         enough to touch put a shear layer between every pair of them, and a
+         shear layer held for twenty seconds is the one thing on this page that
+         carrying the water around on a grid cannot do tidily. */
+      for (var i = 0; i < 3; i++) {
+        var y = 0.25 + i * 0.25;
+        var c = palette === 1 ? hsv(0.015 + i * 0.045, 0.9, 1)
+              : palette === 2 ? hsv(0.48 + i * 0.07, 0.85, 1)
+              : hsv(i * 0.31 + 0.05, 0.95, 1);
+        addSplat(0.022, y, 62 * dt * 60, Math.sin(t * 1.1 + i * 2.1) * 13 * dt * 60,
+                 [c[0] * 0.009 * dt * 60, c[1] * 0.009 * dt * 60, c[2] * 0.009 * dt * 60], 0.024);
+      }
+    }
+  }
+
+  /* ---------------- pointers ----------------
+     One entry per finger, so a two handed drag on a phone pushes the water in
+     two places at once rather than the second touch teleporting the first. */
+  var pointers = Object.create(null);
+  var paintQueue = [];
+
+  function feedPointers(dt) {
+    for (var id in pointers) {
+      var p = pointers[id];
+      if (!p.down) { continue; }
+      if (tool !== "push") {
+        /* Stamped along the segment the finger covered since the last frame
+           rather than once at where it ended up, or a wall drawn at any speed
+           comes out as a string of beads with gaps between them. */
+        var fx = p.x - p.dx, fy = p.y - p.dy;
+        var span = Math.sqrt(p.dx * p.dx * (sw / sh) * (sw / sh) + p.dy * p.dy);
+        var steps = Math.max(1, Math.min(12, Math.ceil(span / (P.brush * 0.45))));
+        for (var k = 1; k <= steps; k++) {
+          paintQueue.push({ x: fx + p.dx * k / steps, y: fy + p.dy * k / steps, rad: P.brush });
+        }
+        p.dx = 0; p.dy = 0;
+        continue;
+      }
+      /* The drag is measured in cells rather than in fractions of the picture,
+         so the same flick of a thumb pushes the water equally hard whatever
+         rung the grid is on. Without that, the automatic detail control would
+         quietly change how strong your finger is. */
+      var vx = p.dx * sw * P.force, vy = p.dy * sh * P.force;
+      var m = Math.sqrt(vx * vx + vy * vy);
+      if (m > 3200) { vx *= 3200 / m; vy *= 3200 / m; }
+      var amt = DYE_GAIN * Math.min(1, 0.35 + m / 900);
+      addSplat(p.x, p.y, vx, vy, [p.col[0] * amt, p.col[1] * amt, p.col[2] * amt], P.brush);
+      p.dx = 0; p.dy = 0;
+    }
+  }
+
+  function runPaint() {
+    if (!paintQueue.length) { return; }
+    var pr = progs.paint;
+    gl.useProgram(pr.p);
+    gl.uniform2f(pr.u.uOut, solidW, solidH);
+    gl.uniform1f(pr.u.uAspect, solidW / solidH);
+    gl.uniform1f(pr.u.uSet, tool === "wall" ? 1 : 0);
+    var at = 0;
+    while (at < paintQueue.length) {
+      var n = Math.min(12, paintQueue.length - at);
+      var pos = new Float32Array(n * 2), rad = new Float32Array(n);
+      for (var i = 0; i < n; i++) {
+        pos[i * 2] = paintQueue[at + i].x; pos[i * 2 + 1] = paintQueue[at + i].y;
+        rad[i] = paintQueue[at + i].rad;
+      }
+      /* Allocated first: makeTex leaves the texture it made bound to whichever
+         unit is active, so making it after the source was bound would put the
+         render target on the sampler and the pass would draw nothing at all. */
+      var dst = makeTex(solidW, solidH, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
+      bind(0, solidTex, pr.u.uSrc);
+      gl.uniform1i(pr.u.uCount, n);
+      gl.uniform2fv(pr.u.uPos, pos);
+      gl.uniform1fv(pr.u.uRad, rad);
+      target(dst, solidW, solidH);
+      draw();
+      gl.deleteTexture(solidTex);
+      solidTex = dst;
+      at += n;
+    }
+    paintQueue.length = 0;
+  }
+
+  function present(w, h) {
+    if (view > 0) { foldStats(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    var pr = progs.present;
+    gl.useProgram(pr.p);
+    bind(0, dye[dcur], pr.u.uDye);
+    bind(1, vel[vcur], pr.u.uVel);
+    bind(2, curlTex, pr.u.uCurl);
+    bindBounds(pr, 3);
+    bind(4, statsChain[statsChain.length - 1].tex, pr.u.uStats);
+    gl.uniform2f(pr.u.uOut, w, h);
+    gl.uniform2f(pr.u.uDyeTexel, 1 / dw, 1 / dh);
+    gl.uniform2f(pr.u.uSimTexel, 1 / sw, 1 / sh);
+    gl.uniform1i(pr.u.uView, view);
+    gl.uniform1i(pr.u.uPal, palette);
+    gl.uniform1f(pr.u.uShade, SHADE);
+    gl.viewport(0, 0, w, h);
+    draw();
+  }
+
+  /* ---------------- reading the numbers back ----------------
+     A stall: the processor has to wait for the card to finish everything it has
+     been handed. Never called from the frame loop for that reason. It is here
+     so a test can measure what the page claims, and so the claims can be
+     checked rather than believed. */
+  var statsAt = -1, chainAt = -1, statsVal = { kinetic: 0, peakCurl: 0, divMean: 0, divMax: 0 };
+  var encBuf = new Uint8Array(4 * 4);
+
+  /* The fold itself, which costs a pass over a sixteenth of the grid and then
+     almost nothing. No readback, so no stall, which is why the display is
+     welcome to run it every frame. */
+  function foldStats() {
+    if (chainAt === frameNo) { return; }
+    chainAt = frameNo;
+    var pr = progs.stats;
+    var lvl = statsChain[0];
+    gl.useProgram(pr.p);
+    bind(0, vel[vcur], pr.u.uVel);
+    bindBounds(pr, 1);
+    gl.uniform2f(pr.u.uTexel, 1 / sw, 1 / sh);
+    gl.uniform2f(pr.u.uIn, sw, sh);
+    gl.uniform2f(pr.u.uOut, lvl.w, lvl.h);
+    target(lvl.tex, lvl.w, lvl.h);
+    draw();
+
+    pr = progs.reduce;
+    gl.useProgram(pr.p);
+    for (var i = 1; i < statsChain.length; i++) {
+      bind(0, statsChain[i - 1].tex, pr.u.uSrc);
+      gl.uniform2f(pr.u.uIn, statsChain[i - 1].w, statsChain[i - 1].h);
+      target(statsChain[i].tex, statsChain[i].w, statsChain[i].h);
+      draw();
+    }
+  }
+
+  function readStats() {
+    if (!ready) { return statsVal; }
+    if (statsAt === frameNo) { return statsVal; }
+    foldStats();
+    var pr;
+
+    /* Allocated before anything is bound, because makeTex leaves its new
+       texture bound to whichever unit is active and doing it the other way
+       round quietly replaced the sampler with the render target: a feedback
+       loop, a draw the driver declines, and a first reading of zero. */
+    if (!encTex) { encTex = makeTex(4, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST); }
+    pr = progs.encode;
+    gl.useProgram(pr.p);
+    bind(0, statsChain[statsChain.length - 1].tex, pr.u.uSrc);
+    target(encTex, 4, 1);
+    draw();
+    gl.readPixels(0, 0, 4, 1, gl.RGBA, gl.UNSIGNED_BYTE, encBuf);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    function dec(i) {
+      var e = encBuf[i * 4] / 255 + encBuf[i * 4 + 1] / 65025;
+      var v = Math.pow(2, e * 60 - 30);
+      return v < 1e-12 ? 0 : v;
+    }
+    statsVal = { kinetic: dec(0), peakCurl: dec(1), divMean: dec(2), divMax: dec(3) };
+    statsAt = frameNo;
+    return statsVal;
+  }
+
+  function fitCanvas() {
+    var r = cv.getBoundingClientRect();
+    var cw = Math.max(64, r.width || 900), ch = Math.max(40, r.height || 600);
+    var bw = Math.round(cw * dprCap), bh = Math.round(ch * dprCap);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    outW = bw; outH = bh;
+  }
+
+  /* ---------------- the meter ----------------
+     Same shape as the reaction page and the slime one, and for the same reason:
+     a device cannot be asked how fast it is, only measured, and the device that
+     guesses too high is exactly the one that cannot afford the frames it would
+     take to find out. The best frame seen stands in for the display's own rate,
+     so a browser parked at thirty hertz is not mistaken for a slow machine and
+     stripped for nothing. */
+  var seen = 0, accT = 0, samples = 0, minDt = 1, good = 0;
+  var fpsAcc = 0, fpsN = 0, fpsAt = 0;
+  var PROBE_N = 12, probeMin = 1e9, probing = true;
+  function resetMeter() { seen = 0; accT = 0; samples = 0; minDt = 1; good = 0; }
+
+  /* What one rung costs against another. The pressure solve is the bulk of it
+     and scales with the passes asked for, so moving that slider has to move the
+     ladder's idea of what is affordable with it. */
+  function costOf(i) {
+    var L = LEVELS[i];
+    return L.sw * L.sh * (Math.round(P.iters) + 11 + (P.thick > 0.005 ? VISC_ITERS : 0)) +
+           L.dw * L.dh * (macOn ? 3.0 : 1.1);
+  }
+  function fitLevel(t, lock) {
+    var unit = t / costOf(level), i = level;
+    while (i > bestLevel && unit * costOf(i - 1) < 1 / 68) { i--; }
+    while (i < LEVELS.length - 1 && unit * costOf(i) > 1 / 44) { i++; }
+    if (i > level && lock) { bestLevel = Math.max(bestLevel, level + 1); }
+    return setLevel(i);
+  }
+  function setLevel(i) {
+    i = Math.max(bestLevel, Math.min(LEVELS.length - 1, i));
+    if (wantLevel >= 0) { i = wantLevel; }
+    var L = LEVELS[i];
+    if (L.sw === sw && L.dw === dw) { return false; }
+    level = i;
+    allocGrid(L);
+    allocSolid(L.sw, L.sh, true);
+    resetMeter();
+    return true;
+  }
+
+  function meter(dt) {
+    if (document.hidden || wantLevel >= 0) { return; }
+    var n = seen++;
+    if (n < 3) { return; }   /* the opening frames are program linking, not the machine */
+
+    if (probing) {
+      if (dt > 0.0015 && dt < probeMin) { probeMin = dt; }
+      if (n < PROBE_N) { return; }
+      probing = false;
+      /* Not locked: a dozen frames of a browser still filling caches is a
+         reason to place the first guess and no reason to decide what the
+         machine can never do. */
+      fitLevel(probeMin, false);
+      return;
+    }
+
+    /* A frame this long is not a slow machine, it is a busy one: a collection,
+       a window being dragged, a tab coming back, the page being driven from a
+       script. The window it happened in is thrown away rather than averaged,
+       because every rung the ladder drops through is also a rung it locks out
+       and one hiccup should not cost four of them. */
+    if (dt > 0.25) { accT = 0; samples = 0; good = 0; return; }
+    if (dt < minDt && dt > 0.0015) { minDt = dt; }
+    accT += dt; samples++;
+    if (accT < 0.7 && samples < 60) { return; }
+    var avg = accT / samples;
+    accT = 0; samples = 0;
+    var refresh = Math.min(minDt, 0.034);
+    if (avg > Math.max(1 / 44, refresh * 1.3)) {
+      good = 0;
+      fitLevel(avg, true);
+    } else if (avg <= minDt * 1.14 && minDt <= 0.020 && level > bestLevel) {
+      if (++good >= 2) { good = 0; setLevel(level - 1); }
+    } else { good = 0; }
+  }
+
+  var raf = 0, prevT = 0, needFit = true;
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    var dt = prevT ? (t - prevT) / 1000 : 0.016;
+    prevT = t;
+    if (document.hidden) { return; }
+    /* Clamped both ways. Too small and a machine running at three hundred hertz
+       spends the whole budget on frames that move nothing; too large and one
+       stall lets the ink jump half the picture. */
+    dt = Math.max(1 / 240, Math.min(1 / 30, dt));
+
+    if (needFit) { needFit = false; fitCanvas(); }
+
+    feedPointers(dt);
+    runPaint();
+    if (paused) { splats.length = 0; } else { step(dt); }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    present(outW, outH);
+    meter(dt);
+
+    fpsAcc += dt; fpsN++;
+    if (t - fpsAt > 400) {
+      fpsAt = t;
+      fpsNow = fpsAcc > 0 ? Math.round(fpsN / fpsAcc) : 0;
+      setFpsStat(fpsNow);
+      fpsAcc = 0; fpsN = 0;
+    }
+    frameNo++;
+  }
+
+  /* ---------------- pointer on the water ---------------- */
+  function pointAt(e) {
+    var r = cv.getBoundingClientRect();
+    var x = (e.clientX - r.left) / r.width;
+    var y = (e.clientY - r.top) / r.height;
+    /* the grid counts y upward and a screen counts it down */
+    return { x: x, y: 1 - y };
+  }
+  function bindPointers(el) {
+    el.addEventListener("pointerdown", function (e) {
+      var p = pointAt(e);
+      if (p.x < 0 || p.y < 0 || p.x > 1 || p.y > 1) { return; }
+      pointers[e.pointerId] = { down: true, x: p.x, y: p.y, dx: 0, dy: 0, col: inkColour() };
+      /* a tap with no travel should still leave a mark, so the first frame gets
+         a nudge rather than nothing */
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    el.addEventListener("pointermove", function (e) {
+      var p = pointers[e.pointerId];
+      if (!p || !p.down) { return; }
+      var q = pointAt(e);
+      p.dx += q.x - p.x; p.dy += q.y - p.y;
+      p.x = q.x; p.y = q.y;
+      e.preventDefault();
+    });
+    function up(e) {
+      var p = pointers[e.pointerId];
+      if (!p) { return; }
+      p.down = false;
+      delete pointers[e.pointerId];
+    }
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("pointerleave", up);
+    window.addEventListener("pointerup", function (e) { up(e); });
+  }
+
+  /* ---------------- controls ---------------- */
+  function fmtNum(v) {
+    var t = v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3);
+    return t.indexOf(".") < 0 ? t : t.replace(/0+$/, "").replace(/\.$/, "");
+  }
+
+  var knobEls = {};
+  (function buildKnobs() {
+    var host = document.getElementById("knobs");
+    for (var i = 0; i < KNOBS.length; i++) {
+      (function (d) {
+        var wrap = document.createElement("div");
+        wrap.className = "fl-s";
+        var lab = document.createElement("label");
+        lab.className = "fl-l";
+        var nm = document.createElement("span"); nm.textContent = d.label;
+        var val = document.createElement("span"); val.className = "fl-v";
+        lab.appendChild(nm); lab.appendChild(val);
+        var inp = document.createElement("input");
+        inp.type = "range";
+        inp.min = d.min; inp.max = d.max; inp.step = d.step;
+        lab.htmlFor = inp.id = "fl-" + d.key;
+        wrap.appendChild(lab); wrap.appendChild(inp);
+        host.appendChild(wrap);
+        knobEls[d.key] = { input: inp, out: val, def: d };
+        inp.addEventListener("input", function () {
+          P[d.key] = parseFloat(inp.value);
+          showKnob(d.key);
+          syncReadout();
+          if (d.key === "iters" || d.key === "thick") { resetMeter(); }
+        });
+      })(KNOBS[i]);
+    }
+  })();
+  function showKnob(key) {
+    var s = knobEls[key];
+    if (!s) { return; }
+    var d = s.def;
+    s.out.textContent = d.pct ? Math.round((P[key] - d.min) / (d.max - d.min) * 100) + "%"
+                              : fmtNum(P[key]) + (d.unit || "");
+  }
+  function syncKnobs() { for (var k in knobEls) { knobEls[k].input.value = P[k]; showKnob(k); } }
+
+  var setOut = Tool.out(document.getElementById("readout"));
+  function syncReadout() {
+    setOut("swirl " + Math.round(P.swirl / 40 * 100) + "%   thickness " + Math.round(P.thick * 100) +
+           "%   fade " + Math.round(P.fade / 1.5 * 100) + "%   push " +
+           Math.round((P.force - 3) / 67 * 100) + "%   " + Math.round(P.iters) +
+           " pressure passes   water " + (sw || 0) + " x " + (sh || 0) +
+           "   ink " + (dw || 0) + " x " + (dh || 0));
+  }
+
+  document.getElementById("palette").addEventListener("change", function () {
+    palette = parseInt(this.value, 10) || 0;
+  });
+  document.getElementById("view").addEventListener("change", function () {
+    view = parseInt(this.value, 10) || 0;
+  });
+  document.getElementById("playBtn").addEventListener("click", function () {
+    paused = !paused;
+    this.textContent = paused ? "Run" : "Pause";
+  });
+  document.getElementById("detail").addEventListener("change", function () {
+    wantLevel = parseInt(this.value, 10);
+    if (wantLevel >= 0) { bestLevel = 0; setLevel(wantLevel); }
+    else { bestLevel = 0; probing = true; probeMin = 1e9; resetMeter(); }
+  });
+  var sharpEl = document.getElementById("sharp");
+  sharpEl.checked = macOn;
+  sharpEl.addEventListener("change", function () {
+    macOn = this.checked;
+    resetMeter();
+  });
+
+  var toolBtns = document.getElementById("tools").querySelectorAll("[data-tool]");
+  for (var ti = 0; ti < toolBtns.length; ti++) {
+    toolBtns[ti].addEventListener("click", function () {
+      tool = this.dataset.tool;
+      for (var i = 0; i < toolBtns.length; i++) {
+        toolBtns[i].classList.toggle("fl-on", toolBtns[i].dataset.tool === tool);
+      }
+      cv.style.cursor = tool === "push" ? "crosshair" : "cell";
+    });
+  }
+
+  var clearWater = function () {};
+  var clearWalls = function () {};
+  var setMode = function () {};
+  var cpuHook = null;
+
+  document.getElementById("clearBtn").addEventListener("click", function () { clearWater(); });
+  document.getElementById("clearWalls").addEventListener("click", function () { clearWalls(); });
+  document.getElementById("mode").addEventListener("change", function () {
+    mode = this.value;
+    setMode(mode);
+  });
+
+  /* ---------------- keeping one ----------------
+     Rendered again at twice the size rather than read back off the canvas,
+     because the canvas is not asked to keep its buffer and reading one that has
+     already been composited hands back an empty rectangle. The ink grid is
+     larger than the canvas anyway, so most of the extra pixels are detail that
+     was there all along and simply had nowhere to go. */
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function stamp() {
+    var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" +
+           p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function savePng() {
+    if (!ready) {
+      cv.toBlob(function (b) { if (b) { download(b, "fluid-" + stamp() + ".png"); } });
+      return;
+    }
+    var W2 = Math.min(4096, Math.max(2, outW * 2));
+    var H2 = Math.max(1, Math.round(W2 * outH / outW));
+    var tex = makeTex(W2, H2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
+    target(tex, W2, H2);
+    present(W2, H2);
+    var px = new Uint8Array(W2 * H2 * 4);
+    gl.readPixels(0, 0, W2, H2, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.deleteTexture(tex);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    var oc = document.createElement("canvas");
+    oc.width = W2; oc.height = H2;
+    var octx = oc.getContext("2d");
+    var img = octx.createImageData(W2, H2);
+    /* the grid counts y upward and a PNG counts it down */
+    for (var y = 0; y < H2; y++) {
+      img.data.set(px.subarray((H2 - 1 - y) * W2 * 4, (H2 - y) * W2 * 4), y * W2 * 4);
+    }
+    octx.putImageData(img, 0, 0);
+    oc.toBlob(function (b) { if (b) { download(b, "fluid-" + stamp() + ".png"); } });
+    resetMeter();
+  }
+  document.getElementById("pngBtn").addEventListener("click", savePng);
+
+  /* ---------------- start ---------------- */
+  if (gl && canFloat) { progs = buildProgs(); }
+  var ready = !!(gl && canFloat && progs);
+
+  syncKnobs();
+
+  if (ready) {
+    fbo = gl.createFramebuffer();
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    fitCanvas();
+    allocSolid(LEVELS[level].sw, LEVELS[level].sh, false);
+    allocGrid(LEVELS[level]);
+    needFit = false;
+
+    clearWater = function () {
+      clearTex(vel[0], sw, sh); clearTex(vel[1], sw, sh);
+      clearTex(dye[0], dw, dh); clearTex(dye[1], dw, dh);
+      clearTex(prs[0], sw, sh); clearTex(prs[1], sw, sh);
+      clearTex(curlTex, sw, sh);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      simTime = 0;
+    };
+    clearWalls = function () {
+      allocSolid(sw, sh, false);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    };
+    /* Three pillars staggered down the channel rather than in a row, because a
+       row of them makes one wide obstacle with slots in it and the point of the
+       mode is the wake each one sheds into the next. */
+    function pillars() {
+      paintQueue.length = 0;
+      var old = tool;
+      tool = "wall";
+      paintQueue.push({ x: 0.30, y: 0.50, rad: 0.085 });
+      paintQueue.push({ x: 0.56, y: 0.27, rad: 0.062 });
+      paintQueue.push({ x: 0.60, y: 0.75, rad: 0.070 });
+      runPaint();
+      tool = old;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    setMode = function (m) {
+      simTime = 0;
+      if (MODES[m].walls === "pillars") { pillars(); }
+    };
+
+    bindPointers(cv);
+
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () { needFit = true; }).observe(cv);
+    } else {
+      window.addEventListener("resize", function () { needFit = true; });
+    }
+    document.addEventListener("fullscreenchange", function () {
+      needFit = true;
+      requestAnimationFrame(function () { needFit = true; });
+    });
+
+    cv.addEventListener("webglcontextlost", function (e) {
+      e.preventDefault();
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      noteEl.hidden = false;
+      document.getElementById("more").open = true;
+      noteEl.textContent = "The browser took the graphics context back, which usually means another tab wanted it. Reload to start again.";
+    });
+
+    Shell.fullscreen(stage);
+    raf = requestAnimationFrame(frame);
+  }
+
+  syncReadout();
+  if (!ready) { startCpu(); }
+
+  /* ---------------- the fallback ----------------
+     No WebGL2, or WebGL2 without float render targets, which for this model
+     come to the same thing: a velocity field held in eight bits a channel is
+     not a coarser fluid, it is a stationary one. Rather than show nothing, the
+     same four moves run on the processor over a grid small enough to afford
+     them. It is the same solver, boundaries and vorticity confinement and all,
+     and every slider on the page still does what it says. Walls and the detail
+     control need the graphics card and are switched off here. */
+  function startCpu() {
+    var GW = 144, GH = 96, N = GW * GH, ITER_CAP = 22;
+
+    /* A canvas only ever hands out one kind of context, so if WebGL2 came up
+       and merely lacked the float targets, this element can never give a 2D
+       one. It is replaced rather than reused. */
+    if (gl) {
+      var fresh = cv.cloneNode(false);
+      cv.parentNode.replaceChild(fresh, cv);
+      cv = fresh;
+      cv.style.aspectRatio = "3 / 2";
+    }
+    var ctx2 = cv.getContext("2d");
+    if (!ctx2) {
+      noteEl.hidden = false;
+      document.getElementById("more").open = true;
+      noteEl.textContent = "This browser gives neither WebGL2 with float render targets nor a 2D canvas, so there is nothing to run the water on.";
+      return;
+    }
+    noteEl.hidden = false;
+    /* the note lives inside the disclosure, and a note nobody opens is not a
+       note, so the panel comes up already open when there is something to say */
+    document.getElementById("more").open = true;
+    noteEl.textContent = (gl ? "This browser has WebGL2 but not float render targets, "
+                             : "This browser has no WebGL2, ") +
+      "so the water is being worked out on the processor: a " + GW + " by " + GH +
+      " grid instead of a few hundred thousand cells on the graphics card, and the ink shares that grid rather than getting a finer one. Same solver, coarser picture. Walls and the detail control need the graphics card and are switched off here.";
+    document.getElementById("paintSec").hidden = true;
+    document.getElementById("detail").parentNode.hidden = true;
+    document.getElementById("sharp").parentNode.hidden = true;
+    sw = GW; sh = GH; dw = GW; dh = GH;
+    setGridStat(GW + " x " + GH);
+    setDyeStat(GW + " x " + GH);
+    syncReadout();
+    tool = "push";
+
+    var u = new Float32Array(N), v = new Float32Array(N);
+    var u0 = new Float32Array(N), v0 = new Float32Array(N);
+    var pr = new Float32Array(N), pr2 = new Float32Array(N), dv = new Float32Array(N);
+    var cu = new Float32Array(N);
+    var d0 = new Float32Array(N * 3), d1 = new Float32Array(N * 3);
+
+    var oc = document.createElement("canvas");
+    oc.width = GW; oc.height = GH;
+    var octx = oc.getContext("2d");
+    var img = octx.createImageData(GW, GH);
+
+    function sampleV(f, x, y) {
+      if (x < 0) { x = 0; } else if (x > GW - 1) { x = GW - 1; }
+      if (y < 0) { y = 0; } else if (y > GH - 1) { y = GH - 1; }
+      var i0 = x | 0, j0 = y | 0;
+      var i1 = i0 + 1 < GW ? i0 + 1 : GW - 1, j1 = j0 + 1 < GH ? j0 + 1 : GH - 1;
+      var fx = x - i0, fy = y - j0;
+      var a = f[j0 * GW + i0], b = f[j0 * GW + i1];
+      var c = f[j1 * GW + i0], e = f[j1 * GW + i1];
+      return (a + (b - a) * fx) * (1 - fy) + (c + (e - c) * fx) * fy;
+    }
+    function sampleD(f, k, x, y) {
+      if (x < 0) { x = 0; } else if (x > GW - 1) { x = GW - 1; }
+      if (y < 0) { y = 0; } else if (y > GH - 1) { y = GH - 1; }
+      var i0 = x | 0, j0 = y | 0;
+      var i1 = i0 + 1 < GW ? i0 + 1 : GW - 1, j1 = j0 + 1 < GH ? j0 + 1 : GH - 1;
+      var fx = x - i0, fy = y - j0;
+      var a = f[(j0 * GW + i0) * 3 + k], b = f[(j0 * GW + i1) * 3 + k];
+      var c = f[(j1 * GW + i0) * 3 + k], e = f[(j1 * GW + i1) * 3 + k];
+      return (a + (b - a) * fx) * (1 - fy) + (c + (e - c) * fx) * fy;
+    }
+
+    /* One splat, the same soft disc the shader draws, with the radius measured
+       against the grid's height so it matches what the slider says. */
+    function blob(x, y, vx, vy, col, rad, amt) {
+      var cx = x * GW, cy = y * GH, r = rad * GH;
+      var x0 = Math.max(0, Math.floor(cx - r * 2.2)), x1 = Math.min(GW - 1, Math.ceil(cx + r * 2.2));
+      var y0 = Math.max(0, Math.floor(cy - r * 2.2)), y1 = Math.min(GH - 1, Math.ceil(cy + r * 2.2));
+      for (var j = y0; j <= y1; j++) {
+        for (var i = x0; i <= x1; i++) {
+          var ddx = i - cx, ddy = j - cy;
+          var g = Math.exp(-(ddx * ddx + ddy * ddy) / (r * r));
+          if (g < 0.002) { continue; }
+          var k = j * GW + i;
+          u[k] += vx * g; v[k] += vy * g;
+          if (col) {
+            d0[k * 3] += col[0] * g * amt;
+            d0[k * 3 + 1] += col[1] * g * amt;
+            d0[k * 3 + 2] += col[2] * g * amt;
+          }
+        }
+      }
+    }
+
+    function drainSplats() {
+      for (var i = 0; i < splats.length; i++) {
+        var s = splats[i];
+        blob(s.x, s.y, s.vx, s.vy, [s.r, s.g, s.b], s.rad, 1);
+      }
+      splats.length = 0;
+    }
+
+    function confine(dt) {
+      var i, j, k;
+      for (j = 0; j < GH; j++) {
+        for (i = 0; i < GW; i++) {
+          k = j * GW + i;
+          var l = i > 0 ? k - 1 : k, r = i < GW - 1 ? k + 1 : k;
+          var b = j > 0 ? k - GW : k, t = j < GH - 1 ? k + GW : k;
+          cu[k] = 0.5 * ((v[r] - v[l]) - (u[t] - u[b]));
+        }
+      }
+      var M = MODES[mode];
+      if (P.swirl <= 0 && M.buoy <= 0) { return; }
+      for (j = 1; j < GH - 1; j++) {
+        for (i = 1; i < GW - 1; i++) {
+          k = j * GW + i;
+          var gx = 0.5 * (Math.abs(cu[k + 1]) - Math.abs(cu[k - 1]));
+          var gy = 0.5 * (Math.abs(cu[k + GW]) - Math.abs(cu[k - GW]));
+          var len = Math.sqrt(gx * gx + gy * gy) + GRAD_FLOOR;
+          var q = cu[k] / CURL_REF, mag = P.swirl * cu[k] / (1 + q * q);
+          if (mag > SWIRL_CAP) { mag = SWIRL_CAP; } else if (mag < -SWIRL_CAP) { mag = -SWIRL_CAP; }
+          u[k] += mag * (gy / len) * dt;
+          v[k] -= mag * (gx / len) * dt;
+          if (M.buoy > 0) {
+            var lum = 0.30 * d0[k * 3] + 0.59 * d0[k * 3 + 1] + 0.11 * d0[k * 3 + 2];
+            if (lum > 3) { lum = 3; }
+            v[k] += (M.buoy * lum - M.cool * M.buoy * lum * lum) * dt;
+          }
+        }
+      }
+    }
+
+    function advectVel(dt, diss) {
+      u0.set(u); v0.set(v);
+      for (var j = 0; j < GH; j++) {
+        for (var i = 0; i < GW; i++) {
+          var k = j * GW + i;
+          var x = i - dt * u0[k], y = j - dt * v0[k];
+          u[k] = sampleV(u0, x, y) * diss;
+          v[k] = sampleV(v0, x, y) * diss;
+        }
+      }
+      edges();
+    }
+    /* Free slip on all four sides, the same rule the shader uses: the part
+       pointing at a wall goes, the part sliding along it stays. */
+    function edges() {
+      for (var i = 0; i < GW; i++) { v[i] = 0; v[(GH - 1) * GW + i] = 0; }
+      for (var j = 0; j < GH; j++) { u[j * GW] = 0; u[j * GW + GW - 1] = 0; }
+    }
+
+    function project() {
+      var i, j, k, n;
+      /* the same face balance the shader uses, for the same reason */
+      for (j = 0; j < GH; j++) {
+        for (i = 0; i < GW; i++) {
+          k = j * GW + i;
+          var xIn = i > 0 ? u[k] : 0, yIn = j > 0 ? v[k] : 0;
+          var xOut = i < GW - 1 ? u[k + 1] : 0, yOut = j < GH - 1 ? v[k + GW] : 0;
+          dv[k] = (xOut - xIn) + (yOut - yIn);
+          pr[k] *= 0.82;
+        }
+      }
+      var iters = Math.min(ITER_CAP, Math.round(P.iters));
+      for (n = 0; n < iters; n++) {
+        for (j = 0; j < GH; j++) {
+          for (i = 0; i < GW; i++) {
+            k = j * GW + i;
+            var pl = i > 0 ? pr[k - 1] : pr[k], pr_ = i < GW - 1 ? pr[k + 1] : pr[k];
+            var pb = j > 0 ? pr[k - GW] : pr[k], pt = j < GH - 1 ? pr[k + GW] : pr[k];
+            /* damped, for the same reason the shader is: an undamped sweep
+               leaves the every other cell pattern with a factor of minus one */
+            pr2[k] = pr[k] * 0.25 + (pl + pr_ + pb + pt - dv[k]) * 0.1875;
+          }
+        }
+        pr.set(pr2);
+      }
+      for (j = 0; j < GH; j++) {
+        for (i = 0; i < GW; i++) {
+          k = j * GW + i;
+          u[k] = i > 0 ? u[k] - (pr[k] - pr[k - 1]) : 0;
+          v[k] = j > 0 ? v[k] - (pr[k] - pr[k - GW]) : 0;
+        }
+      }
+    }
+
+    function advectDye(dt, diss) {
+      d1.set(d0);
+      for (var j = 0; j < GH; j++) {
+        for (var i = 0; i < GW; i++) {
+          var k = j * GW + i;
+          var x = i - dt * u[k], y = j - dt * v[k];
+          d0[k * 3] = sampleD(d1, 0, x, y) * diss;
+          d0[k * 3 + 1] = sampleD(d1, 1, x, y) * diss;
+          d0[k * 3 + 2] = sampleD(d1, 2, x, y) * diss;
+        }
+      }
+    }
+
+    function ramp(t) {
+      if (palette === 1) { return [Math.pow(t, 0.58), Math.pow(t, 2) * 0.84 + Math.pow(t, 5) * 0.16, Math.pow(t, 3.6) * 0.66]; }
+      if (palette === 2) { return [Math.pow(t, 3) * 0.55 + Math.pow(t, 6) * 0.45, Math.pow(t, 1.35) * 0.9, Math.pow(t, 0.72)]; }
+      return [Math.pow(t, 1.8) * 0.55 + Math.pow(t, 5) * 0.45, Math.pow(t, 2.4) * 0.75, Math.pow(t, 0.8)];
+    }
+    function drawCpu() {
+      var px = img.data;
+      for (var k = 0; k < N; k++) {
+        var r, g, b;
+        if (view === 1) {
+          var sp = Math.min(1, Math.sqrt(u[k] * u[k] + v[k] * v[k]) / 520);
+          var c = ramp(sp); r = c[0]; g = c[1]; b = c[2];
+        } else if (view === 2) {
+          var s = Math.max(-1, Math.min(1, cu[k] / 35)), m = Math.abs(s);
+          var warm = palette === 1 ? [1, 0.42, 0.1] : palette === 2 ? [0.42, 0.86, 1] : [1, 0.22, 0.62];
+          var cool = palette === 1 ? [0.25, 0.55, 1] : palette === 2 ? [0.62, 0.36, 1] : [0.2, 1, 0.8];
+          var cc = s >= 0 ? warm : cool, w = m * 0.85 + Math.pow(m, 4) * 0.9;
+          r = cc[0] * w; g = cc[1] * w; b = cc[2] * w;
+        } else {
+          r = 1 - Math.exp(-Math.max(0, d0[k * 3]) * 1.55);
+          g = 1 - Math.exp(-Math.max(0, d0[k * 3 + 1]) * 1.55);
+          b = 1 - Math.exp(-Math.max(0, d0[k * 3 + 2]) * 1.55);
+        }
+        var o = k * 4;
+        px[o] = Math.min(255, (r + 0.016) * 255) | 0;
+        px[o + 1] = Math.min(255, (g + 0.018) * 255) | 0;
+        px[o + 2] = Math.min(255, (b + 0.024) * 255) | 0;
+        px[o + 3] = 255;
+      }
+      octx.putImageData(img, 0, 0);
+      var rct = cv.getBoundingClientRect();
+      var bw = Math.max(1, Math.round(rct.width)), bh = Math.max(1, Math.round(rct.height));
+      if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+      ctx2.imageSmoothingEnabled = true;
+      ctx2.save();
+      ctx2.translate(0, cv.height);
+      ctx2.scale(1, -1);
+      ctx2.drawImage(oc, 0, 0, cv.width, cv.height);
+      ctx2.restore();
+    }
+
+    function stepCpu(dt) {
+      emit(dt);
+      feedPointers(dt);
+      confine(dt);
+      advectVel(dt, Math.exp(-dt * (VEL_DECAY + P.thick * (VEL_DECAY_MAX - VEL_DECAY))));
+      drainSplats();
+      if (solveOn) { project(); }
+      advectDye(dt, Math.exp(-dt * P.fade));
+      simTime += dt;
+    }
+
+    clearWater = function () {
+      u.fill(0); v.fill(0); pr.fill(0); d0.fill(0); cu.fill(0);
+      simTime = 0;
+    };
+    setMode = function () { simTime = 0; };
+
+    cpuHook = {
+      stats: function () {
+        var ke = 0, mxc = 0, dsum = 0, dmax = 0, dn = 0;
+        for (var j = 0; j < GH; j++) {
+          for (var i = 0; i < GW; i++) {
+            var k = j * GW + i;
+            ke += 0.5 * (u[k] * u[k] + v[k] * v[k]);
+            if (Math.abs(cu[k]) > mxc) { mxc = Math.abs(cu[k]); }
+            /* same rule as the shader: a cell against a wall cannot be
+               divergence free on this grid, so it is not evidence either way */
+            if (i === 0 || j === 0 || i === GW - 1 || j === GH - 1) { continue; }
+            var d = (u[k + 1] - u[k]) + (v[k + GW] - v[k]);
+            dsum += Math.abs(d); dn++;
+            if (Math.abs(d) > dmax) { dmax = Math.abs(d); }
+          }
+        }
+        return { kinetic: ke / N, peakCurl: mxc, divMean: dsum / Math.max(dn, 1), divMax: dmax };
+      },
+      burn: function (dt, n) { for (var i = 0; i < n; i++) { stepCpu(dt); } drawCpu(); }
+    };
+
+    bindPointers(cv);
+
+    var cPrev = 0, cAcc = 0, cN = 0, cAt = 0;
+    function loopCpu(t) {
+      requestAnimationFrame(loopCpu);
+      var dt = cPrev ? (t - cPrev) / 1000 : 0.016;
+      cPrev = t;
+      if (document.hidden) { return; }
+      dt = Math.max(1 / 240, Math.min(1 / 30, dt));
+      if (!paused) { stepCpu(dt); }
+      drawCpu();
+      frameNo++;
+      cAcc += dt; cN++;
+      if (t - cAt > 400) {
+        cAt = t;
+        fpsNow = cAcc > 0 ? Math.round(cN / cAcc) : 0;
+        setFpsStat(fpsNow);
+        cAcc = 0; cN = 0;
+      }
+    }
+    Shell.fullscreen(stage);
+    requestAnimationFrame(loopCpu);
+  }
+
+  /* ---------------- the hatch ----------------
+     Enough to drive the page from a test without reaching into anything
+     private, and enough to check that what is on screen is what the numbers
+     say it is. The divergence pair is the one worth watching: it is measured
+     from the velocity field as it stands after the solve, and switching the
+     solve off with setSolve is what makes the number mean something, because a
+     small number is only impressive next to the large one it replaced. */
+  window.__fluidDebug = {
+    get simGrid() { return { w: sw, h: sh }; },
+    get dyeGrid() { return { w: dw, h: dh }; },
+    get pressureIterations() { return Math.round(P.iters); },
+    get fps() { return fpsNow; },
+    get gpu() { return ready; },
+    get renderer() { return rendName; },
+    get level() { return ready ? level : -1; },
+    get mode() { return mode; },
+    get view() { return view; },
+    get sharpInk() { return ready && macOn; },
+    get paused() { return paused; },
+    get settings() { return { swirl: P.swirl, thickness: P.thick, fade: P.fade, force: P.force,
+                              iterations: Math.round(P.iters), brush: P.brush }; },
+    /* Summed over the grid, which is what makes it an energy rather than a
+       speed: stats() hands back the mean per cell, because that is the form a
+       half float can hold at any grid size. */
+    get kineticEnergy() { return this.stats().kinetic * sw * sh; },
+    get meanKineticEnergy() { return this.stats().kinetic; },
+    get peakCurl() { return this.stats().peakCurl; },
+    get divergence() { var s = this.stats(); return { mean: s.divMean, max: s.divMax }; },
+    stats: function () { return ready ? readStats() : cpuHook ? cpuHook.stats() : statsVal; },
+    /* the projection, on or off, so a test can say what the solve is worth */
+    setSolve: function (on) { solveOn = !!on; },
+    set: function (k, v) {
+      if (!(k in P)) { return false; }
+      P[k] = v;
+      if (knobEls[k]) { knobEls[k].input.value = v; showKnob(k); }
+      syncReadout();
+      return true;
+    },
+    /* one push at a point, in the same units the finger uses: position in
+       fractions of the picture with y counting up, travel in the same */
+    splat: function (x, y, dx, dy, col) {
+      var vx = dx * sw * P.force, vy = dy * sh * P.force;
+      var m = Math.sqrt(vx * vx + vy * vy);
+      if (m > 3200) { vx *= 3200 / m; vy *= 3200 / m; }
+      var c = col || inkColour();
+      addSplat(x, y, vx, vy, [c[0] * DYE_GAIN, c[1] * DYE_GAIN, c[2] * DYE_GAIN], P.brush);
+    },
+    /* run the water forward on the spot rather than waiting for frames, so a
+       test can watch a vortex age without sitting through the seconds */
+    burn: function (seconds, dt) {
+      dt = dt || 1 / 60;
+      var n = Math.max(1, Math.min(2000, Math.round(seconds / dt)));
+      if (!ready) { if (cpuHook) { cpuHook.burn(dt, n); } return n; }
+      for (var i = 0; i < n; i++) { step(dt); }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      present(outW, outH);
+      frameNo++;
+      return n;
+    }
+  };
+})();
+</script>

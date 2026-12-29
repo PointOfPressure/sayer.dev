@@ -1,0 +1,2287 @@
+/* sayer: solid panels on true black.
+   One flat fill and one hairline, nothing else. There used to be a bright
+   1px lip inside every panel's top edge as well, drawn as an inset shadow:
+   an inset shadow follows the inside of the border, not the outside, so at
+   every rounded corner the lip and the border pulled apart into two lines
+   and the curve looked clipped. Apple's own dark surfaces carry no lip; the
+   fill against the black is the edge. --mat-lip stays as a token so every
+   rule that names it still parses, and it is transparent. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+:root {
+  --black: #000000;
+
+  /* No grey text. Secondary and tertiary lines used to be #a1a1a6 and
+     #7c7c82, and on true black they read as faded and hard work; the steps
+     are now barely-off-white, and hierarchy comes from size and weight. */
+  --text: #ffffff;
+  --text-2: #ededf0;
+  --text-3: #ededf0;
+
+  /* material: solid, the way a dark grouped surface is on an iPhone. The
+     translucent fill and its 24px backdrop blur were glass over a page that
+     is black behind everything, so the blur only ever cost frames. */
+  --mat:        #0e0e10;
+  --mat-hover:  #161619;
+  --mat-edge:   rgba(255,255,255,0.07);
+  --mat-edge-hi:rgba(255,255,255,0.14);
+  --mat-lip:    transparent;
+  --mat-blur:   none;
+  --mat-solid:  #0e0e10;
+  --mat-shadow: 0 10px 40px rgba(0,0,0,0.65);
+
+  /* 18 for a card, the radius of a store card on apple.com, rather than 26 */
+  --r-lg: 20px;
+  --r-md: 16px;
+  --r-sm: 12px;
+  --r-pill: 999px;
+
+  --ease: cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+
+/* overflow-x on html as well as body: iOS sizes its layout viewport to the
+   widest thing on the page unless both say no, and one stray label off the
+   edge was enough to zoom the whole homepage out.
+   clip, not hidden, and the difference is the whole nav. hidden makes the
+   element a scroll container, and a scroll container is what a sticky child
+   sticks to, so the bar stopped sticking to the window the day this was added
+   and scrolled away with the page on every page but the homepage. clip cuts
+   the overflow without becoming a scroller. hidden is left first for anything
+   too old to know clip, which loses the pinning and keeps the page from going
+   sideways, the right way round of the two. */
+html {
+  -webkit-text-size-adjust: 100%; color-scheme: dark; background: var(--black);
+  overflow-x: hidden; overflow-x: clip;
+  /* the bar is sticky, so anything scrolled or focused into view lands below it */
+  scroll-padding-top: 84px;
+  /* the scrollbar's lane is kept even while something locks the scroll (the
+     search does), or the whole page jumps sideways by its width */
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  background: var(--black);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, ui-sans-serif, "SF Pro Text",
+               "Segoe UI", Inter, Roboto, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: -0.012em;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden; overflow-x: clip;
+}
+
+/* ---------- scrollbar ----------
+   No track, no arrow buttons. A hairline thumb that firms up on hover. */
+* { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.16) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background-color: rgba(255,255,255,0.16);
+  border-radius: var(--r-pill);
+  border: 3px solid transparent;   /* inset the thumb without drawing a track */
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: rgba(255,255,255,0.3); }
+::-webkit-scrollbar-corner { background: transparent; }
+/* the arrow buttons at each end */
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+
+.page { position: relative; z-index: 1; }
+.shell { width: min(100% - 40px, 1120px); margin-inline: auto; }
+/* 40px of gutter is a fifth of a 390px screen spent on nothing, and it is
+   what reads as a gap down both sides of a phone. Half it. */
+@media (max-width: 620px) { .shell { width: calc(100% - 20px); } }
+
+/* ---------- the material ----------
+   One flat fill. One hairline. One lit top edge. Nothing else. */
+.glass {
+  /* The opaque form first, because the translucent one is only honest when
+     there is a blur behind it to do the hiding. A 5.5% white fill over black is
+     nearly a window: where backdrop-filter is missing or turned off, as it is
+     in some Firefox builds, a heading scrolling under the sticky nav reads
+     straight through it and the bar looks broken rather than glassy. */
+  background-color: var(--mat-solid);
+  border: 1px solid var(--mat-edge);
+  border-radius: var(--r-lg);
+  box-shadow: var(--mat-shadow), inset 0 1px 0 var(--mat-lip);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background-color: var(--mat);
+    backdrop-filter: var(--mat-blur);
+    -webkit-backdrop-filter: var(--mat-blur);
+  }
+}
+
+/* ---------- nav ----------
+   A capsule that holds its own contents and sits centred over the page, the
+   way the floating tab bar does on an iPhone. It used to be the width of the
+   shell, which tied the page's width to the bar's: a wider page meant a bar
+   stretched into a long empty pill with the wordmark at one end and the
+   links at the other. Now the page can be as wide as the screen allows and
+   the bar stays the size of what it says.
+
+   Five things at every width: the wordmark, Games, Tools, Projects, About
+   and the search. Wall went on 21 Oct 2026, and with it the More menu, which
+   was there to hold it. No wrapping, ever: a nav on two lines is a fault. */
+.nav-wrap { position: sticky; top: 14px; z-index: 50; padding-top: 14px;
+            display: flex; justify-content: center; pointer-events: none; }
+.nav {
+  pointer-events: auto;
+  display: flex; align-items: center; gap: 2px; flex-wrap: nowrap;
+  max-width: calc(100% - 20px);
+  /* 44px tall open, 36px folded (site.js scales it down to that) */
+  padding: 4px 4px 4px 18px; border-radius: var(--r-pill);
+  /* Solid, and no blur. backdrop-filter is only as reliable as the engine
+     that draws it, and builds that claim it and paint nothing made this bar
+     a window. A capsule this small over a black page needs no glass to read
+     as floating. */
+  background-color: #0e0e10;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  border: 1px solid rgba(255,255,255,0.09);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+}
+.brand { font-weight: 600; font-size: 15px; letter-spacing: -0.02em; margin-right: 14px; }
+.nav-links { display: flex; align-items: center; gap: 2px; flex-wrap: nowrap; min-width: 0; }
+.nav-links a {
+  color: var(--text-2); text-decoration: none; font-size: 14px; font-weight: 500;
+  letter-spacing: -0.01em; padding: 6.5px 14px; border-radius: var(--r-pill); white-space: nowrap;
+  transition: color 0.2s var(--ease), background-color 0.2s var(--ease);
+}
+.nav-links a:hover { color: var(--text); background-color: var(--mat-hover); }
+
+/* Folded (site.js adds .nav-min on the way down a page): the links close up
+   to nothing and the capsule shrinks round the wordmark and the search.
+
+   Everything that changes size moves on one curve, over one duration, so the
+   capsule closes as a single motion. The links' width runs to their measured
+   width (--nav-links-w, set by site.js), not a guessed max-width: a max-width
+   of 420px over 230px of links spent half the fold doing nothing and then
+   snapped. The text fades out fast on the way in, so it is never seen being
+   cut by the closing edge, and fades back in late on the way out. */
+/* Only transforms and opacity move, so the whole fold runs on the
+   compositor at the screen's rate however busy the page is. Animating the
+   capsule's width (max-width, padding, margin) re-laid and repainted it every
+   frame and on a laptop iGPU that played at about 15 fps.
+
+   So the capsule is drawn by three pieces behind the contents (.nav-bg, from
+   the template): two round caps that slide in by --f and a flat middle that
+   scales to fit between them. They are one opaque colour with one opaque
+   hairline, so where they overlap there is no seam. The wordmark rides the
+   left cap, the search moves by --fs, the links fade. site.js measures --f,
+   --s and --fs. The nav's own box never changes size. */
+.nav.nav-split { position: relative; isolation: isolate; background: none; border-color: transparent;
+                 box-shadow: none; }
+.nav-bg { position: absolute; inset: -1px; z-index: -1; pointer-events: none; }
+.nav-bg i, .foot-bg i { position: absolute; top: 0; bottom: 0; background-color: #0e0e10;
+                        border: 1px solid #262628; will-change: transform;
+                        transition: transform .44s cubic-bezier(.2, .8, .2, 1); }
+.nav-bg i:nth-child(1), .foot-bg i:nth-child(1) { left: 0; width: var(--cap, 46px); border-right: 0;
+                                                  border-radius: 999px 0 0 999px; }
+.nav-bg i:nth-child(3), .foot-bg i:nth-child(3) { right: 0; width: var(--cap, 46px); border-left: 0;
+                                                  border-radius: 0 999px 999px 0; }
+.nav-bg i:nth-child(2), .foot-bg i:nth-child(2) { left: calc(var(--cap, 46px) / 2); right: calc(var(--cap, 46px) / 2);
+                                                  border-left: 0; border-right: 0; }
+.nav-split .brand, .nav-split .nav-search, .nav-split .nav-links {
+  transition: transform .44s cubic-bezier(.2, .8, .2, 1), opacity .24s ease .1s,
+              color .2s var(--ease), background-color .2s var(--ease); }
+.nav-split .nav-search kbd { display: inline-block; white-space: nowrap; transition: opacity .2s ease .12s; }
+.nav-split.nav-min { cursor: pointer; pointer-events: none; }
+/* Folded, the whole capsule also comes down in size, height and type with
+   it, the way Safari's address bar compacts on an iPhone: one scale on the
+   nav, from its top edge, so it stays a transform and never a relayout. */
+.nav.nav-split { transform-origin: 50% 0; transition: transform .44s cubic-bezier(.2, .8, .2, 1); }
+/* to 36px tall exactly: site.js measures the open bar and writes the scale */
+.nav.nav-split.nav-min { transform: scale(var(--nav-s, .7)); }
+.nav-split.nav-min .brand, .nav-split.nav-min .nav-search { pointer-events: auto; }
+.nav-split.nav-min .nav-bg i { pointer-events: auto; }
+.nav-split.nav-min .nav-bg i:nth-child(1), .nav-split.nav-min .brand { transform: translateX(var(--f, 0px)); }
+.nav-split.nav-min .nav-bg i:nth-child(3) { transform: translateX(calc(-1 * var(--f, 0px))); }
+.nav-split.nav-min .nav-bg i:nth-child(2) { transform: scaleX(var(--s, 1)); }
+.nav-split.nav-min .nav-search { transform: translateX(var(--fs, 0px)); background-color: transparent; }
+.nav-split.nav-min .nav-links { opacity: 0; transform: scale(.94); pointer-events: none;
+                                transition-delay: 0s; transition-duration: .44s, .12s, .2s, .2s; }
+.nav-split.nav-min .nav-search kbd { opacity: 0; transition-delay: 0s; transition-duration: .1s; }
+
+/* search sits in the bar as a control, not a link: the glyph and the key */
+.nav-search {
+  display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; flex: none;
+  padding: 6.5px 12px; border-radius: var(--r-pill); cursor: pointer;
+  font: inherit; font-size: 13px; color: var(--text-2);
+  background-color: rgba(255,255,255,0.05); border: 1px solid transparent;
+  transition: color 0.2s var(--ease), background-color 0.2s var(--ease);
+}
+.nav-search:hover { color: var(--text); background-color: var(--mat-hover); }
+.nav-search kbd { font: inherit; font-size: 11px; letter-spacing: 0.02em; color: inherit; }
+
+/* A phone: the same five, tighter. 390px holds them with room to spare in
+   SF Pro; the key hint goes, and the search is the glyph alone. */
+@media (max-width: 620px) {
+  .nav-wrap { top: 8px; padding-top: 8px; }
+  .nav { padding: 3px 3px 3px 14px; max-width: calc(100% - 16px); }
+  .brand { margin-right: 4px; font-size: 14.5px; }
+  .nav-links a { padding: 7px 9px; font-size: 13.5px; }
+  .nav-search { padding: 7px 9px; margin-left: 0; background: none; }
+  .nav-search kbd { display: none; }
+}
+@media (max-width: 360px) {
+  .nav-links a { padding-inline: 7px; font-size: 13px; }
+}
+/* Touch targets on anything without hover, without growing the desktop bar. */
+/* On a touch screen the rows in the bar are 32px, so the bar is 40px tall,
+   thinner than it was at 40px rows; the search keeps a wide invisible target
+   further down this sheet, so a thumb still finds it. */
+@media (hover: none) {
+  .brand { display: inline-flex; align-items: center; min-height: 32px; }
+  .nav-links a { min-height: 32px; display: inline-flex; align-items: center; padding-top: 0; padding-bottom: 0; }
+  .nav-search { min-height: 32px; padding-top: 0; padding-bottom: 0; }
+}
+
+/* ---------- hero ---------- */
+.hero {
+  display: grid; grid-template-columns: 1fr; gap: 8px;
+  align-items: center; padding: clamp(26px, 5vw, 52px) 0 clamp(20px, 4vw, 40px);
+}
+@media (min-width: 900px) { .hero { grid-template-columns: 1.02fr 0.98fr; gap: 40px; } }
+
+.stage { position: relative; aspect-ratio: 1; width: 100%; max-width: 580px; margin-inline: auto; }
+#cube { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#cube:active { cursor: grabbing; }
+.hint {
+  position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%);
+  font-size: 12px; color: var(--text-3); letter-spacing: 0.01em; white-space: nowrap;
+  pointer-events: none;
+}
+
+.hero-copy { text-align: center; }
+@media (min-width: 900px) { .hero-copy { text-align: left; } }
+
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-2); padding: 7px 15px; border-radius: var(--r-pill);
+  background-color: var(--mat); border: 1px solid var(--mat-edge);
+  box-shadow: inset 0 1px 0 var(--mat-lip);
+}
+
+h1 {
+  margin: 22px 0 0;
+  font-size: clamp(2.4rem, 6.4vw, 4.1rem);
+  line-height: 1.03; letter-spacing: -0.045em; font-weight: 600;
+  text-wrap: balance; color: var(--text);
+}
+.sub { margin: 20px 0 0; color: var(--text-2); font-size: clamp(15px, 1.6vw, 17px);
+       max-width: 46ch; margin-inline: auto; line-height: 1.6; }
+@media (min-width: 900px) { .sub { margin-inline: 0; } }
+
+.cta { display: flex; gap: 11px; margin-top: 30px; flex-wrap: wrap; justify-content: center; }
+@media (min-width: 900px) { .cta { justify-content: flex-start; } }
+.btn {
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 13px 25px; border-radius: var(--r-pill);
+  font-size: 15px; font-weight: 530; text-decoration: none; color: var(--text);
+  background-color: var(--mat);
+  border: 1px solid var(--mat-edge);
+  backdrop-filter: var(--mat-blur); -webkit-backdrop-filter: var(--mat-blur);
+  box-shadow: inset 0 1px 0 var(--mat-lip);
+  transition: background-color 0.3s var(--ease), border-color 0.3s var(--ease), transform 0.3s var(--ease);
+}
+/* A button never leaves its place. Hover lights it instead: a soft spot of
+   light under the pointer (--mx and --my, written by site.js) and a faint
+   halo round the edge. Pressing dims the light, it does not move the button. */
+.btn { position: relative; isolation: isolate; }
+.btn::after { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
+              background: radial-gradient(160px circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,.15), transparent 65%);
+              opacity: 0; transition: opacity .12s linear; }
+.btn:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi);
+             box-shadow: 0 0 22px -6px rgba(255,255,255,.22); }
+.btn:hover::after { opacity: 1; }
+.btn:active::after { opacity: .5; }
+.btn-primary::after { background: radial-gradient(160px circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,.9), transparent 65%); }
+.btn-primary:hover { box-shadow: 0 0 28px -4px rgba(255,255,255,.35); }
+/* the one solid element on the page: the primary action */
+.btn-primary { background-color: #f5f5f7; color: #000; border-color: transparent;
+               box-shadow: none; }
+.btn-primary:hover { background-color: #ffffff; border-color: transparent; }
+
+/* ---------- stats ---------- */
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 26px; }
+@media (min-width: 720px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+.stat { padding: 20px 22px; border-radius: var(--r-md); }
+.stat b { display: block; font-size: clamp(1.7rem, 3.4vw, 2.25rem); font-weight: 600;
+          letter-spacing: -0.04em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.stat span { display: block; margin-bottom: 7px; font-size: 12px; color: var(--text-3);
+              letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* Each index that sits under another one gets its own shape. They hold
+   different kinds of thing and a single grid repeated four times made them read
+   as one page shown four times.
+
+   Utilities: found rather than browsed, so three to a row, tight, one line
+   each, and no tag pill because the heading above already says what kind it is.
+   The card is smaller than a games card because the thing behind it is. */
+.cards-ut { gap: 9px; }
+@media (min-width: 760px) { .cards.cards-ut { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1040px) { .cards.cards-ut { grid-template-columns: repeat(3, 1fr); } }
+.card3d.ut { padding: 15px 17px; border-radius: var(--r-md); }
+.card3d.ut h3 { margin: 0; font-size: 0.97rem; font-weight: 570; letter-spacing: -.024em; }
+.card3d.ut p { margin: 5px 0 0; font-size: 12.7px; line-height: 1.5; color: var(--text-3);
+               display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+               overflow: hidden; }
+.ut-sec { padding-top: clamp(30px, 4vw, 52px); }
+.ut-sec .sec-head { margin-bottom: 14px; }
+.ut-sec h2 { font-size: clamp(1.1rem, 2vw, 1.32rem); }
+
+/* Maths: the topic goes in the margin rather than over the top, so the page
+   reads down its own contents list the way a syllabus does. */
+.ms-sec { padding-top: clamp(30px, 4vw, 54px); }
+.ms-rail { display: flex; align-items: baseline; gap: 10px; margin-bottom: 16px; }
+.ms-rail h2 { font-size: clamp(1.1rem, 2vw, 1.32rem); }
+.ms-rail span { font-size: 11px; letter-spacing: .12em; color: var(--text-3);
+                font-variant-numeric: tabular-nums; }
+@media (min-width: 1000px) {
+  .ms-sec { display: grid; grid-template-columns: 190px 1fr; gap: 26px; align-items: start; }
+  .ms-rail { display: block; position: sticky; top: 96px; margin: 0; }
+  .ms-rail span { display: block; margin-top: 6px; }
+}
+
+/* The arcade: thirty five small things rather than a dozen large ones, so they
+   go three to a row at a size to match, and each carries its catalogue number
+   the way a row of cabinets does. */
+.cards-arc { gap: 10px; }
+/* .cards sets its own columns further down the file, so this has to carry
+   the extra class to win rather than relying on order */
+@media (min-width: 940px) { .cards.cards-arc { grid-template-columns: repeat(3, 1fr); } }
+.card3d.ac { padding: 19px 20px; }
+.card3d.ac h3 { font-size: 1.04rem; }
+.card3d.ac p { margin-top: 8px; font-size: 13.2px; line-height: 1.55; }
+.ac-no { flex: none; font-size: 11px; letter-spacing: .12em; color: var(--text-3);
+         font-variant-numeric: tabular-nums; }
+
+/* ---------- sections ---------- */
+section { padding: clamp(56px, 9vw, 96px) 0 0; }
+/* That gap is for holding two sections apart. Under the page header it is doing
+   a job already done, and 96px of nothing after a one line heading reads as a
+   mistake rather than as room. */
+.page-head + section, main > section:first-of-type { padding-top: clamp(20px, 3vw, 38px); }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 18px;
+            flex-wrap: wrap; margin-bottom: 22px; }
+h2 { margin: 0; font-size: clamp(1.5rem, 3.2vw, 2rem); font-weight: 600; letter-spacing: -0.035em; }
+/* a section's blurb is running text and wants a reading measure; without one
+   it ran the full 1120 of the shell, which is about 130 characters a line */
+.sec-head p { margin: 6px 0 0; color: var(--text-3); font-size: 14.5px; max-width: 78ch; }
+.more { color: var(--text-2); text-decoration: none; font-size: 14px; font-weight: 500;
+        transition: color 0.3s var(--ease); }
+.more:hover { color: var(--text); }
+
+/* ---------- cards ---------- */
+.cards { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 680px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+.card {
+  display: block; padding: 25px; border-radius: var(--r-lg); text-decoration: none; color: inherit;
+  transition: background-color 0.35s var(--ease), border-color 0.35s var(--ease), transform 0.35s var(--ease);
+}
+.card:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.card h3 { margin: 0; font-size: 1.2rem; font-weight: 590; letter-spacing: -0.028em; }
+.tag { font-size: 11px; font-weight: 500; letter-spacing: 0.07em; text-transform: uppercase;
+       color: var(--text-3); padding: 5px 11px; border-radius: var(--r-pill);
+       background-color: rgba(255,255,255,0.05); border: 1px solid var(--mat-edge); white-space: nowrap; }
+.card p { margin: 12px 0 0; color: var(--text-2); font-size: 14.5px; line-height: 1.6; }
+.card-meta { margin-top: 18px; display: flex; gap: 16px; font-size: 12.5px; color: var(--text-3);
+             font-variant-numeric: tabular-nums; }
+
+/* ---------- explore list ---------- */
+.list { border-radius: var(--r-lg); overflow: hidden; }
+.row {
+  display: flex; align-items: center; gap: 18px; padding: 18px 24px;
+  text-decoration: none; color: inherit;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  transition: background-color 0.3s var(--ease), transform 0.3s var(--ease);
+}
+.row:last-child { border-bottom: none; }
+.row:hover { background-color: var(--mat-hover); transform: translateX(6px); }
+.row-name { font-weight: 530; font-size: 15.5px; letter-spacing: -0.02em; min-width: 116px; }
+.row-desc { color: var(--text-3); font-size: 14px; flex: 1; }
+.row-arrow { color: var(--text-3); transition: transform 0.3s var(--ease), color 0.3s var(--ease); }
+.row:hover .row-arrow { transform: translateX(4px); color: var(--text); }
+@media (max-width: 620px) { .row-desc { display: none; } }
+
+/* ---------- footer ----------
+   One small capsule, "Sayer · 2026 · no frameworks", centred. It opens to the
+   full width of the page only when it is hovered or the page has been read to
+   the very end (html.at-end, from site.js); the closed width is measured
+   (--foot-w) so the motion runs over exactly the distance it has. */
+footer { padding: clamp(28px, 4vw, 48px) 0 28px; }
+.foot { position: relative; isolation: isolate; display: flex; justify-content: space-between; align-items: center;
+        gap: 10px; width: 100%; margin: 0 auto; padding: 10px 26px; white-space: nowrap;
+        color: var(--text-2); font-size: 13px; border-radius: var(--r-pill); }
+/* drawn by three pieces like the nav, so closing and opening it is transforms
+   only: closed, the caps sit in by --ff and the texts by --fl and --fr, all
+   measured by site.js; open is the box as laid out */
+.foot.foot-split { background: none; border-color: transparent; box-shadow: none; }
+.foot-bg { position: absolute; inset: -1px; z-index: -1; pointer-events: none; }
+.foot-split > a, .foot-split > span:not(.foot-bg) { transition: transform .6s cubic-bezier(.2, .8, .2, 1), opacity .3s var(--ease), color .25s var(--ease); }
+.foot-bg i { transition-duration: .6s; }
+.foot-split:not(.open):not(:hover):not(:focus-within) .foot-bg i:nth-child(1) { transform: translateX(var(--ff, 0px)); }
+.foot-split:not(.open):not(:hover):not(:focus-within) .foot-bg i:nth-child(3) { transform: translateX(calc(-1 * var(--ff, 0px))); }
+.foot-split:not(.open):not(:hover):not(:focus-within) .foot-bg i:nth-child(2) { transform: scaleX(var(--fsx, 1)); }
+.foot-split:not(.open):not(:hover):not(:focus-within) .foot-me { transform: translateX(var(--fl, 0px)); }
+.foot-split:not(.open):not(:hover):not(:focus-within) .foot-nf { transform: translateX(var(--fr, 0px)); }
+/* once the end of the page has opened it, it stays open while the page is up */
+.foot.open .foot-dot, .foot:hover .foot-dot, .foot:focus-within .foot-dot { opacity: 0; }
+.foot-dot { position: absolute; left: 50%; transform: translateX(-50%); transition: opacity .3s var(--ease); }
+.foot-split:not(.open):not(:hover):not(:focus-within) .foot-dot { transform: translateX(calc(-50% + var(--fd, 0px))); }
+/* Closed, only the capsule that is drawn takes the pointer: the bar's box is
+   still the full width underneath, and hovering its empty ends opened it. */
+.foot-split:not(.open) { pointer-events: none; }
+.foot-split:not(.open) > a, .foot-split:not(.open) > span:not(.foot-bg), .foot-split:not(.open) .foot-bg i { pointer-events: auto; }
+/* the name is the way to /me/, the page of the three things this site plays */
+.foot-me { color: inherit; text-decoration: none; transition: color 0.25s var(--ease); }
+.foot-me:hover { color: var(--text); }
+
+/* The dock above it: previous, More like this, next. It stands in the
+   footer's top margin, so showing it moves nothing; it fades up when the end
+   of the page is reached and away again on the way back up. [ and ] walk the
+   same two pages from the keyboard. */
+.endnav { position: relative; display: flex; justify-content: center; align-items: center; gap: 8px;
+        margin: 0 auto 14px; opacity: 0; transform: translateY(10px); visibility: hidden;
+        transition: opacity .35s var(--ease), transform .45s cubic-bezier(.2, .8, .2, 1), visibility 0s .45s; }
+html.at-end .endnav, .endnav:focus-within { opacity: 1; transform: none; visibility: visible;
+                                        transition-delay: 0s; }
+.endnav > a, .more-btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px;
+  border-radius: var(--r-pill); color: var(--text-2); text-decoration: none; cursor: pointer;
+  font: inherit; font-size: 13px; background-color: rgba(255,255,255,.075); border: 1px solid transparent;
+  max-width: 220px; transition: color .25s var(--ease), background-color .25s var(--ease), border-color .25s var(--ease); }
+.endnav > a:hover, .more-btn:hover, .more-btn[aria-expanded="true"] {
+  color: var(--text); background-color: rgba(255,255,255,.12); border-color: transparent; }
+.endnav > a:focus-visible, .more-btn:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: 3px; }
+.endnav .ic { width: 16px; height: 16px; vertical-align: 0; margin: 0 -3px; }
+.endnav .pn-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.more-btn { font-weight: 550; color: var(--text); }
+/* the four on the page's rail, opened from the button, above it */
+.more-pop { position: absolute; left: 50%; bottom: calc(100% + 10px); z-index: 20;
+            width: min(760px, calc(100vw - 32px)); display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+            padding: 8px; border-radius: 24px; background-color: #0a0a0b; border: 1px solid var(--mat-edge-hi);
+            box-shadow: var(--mat-shadow); transform: translateX(-50%);
+            animation: morePop .26s cubic-bezier(.2, .8, .2, 1); }
+.more-pop[hidden] { display: none; }
+@keyframes morePop { from { opacity: 0; transform: translate(-50%, 8px) scale(.98); } }
+.more-pop.out { animation: moreOut .16s ease-in forwards; pointer-events: none; }
+@keyframes moreOut { to { opacity: 0; transform: translate(-50%, 8px) scale(.98); } }
+.more-pop a { display: block; padding: 13px 15px; border-radius: 16px; text-decoration: none; color: inherit;
+              background-color: var(--mat); border: 1px solid transparent;
+              transition: background-color .25s var(--ease), border-color .25s var(--ease); }
+.more-pop a:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+.more-pop a b { display: block; font-size: 14px; font-weight: 590; letter-spacing: -.02em;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@supports (corner-shape: squircle) {
+  .more-pop { corner-shape: squircle; border-radius: 34px; }
+  .more-pop a { corner-shape: squircle; border-radius: 24px; }
+}
+@media (max-width: 560px) {
+  .endnav .pn-t { display: none; }
+  .more-pop { grid-template-columns: 1fr 1fr; }
+}
+
+/* ---------- no-WebGL fallback ---------- */
+.no-webgl #cube { display: none; }
+.no-webgl .stage { display: grid; place-items: center; }
+.fallback { display: none; }
+.no-webgl .fallback {
+  display: grid; place-items: center; width: 62%; aspect-ratio: 1;
+  border-radius: 22%; background-color: var(--mat);
+  border: 1px solid var(--mat-edge); box-shadow: inset 0 1px 0 var(--mat-lip);
+  font-size: clamp(1.4rem, 4vw, 2.2rem); font-weight: 600; letter-spacing: 0.08em;
+}
+.no-webgl .hint { display: none; }
+
+/* Prose links. With no rule at all a bare <a> fell back to the browser's own
+   blue, which was the one colour on the site that came from nowhere: the
+   GitHub link in the projects lede was the loudest thing on a monochrome page.
+   Anything that wants its own colour, the nav and the cards, already says so. */
+a { color: inherit; }
+.lede a, .pj-note a, p a, li a, dd a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--mat-edge-hi);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.3s var(--ease);
+}
+.lede a:hover, .pj-note a:hover, p a:hover, li a:hover, dd a:hover {
+  text-decoration-color: var(--text-2);
+}
+
+a:focus-visible, .btn:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: 3px; }
+
+
+
+/* ===== site-specific: page furniture built on the glass material ===== */
+
+.brand { text-decoration: none; color: var(--text); }
+.nav-links a.on { color: var(--text); background-color: var(--mat-hover); }
+
+/* loading screen: steps between compiles, never a spinner.
+   No track and no bar. The wordmark is the progress: light travels through the
+   letters left to right as each model finishes compiling, which is the same
+   thing the material does everywhere else on the site, one lit edge moving
+   across a dark face. A bar would have been a second, louder language. */
+#load { position: fixed; inset: 0; z-index: 999; background: #000;
+        display: grid; place-items: center; opacity: 1;
+        transition: opacity .5s var(--ease); }
+#load.done { opacity: 0; pointer-events: none; }
+#load.done .load-mark { transform: scale(1.012); }
+
+.load-in { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+
+.load-mark {
+  font-size: clamp(21px, 3.2vw, 27px); font-weight: 600; letter-spacing: -.045em;
+  /* lit | wavefront | unlit, on a track twice the width of the word, so sliding
+     the image across the text is what moves the light */
+  background-image: linear-gradient(90deg,
+      #f5f5f7 0 46%,
+      #ffffff 49%,
+      rgba(255,255,255,0.16) 54%,
+      rgba(255,255,255,0.16) 100%);
+  background-size: 240% 100%;
+  background-position-x: 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent;
+  transition: background-position-x .55s var(--ease), transform .5s var(--ease);
+  animation: loadBreath 2.6s var(--ease) infinite;
+}
+/* alive while it waits, without ever becoming a spinner */
+@keyframes loadBreath { 0%, 100% { opacity: .88; } 50% { opacity: 1; } }
+
+
+.page { opacity: 0; transition: opacity .5s var(--ease); }
+.page.ready { opacity: 1; }
+
+/* tilting cards: spring-driven, transform must never be transitioned */
+[data-3d] { transform-style: preserve-3d; will-change: transform; position: relative;
+            transition-property: background-color, border-color !important; }
+[data-3d]::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(240px circle at var(--mx,50%) var(--my,50%),
+              rgba(255,255,255,.05), rgba(255,255,255,.036) 20%, rgba(255,255,255,.022) 40%,
+              rgba(255,255,255,.01) 60%, rgba(255,255,255,.003) 80%, transparent);
+  opacity: var(--glow,0);
+}
+/* There was a lit edge here too, an inset line that slid round the rim as the
+   card tilted. It was a second outline inside the border, the same fault as
+   the lip, and on a squircle card it drew a round corner inside a smooth one.
+   The tilt and the glow carry the depth on their own. */
+
+.card3d { display: block; padding: 24px; border-radius: var(--r-lg);
+          text-decoration: none; color: inherit; }
+.card3d > * { transform: translateZ(16px); }
+.card3d .card-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.card3d h3 { margin: 0; font-size: 1.15rem; font-weight: 590; letter-spacing: -.028em; }
+.card3d p { margin: 11px 0 0; color: var(--text-2); font-size: 14px; line-height: 1.6; }
+.card3d .card-meta { margin-top: 16px; display: flex; gap: 16px; font-size: 12.5px;
+                     color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* hero */
+.hero { display: grid; grid-template-columns: 1fr; gap: 8px; align-items: center;
+        padding: clamp(24px,5vw,48px) 0 clamp(20px,4vw,40px); }
+@media (min-width: 900px) { .hero { grid-template-columns: 1.02fr .98fr; gap: 40px; } }
+.stage { position: relative; aspect-ratio: 1; width: 100%; max-width: 540px; margin-inline: auto; }
+#cube { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#cube:active { cursor: grabbing; }
+.hint { position: absolute; left: 50%; bottom: 11%; transform: translateX(-50%);
+        font-size: 12px; color: var(--text-3); pointer-events: none; }
+
+/* index pages */
+.page-head { padding: clamp(34px,6vw,64px) 0 clamp(18px,3vw,30px); }
+.page-head h1 { margin: 0; font-size: clamp(2.1rem,5.5vw,3.2rem); font-weight: 600;
+                letter-spacing: -.045em; }
+.lede { margin: 14px 0 0; color: var(--text-2); max-width: 54ch; font-size: 15px; line-height: 1.65; }
+.count { margin-top: 16px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+         color: var(--text-3); }
+
+/* featured objects */
+.objects { display: grid; grid-template-columns: repeat(auto-fit,minmax(230px,1fr));
+           gap: 13px; margin-top: 12px; }
+.obj { border-radius: var(--r-lg); padding: 12px 18px 22px; text-decoration: none; color: inherit;
+       display: flex; flex-direction: column; align-items: center; text-align: center; }
+.obj canvas { width: 100%; aspect-ratio: 1; display: block; max-width: 230px; }
+.obj h3 { margin: 0; font-size: 1.02rem; font-weight: 590; letter-spacing: -.026em; }
+.obj p { margin: 6px 0 0; font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+.obj .tag { margin-top: 11px; }
+
+footer.shell { padding: clamp(28px,4vw,48px) 0 28px; }
+
+/* ===== game shell: one frame every rewritten game sits inside ===== */
+.g-head { padding: clamp(28px,5vw,52px) 0 20px; display: flex; align-items: flex-end;
+          justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.g-head h1 { margin: 0; font-size: clamp(1.7rem,4vw,2.4rem); font-weight: 600;
+             letter-spacing: -.04em; }
+.g-head p { margin: 8px 0 0; color: var(--text-2); font-size: 14.5px; max-width: 50ch; }
+
+.g-stats { display: flex; gap: 10px; flex-wrap: wrap; }
+.g-stat { display: flex; flex-direction: column; gap: 2px; min-width: 82px;
+          padding: 11px 16px; border-radius: 14px;
+          background-color: var(--mat); border: 1px solid var(--mat-edge);
+          box-shadow: inset 0 1px 0 var(--mat-lip); }
+.g-stat span { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--text-3); }
+.g-stat b { font-size: 1.15rem; font-weight: 600; letter-spacing: -.03em;
+            font-variant-numeric: tabular-nums; }
+
+/* On a phone these were the game's biggest element. Four stats at 82px wide
+   and 1.15rem tall wrapped to two rows and took better than half the screen
+   before the board began: solitaire got 219px to deal into, and its tableau
+   overlapped itself inside that. A stat is a number you glance at, so on a
+   narrow screen it becomes one line of small text with the label beside the
+   value, no box, no border, and the board gets the room back. */
+@media (max-width: 620px) {
+  .g-stats { gap: 6px 14px; }
+  .g-stat {
+    flex-direction: row; align-items: baseline; gap: 5px; min-width: 0;
+    padding: 0; border: 0; background: none; box-shadow: none; border-radius: 0;
+  }
+  .g-stat span { font-size: 9.5px; letter-spacing: .1em; }
+  .g-stat b { font-size: 13.5px; font-weight: 600; }
+  /* the heading block above them can give some back too */
+  .g-head { gap: 10px; }
+  .g-head h1 { font-size: clamp(1.6rem, 7vw, 2rem); }
+  .g-head p { font-size: 13.5px; line-height: 1.5; }
+}
+
+/* One frame. The stage is the content's edge: no padding, no cap on the
+   canvas, no radius of its own inside the frame. Whatever the stage holds
+   fills it corner to corner, and where the content has a natural width the
+   frame comes in to meet it (--stage-w, 640px unless a page says otherwise)
+   rather than leaving a mat round the picture. A board draws its surface on
+   the frame's own background. The old mat rule, 16px of padding and a 640px
+   cap on the canvas inside an 1120px frame, was a frame inside a frame on
+   every board page and the owner's word for it was double border. */
+.g-stage { position: relative; border-radius: var(--r-lg); overflow: hidden;
+           background-color: var(--mat); border: 1px solid var(--mat-edge);
+           /* The lip stays, because it is white and you can see it. The 60px
+              drop shadow underneath it is black on a black page: measured
+              against a screenshot it changed exactly zero pixels, and measured
+              against the clock it cost Firefox 44% of its frame rate on any
+              page whose canvas repaints every frame. Particles ran at 41.9fps
+              with it and 60.3 without. */
+           box-shadow: inset 0 1px 0 var(--mat-lip);
+           display: grid; place-items: center; padding: 0;
+           max-width: var(--stage-w, 640px); margin-inline: auto; }
+.g-stage canvas { display: block; width: 100%; max-width: none; height: auto;
+                  border-radius: 0; touch-action: none;
+                  image-rendering: auto; }
+/* A drag that starts on a picture must not select the page around it, and a
+   focused canvas must not wear the browser's ring: the ring says "type here",
+   and a canvas answers keys without it. Rings stay on buttons and links, where
+   a keyboard user needs them. */
+canvas, .g-stage, .g-stage * { user-select: none; -webkit-user-select: none;
+                               -webkit-tap-highlight-color: transparent; }
+.g-stage input, .g-stage textarea, .g-stage [contenteditable] { user-select: text; -webkit-user-select: text; }
+canvas:focus, canvas:focus-visible, .g-stage:focus, .g-stage:focus-visible,
+.g-stage [tabindex]:focus:not(:focus-visible) { outline: none; }
+/* A picture, a fluid, a flock, a slime: the whole shell width unless the page
+   caps it. Same rule as a board, only the default width differs. */
+.g-stage.g-bleed { max-width: var(--stage-w, none); }
+
+/* On a phone the frame is the screen's width, corner to corner, with no
+   radius; .shell's gutter would otherwise take 20px off the one device where
+   the board is the only thing worth looking at. */
+@media (max-width: 640px) {
+  .g-stage { margin-inline: calc(50% - 50vw); border-radius: 0; max-width: none; }
+  .g-stage.g-bleed { margin-inline: calc(50% - 50vw); max-width: none; }
+  .g-stage.g-full { margin-inline: 0; }
+}
+
+/* The result panel sits low and the scrim is thin, so the board that just
+   killed you stays readable underneath it. A full-bleed blur meant you were
+   told you lost without ever being shown how. */
+.g-overlay { position: absolute; inset: 0; display: grid; align-items: end;
+             justify-items: center; padding: 0 16px 22px;
+             background: linear-gradient(180deg, rgba(0,0,0,.10) 0%, rgba(0,0,0,.22) 45%, rgba(0,0,0,.80) 100%);
+             opacity: 0; pointer-events: none; transition: opacity .28s var(--ease); }
+.g-overlay.on { opacity: 1; pointer-events: auto; }
+.g-overlay-in { text-align: center; padding: 18px 26px; border-radius: var(--r-lg);
+                background-color: rgba(0,0,0,.55);
+                backdrop-filter: var(--mat-blur); -webkit-backdrop-filter: var(--mat-blur);
+                border: 1px solid transparent; box-shadow: var(--mat-shadow); }
+
+/* ---------- icons ----------
+   assets/img/icons.svg, inlined into every page by the build: a 24 grid, the
+   nav search glyph's 1.5 stroke, round caps. Sized to the text they sit in. */
+.ic { display: inline-block; width: 18px; height: 18px; flex: none;
+      fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+      vertical-align: -4px; pointer-events: none; }
+.btn .ic { width: 16px; height: 16px; margin-left: -4px; }
+.btn .ic:only-child { margin: 0 -6px; }
+
+/* ---------- the control row ----------
+   One row under every stage, made by game.js: the computer's state on the
+   left (thinking, a skippable sequence), the shell's buttons on the right
+   (sound, fullscreen), and anything the page adds to either side. It is the
+   one place those controls live, so they are never drawn over the picture;
+   in fullscreen, where only the stage is painted, it moves inside and sits in
+   a corner, shown on hover with a pointer and always on a touch screen. */
+.g-bar-slot { max-width: 100%; margin-inline: auto; }
+.g-bar-slot-top .g-bar { margin: 0 0 10px; }
+.g-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+         margin-top: 10px; min-height: 34px; }
+.g-bar-l, .g-bar-r { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.g-ib { width: 34px; height: 34px; display: grid; place-items: center; padding: 0;
+        border-radius: 10px; cursor: pointer; color: var(--text-2); font: inherit;
+        background-color: var(--mat); border: 1px solid transparent;
+        box-shadow: inset 0 1px 0 var(--mat-lip);
+        transition: color .22s var(--ease), background-color .22s var(--ease), border-color .22s var(--ease); }
+.g-ib:hover { color: var(--text); background-color: var(--mat-hover); border-color: transparent; }
+.g-ib:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: 3px; }
+.g-ib .ic { width: 18px; height: 18px; vertical-align: 0; }
+/* thinking is a state, not a spinner: three dots and the word, and under
+   prefers-reduced-motion the word is still there */
+.g-think, .g-skip { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px 0 11px;
+                    border-radius: var(--r-pill); font-size: 12.5px; font-weight: 500; letter-spacing: .01em;
+                    color: var(--text-2); background-color: var(--mat); border: 1px solid var(--mat-edge);
+                    box-shadow: inset 0 1px 0 var(--mat-lip); white-space: nowrap; }
+.g-think .ic { animation: thinkDots 1.2s steps(3) infinite; }
+@keyframes thinkDots { to { opacity: .45; } }
+.g-skip { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.g-skip:hover, .g-skip.g-skip-on { color: var(--text); background-color: var(--mat-hover); }
+.g-skip:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: 3px; }
+@media (hover: none) { .g-ib { width: 40px; height: 40px; } .g-think, .g-skip { height: 40px; } }
+/* .g-fs kept as a name for the pages that style it */
+.g-full .g-bar { position: absolute; top: 10px; right: 10px; left: auto; z-index: 6; margin: 0;
+                 justify-content: flex-end; pointer-events: none; }
+.g-full .g-bar > * { pointer-events: auto; }
+.g-full .g-bar-r { opacity: 0; transition: opacity .22s var(--ease); }
+.g-full:hover .g-bar-r, .g-full .g-bar-r:focus-within { opacity: 1; }
+@media (hover: none) { .g-full .g-bar-r { opacity: 1; } }
+/* A band beside the picture too narrow for the row lying down still takes it
+   standing up, and a band is always better than the corner: over the picture
+   the row covered the tray on backgammon and the corner of the rack on pool.
+   game.js measures and adds the class. */
+.g-full .g-bar.g-bar-col { flex-direction: column; align-items: center; gap: 8px; }
+.g-full .g-bar.g-bar-col .g-bar-l, .g-full .g-bar.g-bar-col .g-bar-r { flex-direction: column; }
+.g-full .g-bar.g-bar-col:empty { display: none; }
+/* with a pad up, the left band above the D-pad is the one clear corner */
+.g-full.has-tpad .g-bar { right: auto; left: 10px; justify-content: flex-start; flex-direction: row-reverse; }
+
+/* max-width and margin-inline because a picture that came in to meet its frame
+   at --stage-w must not still be doing it once the frame is the screen */
+.g-stage.g-full { border-radius: 0; border: none; padding: 0;
+                  max-width: none; margin-inline: 0; }
+/* The screen's height, with the width following the picture's ratio. Kept as
+   the rule for engines without container units, which get the @supports block
+   below instead; on its own it crops anything wider than the screen, and it
+   outranked the stand-in's rule too, which is how an iPhone in portrait came
+   to show a 996px-wide canvas in a 390px viewport, cut off at both sides. */
+.g-stage.g-full canvas { max-width: none; max-height: 100vh; width: auto; height: 100vh; }
+
+/* The stand-in for real fullscreen on anything that won't grant it to a
+   non-video element, which on iPhone is everything. Pinning the stage over
+   the viewport gets to the same place the API would have. dvh, not vh:
+   iOS counts the browser chrome inside vh, so a 100vh stage there is taller
+   than the screen and the bottom of the game sits under the address bar. */
+.g-full-css {
+  position: fixed; inset: 0; z-index: 100;
+  width: 100vw; height: 100vh; height: 100dvh;
+  margin: 0 !important; padding: 0; border: none; border-radius: 0;
+  background-color: #000;
+  display: flex; align-items: center; justify-content: center;
+}
+/* The same weight as the 100vh rule and after it, so this one wins. It used to
+   be a bare .g-full-css canvas, one class lighter, and lost. */
+.g-stage.g-full-css canvas {
+  max-width: 100vw; max-height: 100vh; max-height: 100dvh;
+  width: auto; height: auto;
+}
+html.g-full-lock, html.g-full-lock body { overflow: hidden; }
+
+/* Fullscreen is black, the same black as the page; the stage's panel fill
+   read as a grey tint once it was the whole screen. */
+.g-stage.g-full { background-color: #000; }
+/* The HUD: the picture keeps the space left of it (the padding shrinks the
+   size container the canvas rule reads), the column stands on the right. */
+.g-stage.g-full.has-hud { padding-right: var(--hud-w); }
+.g-full.has-hud .g-bar { right: calc(var(--hud-w) + 10px); }
+.g-hud { position: absolute; top: 0; right: 0; bottom: 0; z-index: 7; overflow-y: auto;
+         display: flex; flex-direction: column; justify-content: center; gap: 22px;
+         padding: 32px 28px; background-color: #000; border-left: 1px solid var(--mat-edge);
+         text-align: left; animation: hudIn .4s cubic-bezier(.2, .8, .2, 1); }
+@keyframes hudIn { from { opacity: 0; transform: translateX(16px); } }
+.g-hud-t { font-size: 26px; font-weight: 600; letter-spacing: -.035em; color: var(--text); }
+.g-hud .g-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.g-hud .g-stats > * { min-width: 0; }
+.g-hud .g-controls { margin: 0; flex-direction: column; align-items: stretch; flex-wrap: nowrap; min-height: 0; }
+.g-hud .g-controls > * { max-width: 100%; }
+.g-hud .g-controls .btn { justify-content: center; }
+
+/* The frame a phone held upright gets, from game.js: the stage's children
+   move into it and it is turned a quarter turn, so the game lays out
+   landscape while the screen stays portrait. Its box is the viewport with
+   the sides swapped, dvh over vh for the reason .g-full-css gives, and the
+   translate centres it because 50%/50% puts its corner there. Absolute
+   rather than fixed so it sits in the stage whichever way the stage went
+   fullscreen: the native element is fixed by the browser and the stand-in
+   by the rule above, and this is 50%/50% of either. The stage itself cannot
+   carry the transform, because the browser pins its fullscreen element with
+   transform:none !important. */
+.g-rot { position: absolute; left: 50%; top: 50%;
+         width: 100vh; height: 100vw; width: 100dvh; height: 100dvw;
+         transform: translate(-50%, -50%) rotate(90deg);
+         display: flex; align-items: center; justify-content: center;
+         overflow: hidden; background-color: #000; }
+
+/* Contain the picture in whatever box it is in: the smaller of the box's
+   width and the width its height allows at the picture's ratio, and the
+   height follows. That box is the stage on a desktop, the turned frame on a
+   phone, and the space between the pad's two bands when there is a pad; cq
+   units read the nearest of those, which is why each is a size container.
+   The ratio is --ar, a number, written by game.js: a percentage max-height
+   was tried and does not do this, because a canvas with both sizes auto
+   falls back to its backing store's size, which on a 1x screen is smaller
+   than the box, and a fixed height with a max-width distorts the moment the
+   cap bites. A padded band each side is the pad's: the D-pad's 150px plus its
+   margins on the left, the button column's on the right, or a bare margin
+   where a page has no buttons. margin-left is the difference between them,
+   so the picture centres in the gap rather than on the screen. */
+@supports (width: 1cqw) {
+  .g-full, .g-rot { container-type: size; }
+  .g-stage.g-full canvas, .g-stage.g-full-css canvas {
+    max-width: none; max-height: none; height: auto;
+    width: min(100cqw, calc(100cqh * var(--ar)));
+  }
+  /* With a pad the picture is centred on the screen whenever it fits between
+     two bands the width of the wider one, which a board always does, and
+     only a picture too wide for that is centred in the gap instead. Centred
+     in the gap by default, which is what this used to do, put every board
+     80px right of the middle of the screen, and that read as off centre
+     rather than as clear of the pad. The clamp is the switch: below the
+     symmetric width the offset is 0, above it the gap's own offset. */
+  .g-stage.g-full.has-tpad canvas {
+    --w: min(calc(100cqw - var(--tpad-l) - var(--tpad-r)), calc(100cqh * var(--ar)));
+    --sym: calc(100cqw - 2 * max(var(--tpad-l), var(--tpad-r)));
+    width: var(--w);
+    margin-left: clamp(0px, calc((var(--w) - var(--sym)) * 1000), calc(var(--tpad-l) - var(--tpad-r)));
+  }
+  /* Where sign() is understood the switch is sharper: a picture that would
+     only just spill past the symmetric bands (a tall board a few pixels
+     wider than the gap between them, which is exactly what Stack is on a
+     phone) is shrunk that little and stays centred, and only a picture more
+     than 15% too wide for that takes the gap. k is 0 or 1. */
+  @supports (width: calc(sign(1px) * 1px)) {
+    .g-stage.g-full.has-tpad canvas {
+      --a: calc(100cqh * var(--ar));
+      --g: calc(100cqw - var(--tpad-l) - var(--tpad-r));
+      --k: max(0, sign(calc(var(--a) - 1.15 * var(--sym))));
+      width: calc((1 - var(--k)) * min(var(--a), var(--sym)) + var(--k) * min(var(--a), var(--g)));
+      margin-left: calc(var(--k) * (var(--tpad-l) - var(--tpad-r)));
+    }
+  }
+  /* the turned frame is the stage's own box with the sides swapped, read
+     off the stage rather than off the viewport, since on the native path
+     the browser decides how big the fullscreen element is */
+  .g-rot { width: 100cqh; height: 100cqw; }
+}
+.g-ov-title { margin: 0; font-size: clamp(1.5rem,4vw,2.1rem); font-weight: 600;
+              letter-spacing: -.04em; }
+.g-ov-desc { margin: 10px 0 22px; color: var(--text-2); font-size: 14.5px; }
+
+.g-controls { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+/* the row sits between the stage and the page's own controls */
+.g-bar-slot + .g-controls { margin-top: 12px; }
+.g-keys { margin-top: 18px; font-size: 13px; color: var(--text-3); line-height: 1.7; }
+.g-keys kbd { display: inline-block; padding: 2px 7px; margin: 0 2px; border-radius: 6px;
+              background-color: rgba(255,255,255,.06); border: 1px solid var(--mat-edge);
+              font: inherit; font-size: 12px; color: var(--text-2); }
+
+/* ===== tool shell: forms, fields and outputs, one shape for all of them ===== */
+.t-wrap { display: grid; gap: 14px; margin-top: 6px; }
+/* Grid and flex children default to min-width:auto, so one wide child, such
+   as a <pre> of monospaced output, pushes the whole page sideways instead of
+   scrolling inside its own box. */
+.t-panel { min-width: 0; border-radius: var(--r-lg); padding: 22px;
+           background-color: var(--mat); border: 1px solid var(--mat-edge);
+           box-shadow: inset 0 1px 0 var(--mat-lip); }
+.t-label { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+           color: var(--text-3); margin-bottom: 9px; }
+/* 11px uppercase with wide tracking is a squint on a phone */
+@media (max-width: 700px) { .t-label { font-size: 12px; letter-spacing: .12em; } }
+.t-field, textarea.t-field, select.t-field {
+  width: 100%; padding: 13px 15px; border-radius: 14px;
+  background-color: rgba(255,255,255,.04); color: var(--text);
+  border: 1px solid var(--mat-edge);
+  font: inherit; font-size: 14.5px; line-height: 1.5;
+  transition: border-color .25s var(--ease), background-color .25s var(--ease);
+}
+.t-field:focus { outline: none; border-color: rgba(255,255,255,.28);
+                 background-color: rgba(255,255,255,.06); }
+textarea.t-field { min-height: 132px; resize: vertical; }
+.t-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; }
+.t-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.t-out { border-radius: 14px; padding: 14px 15px; background-color: rgba(255,255,255,.04);
+         border: 1px solid var(--mat-edge); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+         font-size: 13.5px; word-break: break-all; color: var(--text);
+         display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.t-out .v { flex: 1; min-width: 0; }
+.t-copy { flex: none; padding: 6px 12px; border-radius: 999px; font-size: 12px; cursor: pointer;
+          background-color: rgba(255,255,255,.06); border: 1px solid var(--mat-edge);
+          color: var(--text-2); font-family: inherit;
+          transition: background-color .25s var(--ease), color .25s var(--ease); }
+.t-copy:hover { background-color: rgba(255,255,255,.11); color: var(--text); }
+/* Touch sizing for the controls that repeat across the tools: a 28px copy
+   button and a 13px native checkbox are both under a thumb. */
+@media (hover: none) {
+  .t-copy { min-height: 36px; padding-inline: 15px; }
+  /* 20 was still under every touch target guideline going, and measured
+     at 20x20 on the eight pages that use one */
+  input[type="checkbox"], input[type="radio"] { width: 24px; height: 24px; }
+  .btn { min-height: 40px; }
+}
+.t-note { font-size: 13px; color: var(--text-3); line-height: 1.65; }
+.t-err { color: #ff6b60; font-size: 13.5px; }
+.t-grid2 { display: grid; gap: 14px; }
+@media (min-width: 760px) { .t-grid2 { grid-template-columns: 1fr 1fr; } }
+
+/* ===== range inputs: the browser default is bright blue and wrecks the palette ===== */
+input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 26px; background: none; cursor: pointer;
+  padding: 0; border: none;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px; border-radius: 999px;
+  background: rgba(255,255,255,.14);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 16px; height: 16px; margin-top: -6.5px; border-radius: 50%;
+  background: #f5f5f7; border: none;
+  box-shadow: 0 2px 8px rgba(0,0,0,.6);
+  transition: transform .18s var(--ease);
+}
+input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.14); }
+input[type="range"]::-moz-range-track {
+  height: 3px; border-radius: 999px; background: rgba(255,255,255,.14); border: none;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 16px; height: 16px; border-radius: 50%; background: #f5f5f7; border: none;
+  box-shadow: 0 2px 8px rgba(0,0,0,.6);
+}
+/* One focus treatment for everything, in the site's own blue. A white ring
+   was the loudest thing on a dark page and it landed on a slider every time
+   one was dragged; the controls that had no rule at all fell back to Chrome's
+   auto ring, which also draws light on black. .btn already used this blue, so
+   this is the rest of the page catching up rather than a new look. */
+input[type="range"]:focus-visible,
+select:focus-visible,
+.nav-search:focus-visible,
+.nav-more:focus-visible,
+.t-copy:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: 3px; }
+input[type="range"]:focus-visible { outline-offset: 4px; }
+input[type="range"].t-field { background: none; border: none; padding: 0; }
+
+/* ===== native selects =====
+   The popup list is drawn by the OS, not the page, so it cannot be styled the
+   usual way, and was rendering white with a blue highlight. Declaring
+   color-scheme on the control itself is what makes the browser draw a dark
+   popup; the option rules cover platforms that ignore it. */
+select, select.t-field {
+  color-scheme: dark;
+  -webkit-appearance: none; appearance: none;
+  background-color: rgba(255,255,255,.04);
+  color: var(--text);
+  border: 1px solid var(--mat-edge);
+  border-radius: 14px;
+  padding: 13px 40px 13px 15px;
+  font: inherit; font-size: 14.5px;
+  cursor: pointer;
+  /* chevron drawn inline so there's no image request and it matches the type */
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23a1a1a6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 15px center;
+  background-size: 12px 8px;
+  transition: border-color .25s var(--ease), background-color .25s var(--ease);
+}
+select:hover { border-color: rgba(255,255,255,.18); }
+select:focus { outline: none; border-color: rgba(255,255,255,.28);
+               background-color: rgba(255,255,255,.06); }
+select option, select optgroup {
+  background-color: #121215;
+  color: #f5f5f7;
+}
+select option:disabled { color: #6e6e73; }
+
+/* ===== custom colour picker (replaces the OS colour dialog) ===== */
+.cp { position: relative; display: inline-block; vertical-align: middle; }
+.cp-native { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+.cp-swatch {
+  width: 42px; height: 34px; border-radius: 11px; cursor: pointer; padding: 0;
+  border: 1px solid transparent;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 2px 10px rgba(0,0,0,.5);
+  transition: border-color .25s var(--ease), transform .25s var(--ease);
+}
+.cp-swatch:hover { border-color: transparent; box-shadow: 0 0 14px -4px rgba(255,255,255,.3); }
+.cp-pop {
+  position: absolute; z-index: 80; top: calc(100% + 9px); left: 0;
+  width: 216px; padding: 8px; border-radius: 18px;
+  background-color: rgba(12,12,14,.92);
+  backdrop-filter: blur(24px) saturate(165%); -webkit-backdrop-filter: blur(24px) saturate(165%);
+  border: 1px solid var(--mat-edge);
+  box-shadow: inset 0 1px 0 var(--mat-lip), 0 18px 50px rgba(0,0,0,.7);
+  display: none;
+}
+.cp.on .cp-pop { display: block; }
+.cp-sv, .cp-hue { display: block; width: 200px; border-radius: 10px; cursor: crosshair;
+                  touch-action: none; }
+.cp-hue { margin-top: 8px; height: 12px; cursor: ew-resize; }
+.cp-foot { margin-top: 8px; }
+.cp-hex {
+  width: 100%; padding: 8px 10px; border-radius: 10px; text-align: center;
+  background-color: rgba(255,255,255,.05); border: 1px solid var(--mat-edge);
+  color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px; text-transform: uppercase;
+}
+.cp-hex:focus { outline: none; border-color: rgba(255,255,255,.28); }
+
+/* ---------- public play counts ----------
+   Added by assets/js/plays.js, and only for pages past the floor, so these
+   rules apply to some cards and not others by design. */
+.card-plays { font-variant-numeric: tabular-nums; }
+/* the play count: a small capsule in the title row after the (i), not words
+   tacked on to the heading */
+.g-plays { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px 0 10px;
+           border-radius: var(--r-pill); font-size: 12.5px; font-weight: 500; letter-spacing: 0;
+           color: var(--text); background-color: var(--mat); border: 1px solid var(--mat-edge-hi);
+           font-variant-numeric: tabular-nums; animation: infoIn .4s cubic-bezier(.2, .8, .2, 1); }
+.g-plays svg { width: 10px; height: 10px; }
+.h-row > .g-plays { position: relative; top: -3px; }
+
+/* one card across, for the tool that earns it */
+.cards-one { grid-template-columns: 1fr !important; }
+
+/* ---------- on-screen controls ----------
+   Only mounted by assets/js/touchpad.js where there is no mouse, so these
+   rules never apply on a desktop. Targets are 60px because a thumb is not a
+   cursor, and the whole thing sits above the safe area on a phone with a
+   rounded chin.
+
+   Sticky, not fixed. Fixed meant the pad hung over whatever happened to be
+   scrolled under it, which on all six of these pages is the game's own
+   difficulty row, its Pause button and its help line: on Arena Assault the
+   arrows sat on top of Easy / Normal / Hard, on Doom on the credits, and the
+   page read as broken. Reserving the height at the end of the document, which
+   is what body.has-tpad used to do, only cleared the pad at the very bottom of
+   the scroll; at the offset a player actually sits at, with the board in view,
+   the buttons were still underneath it.
+
+   touchpad.js wraps the stage and the pad together in .tpad-play, so the
+   sticky range is exactly the height of the stage. The pad pins to the bottom
+   of the screen for as long as the game is on screen, then rides up and off
+   with the game once you scroll down to the controls, and nothing below it can
+   be underneath it at any scroll offset because the wrapper ends where the pad
+   does.
+
+   Plain static flow was the other way to guarantee that, and it loses on where
+   the pad starts: measured at 390x844, the stage on tetris, donkey-kong,
+   roguelike and doom is tall enough that a pad sitting under it begins below
+   the fold, so the only control a phone has is off screen until the player
+   thinks to scroll for it. */
+#tpad { position: sticky; bottom: 0; z-index: 40;
+        display: flex; align-items: flex-end; justify-content: space-between;
+        padding: 0 14px calc(14px + env(safe-area-inset-bottom)) 14px;
+        pointer-events: none; }
+/* Corner to corner, the same trick .g-stage plays one rule up. Without it the
+   pad is inset by .shell's 10px gutter as well as its own 14px, and the thumbs
+   lose the reach into the bottom corners they had while it was fixed to the
+   viewport. */
+@media (max-width: 640px) { #tpad { margin-inline: calc(50% - 50vw); } }
+/* Fullscreen is the one place the pad has to be a child of the stage rather
+   than its neighbour: a native fullscreen element is the only thing the
+   browser paints, so a pad left outside it simply disappears, which is what
+   used to happen to it on Android. touchpad.js moves it in and out. Once in,
+   it fills the stage and holds the D-pad at the left edge and the buttons at
+   the right, each vertically centred, which in landscape is where a thumb
+   rests; the picture is sized to the gap between them (the canvas rule in the
+   stage block reads --tpad-l and --tpad-r), so nothing is ever under a key.
+   It used to sit on the floor of the stage instead, over the bottom of the
+   picture, and the owner's word for that was obstruction. Absolute rather
+   than fixed because that reads the same on both paths, the native one that
+   fills the screen and the .g-full-css stand-in iOS needs, and inside the
+   turned frame on a phone, where fixed would be against the viewport the
+   frame is turned away from. #tpad stays transparent to touches so the gap
+   is the game's. */
+.g-full #tpad { position: absolute; inset: 0; margin: 0; padding: 0 10px;
+                display: flex; align-items: center; justify-content: space-between; }
+.g-full.has-tpad { --tpad-l: 170px; --tpad-r: 10px; }
+.g-full.has-tpad.has-tpad-btns { --tpad-r: 96px; }
+/* The band widths above are these sizes plus the 10px padding each side.
+   150 rather than 192 for the D-pad in every fullscreen, not only the short
+   ones: the gap is what the picture gets. Labels are four letters at most;
+   a longer one is clipped rather than allowed to widen its band. */
+.g-full #tpad .tpad-dpad { width: 150px; height: 150px; }
+.g-full #tpad .tpad-btn { min-width: 0; width: 76px; min-height: 48px; padding: 0 4px;
+                          overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The overlay's panel keeps out of the bands too: sampled across the Play
+   button with the old floor pad, three of five points came back as the
+   D-pad. Fullscreen only, since everywhere else the pad is below the stage
+   and the two never meet. */
+.g-full.has-tpad .g-overlay { padding: 0 max(var(--tpad-l), var(--tpad-r)) 22px; }
+/* Nothing to sit under: a page that mounts a pad without a stage keeps the old
+   fixed bar, since a sticky element with the whole document for a range is
+   just a fixed one wearing a different name. */
+#tpad.tpad-loose { position: fixed; left: 0; right: 0; margin-inline: 0; }
+#tpad .tpad-key { pointer-events: auto; -webkit-tap-highlight-color: transparent;
+        touch-action: none; user-select: none; font: inherit; font-size: 15px;
+        color: var(--text-1); background: rgba(12,12,14,.72);
+        border: 1px solid rgba(255,255,255,.20); border-radius: 14px;
+        backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+#tpad .tpad-key.on { background: rgba(245,245,247,.85); color: #000; }
+#tpad .tpad-key .ic { width: 26px; height: 26px; vertical-align: 0; }
+
+/* The two clusters take pointer events across their whole footprint, not just
+   on the keys. #tpad itself stays transparent to them so the wide gap between
+   the pad and the buttons still scrolls the page, but the pad's own square
+   must not: five of its nine cells are empty, the bar is fixed over whatever
+   happens to be scrolled under it, and a thumb that missed an arrow by a few
+   pixels was landing on the page text underneath. On the Doom page that text
+   is the credit line, so a missed step sent the player to the GNU General
+   Public Licence and they could not work out why. */
+#tpad .tpad-dpad, #tpad .tpad-buttons { pointer-events: auto; touch-action: none; }
+#tpad .tpad-dpad { display: grid; gap: 6px; width: 192px; height: 192px;
+        grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); }
+#tpad .tpad-up { grid-area: 1 / 2; }
+#tpad .tpad-left { grid-area: 2 / 1; }
+#tpad .tpad-right { grid-area: 2 / 3; }
+#tpad .tpad-down { grid-area: 3 / 2; }
+
+#tpad .tpad-buttons { display: flex; flex-direction: column-reverse; gap: 8px; }
+#tpad .tpad-btn { min-width: 76px; min-height: 60px; padding: 0 14px;
+        font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+
+@media (max-height: 460px) {
+  #tpad .tpad-dpad { width: 150px; height: 150px; }
+  #tpad .tpad-btn { min-height: 48px; }
+}
+/* body.has-tpad reserved 232px, and 182px on a short screen, at the foot of
+   the document. It was the wrong end of the page: it only ever cleared the
+   pad once you had scrolled all the way down, and it left that much dead
+   black under the footer for the rest of the time. The wrapper reserves the
+   height in the right place now, so there is nothing to add here. */
+
+/* ===== site-drawn controls =====
+   Everything below replaces something the browser draws with its own
+   widgets: the dropdown list (assets/js/controls.js), checkboxes and
+   radios, the spinner on number fields, the search field's cancel cross,
+   the textarea grip, the details marker and placeholder text. One block,
+   appended last, so it is the final word over the older select rule above
+   without that rule being rewritten. */
+
+/* ---- the dropdown list ----
+   Same glass as the colour picker's popup: a near-solid dark face because a
+   list sits over page text and a translucent one is a legibility problem,
+   the hairline, the lit top edge, and the 14px radius the closed field has.
+   Fixed against the viewport and placed by the script (see controls.js for
+   why it cannot live inside the field's own panel). */
+.ctl-list {
+  position: fixed; z-index: 90;
+  width: max-content; box-sizing: border-box;
+  padding: 6px; border-radius: 14px;
+  background-color: rgba(12,12,14,.94);
+  border: 1px solid var(--mat-edge);
+  box-shadow: inset 0 1px 0 var(--mat-lip), 0 18px 50px rgba(0,0,0,.7);
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  color: var(--text); font-size: 14.5px; line-height: 1.3;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The blur is added, the fill is not thinned for it: at .9 the body text
+   under the panel still read through on the phone, and a list is read, not
+   looked through. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ctl-list { backdrop-filter: var(--mat-blur); -webkit-backdrop-filter: var(--mat-blur); }
+}
+.ctl-list[hidden] { display: none; }
+.ctl-opt {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 9px 11px 9px 12px; border-radius: 9px; cursor: pointer;
+  color: var(--text-2); white-space: nowrap;
+  user-select: none; -webkit-user-select: none;
+}
+.ctl-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* one highlight class, driven by the script for mouse and keys alike, so
+   the row under a resting pointer and the row the arrows are on are never
+   lit at the same time */
+.ctl-opt.on { background-color: rgba(255,255,255,.09); color: var(--text); }
+.ctl-opt[aria-selected="true"] { color: var(--text); }
+/* the tick is the range thumb's white, the one solid colour the controls
+   share, and it is drawn inline for the same reason the chevron is */
+.ctl-opt[aria-selected="true"]::after {
+  content: ""; flex: none; width: 12px; height: 10px;
+  background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1.5 5.5 4.5 8.5 10.5 1.5' fill='none' stroke='%23f5f5f7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.ctl-opt[aria-disabled="true"] { color: var(--text-3); cursor: default; }
+.ctl-grp + .ctl-grp, .ctl-opt + .ctl-grp { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--mat-edge); }
+.ctl-grp-lab { padding: 8px 12px 4px; font-size: 11px; letter-spacing: .14em;
+               text-transform: uppercase; color: var(--text-3); }
+@media (hover: none) {
+  .ctl-opt { min-height: 42px; padding-block: 11px; }
+  /* Transparent to touch, on purpose: the tap goes through to the parent and
+     the script hit-tests it back to the select. A select that can be tapped
+     is a select the OS will open its picker for, and there is no event on a
+     phone that can be cancelled to stop that in every browser. Under
+     (hover: none) only, since a mouse needs the hover and the cursor, and a
+     prevented mousedown is enough to keep a desktop menu shut. */
+  select.ctl-sel { pointer-events: none; }
+}
+/* the chevron turns while the list is open, the border and fill match focus */
+select.ctl-sel[aria-expanded="true"] {
+  border-color: transparent; background-color: rgba(255,255,255,.06);
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 6.5 6 1.5 11 6.5' fill='none' stroke='%23f5f5f7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* the disabled look was the UA's: greyed text on the same fill as an
+   enabled one, which on black is nearly no signal */
+select.ctl-sel:disabled { opacity: .42; cursor: default; }
+
+/* ---- checkboxes and radios ----
+   A drawn box, ticked in the same white as the range thumb, rather than the
+   OS widget, which is the one bright square on every tool page that uses
+   one. accent-color was tried first (three pages still set it) and it only
+   recolours the fill; the shape, the corner radius and the focus ring stay
+   the browser's. There are no radios on the site today; the rule is here so
+   the first one is not a surprise. */
+input[type="checkbox"], input[type="radio"] {
+  -webkit-appearance: none; appearance: none;
+  display: inline-block; flex: none; vertical-align: -3px;
+  width: 18px; height: 18px; margin: 0; padding: 0;
+  border-radius: 6px; cursor: pointer;
+  background-color: rgba(255,255,255,.04);
+  border: 1px solid var(--mat-edge-hi);
+  background-repeat: no-repeat; background-position: center; background-size: 62% 62%;
+  transition: background-color .18s var(--ease), border-color .18s var(--ease);
+}
+input[type="radio"] { border-radius: 50%; }
+input[type="checkbox"]:hover, input[type="radio"]:hover {
+  border-color: rgba(255,255,255,.34); background-color: rgba(255,255,255,.07);
+}
+input[type="checkbox"]:checked, input[type="radio"]:checked,
+input[type="checkbox"]:indeterminate { background-color: #f5f5f7; border-color: #f5f5f7; }
+input[type="checkbox"]:checked {
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1.5 5.5 4.5 8.5 10.5 1.5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:indeterminate {
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M2 5h8' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+input[type="radio"]:checked { background-image: radial-gradient(circle, #000 0 31%, transparent 37%); }
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: .42; cursor: default; }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible,
+summary:focus-visible, .cp-swatch:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: 2px; }
+/* The 24px thumb size from the touch block above, stated again because this
+   block comes later in the file and the 18px rule would otherwise win on
+   order. `html` in front of it because three pages size their own at 16 and
+   17px with a class rule that ties on specificity and beats the plain
+   attribute selector on order; one extra ancestor outranks them without
+   touching the pages. */
+@media (hover: none) {
+  html input[type="checkbox"], html input[type="radio"] { width: 24px; height: 24px; border-radius: 7px; }
+  html input[type="radio"] { border-radius: 50%; }
+}
+
+/* ---- number fields ----
+   No spinner. Drawn steppers were considered and rejected: 43 of these sit
+   in tight rows at 70 to 100px wide, and a pair of thumb-sized buttons would
+   double each one for a control the arrow keys already are, and that a
+   phone's numeric keyboard already replaces. Plain, they are the same shape
+   as the text field beside them, which is the point. */
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ---- the rest of what a browser draws ----
+   Search fields: WebKit rounds them and adds a grey cancel cross and a
+   magnifier of its own. Textareas: the grip in the corner is the OS's.
+   Details: every page that has one hides the marker itself already; this
+   makes that the default so the next one does not ship a triangle.
+   Placeholders: Chrome's is a mid grey picked for white, Firefox's is the
+   text colour at half opacity; both become the site's third text tone.
+   File inputs: every one on the site is hidden behind its own button, so
+   this only covers one that is not. */
+input[type="search"] { -webkit-appearance: none; appearance: none; }
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration,
+input[type="search"]::-webkit-search-results-button { -webkit-appearance: none; display: none; }
+textarea::-webkit-resizer {
+  background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M11 5 5 11M11 9l-2 2' stroke='%237c7c82' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E") right bottom / 12px 12px no-repeat;
+}
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::marker { content: ""; }
+::placeholder { color: var(--text-3); opacity: 1; }
+input[type="file"] { color: var(--text-2); font: inherit; font-size: 13px; }
+input[type="file"]::file-selector-button {
+  margin-right: 10px; padding: 7px 14px; border-radius: var(--r-pill); cursor: pointer;
+  background-color: rgba(255,255,255,.06); border: 1px solid var(--mat-edge);
+  color: var(--text-2); font: inherit; font-size: 12.5px;
+}
+input[type="file"]::file-selector-button:hover { background-color: rgba(255,255,255,.11); color: var(--text); }
+
+
+/* ===== the jukebox pill and the card faces =====
+   Both of these were their own stylesheets, one loaded by nineteen pages and
+   one by two. On a browser where the second file did not arrive, the player
+   came out as white boxes with icons at the SVG default of 300 by 150, which
+   is what a viewer on Opera GX saw. One stylesheet for the site removes the
+   failure rather than guessing at its cause, and it costs four kilobytes.
+   ===================================================================== */
+/* The jukebox pill. Loaded by every page that carries the player, next to
+   assets/js/jukebox.js. The material is site.css's glass; everything here is
+   the shape of one row and the sizes of the controls in it. No colour: the
+   site's greys, and the blue only on focus. */
+
+/* The pill is a bar of its own, not part of the frame under it: flush
+   against the stage it read as one taped to the other. */
+/* The radio: bottom left of the page, over it, in its own corner. It moves
+   up out of the footer's way at the end of the page. Closed, a capsule;
+   open, a panel above it. Everything that moves is transform or opacity. */
+.jukebox { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom));
+           z-index: 60; margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+           transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
+/* lifted clear of the footer only where the footer reaches the corner */
+@media (max-width: 700px) { html.at-end .jukebox { transform: translateY(-64px); } }
+.jb-fab { display: inline-flex; align-items: center; gap: 9px; height: 42px; max-width: 240px; padding: 0 16px 0 13px;
+          border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 530; color: var(--text);
+          background-color: #0e0e10; border: 1px solid #262628; box-shadow: 0 10px 30px rgba(0,0,0,.55);
+          transition: background-color .2s var(--ease), box-shadow .3s var(--ease); }
+.jb-fab:hover, .jb-fab[aria-expanded="true"] { background-color: #1d1d20; box-shadow: 0 0 24px -6px rgba(255,255,255,.2), 0 10px 30px rgba(0,0,0,.55); }
+.jb-fab-t { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.jb-fab-t:empty { display: none; }
+.jb-note svg { display: block; width: 17px; height: 17px; }
+.jb-eq { display: none; align-items: flex-end; gap: 2px; width: 15px; height: 14px; }
+.jb-eq i { flex: 1; height: 100%; border-radius: 1px; background-color: currentColor; transform-origin: bottom;
+           animation: jbEq 1s ease-in-out infinite; }
+.jb-eq i:nth-child(2) { animation-duration: .8s; animation-delay: -.3s; }
+.jb-eq i:nth-child(3) { animation-duration: 1.2s; animation-delay: -.6s; }
+.jb-eq i:nth-child(4) { animation-duration: .9s; animation-delay: -.15s; }
+@keyframes jbEq { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(1); } }
+.jb-on .jb-eq { display: inline-flex; }
+.jb-on .jb-note { display: none; }
+.jb-panel { width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; padding: 16px;
+            border-radius: 26px; background-color: #0a0a0b; border: 1px solid var(--mat-edge-hi); box-shadow: var(--mat-shadow);
+            transform-origin: 20px 100%; animation: jbIn .26s cubic-bezier(.2, .8, .2, 1); }
+.jb-panel.out { animation: jbOut .18s ease-in forwards; pointer-events: none; }
+.jb-panel[hidden] { display: none; }
+@keyframes jbIn { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+@keyframes jbOut { to { opacity: 0; transform: translateY(8px) scale(.97); } }
+@supports (corner-shape: squircle) { .jb-panel { corner-shape: squircle; border-radius: 40px; } }
+.jb-top { display: flex; align-items: flex-start; gap: 10px; }
+.jb-now { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.jb-title { font-size: 16px; font-weight: 600; letter-spacing: -.02em; color: var(--text);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jb-line { font-size: 12.5px; color: var(--text-2); min-width: 0; }
+.jb-credit { color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.jb-credit:hover { text-decoration: underline; text-underline-offset: 2px; }
+.jb-btn { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%;
+          cursor: pointer; color: var(--text); background-color: rgba(255,255,255,.075); border: 1px solid transparent;
+          transition: background-color .2s var(--ease), box-shadow .3s var(--ease); }
+.jb-btn:hover { background-color: var(--mat-hover); box-shadow: 0 0 18px -6px rgba(255,255,255,.25); }
+.jb-btn:disabled { opacity: .42; cursor: default; }
+.jb-btn svg { display: block; }
+.jb-play { width: 44px; height: 44px; background-color: #f5f5f7; color: #000; border-color: transparent; }
+.jb-play:hover { background-color: #fff; }
+.jb-play svg { transform: translateX(1px); }
+.jb-on .jb-play svg { transform: none; }
+.jb-shut { width: 30px; height: 30px; background: none; border-color: transparent; }
+.jb-seek { width: 100%; height: 18px; margin: 0; }
+.jb-row { display: flex; align-items: center; gap: 8px; }
+.jb-time { margin-left: 4px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jb-vol { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--text-2); }
+.jb-vol svg { display: block; flex: none; }
+.jb-range { width: 70px; height: 20px; margin: 0; }
+.jb-stations { display: flex; flex-wrap: wrap; gap: 6px; }
+.jb-st { height: 30px; padding: 0 12px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 12.5px;
+         font-weight: 500; color: var(--text-2); background-color: var(--mat); border: 1px solid var(--mat-edge);
+         transition: background-color .2s var(--ease), color .2s var(--ease); }
+.jb-st:hover { color: var(--text); background-color: var(--mat-hover); }
+.jb-st.on { color: #000; background-color: #f5f5f7; border-color: transparent; }
+.jb-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; overscroll-behavior: contain;
+           display: flex; flex-direction: column; gap: 2px; }
+.jb-tr { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 8px 10px; border-radius: 14px;
+         text-align: left; cursor: pointer; font: inherit; color: var(--text); background: none; border: 0;
+         transition: background-color .15s ease-out; }
+.jb-tr:hover { background-color: var(--mat-hover); }
+.jb-tr.on { background-color: rgba(255,255,255,.09); }
+.jb-tr-t { font-size: 13.5px; font-weight: 530; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jb-tr-a { grid-row: 2; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jb-tr-l { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+@supports (corner-shape: squircle) { .jb-tr { corner-shape: squircle; border-radius: 20px; } }
+html.g-full-lock .jukebox { display: none; }
+
+/* ---- the credits page (/jukebox/) ---- */
+/* site.css pads every section for a document; this one follows a pill */
+section.jb-credits { margin-top: 26px; padding-top: 0; }
+.jb-credits h2 { font-size: 1.1rem; font-weight: 600; letter-spacing: -.02em; margin: 30px 0 10px; }
+.jb-count { margin-left: 7px; font-size: 12px; font-weight: 500; color: var(--text-3); letter-spacing: 0; }
+.jb-credits ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.jb-item {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center;
+  padding: 12px 16px 12px 12px; border-radius: 18px;
+  background-color: var(--mat); border: 1px solid var(--mat-edge);
+  box-shadow: inset 0 1px 0 var(--mat-lip);
+  scroll-margin-top: 90px;
+}
+.jb-item.jb-here { border-color: var(--mat-edge-hi); }
+.jb-item .jb-btn { grid-row: 1 / span 2; }
+.jb-item-title { font-size: 14.5px; font-weight: 530; color: var(--text); min-width: 0; }
+.jb-item-meta { grid-column: 2; font-size: 12.5px; color: var(--text-3); line-height: 1.5; min-width: 0; overflow-wrap: anywhere; }
+.jb-item-meta a { color: var(--text-2); text-decoration: none; }
+.jb-item-meta a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.jb-item-len { grid-column: 3; grid-row: 1 / span 2; font-size: 12.5px; color: var(--text-3);
+               font-variant-numeric: tabular-nums; }
+.jb-item-credit { grid-column: 2 / span 2; font-size: 12px; color: var(--text-3); line-height: 1.5;
+                  overflow-wrap: anywhere; }
+@media (max-width: 620px) {
+  .jb-item { grid-template-columns: 36px minmax(0, 1fr); }
+  .jb-item-len { grid-column: 2; grid-row: auto; }
+  .jb-item-credit { grid-column: 2; }
+}
+
+/* Playing cards, one design for the whole site.
+   Loaded by the card games next to assets/js/cards.js, which builds the
+   markup. A card is a block the width of --cw (set on any ancestor) and
+   seven fifths as tall; the face is the site's white with the site's type
+   for the indices and drawn SVG pips, the back is the site's dark grey with
+   a fine dot field. Nothing here is a font or an image: the suits are paths
+   in a sprite cards.js writes into the page once, so they stay sharp at any
+   pixel ratio. Motion is inline transforms driven from cards.js, never a
+   CSS transition, because the site zeroes transitions under
+   prefers-reduced-motion and a card that teleports cannot be followed. */
+
+.pc {
+  --ink: #141416;
+  position: relative;
+  width: var(--cw, 80px);
+  height: calc(var(--cw, 80px) * 1.4);
+  border-radius: calc(var(--cw, 80px) * .085);
+  box-shadow: 0 1px 2px rgba(0,0,0,.55), 0 3px 9px rgba(0,0,0,.3);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  touch-action: none;
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+.pc[data-colour="red"] { --ink: #a33d3d; }
+
+.pc-face, .pc-back {
+  position: absolute; inset: 0; border-radius: inherit; overflow: hidden;
+}
+.pc-face {
+  background-color: #f5f5f7; color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.06);
+}
+.pc-back {
+  background-color: #202024;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Ccircle cx='4' cy='4' r='.95' fill='rgba(255,255,255,.17)'/%3E%3C/svg%3E");
+  background-size: 8px 8px;
+  background-position: center;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
+}
+.pc-back::after {
+  content: ""; position: absolute; inset: 8%;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: calc(var(--cw, 80px) * .05);
+  background-color: rgba(32,32,36,.35);
+}
+.pc.down .pc-face { visibility: hidden; }
+.pc:not(.down) .pc-back { visibility: hidden; }
+
+/* corner indices: the site's type, sized from the card with a floor so a
+   phone's cards still read */
+.pc-ix {
+  position: absolute; top: 4.5%; left: 5.5%;
+  display: flex; flex-direction: column; align-items: center;
+  line-height: 1; letter-spacing: -.03em;
+  font-size: clamp(9.5px, calc(var(--cw, 80px) * .2), 19px);
+  font-weight: 620; font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.pc-ix .pc-si { width: .74em; height: .74em; margin-top: .12em; fill: currentColor; stroke: none; display: block; }
+.pc-br { top: auto; left: auto; bottom: 4.5%; right: 5.5%; transform: rotate(180deg); }
+
+.pc-pips, .pc-one { position: absolute; inset: 0; width: 100%; height: 100%; fill: currentColor; stroke: none; pointer-events: none; }
+.pc-one { display: none; }
+.pc-court { fill: none; stroke: currentColor; stroke-width: 2; opacity: .55; }
+.pc-court-mid { stroke: currentColor; stroke-width: 1.5; opacity: .35; }
+.pc-court-cut { fill: #f5f5f7; }
+/* below about 56px the full pip layout is a smudge, so a small card shows
+   one large pip and lets the index do the reading */
+.pc-small .pc-pips { display: none; }
+.pc-small .pc-one { display: block; }
+
+/* states */
+.pc.lift, .pc.flying { box-shadow: 0 6px 14px rgba(0,0,0,.5), 0 18px 40px rgba(0,0,0,.42); }
+.pc.flipping { box-shadow: 0 8px 18px rgba(0,0,0,.5), 0 22px 44px rgba(0,0,0,.4); }
+.pc.sel { box-shadow: 0 0 0 2px #0a84ff, 0 1px 2px rgba(0,0,0,.55), 0 3px 9px rgba(0,0,0,.3); }
+.pc.hint { box-shadow: 0 0 0 2px rgba(245,245,247,.9), 0 0 0 5px rgba(245,245,247,.25), 0 3px 9px rgba(0,0,0,.3); }
+.pc.dim { opacity: .55; }
+.pc.grab { cursor: grab; }
+.pc.lift { cursor: grabbing; }
+
+/* an empty pile: a hairline in the site's edge tone, with a faded mark */
+.pc-slot {
+  position: absolute; box-sizing: border-box;
+  width: var(--cw, 80px); height: calc(var(--cw, 80px) * 1.4);
+  border-radius: calc(var(--cw, 80px) * .085);
+  border: 1px solid var(--mat-edge-hi, rgba(255,255,255,.2));
+  background-color: rgba(255,255,255,.02);
+  display: grid; place-items: center;
+  color: var(--text-3, #7c7c82);
+}
+.pc-slot .pc-si, .pc-slot .ic { width: 38%; height: 38%; opacity: .55; fill: currentColor; stroke: none; }
+.pc-slot .ic { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.pc-slot.hint { border-color: rgba(245,245,247,.9); box-shadow: 0 0 0 3px rgba(245,245,247,.22); }
+.pc-slot.over { border-color: rgba(245,245,247,.55); background-color: rgba(255,255,255,.05); }
+.pc-slot > b { font-size: clamp(9px, calc(var(--cw, 80px) * .16), 13px); font-weight: 600; letter-spacing: .04em; color: var(--text-3, #7c7c82); }
+
+/* ===== the menu, in fullscreen on the page's own address =====
+   The second skin over assets/js/os-menu.js. In fullscreen the picture is the
+   whole screen and the rows of controls under it are not there to be used,
+   so what the page offers goes behind one caret in the same row as the sound
+   and fullscreen buttons, or, for three switches or fewer, sits in that row
+   as one segmented control. None of this exists until fullscreen goes up:
+   game.js builds it then and takes it away on the way out, so a page nobody
+   has fullscreened is untouched. The menu itself is the same markup SayerOS
+   draws, styled here because a page on its own address carries no sayer.css. */
+.gm-open.on { color: var(--text); background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+.gm-seg { display: inline-flex; align-items: center; height: 34px; border-radius: 999px; overflow: hidden;
+          border: 1px solid var(--mat-edge); background-color: var(--mat);
+          box-shadow: inset 0 1px 0 var(--mat-lip); }
+.gm-seg .os-cb { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+                 border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px;
+                 font-weight: 500; cursor: pointer; }
+.gm-seg .os-cb + .os-cb { border-left: 1px solid var(--mat-edge); }
+.gm-seg .os-cb:hover, .gm-seg .os-cb.on { background-color: var(--mat-hover); color: var(--text); }
+.gm-seg .os-cb .ic { width: 15px; height: 15px; }
+.os-pop.gm { position: absolute; z-index: 7; min-width: 200px; max-width: 340px;
+             max-height: calc(100% - 12px); overflow-y: auto; padding: 6px; outline: none;
+             border-radius: var(--r-sm); background-color: rgba(12,12,14,.98);
+             border: 1px solid var(--mat-edge-hi); box-shadow: 0 24px 80px rgba(0,0,0,.7);
+             scrollbar-width: none; text-align: left; }
+.os-pop.gm::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.gm .os-pi { display: flex; align-items: center; justify-content: space-between; gap: 14px;
+             width: 100%; padding: 7px 11px 7px 28px; border: 0; border-radius: 9px; position: relative;
+             background: transparent; color: var(--text-2); font: inherit; font-size: 13px;
+             letter-spacing: -.01em; text-align: left; cursor: pointer; white-space: nowrap;
+             text-transform: none; }
+.gm .os-pi:hover, .gm .os-pi.on, .gm .os-pi.open { background-color: var(--mat-hover); color: var(--text); }
+.gm .os-pi > i { font-style: normal; font-size: 12px; color: var(--text-3); overflow: hidden;
+                 text-overflow: ellipsis; max-width: 45%; }
+.gm .os-rad.tick::before { content: ""; position: absolute; left: 11px; top: 50%; margin-top: -3px;
+                           width: 6px; height: 6px; border-radius: 50%; background-color: var(--text); }
+.gm .os-chk.tick::before { content: ""; position: absolute; left: 10px; top: 50%; margin-top: -6px;
+                           width: 4px; height: 8px; border-right: 1.5px solid var(--text);
+                           border-bottom: 1.5px solid var(--text); transform: rotate(45deg); }
+.gm .os-psub::after { content: ""; flex: none; width: 5px; height: 5px; margin-right: 1px;
+                      border-right: 1.5px solid var(--text-3); border-top: 1.5px solid var(--text-3);
+                      transform: rotate(45deg); }
+.gm .os-psep { height: 1px; margin: 5px 8px; border: 0; background-color: var(--mat-edge); }
+.gm .os-ph { padding: 6px 11px 4px; font-size: 10px; font-weight: 600; letter-spacing: .14em;
+             text-transform: uppercase; color: var(--text-3); }
+.gm .os-pr, .gm .os-pf { display: flex; align-items: center; gap: 10px; padding: 6px 11px 6px 28px;
+                         font-size: 13px; color: var(--text-2); }
+.gm .os-pr > span, .gm .os-pf > span { flex: none; min-width: 74px; max-width: 120px; font-size: 12px;
+                                       color: var(--text-3); white-space: nowrap; overflow: hidden;
+                                       text-overflow: ellipsis; }
+.gm .os-pr > input { flex: 1; min-width: 110px; }
+.gm .os-pr > b { flex: none; min-width: 34px; text-align: right; font-size: 12px;
+                 font-variant-numeric: tabular-nums; color: var(--text-2); }
+.gm .os-pf > input { flex: 1; min-width: 90px; height: 26px; padding: 0 8px; font: inherit; font-size: 12.5px;
+                     color: var(--text); background-color: var(--mat); border: 1px solid var(--mat-edge);
+                     border-radius: 8px; }
+.gm .os-pc > input { flex: none; width: 34px; padding: 0 2px; }
+.gm .os-pt { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+             padding: 6px 11px 6px 28px; font-size: 12.5px; color: var(--text-3); }
+.gm .os-pt > b { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+
+/* ===== a page running inside a SayerOS window =====
+   The window is the application's chrome, so the page inside it draws none:
+   no site nav, no footer, no rail, no loading screen, and no header, intro,
+   readout boxes or control row of its own either. os-frame.js hands those
+   four up to the shell, which redraws them in the title bar and the window's
+   own bottom bar. What is left is the application: the stage, filling the
+   window edge to edge with no second frame inside the first, and whatever
+   the page draws under it.
+
+   os-frame.js also marks the page os-game or os-tool, because a stage wants
+   the whole window and a form wants a margin.
+
+   None of this matches on a page reached any other way. */
+html.os-frame #load { display: none; }
+html.os-frame .page { opacity: 1; transition: none; }
+html.os-frame .nav-wrap,
+html.os-frame footer.shell,
+html.os-frame .rail,
+html.os-frame .g-head,
+html.os-frame .page-head,
+html.os-frame .g-bar-slot,
+html.os-frame .g-bar { display: none; }
+/* The boxes the window has taken over. os-frame.js marks a box .os-taken
+   when it holds the page's settings and none of the application: those are
+   the window's menu bar now, so they are not also drawn down the page. What
+   the page draws that is the application is untouched. */
+html.os-frame .os-taken,
+html.os-frame .jukebox,
+html.os-frame [data-jukebox] { display: none; }
+/* Prose, which in a window lives behind the (i). An application does not
+   print its own manual across the middle of itself; os-frame.js hands every
+   word of it up and the shell puts it in one bubble. */
+html.os-frame main.shell > p,
+html.os-frame .g-keys,
+html.os-frame .t-note,
+html.os-frame .g-note { display: none; }
+/* On a page with a stage, every paragraph is prose about the application and
+   goes behind the (i), wherever the page put it: the sorting page keeps its
+   legend and its notes in a panel three levels down, and hiding only the
+   direct children of main.shell left them printed across the window. What is
+   inside the stage or inside the game shell's own overlay is not prose about
+   the application, it is the application, and stays. A page with no stage
+   keeps everything, because on those the words may be the output. */
+html.os-game main.shell p, html.os-game main.shell h1, html.os-game main.shell h2 { display: none; }
+html.os-game main.shell [class*="-stage"] p:not(.os-prose),
+html.os-game main.shell .g-overlay p:not(.os-prose) { display: block; }
+/* A start gate keeps the one thing you press. Its title and its sentences
+   are in the bubble: the window already says what the app is called, and
+   what it says about how to play is help. */
+html.os-game .g-overlay .os-prose,
+html.os-game [class*="-stage"] .os-prose { display: none; }
+/* and whatever else os-frame.js read into the bubble, marked where it stands.
+   On a page with no stage this is the only prose rule: the words a tool
+   writes for itself are the tool, and only what runs on is about it. */
+html.os-frame .os-prose { display: none; }
+/* a panel with nothing left in it is a frame round nothing */
+html.os-frame .os-empty { display: none; }
+
+/* ---------- the island ----------
+   A workbench page's panels, folded into one small pane floating over its
+   bench rather than a column taking half the window. Folded it is its own
+   name and a row of the sections it holds; open it is one of them. It is
+   dragged by its bar and stays where it was put. */
+html.os-frame .os-island {
+  position: fixed; left: 12px; top: 12px; z-index: 7;
+  width: min(320px, calc(100% - 24px)); max-height: calc(100% - 24px);
+  display: flex; flex-direction: column; gap: 0; overflow: hidden;
+  padding: 0; margin: 0;
+  border-radius: var(--r-sm, 14px); background-color: rgba(12,12,14,.97);
+  border: 1px solid var(--mat-edge, rgba(255,255,255,.12));
+  box-shadow: 0 24px 80px rgba(0,0,0,.7);
+}
+html.os-frame .os-island-bar { flex: none; display: flex; align-items: center; gap: 9px;
+  padding: 8px 8px 8px 11px; cursor: grab; touch-action: none;
+  background-color: rgba(255,255,255,.05);
+  border-bottom: 1px solid var(--mat-edge, rgba(255,255,255,.12)); }
+html.os-frame .os-island-bar:active { cursor: grabbing; }
+html.os-frame .os-island-grip { width: 9px; height: 9px; flex: none; border-radius: 2px;
+  background: repeating-linear-gradient(180deg, var(--text-3, #7c7c82) 0 1px, transparent 1px 3px); }
+html.os-frame .os-island-bar b { flex: 1; min-width: 0; font-size: 12px; font-weight: 550;
+  letter-spacing: -.01em; color: var(--text-2, #a1a1a6); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+html.os-frame .os-island-fold { flex: none; width: 22px; height: 22px; padding: 0; border: 0;
+  border-radius: 7px; background: transparent; cursor: pointer; position: relative; }
+html.os-frame .os-island-fold::after { content: ""; position: absolute; inset: 0; margin: auto;
+  width: 7px; height: 7px; border-right: 1.5px solid var(--text-3, #7c7c82);
+  border-bottom: 1.5px solid var(--text-3, #7c7c82); transform: rotate(45deg) translate(-2px, -2px); }
+html.os-frame .os-island.folded .os-island-fold::after { transform: rotate(-135deg) translate(-2px, -2px); }
+html.os-frame .os-island-tabs { flex: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 7px; }
+html.os-frame .os-island-tab { padding: 5px 10px; border-radius: 999px; font: inherit; font-size: 11.5px;
+  color: var(--text-2, #a1a1a6); background-color: rgba(255,255,255,.05);
+  border: 1px solid var(--mat-edge, rgba(255,255,255,.12)); cursor: pointer; }
+html.os-frame .os-island-tab.on { background-color: rgba(255,255,255,.12); color: #f5f5f7; }
+html.os-frame .os-island-sec { display: none; margin: 0; padding: 10px 12px 12px;
+  border: 0; border-top: 1px solid var(--mat-edge, rgba(255,255,255,.12));
+  border-radius: 0; background: transparent; overflow-y: auto; }
+html.os-frame .os-island-sec.open { display: block; }
+html.os-frame .os-island.folded .os-island-sec { display: none; }
+/* A disclosure the bar has taken over comes back as a panel over the stage
+   when the bar asks for it, rather than as a row pushing the stage up. */
+html.os-frame details.os-taken.os-open {
+  display: block; position: fixed; left: 16px; right: 16px; bottom: 16px;
+  max-height: 62%; overflow: auto; z-index: 6; padding: 12px 14px 14px;
+  border-radius: var(--r-sm, 14px); background-color: #141417;
+  border: 1px solid var(--mat-edge, rgba(255,255,255,.12));
+  box-shadow: 0 24px 80px rgba(0,0,0,.75);
+}
+html.os-frame details.os-taken.os-open > summary { display: none; }
+/* No scrollbar chrome anywhere in a window, and nothing to nudge when there
+   is nothing to reach: os-frame.js measures and marks the page. */
+html.os-frame, html.os-frame * { scrollbar-width: none; -ms-overflow-style: none; }
+html.os-frame *::-webkit-scrollbar { width: 0; height: 0; display: none; }
+html.os-frame, html.os-frame body { overflow-x: hidden; }
+html.os-frame.os-fits, html.os-frame.os-fits body { overflow: hidden; }
+/* The window paints the ground, so the page carries none. Both elements: the
+   root is what a browser paints the canvas from, and leaving that black made
+   the window an opaque rectangle with the site's glass drawn round it. */
+html.os-frame, html.os-frame body { background: transparent; }
+html.os-frame main.shell { width: 100%; max-width: none; margin: 0; }
+/* Under prefers-reduced-motion the site gives every property on every
+   element a 0.01ms transition, and a transition of any length means a
+   width written now reads back as the old width until the next frame: the
+   window measured a form at the size it used to be, and a page measured
+   its canvas at the box it used to have. The boxes the window lays out
+   from do not transition at all. Only those: a page waiting on a
+   transitionend still gets one from everything else. */
+html.os-frame main.shell, html.os-frame main.shell > .t-wrap, html.os-frame .os-lane,
+html.os-frame .os-stage, html.os-frame .g-stage, html.os-frame canvas { transition-duration: 0s !important; }
+/* A minimised window keeps its page, stopped: os-frame.js holds every
+   animation frame the page asks for and suspends its audio, and this stops
+   the two things it cannot reach from script, a CSS animation and a
+   transition still running in a window nobody can see. */
+html.os-paused *, html.os-paused *::before, html.os-paused *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+
+/* a game: the stage is the window. No radius inside a radius, no border
+   inside a border, no gutter, no cap on how wide it may be. Anything named
+   -stage, because the fractal viewer's is .fr-stage and the console's is
+   .cs-stage; build.mjs already reads the stage that way for the rail.
+
+   The stage takes the room that is left rather than only the width. The page
+   is laid out as a column the height of the window: the rows a game draws
+   under its stage take what they need, and the stage takes the rest. Giving
+   it the width alone is what put a sixteen by sixteen board 1920 pixels
+   across in a maximised window with its bottom rows below the frame. */
+html.os-game, html.os-game body { height: 100%; }
+html.os-game .page { height: 100%; }
+/* A definite height, not a minimum: the stage's share of the room is worked
+   out from it, and a percentage max-height on the picture inside only
+   resolves against a height that is definite. Content taller than the window
+   overflows this box and the frame scrolls, which is what it did before. */
+html.os-game main.shell { padding: 0; height: 100%; display: flex; flex-direction: column; }
+html.os-game [class*="-stage"],
+html.os-game .os-stage {
+  width: 100%; max-width: none; margin: 0;
+  border: none; border-radius: 0; box-shadow: none;
+  background-color: transparent;
+}
+/* A surface the page named with data-os-stage is the application: it takes
+   the room the same way a stage does, edge to edge under the window's bar,
+   and it drops whatever frame it drew round itself, because the window is
+   the frame now. */
+html.os-game .os-stage:not(.g-stage) { flex: 1 1 0px; min-height: 0; padding: 0; }
+/* and its own title strip goes with its frame: the window has a title bar
+   with the app's name on it, and a second one under it with three dots
+   painted on is a picture of a window inside a window */
+html.os-game .os-stage:not(.g-stage) > .tm-title { display: none; }
+/* the boxes between that surface and the window, made to pass the room on */
+html.os-game main.shell .os-lane { display: flex; flex-direction: column; flex: 1 1 0px;
+                                  min-height: 0; width: 100%; max-width: none;
+                                  margin: 0; padding: 0; gap: 0; }
+html.os-game [class*="-stage"] > canvas { border-radius: 0; }
+/* A viewer that redraws itself at whatever size it is given, the fractals
+   page and the console, has no shape of its own to keep and takes the room
+   it is offered; all it needs is a ceiling, or a stage with an aspect ratio
+   of its own comes out taller than the window at a wide one. */
+html.os-game [class*="-stage"]:not(.g-stage):not(.os-stage) { flex: 0 0 auto; max-height: 100%; }
+/* A board is the other case. It has a shape of its own and the window has
+   another, and the board is fitted inside the window rather than stretched
+   across it: as wide as it goes, as tall as it goes, whole, in the middle,
+   with the black desktop either side. The stage takes the room left under
+   the rows the page draws, on a basis of nought so that room is worked out
+   from the window rather than from the size the canvas happens to be, and
+   the single grid track is bounded so the picture's max-height resolves
+   against the stage rather than against itself. The floor stops a page with
+   a tall row of controls in a short window from squeezing the board out of
+   existence; that page scrolls instead. */
+html.os-game .g-stage {
+  flex: 1 1 0px; min-height: 180px;
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+}
+/* os-frame.js places the picture: the largest it fits, centred, never past
+   the window. What is left here is the ground it is placed on. */
+html.os-game .g-stage { position: relative; }
+html.os-game .g-stage > canvas {
+  width: auto; height: auto; max-width: 100%; max-height: 100%; margin: auto;
+}
+/* A picture the page marked g-bleed has no shape to keep: it is drawn at
+   whatever size it is given and takes the room, which is the difference
+   between a board and a view. Contained, its canvas stayed at whatever size
+   its backing store happened to be and sat in the middle of the window. */
+html.os-game .g-stage.g-bleed > canvas {
+  width: 100%; height: 100%; max-width: none; max-height: none; margin: 0;
+}
+/* The stand-in fullscreen pins the stage over the viewport whatever the
+   page's own stage rule says: a page that makes its stage relative or gives
+   it a height (Dust, Clicker) otherwise left it in the page, or at 0px. */
+/* It stops short of the clock and the home bar: Safari 26 blurs whatever is
+   drawn under the status bar, and black is the only thing that blurs clean. */
+.g-full-css { position: fixed !important; inset: 0 !important; width: 100vw !important;
+              height: 100vh !important; height: 100dvh !important;
+              top: env(safe-area-inset-top) !important; bottom: env(safe-area-inset-bottom) !important;
+              height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+              min-height: 0 !important; max-width: none !important; max-height: none !important; }
+/* and in fullscreen it takes the whole screen, not a box at its old ratio */
+.g-stage.g-bleed.g-full > canvas, .g-stage.g-bleed.g-full-css > canvas {
+  width: 100%; height: 100%; max-width: none; max-height: none; margin: 0;
+}
+/* the rows a game draws under its stage keep the gutter the stage gave up */
+html.os-game main.shell > *:not([class*="-stage"]):not(.os-lane) { flex: none; padding-left: 16px; padding-right: 16px; }
+html.os-game .g-controls, html.os-game .g-keys { margin-left: auto; margin-right: auto; }
+
+/* A tool: a form, not a picture, so it keeps enough room to be read, and a
+   gutter from the window's edge on every side. Only a stage runs edge to
+   edge; a panel hard against the window wall is the one thing that reads as
+   a page squeezed into a box rather than an application. */
+html.os-tool main.shell { padding: 14px 16px 18px; }
+html.os-tool .t-wrap { margin-top: 0; }
+/* A tool's panels stand in columns when the window is wide enough for them,
+   one, two or three, so a long tool is a wide window rather than a scrolling
+   one. os-frame.js sets the count from the width it has, and a page that
+   says data-os-cols keeps its own. Columns, not a grid, so the order of the
+   panels is the order the page wrote them, down one column and then the
+   next, and no panel is ever split. */
+html.os-tool main.shell > .t-wrap { display: block; columns: var(--os-cols, 1); column-gap: 14px; }
+html.os-tool main.shell > .t-wrap > * { break-inside: avoid; margin-bottom: 14px; }
+html.os-tool main.shell > .t-wrap > *:last-child { margin-bottom: 0; }
+/* an output that runs on, a bitstring, a dump, scrolls inside its own box
+   rather than making the window a page */
+html.os-tool .t-out { max-height: 38vh; overflow-y: auto; }
+
+/* ---------- iPhone notch, home indicator, and the home screen app ----------
+   viewport-fit=cover hands the whole screen to the page, so the page keeps
+   clear of the notch, the rounded corners and the home indicator itself. In
+   Safari most insets are 0 and none of this moves anything; added to the
+   home screen the status bar is drawn over the page (black-translucent), and
+   the top inset is what keeps the nav out from under the clock. */
+/* Width. The shell was 1120 for years, which on a 1920 screen left 800px of
+   black either side; the nav was the reason, since it spanned the shell. The
+   bar is a capsule now, so the page takes the screen: 1440 for a page, the
+   width of a product grid on apple.com, and 1680 for the library, which is a
+   grid and nothing else. Prose inside keeps its own measure (max-width on the
+   paragraph), not the page's. */
+:root { --shell-max: 1440px; --gutter: clamp(20px, 3vw, 48px); }
+body.lib { --shell-max: 1680px; }
+.shell { width: min(100% - 2 * var(--gutter) - env(safe-area-inset-left) - env(safe-area-inset-right), var(--shell-max)); }
+@media (max-width: 620px) {
+  .shell { width: calc(100% - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+}
+/* the bar is not a shell any more, so it takes the insets itself */
+.nav-wrap { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+/* padding, not top: the stuck bar sits top + padding down, so the inset goes
+   in once, and in the one that also holds at the top of the page */
+.nav-wrap { padding-top: calc(14px + env(safe-area-inset-top)); }
+@media (max-width: 620px) {
+  .nav-wrap { padding-top: calc(8px + env(safe-area-inset-top)); }
+}
+
+html { scroll-padding-top: calc(84px + env(safe-area-inset-top)); }
+footer.shell { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+/* Black behind the status bar. Without it the page scrolls up under the
+   clock and the two read through each other. Zero tall everywhere else. */
+body::before {
+  content: ""; position: fixed; left: 0; right: 0; top: 0; z-index: 60;
+  height: env(safe-area-inset-top); background: var(--black); pointer-events: none;
+}
+/* the fullscreen stand-in for games keeps the picture off the notch */
+.g-full-css {
+  box-sizing: border-box;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.g-stage.g-full-css canvas {
+  max-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+/* On a phone in Safari too, not only from the home screen, the black runs
+   down to the bar: Safari 26 blurs the page that scrolls under the clock. */
+@media (pointer: coarse) {
+  body::before { height: calc(8px + env(safe-area-inset-top)); }
+}
+/* A card on a phone is a title and one short line, and at 24px of padding
+   and a 12px gap it took 98px a row, five to a screen. Tighter it is seven. */
+@media (max-width: 620px) {
+  .cards { gap: 8px; }
+  .card3d { padding: 14px 16px; border-radius: 18px; }
+}
+/* Opened from the home screen there is no browser around the page, so it
+   behaves like an app: no grey flash on tap, no rubber band past the ends,
+   and the page footer's big top margin, which was there to end a scrolling
+   document, is cut down. */
+@media (display-mode: standalone) {
+  html { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+  footer.shell { padding-top: 32px; }
+  /* the black runs down to the bar, so nothing scrolls through the strip
+     between the clock and the pill */
+  body::before { height: calc(14px + env(safe-area-inset-top)); }
+}
+@media (display-mode: standalone) and (max-width: 620px) {
+  body::before { height: calc(8px + env(safe-area-inset-top)); }
+}
+@media (display-mode: standalone) and (max-width: 560px) {
+  body::before { height: calc(6px + env(safe-area-inset-top)); }
+}
+
+
+/* ---------- continuous corners ----------
+   Apple's rounded rectangles are not circular arcs: the curve starts earlier
+   and eases into the straight edge, so a corner never shows where the arc
+   meets the line. corner-shape draws that where the engine has it (Chromium
+   139 on), and a plain radius is what everything else keeps. Panels only:
+   a capsule is a true half circle on Apple's side too. The radius goes up
+   with it, because a squircle at the same radius reads tighter. */
+@supports (corner-shape: squircle) {
+  .glass:not(.nav):not(.foot), .card3d, .t-panel {
+    corner-shape: squircle;
+  }
+  .card3d, .t-panel, .glass:not(.nav):not(.foot) { border-radius: 30px; }
+  /* the view window of a game or tool is a panel like any other */
+  .g-stage:not(.g-full):not(.g-full-css) { corner-shape: squircle; border-radius: 30px; }
+  /* the glow layer is its own box and takes the card's corner from it */
+  [data-3d]::after { corner-shape: inherit; }
+}
+
+/* ---------- the (i) on a game or tool page ----------
+   build.mjs moves a page's small print (keys, credits, rules, notes) into
+   .info-pop and puts this button beside the title; site.js opens it. The
+   panel is a popover off the title row: it covers the page and moves none of
+   it. */
+.h-row { position: relative; display: flex; align-items: center; gap: 12px; }
+.h-row > h1 { margin: 0; }
+.info-btn { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px;
+            border-radius: 50%; padding: 0; cursor: pointer; align-self: center;
+            color: var(--text-2); background-color: var(--mat); border: 1px solid var(--mat-edge-hi);
+            transition: color .2s var(--ease), border-color .2s var(--ease), background-color .2s var(--ease),
+                        box-shadow .3s var(--ease); }
+.info-btn svg { display: block; width: 16px; height: 16px; }
+.page-fs svg { width: 14px; height: 14px; }
+.h-row > .info-btn + .info-btn { margin-left: -4px; }
+/* centred on the capitals, not on the line box, which carries the descenders */
+.h-row > .info-btn { position: relative; top: -3px; }
+.info-btn:hover, .info-btn[aria-expanded="true"] { color: var(--text); background-color: var(--mat-hover);
+                                                    border-color: rgba(255,255,255,.26);
+                                                    box-shadow: 0 0 0 4px rgba(255,255,255,.05); }
+.info-btn:focus-visible { outline: 2px solid #f5f5f7; outline-offset: 2px; }
+.info-pop { position: absolute; top: calc(100% + 12px); left: 0; z-index: 40;
+            width: max-content; max-width: min(560px, calc(100vw - 32px)); padding: 16px 18px;
+            border-radius: var(--r-md); font-size: 13.5px; font-weight: 400; line-height: 1.6; letter-spacing: 0;
+            color: var(--text-2); background-color: #0a0a0b; border: 1px solid var(--mat-edge-hi);
+            box-shadow: var(--mat-shadow); transform-origin: 16px 0;
+            animation: infoIn .24s cubic-bezier(.2, .8, .2, 1); }
+.info-pop.out { animation: infoOut .16s ease-in forwards; pointer-events: none; }
+@keyframes infoOut { to { opacity: 0; transform: translateY(-6px) scale(.97); } }
+@keyframes infoIn { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+.info-pop[hidden] { display: none; }
+/* whatever each block brought with it for spacing, it sits flush in here */
+.info-pop > * { margin: 0 0 12px !important; padding: 0 !important; max-width: none !important;
+                border: 0 !important; background: none !important; font-size: inherit !important;
+                color: inherit !important; }
+.info-pop > *:last-child { margin-bottom: 0 !important; }
+.info-pop a { color: var(--text); }
+@supports (corner-shape: squircle) { .info-pop { corner-shape: squircle; border-radius: 26px; } }
+@media (hover: none) { .info-btn { width: 32px; height: 32px; } }
+
+/* ---------- Settings, from game.js ----------
+   One button in the controls row; the page's own choice groups in a panel
+   that drops from it. In the fullscreen HUD the panel is simply open. */
+.g-set { position: relative; }
+.g-set-btn .ic { width: 16px; height: 16px; }
+.g-set-pop { position: absolute; bottom: calc(100% + 10px); right: 0; z-index: 30; min-width: 260px;
+             display: flex; flex-direction: column; gap: 12px; padding: 14px;
+             border-radius: 22px; background-color: #0a0a0b; border: 1px solid var(--mat-edge-hi);
+             box-shadow: var(--mat-shadow); transform-origin: 90% 100%;
+             animation: setIn .24s cubic-bezier(.2, .8, .2, 1); }
+.g-set-pop.out { animation: setOut .15s ease-in forwards; pointer-events: none; }
+@keyframes setOut { to { opacity: 0; transform: translateY(6px) scale(.97); } }
+@keyframes setIn { from { opacity: 0; transform: translateY(6px) scale(.97); } }
+.g-set-pop[hidden] { display: none; }
+.g-set-l .g-set-pop { right: auto; left: 0; transform-origin: 10% 100%; }
+.g-set-pop { width: max-content; max-width: calc(100vw - 32px); }
+/* one line a choice: its name on the left, the options on the right. A
+   group's own label, whatever class the page gave it, is read as the name. */
+.g-set-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.g-set-row > [role="group"], .g-set-row > [role="radiogroup"] { display: contents; }
+.g-set-row > * > [role="group"], .g-set-row > * > [role="radiogroup"] { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.g-set-row > :last-child:not(select) { flex-direction: row !important; align-items: center !important; flex: 1; justify-content: flex-end; }
+.g-set-n, .g-set-row > label, .g-set-row label {
+  margin: 0 auto 0 0 !important; padding-right: 14px; font-size: 13px !important; font-weight: 500;
+  letter-spacing: 0 !important; text-transform: none !important; color: var(--text-2) !important; white-space: nowrap; }
+@supports (corner-shape: squircle) { .g-set-pop { corner-shape: squircle; border-radius: 32px; } }
+.g-hud .g-set-btn { display: none; }
+.g-hud .g-set-pop, .g-hud .g-set-pop[hidden] { display: flex; position: static; min-width: 0; padding: 0;
+  background: none; border: 0; box-shadow: none; animation: none; }
+.g-hud .g-set-row { justify-content: flex-start; flex-wrap: wrap; }
+.g-hud .g-controls > * { justify-content: flex-start; }
+
+/* The dropdowns in the panel shape: near-black, squircle, and they open
+   with the same short drop as every other popover here. */
+.ctl-list { background-color: #0a0a0b; border-color: var(--mat-edge-hi); border-radius: 18px;
+            animation: ctlIn .2s cubic-bezier(.2, .8, .2, 1); }
+@keyframes ctlIn { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.ctl-opt { border-radius: 11px; transition: background-color .12s ease-out; }
+@supports (corner-shape: squircle) {
+  .ctl-list { corner-shape: squircle; border-radius: 26px; }
+  .ctl-opt { corner-shape: squircle; border-radius: 16px; }
+  select, select.t-field { corner-shape: squircle; border-radius: 20px; }
+}
+
+/* A way back is a button: a capsule with a chevron, not a bare arrow and a
+   word. Same height and fill as the controls it sits among. */
+.back-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px 0 9px;
+            margin-bottom: 14px; border-radius: var(--r-pill); font-size: 13.5px; font-weight: 500;
+            color: var(--text); text-decoration: none; background-color: var(--mat);
+            border: 1px solid var(--mat-edge-hi);
+            transition: background-color .25s var(--ease), box-shadow .3s var(--ease); }
+.back-btn:hover { background-color: var(--mat-hover); box-shadow: 0 0 20px -6px rgba(255,255,255,.22); }
+.back-btn .ic { width: 16px; height: 16px; }
+.btn.back-btn { height: auto; margin-bottom: 0; padding: 13px 22px 13px 16px; }
+
+@media (max-width: 640px) { .g-stage:not(.g-full):not(.g-full-css) { border-radius: 0; } }
+
+/* No selecting the page by accident: a drag across a board, a double click
+   on a button, a long press on a phone. What is there to be copied stays
+   selectable: anything typed into, code, and a tool's output. */
+body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable], [contenteditable] *, pre, code, samp,
+.t-out, .t-out *, .t-mono, .t-field, .sel-ok, .sel-ok * {
+  user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+
+/* The dock lives in the footer bar: once the bar has opened, previous, More
+   like this and next stand in its middle where the dot was. Closed, they are
+   not there, so the closed capsule still reads as the one line. */
+.foot .endnav { position: absolute; left: 50%; top: 50%; margin: 0; gap: 6px;
+                transform: translate(-50%, -50%) scale(.96); opacity: 0; visibility: hidden;
+                transition: opacity .3s var(--ease), transform .5s cubic-bezier(.2, .8, .2, 1), visibility 0s .5s; }
+.foot.open .endnav, .foot:hover .endnav, .foot .endnav:focus-within {
+  transform: translate(-50%, -50%); opacity: 1; visibility: visible; transition-delay: .12s, .12s, 0s; }
+html.at-end .foot .endnav { transform: translate(-50%, -50%) scale(.96); }
+.foot.open .endnav { transform: translate(-50%, -50%); }
+.foot .endnav > a, .foot .more-btn { height: 30px; padding: 0 12px; font-size: 12.5px; }
+.foot .more-pop { bottom: calc(100% + 14px); }
+@media (max-width: 560px) {
+  /* a phone has room for the dock or the name, not both */
+  .foot.open:has(.endnav) .foot-nf, .foot.open:has(.endnav) .foot-me { opacity: 0; pointer-events: none; }
+  .foot .endnav > a { padding: 0 9px; }
+}
+footer.shell { padding-top: clamp(28px, 4vw, 48px); }
+
+/* ---------- the right-click menu (ctx.js) ---------- */
+.ctx { position: fixed; z-index: 400; min-width: 220px; padding: 6px; border-radius: 16px;
+       background-color: #0a0a0b; border: 1px solid var(--mat-edge-hi); box-shadow: 0 18px 50px rgba(0,0,0,.7);
+       font-size: 13.5px; animation: ctxIn .14s cubic-bezier(.2, .8, .2, 1); }
+.ctx.out { animation: ctxOut .12s ease-in forwards; pointer-events: none; }
+@keyframes ctxIn { from { opacity: 0; transform: scale(.96); } }
+@keyframes ctxOut { to { opacity: 0; transform: scale(.97); } }
+.ctx-i { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 18px;
+         height: 32px; padding: 0 12px; border: 0; border-radius: 10px; background: none; cursor: pointer;
+         font: inherit; color: var(--text); text-align: left; outline: none; }
+.ctx-i.on { background-color: rgba(255,255,255,.09); }
+.ctx-i kbd { font: inherit; font-size: 12px; color: var(--text-2); }
+.ctx-sep { height: 1px; margin: 5px 8px; background-color: var(--mat-edge-hi); }
+@supports (corner-shape: squircle) { .ctx { corner-shape: squircle; border-radius: 24px; } .ctx-i { corner-shape: squircle; border-radius: 14px; } }
+
+/* The search is a small glyph, smaller still with the bar folded, and on a
+   phone a thumb aimed at it lands round it. On a touch screen its target
+   reaches well past what is drawn: an invisible margin on every side that
+   the tap counts, so the target is the size a finger needs and the bar
+   looks the same. */
+@media (hover: none) {
+  .nav-search { position: relative; }
+  .nav-search::after { content: ""; position: absolute; inset: -12px -14px -12px -10px; }
+  .nav.nav-min .nav-search::after { inset: -16px -18px -16px -14px; }
+}
+
+/* ---------- find on the page (find.js) ---------- */
+.find { position: fixed; top: 74px; left: 50%; z-index: 210; display: flex; align-items: center; gap: 6px;
+        width: min(460px, calc(100vw - 24px)); height: 44px; padding: 0 6px 0 16px; border-radius: 999px;
+        background-color: #0a0a0b; border: 1px solid var(--mat-edge-hi); box-shadow: 0 18px 50px rgba(0,0,0,.7);
+        transform: translateX(-50%); animation: findIn .22s cubic-bezier(.2, .8, .2, 1); color: var(--text); }
+.find[hidden] { display: none; }
+.find.out { animation: findOut .16s ease-in forwards; pointer-events: none; }
+@keyframes findIn { from { opacity: 0; transform: translate(-50%, -8px) scale(.98); } }
+@keyframes findOut { to { opacity: 0; transform: translate(-50%, -8px) scale(.98); } }
+.find svg { display: block; flex: none; }
+.find input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--text);
+              font: inherit; font-size: 15px; letter-spacing: -.01em; }
+.find input::placeholder { color: var(--text-2); }
+.find-n { flex: none; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; padding-right: 4px; }
+.find.none .find-n { color: #ff6961; }
+.find button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0;
+               border-radius: 50%; background: none; color: var(--text); cursor: pointer; transition: background-color .15s ease-out; }
+.find button:hover { background-color: var(--mat-hover); }
+::highlight(find) { background-color: rgba(255, 214, 10, 0.32); color: inherit; }
+::highlight(find-now) { background-color: #ffd60a; color: #000; }
+@media (max-width: 620px) { .find { top: calc(64px + env(safe-area-inset-top)); } }
+
+/* Closed, the radio is a 42px circle: the note, or the level bars while it
+   plays. The name comes out on hover. As a capsule with the track's name it
+   sat over the controls at the foot of some games. */
+/* 11.5px: the 1px border counts inside the 42px, so 12.5 sat the note a pixel right */
+.jb-fab { width: auto; min-width: 42px; max-width: 42px; padding: 0 11.5px; justify-content: flex-start; gap: 0; overflow: hidden;
+          transition: max-width .35s cubic-bezier(.2, .8, .2, 1), gap .35s cubic-bezier(.2, .8, .2, 1), background-color .2s var(--ease), box-shadow .3s var(--ease); }
+.jb-fab .jb-fab-t { max-width: 0; opacity: 0; transition: max-width .35s cubic-bezier(.2, .8, .2, 1), opacity .2s ease; }
+@media (hover: hover) {
+  /* it only opens out when there is a name to show; with nothing playing
+     it stays a circle and just lights */
+  .jb-fab:hover:has(.jb-fab-t:not(:empty)) { max-width: 240px; gap: 9px; }
+  .jb-fab:hover .jb-fab-t { max-width: 180px; opacity: 1; }
+}
+
+/* ---------- tooltips (tips.js) ---------- */
+.tip { position: fixed; z-index: 500; max-width: 280px; padding: 6px 11px; border-radius: 11px; pointer-events: none;
+       font-size: 12.5px; font-weight: 500; line-height: 1.4; letter-spacing: -.005em; color: var(--text);
+       background-color: #0a0a0b; border: 1px solid var(--mat-edge-hi); box-shadow: 0 10px 30px rgba(0,0,0,.6);
+       animation: tipIn .16s cubic-bezier(.2, .8, .2, 1); }
+.tip[hidden] { display: none; }
+.tip.out { animation: tipOut .12s ease-in forwards; }
+@keyframes tipIn { from { opacity: 0; transform: translateY(4px) scale(.97); } }
+.tip.below { animation-name: tipInBelow; }
+@keyframes tipInBelow { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
+@keyframes tipOut { to { opacity: 0; transform: scale(.97); } }
+@supports (corner-shape: squircle) { .tip { corner-shape: squircle; border-radius: 16px; } }
+
+/* Phones, whatever opened the page. Safari draws the page under the clock
+   and fades it there, so the black runs down to the pill in a tab as well as
+   from the home screen; with only the clock's strip covered, text scrolled
+   up showed through the gap between them. And no key hint: a phone has no
+   ctrl K, and the pill's own rules were putting it back. */
+@media (max-width: 620px), (hover: none) and (pointer: coarse) {
+  body::before { height: calc(8px + env(safe-area-inset-top)); }
+  .nav-split .nav-search kbd { display: none; }
+}
+
+/* ---------- one line per panel ----------
+   A panel draws the only hairline. Everything inside it (fields, outputs,
+   selects, buttons, copy pills, tags) is a fill, never an outline: a field
+   in a panel with a copy pill in the field was three lines deep. Focus and
+   hover brighten the fill instead of lighting an edge. */
+/* :where keeps these as weak as .btn itself, so a page's own .on state still wins over hover */
+.btn:where(:not(.btn-primary)), .t-field, select, .t-out, .t-copy, .tag { border-color: transparent; }
+.btn:where(:not(.btn-primary)) { background-color: rgba(255,255,255,.075); }
+.btn:where(:not(.btn-primary)):hover { background-color: rgba(255,255,255,.12); border-color: transparent; }
+.t-field, textarea.t-field, select, select.t-field, .t-out { background-color: rgba(255,255,255,.06); }
+.t-field:focus, select:focus { border-color: transparent; background-color: rgba(255,255,255,.09); }
+.t-copy { background-color: rgba(255,255,255,.09); }
+.t-copy:hover { background-color: rgba(255,255,255,.14); }
+.tag { background-color: rgba(255,255,255,.08); }
+/* the more specific spellings of the same controls */
+textarea.t-field, select.t-field, select.ctl-sel, select.ctl-sel[aria-expanded="true"] { border-color: transparent; }
+/* a table inside a panel: rows are told apart by a faint fill, not ruled off */
+body :is(.t-panel, .md-body) table :is(td, th) { border-color: transparent; }
+body :is(.t-panel, .md-body) table:not(.lev) tbody tr:nth-child(even) td { background-color: rgba(255,255,255,.035); }
+/* a card or overlay inside a stage is a fill on the board, not a second frame */
+.g-overlay-in, .g-ib { border-color: transparent; }
+.g-ib { background-color: rgba(255,255,255,.075); }
+
+/* ---------- an app page ----------
+   A page whose tool is a whole app (the editors, the simulators, the typing
+   test) is the app, not a window on it: no frame, held to the screen from
+   under the title to the bottom edge, and the page does not scroll. The
+   site's bar stays on top, which is the fullscreen that keeps the bar; F
+   still gives the real one. */
+html:has(.app-stage:not(.g-full):not(.g-full-css)) { overflow: hidden; scrollbar-gutter: auto; }
+.g-stage.app-stage:not(.g-full):not(.g-full-css) {
+  position: fixed !important; inset: calc(64px + env(safe-area-inset-top)) 0 0 0 !important; z-index: 40;
+  width: auto !important; height: auto !important; min-height: 0 !important; max-width: none !important; margin: 0 !important;
+  border: 0 !important; border-radius: 0 !important; corner-shape: round !important;
+  background: #000 !important; box-shadow: none !important;
+}
+/* the site folds out of its way: the bar is its small pill (site.js keeps it
+   folded), the title comes up into the same band at the left and the
+   fullscreen button at the right */
+html:has(.app-stage) main .g-head { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
+  height: 36px; margin: 0; padding: 0; z-index: 51; display: flex; align-items: center; }
+html:has(.app-stage) main .g-head h1 { font-size: 20px; letter-spacing: -.02em; margin: 0; }
+html:has(.app-stage) main .g-head .g-stats { display: none; }
+html:has(.app-stage) .g-bar-slot { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
+  width: auto !important; max-width: none; margin: 0; z-index: 51; }
+html:has(.app-stage) .g-bar-slot .g-bar { margin: 0; min-height: 36px; }
+.g-stage.app-stage iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 0; background: #000; }
+@media (max-width: 620px) {
+  .g-stage.app-stage:not(.g-full):not(.g-full-css) { inset: calc(58px + env(safe-area-inset-top)) 0 0 0 !important; }
+  html:has(.app-stage) main .g-head, html:has(.app-stage) .g-bar-slot { top: calc(10px + env(safe-area-inset-top)); }
+  /* the name is on the tab; the pill needs the middle of the band */
+  html:has(.app-stage) main .g-head h1 { display: none; }
+}
+
+/* ---------- a tool in fullscreen ----------
+   F (or the button by the title) on a tool page puts the tool alone on the
+   screen: black, edge to edge, its panels as tall as the screen allows. */
+.t-wrap:fullscreen { background: #000; margin: 0; max-width: none; width: 100%; height: 100%; overflow: auto;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  align-content: start; }
+.t-wrap:-webkit-full-screen { background: #000; margin: 0; max-width: none; width: 100%; height: 100%; overflow: auto; padding: 20px; align-content: start; }
+.t-wrap::backdrop { background: #000; }
+
+/* fullscreen: the page's reserved scrollbar gutter narrowed the fullscreen
+   frame and left a dark strip down the right edge, over the buttons */
+html:has(:fullscreen) { scrollbar-gutter: auto; overflow: hidden; }
+/* the fullscreen buttons show while the mouse is moving (site.js), not only on
+   :hover, which the browser does not update until the pointer moves after
+   fullscreen opens */
+html.g-awake .g-full .g-bar-r { opacity: 1; }
+/* a tool filling the window, the browser's bar kept: the site's nav and
+   footer step aside and the page runs the full width; the title row and
+   its buttons stay where they always are */
+html.t-max-on .nav, html.t-max-on footer.shell { display: none; }
+/* fill the window: exactly what fullscreen does, the tool alone, black, edge
+   to edge, only with the browser's own bar kept. Escape goes back. */
+html.t-max-on { overflow: hidden; }
+html.t-max-on .jb-fab { display: none; }
+.t-wrap.t-max { position: fixed; inset: 0; z-index: 2000; background: #000; margin: 0; max-width: none; width: auto; height: auto;
+  overflow: auto; align-content: start;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+.t-max-tip { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 2001; pointer-events: none;
+  padding: 7px 14px; border-radius: 999px; background: rgba(44,44,46,.92); color: var(--text); font-size: 13px;
+  animation: t-max-tip 2.6s var(--ease) forwards; }
+@keyframes t-max-tip { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+/* a box's last line ends on its padding: a paragraph's own bottom margin left
+   a deep empty band at the foot of the tool boxes */
+.t-panel > :last-child { margin-bottom: 0; }
+.t-panel > :empty:first-child + * { margin-top: 0; }
+/* a box label sits as close to the top as the box's side padding: its own
+   tall line box pushed it eight pixels lower and gave every box a forehead */
+.t-label { line-height: 1.1; }
+.t-panel > .t-label:first-child, .t-panel > :first-child > .t-label:first-child { margin-top: -2px; }
+.t-label:not([style*="margin"]) { margin-bottom: 12px; }
+
+/* the open footer fits its contents (site.js works out --of): the caps come in
+   and the name and note with them, the links stay in the middle. No arrows on
+   the links either side of More like this: their names say where they go. */
+.foot-split.open .foot-bg i:nth-child(1), .foot-split:hover .foot-bg i:nth-child(1), .foot-split:focus-within .foot-bg i:nth-child(1) { transform: translateX(var(--of, 0px)); }
+.foot-split.open .foot-bg i:nth-child(3), .foot-split:hover .foot-bg i:nth-child(3), .foot-split:focus-within .foot-bg i:nth-child(3) { transform: translateX(calc(-1 * var(--of, 0px))); }
+.foot-split.open .foot-bg i:nth-child(2), .foot-split:hover .foot-bg i:nth-child(2), .foot-split:focus-within .foot-bg i:nth-child(2) { transform: scaleX(var(--osx, 1)); }
+.foot-split.open .foot-me, .foot-split:hover .foot-me, .foot-split:focus-within .foot-me { transform: translateX(var(--oml, 0px)); }
+.foot-split.open .foot-nf, .foot-split:hover .foot-nf, .foot-split:focus-within .foot-nf { transform: translateX(var(--onf, 0px)); }
+/* one size and weight across the bar, so the three sit on one line */
+.foot .more-btn { font-size: 13px; font-weight: 500; }
+/* only More like this: the previous and next links either side are gone */
+.foot .endnav > a { display: none; }
+
+/* a Copy button beside a box's label sits in the box's corner, so that label
+   row is no taller than any other */
+.t-panel:has(> .t-row:first-child > .t-label + .t-copy) { position: relative; }
+.t-panel > .t-row:first-child:has(> .t-label + .t-copy) { margin-bottom: 12px !important; }
+.t-panel > .t-row:first-child > .t-label + .t-copy { position: absolute; top: 12px; right: 14px; }
+
+/* whole pixels: the bar came out 41.5px tall, which on a 1x screen put one
+   pixel more above the pill than below it */
+.foot { height: 42px; padding-top: 0; padding-bottom: 0; line-height: 20px; }
+.foot .more-btn { height: 30px; line-height: 30px; padding-top: 0; padding-bottom: 0; display: inline-flex; align-items: center; }
+
+/* the top bar on whole pixels too: every item is the links' 34px tall and
+   centres its text in that, so nothing sits half a pixel off */
+.nav .brand { display: inline-flex; align-items: center; height: 34px; line-height: 34px; }
+.nav .nav-search { height: 34px; display: inline-flex; align-items: center; }
+.nav .nav-search kbd { display: inline-flex; align-items: center; height: 18px; line-height: 18px; }
+
+/* Our own link hover, in place of the browser's address bubble (site.js,
+   wireLinkPeek): the page's name and where it is, bottom left. */
+.lpeek { position: fixed; left: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 2147483000;
+         display: flex; align-items: baseline; gap: 10px; max-width: min(72vw, 560px); padding: 8px 15px;
+         border-radius: var(--r-pill); background-color: #0a0a0b; border: 1px solid var(--mat-edge); color: var(--text);
+         font-size: 13px; line-height: 1.3; pointer-events: none; opacity: 0; transform: translateY(4px);
+         transition: opacity .16s var(--ease), transform .16s var(--ease); }
+.lpeek.on { opacity: 1; transform: none; }
+.lpeek b { font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lpeek span { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: nowrap;
+              overflow: hidden; text-overflow: ellipsis; }
+.lpeek.ext span::after { content: " \2197"; }
+a[data-lpeek] { cursor: pointer; }

@@ -1,0 +1,398 @@
+<!--
+title: Loan Calculator · sayer
+desc: Monthly payment, total interest and the month-by-month schedule for any loan.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Loan Calculator</h1>
+      </div>
+    </header>
+
+    <style>
+      .ln-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+      .ln-cell { padding: 14px 16px; border-radius: 13px;
+                 background: rgba(255,255,255,.06); border: 1px solid transparent; }
+      .ln-cell b { display: block; font-size: 21px; font-weight: 600; letter-spacing: -.02em;
+                   font-variant-numeric: tabular-nums; }
+      .ln-cell span { font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+                      color: var(--text-3); }
+      .ln-cell.hi { border-color: transparent; }
+      .ln-saved { margin-top: 4px; }
+      canvas.ln-canvas { width: 100%; display: block; border-radius: 14px; }
+      .ln-wrap { overflow: auto; max-height: 460px; margin-top: 4px; border-radius: 10px; }
+      table.ln { width: 100%; border-collapse: collapse; font-size: 13px;
+                 font-variant-numeric: tabular-nums; }
+      table.ln th { position: sticky; top: 0; text-align: right; font-weight: 500; color: var(--text-3);
+                    font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+                    padding: 8px 0 9px 18px; white-space: nowrap;
+                    background-color: rgba(12,12,14,.96); }
+      table.ln th:first-child, table.ln td:first-child { text-align: left; padding-left: 4px; }
+      table.ln td { text-align: right; padding: 7px 0 7px 18px;
+                    border-top: 1px solid rgba(255,255,255,.07); white-space: nowrap;
+                    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      table.ln tr:last-child td { color: var(--text); }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="t-grid2">
+          <div>
+            <label class="t-label" for="currency">Currency</label>
+            <select class="t-field" id="currency">
+              <option value="$">$ dollar</option>
+              <option value="£" selected>£ pound</option>
+              <option value="€">€ euro</option>
+            </select>
+          </div>
+          <div>
+            <label class="t-label" for="principal">Loan amount</label>
+            <input class="t-field t-mono" id="principal" type="number" value="200000" min="0" step="1000" inputmode="decimal">
+          </div>
+        </div>
+        <div class="t-grid2" style="margin-top:14px">
+          <div>
+            <label class="t-label" for="rate">Annual interest rate %</label>
+            <input class="t-field t-mono" id="rate" type="number" value="6" min="0" step="0.01" inputmode="decimal">
+          </div>
+          <div>
+            <label class="t-label" for="term">Loan term</label>
+            <input class="t-field t-mono" id="term" type="number" value="30" min="0" step="1" inputmode="decimal">
+          </div>
+        </div>
+        <div class="t-grid2" style="margin-top:14px">
+          <div>
+            <label class="t-label" for="termUnit">Term unit</label>
+            <select class="t-field" id="termUnit">
+              <option value="years" selected>Years</option>
+              <option value="months">Months</option>
+            </select>
+          </div>
+          <div>
+            <label class="t-label" for="extra">Extra monthly payment (optional)</label>
+            <input class="t-field t-mono" id="extra" type="number" value="0" min="0" step="10" inputmode="decimal">
+          </div>
+        </div>
+        <p class="t-err" id="err" style="display:none; margin-top:10px"></p>
+      </div>
+
+      <div class="t-panel">
+        <div class="ln-grid" id="summary"></div>
+        <div class="ln-grid ln-saved" id="saved" style="display:none"></div>
+        <div class="t-row" style="margin-top:14px">
+          <div class="t-out" id="summaryOut" style="flex:1"><span class="v"></span><button class="t-copy" type="button">Copy</button></div>
+        </div>
+      </div>
+
+      <div class="t-panel" style="padding:0; overflow:hidden">
+        <canvas class="ln-canvas" id="chart"></canvas>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-row" style="justify-content:space-between; margin-bottom:12px">
+          <span class="t-label" style="margin:0">Amortization schedule</span>
+          <button class="btn" id="toggleView" type="button">Show monthly</button>
+        </div>
+        <div class="ln-wrap"><table class="ln" id="schedTable"></table></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+
+  var principalEl = document.getElementById("principal");
+  var rateEl = document.getElementById("rate");
+  var termEl = document.getElementById("term");
+  var termUnitEl = document.getElementById("termUnit");
+  var extraEl = document.getElementById("extra");
+  var currencyEl = document.getElementById("currency");
+  var errEl = document.getElementById("err");
+  var sumEl = document.getElementById("summary");
+  var savedEl = document.getElementById("saved");
+  var tableEl = document.getElementById("schedTable");
+  var toggleBtn = document.getElementById("toggleView");
+  var cv = document.getElementById("chart");
+  var ctx = cv.getContext("2d");
+
+  var view = "yearly";
+  var CCY = "£";
+
+  function round2(v) { return Math.round((v + 1e-9) * 100) / 100; }
+
+  function fmtMoney(v) {
+    if (!isFinite(v)) { return "-"; }
+    var neg = v < 0; v = Math.abs(v);
+    var fixed = v.toFixed(2);
+    var parts = fixed.split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return (neg ? "−" : "") + CCY + parts.join(".");
+  }
+
+  function fmtMonths(m) {
+    m = Math.round(m);
+    var y = Math.floor(m / 12), r = m % 12;
+    if (y === 0) { return r + (r === 1 ? " month" : " months"); }
+    if (r === 0) { return y + (y === 1 ? " year" : " years"); }
+    return y + (y === 1 ? " year " : " years ") + r + (r === 1 ? " month" : " months");
+  }
+
+  /* the standard fixed-rate amortization formula: M = P * r(1+r)^n / ((1+r)^n - 1),
+     with the 0%-rate limit of that formula (principal / n) handled explicitly
+     since the formula itself divides by zero there */
+  function basePayment(principal, monthlyRate, n) {
+    if (monthlyRate === 0) { return principal / n; }
+    var f = Math.pow(1 + monthlyRate, n);
+    return principal * (monthlyRate * f) / (f - 1);
+  }
+
+  /* simulates the loan paydown one month at a time: interest = balance * rate,
+     principal = payment - interest, balance -= principal. Rounding every
+     payment to the cent means the fixed payment is very slightly off the exact
+     mathematical figure, and that drift compounds over hundreds of months, so
+     the last scheduled month always forces principal = whatever balance is
+     left, adjusting that final payment up or down rather than spilling into an
+     extra settlement month. Any month that would otherwise overpay is clamped
+     the same way, so the loan can also finish early under an extra payment.
+     Either way every principal portion is capped at what is actually left, so
+     the portions always sum to exactly the original loan. */
+  function simulate(principal, monthlyRate, payment, capMonths) {
+    var balance = round2(principal);
+    var rows = [];
+    var i = 0;
+    while (balance > 0 && i < capMonths) {
+      i++;
+      var interest = round2(balance * monthlyRate);
+      var principalPortion = payment - interest;
+      var forceClose = i >= capMonths;
+      if (forceClose || principalPortion >= balance) { principalPortion = balance; }
+      else if (principalPortion <= 0) { break; }
+      principalPortion = round2(principalPortion);
+      var thisPayment = round2(principalPortion + interest);
+      balance = round2(balance - principalPortion);
+      if (balance < 0) { balance = 0; }
+      rows.push({ month: i, payment: thisPayment, principal: principalPortion, interest: interest, balance: balance });
+    }
+    return rows;
+  }
+
+  function sumField(rows, key) {
+    var t = 0;
+    for (var i = 0; i < rows.length; i++) { t += rows[i][key]; }
+    return round2(t);
+  }
+
+  function cell(label, value, hi) {
+    return '<div class="ln-cell' + (hi ? " hi" : "") + '"><b>' + value + "</b><span>" + label + "</span></div>";
+  }
+
+  function groupByYear(rows) {
+    var years = [];
+    for (var i = 0; i < rows.length; i++) {
+      var yi = Math.floor(i / 12);
+      if (!years[yi]) { years[yi] = { year: yi + 1, payments: 0, principal: 0, interest: 0, total: 0, balance: 0 }; }
+      var y = years[yi];
+      y.payments++;
+      y.principal = round2(y.principal + rows[i].principal);
+      y.interest = round2(y.interest + rows[i].interest);
+      y.total = round2(y.total + rows[i].payment);
+      y.balance = rows[i].balance;
+    }
+    return years;
+  }
+
+  function renderTable(rows) {
+    if (!rows.length) { tableEl.innerHTML = ""; return; }
+    if (view === "monthly") {
+      tableEl.innerHTML =
+        "<tr><th>Payment #</th><th>Payment</th><th>Principal</th><th>Interest</th><th>Balance</th></tr>" +
+        rows.map(function (r) {
+          return "<tr><td>" + r.month + "</td><td>" + fmtMoney(r.payment) + "</td><td>" +
+            fmtMoney(r.principal) + "</td><td>" + fmtMoney(r.interest) + "</td><td>" +
+            fmtMoney(r.balance) + "</td></tr>";
+        }).join("");
+    } else {
+      var years = groupByYear(rows);
+      tableEl.innerHTML =
+        "<tr><th>Year</th><th>Payments</th><th>Principal</th><th>Interest</th><th>Total paid</th><th>Balance</th></tr>" +
+        years.map(function (y) {
+          return "<tr><td>" + y.year + "</td><td>" + y.payments + "</td><td>" + fmtMoney(y.principal) +
+            "</td><td>" + fmtMoney(y.interest) + "</td><td>" + fmtMoney(y.total) + "</td><td>" +
+            fmtMoney(y.balance) + "</td></tr>";
+        }).join("");
+    }
+  }
+
+  function bucketForChart(rows, maxBars) {
+    var n = rows.length, step = Math.max(1, Math.ceil(n / maxBars));
+    var buckets = [];
+    for (var i = 0; i < n; i += step) {
+      var slice = rows.slice(i, i + step);
+      var principal = 0, interest = 0;
+      for (var j = 0; j < slice.length; j++) { principal += slice[j].principal; interest += slice[j].interest; }
+      buckets.push({ principal: principal, interest: interest });
+    }
+    return buckets;
+  }
+
+  function drawChart(rows) {
+    var r = cv.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var W = Math.max(320, Math.round(r.width)), H = 220;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+
+    if (!rows.length) { return; }
+    var buckets = bucketForChart(rows, 70);
+    var pad = 12, top = 20, bottom = 30;
+    var maxTotal = 0;
+    buckets.forEach(function (b) { maxTotal = Math.max(maxTotal, b.principal + b.interest); });
+    if (maxTotal <= 0) { maxTotal = 1; }
+    var bw = (W - pad * 2) / buckets.length;
+    var usableH = H - top - bottom;
+
+    buckets.forEach(function (b, i) {
+      var x = pad + i * bw;
+      var pH = b.principal / maxTotal * usableH;
+      var iH = b.interest / maxTotal * usableH;
+      var baseY = H - bottom;
+      ctx.fillStyle = "rgba(255,255,255,.85)";
+      ctx.fillRect(x + 1, baseY - pH, Math.max(1, bw - 2), pH);
+      ctx.fillStyle = "rgba(10,132,255,.55)";
+      ctx.fillRect(x + 1, baseY - pH - iH, Math.max(1, bw - 2), iH);
+    });
+
+    ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad, H - bottom); ctx.lineTo(W - pad, H - bottom); ctx.stroke();
+
+    ctx.fillStyle = "rgba(161,161,166,.9)"; ctx.font = "10.5px -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("start", pad, H - 12);
+    ctx.textAlign = "right";
+    ctx.fillText("payoff", W - pad, H - 12);
+    ctx.textAlign = "left";
+
+    ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fillRect(pad, 4, 9, 9);
+    ctx.fillStyle = "rgba(161,161,166,.9)"; ctx.fillText("principal", pad + 14, 12.5);
+    ctx.fillStyle = "rgba(10,132,255,.75)"; ctx.fillRect(pad + 92, 4, 9, 9);
+    ctx.fillStyle = "rgba(161,161,166,.9)"; ctx.fillText("interest", pad + 106, 12.5);
+  }
+
+  function num(el, fallback) {
+    var v = parseFloat(el.value);
+    return isFinite(v) ? v : fallback;
+  }
+
+  function update() {
+    CCY = currencyEl.value;
+    var principal = Math.max(0, num(principalEl, 0));
+    var ratePct = Math.max(0, num(rateEl, 0));
+    var termVal = Math.max(0, num(termEl, 0));
+    var termUnit = termUnitEl.value;
+    var extra = Math.max(0, num(extraEl, 0));
+
+    var termMonths = Math.round(termUnit === "years" ? termVal * 12 : termVal);
+
+    if (principal <= 0 || termMonths <= 0) {
+      errEl.style.display = "block";
+      errEl.textContent = "Loan amount and term both need to be greater than zero.";
+      sumEl.innerHTML = ""; savedEl.style.display = "none"; tableEl.innerHTML = "";
+      drawChart([]);
+      window.__loanCalculatorDebug = { error: errEl.textContent };
+      return;
+    }
+    errEl.style.display = "none";
+
+    var monthlyRate = ratePct / 100 / 12;
+    var payBase = basePayment(principal, monthlyRate, termMonths);
+    var cap = termMonths;
+
+    var baselineRows = simulate(principal, monthlyRate, payBase, cap);
+    var scheduleRows = extra > 0 ? simulate(principal, monthlyRate, payBase + extra, cap) : baselineRows;
+
+    var totalPaid = sumField(scheduleRows, "payment");
+    var totalInterest = sumField(scheduleRows, "interest");
+    var totalPrincipal = sumField(scheduleRows, "principal");
+    var payoffMonths = scheduleRows.length;
+    var finalBalance = scheduleRows.length ? scheduleRows[scheduleRows.length - 1].balance : principal;
+
+    var html =
+      cell("monthly payment", fmtMoney(payBase), true) +
+      cell("total paid", fmtMoney(totalPaid)) +
+      cell("total interest", fmtMoney(totalInterest)) +
+      cell("payoff time", fmtMonths(payoffMonths));
+
+    var summaryParts = [
+      "Loan " + fmtMoney(principal) + " at " + ratePct + "% over " + fmtMonths(termMonths) + ":",
+      "monthly payment " + fmtMoney(payBase) + ",",
+      "total paid " + fmtMoney(totalPaid) + ",",
+      "total interest " + fmtMoney(totalInterest) + "."
+    ];
+
+    if (extra > 0) {
+      var baseTotalInterest = sumField(baselineRows, "interest");
+      var monthsSaved = baselineRows.length - scheduleRows.length;
+      var interestSaved = round2(baseTotalInterest - totalInterest);
+      savedEl.style.display = "grid";
+      savedEl.innerHTML =
+        cell("extra payment", fmtMoney(extra)) +
+        cell("time saved", monthsSaved > 0 ? fmtMonths(monthsSaved) : "none") +
+        cell("interest saved", fmtMoney(Math.max(0, interestSaved)));
+      summaryParts.push(
+        "With an extra " + fmtMoney(extra) + " a month: paid off " + fmtMonths(Math.max(0, monthsSaved)) +
+        " sooner, saving " + fmtMoney(Math.max(0, interestSaved)) + " in interest."
+      );
+    } else {
+      savedEl.style.display = "none";
+      savedEl.innerHTML = "";
+    }
+
+    sumEl.innerHTML = html;
+    renderTable(scheduleRows);
+    drawChart(scheduleRows);
+
+    var summaryText = summaryParts.join(" ");
+    var out = document.getElementById("summaryOut");
+    out.querySelector(".v").textContent = summaryText;
+    if (!out.dataset.wired) {
+      out.dataset.wired = "1";
+      Tool.copy(out.querySelector(".t-copy"), function () { return out.querySelector(".v").textContent; });
+    }
+
+    window.__loanCalculatorDebug = {
+      inputs: {
+        principal: principal, annualRatePct: ratePct, termValue: termVal, termUnit: termUnit,
+        termMonths: termMonths, extraPayment: extra, currency: CCY
+      },
+      monthlyPayment: round2(payBase),
+      totalMonthlyPayment: round2(payBase + extra),
+      schedule: scheduleRows,
+      baselineSchedule: baselineRows,
+      summary: {
+        totalPaid: totalPaid,
+        totalInterest: totalInterest,
+        totalPrincipal: totalPrincipal,
+        payoffMonths: payoffMonths,
+        finalBalance: finalBalance,
+        monthsSaved: extra > 0 ? baselineRows.length - scheduleRows.length : 0,
+        interestSaved: extra > 0 ? round2(sumField(baselineRows, "interest") - totalInterest) : 0
+      }
+    };
+  }
+
+  toggleBtn.addEventListener("click", function () {
+    view = view === "yearly" ? "monthly" : "yearly";
+    toggleBtn.textContent = view === "yearly" ? "Show monthly" : "Show yearly";
+    update();
+  });
+
+  [principalEl, rateEl, termEl, extraEl].forEach(function (el) {
+    el.addEventListener("input", Tool.debounce(update, 140));
+  });
+  [termUnitEl, currencyEl].forEach(function (el) { el.addEventListener("change", update); });
+  window.addEventListener("resize", Tool.debounce(function () { drawChart((window.__loanCalculatorDebug || {}).schedule || []); }, 160));
+
+  update();
+})();
+</script>

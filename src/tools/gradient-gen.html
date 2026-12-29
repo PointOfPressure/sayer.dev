@@ -1,0 +1,230 @@
+<!--
+title: CSS Gradient · sayer
+desc: Build a linear, radial or conic gradient blended in sRGB, OKLab or OKLCH, and copy the CSS.
+scripts: <script src="/assets/js/vendor/culori/culori.min.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>CSS Gradient</h1>
+        <p>sRGB is what a browser does unless told otherwise, and it greys out between colours that sit far apart. OKLab and OKLCH blend the way the eye sees, so the middle stays bright. The CSS comes with a plain fallback line for browsers that cannot blend in OKLab or OKLCH.</p>
+        <p>Colour maths: <a href="https://github.com/Evercoder/culori" target="_blank" rel="noopener">culori</a> by Dan Burzo, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .gr-preview { width: 100%; aspect-ratio: 16/9; border-radius: 18px; border: 1px solid var(--mat-edge); }
+      .gr-stops { position: relative; height: 40px; border-radius: 10px; margin-top: 14px; }
+      .gr-handle { position: absolute; top: 4px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff;
+                   box-shadow: 0 2px 6px rgba(0,0,0,.5); transform: translateX(-50%); cursor: grab; }
+      .gr-handle.sel { outline: 2px solid #0a84ff; outline-offset: 2px; }
+      .gr-stoprow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+      .gr-stoprow:last-child { border-bottom: none; }
+      .gr-preset { width: 100%; aspect-ratio: 2/1; border-radius: 12px; border: 1px solid transparent; cursor: pointer; padding: 0; }
+      .gr-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 10px; margin-top: 10px; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="gr-preview" id="preview"></div>
+
+      <div class="t-panel">
+        <div class="t-row">
+          <select class="t-field" id="type" style="max-width:160px" aria-label="Gradient type">
+            <option value="linear">Linear</option>
+            <option value="radial">Radial</option>
+            <option value="conic">Conic</option>
+          </select>
+          <select class="t-field" id="space" style="max-width:220px" aria-label="Blend in">
+            <option value="rgb">Blend in sRGB</option>
+            <option value="oklab" selected>Blend in OKLab</option>
+            <option value="oklch">Blend in OKLCH</option>
+            <option value="oklch-long">Blend in OKLCH, the long way round</option>
+          </select>
+          <div id="angleWrap" class="t-row" style="flex:1">
+            <label class="t-label" style="margin:0">Angle</label>
+            <input class="t-field" id="angle" type="range" min="0" max="360" value="135" style="flex:1" aria-label="Angle in degrees">
+            <span class="t-mono" id="angleVal" style="width:44px">135°</span>
+          </div>
+        </div>
+
+        <label class="t-label" style="margin-top:16px">Stops (drag to reposition, click to select)</label>
+        <div class="gr-stops" id="stopsBar"></div>
+
+        <div id="stopRows" style="margin-top:10px"></div>
+        <div class="t-row" style="margin-top:10px">
+          <button class="btn" id="addStop" type="button">Add stop</button>
+          <button class="btn" id="removeStop" type="button">Remove selected</button>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label">CSS</label>
+        <div class="t-out"><span class="v t-mono" id="cssOut" style="white-space:pre-wrap; overflow-wrap:anywhere"></span><button class="t-copy" type="button" id="copyBtn">Copy</button></div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label">Presets</label>
+        <div class="gr-presets" id="presets"></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var typeEl = document.getElementById("type"), angleEl = document.getElementById("angle"), angleVal = document.getElementById("angleVal");
+  var angleWrap = document.getElementById("angleWrap");
+  var preview = document.getElementById("preview"), stopsBar = document.getElementById("stopsBar"), stopRows = document.getElementById("stopRows");
+  var cssOut = document.getElementById("cssOut"), spaceEl = document.getElementById("space");
+  var C = window.culori, toRgb = C.toGamut("rgb", "oklch");
+
+  var stops = [
+    { color: "#3478f6", pos: 0 },
+    { color: "#a234f6", pos: 50 },
+    { color: "#f6349c", pos: 100 }
+  ];
+  var selected = 0;
+
+  var round1 = function (n) { return Math.round(n * 10) / 10; };
+  /* The blend as plain sRGB stops: culori walks each span in the chosen
+     space, eight steps a span, and maps anything outside sRGB back inside.
+     The preview uses these, so it looks the same in every browser, and they
+     are the fallback line in the CSS. */
+  function blended(sorted) {
+    var space = spaceEl.value;
+    if (space === "rgb") { return sorted.map(function (s) { return { color: s.color, pos: s.pos }; }); }
+    var mode = space === "oklab" ? "oklab" : "oklch";
+    var opts = space === "oklch-long" ? { h: { fixup: C.fixupHueLonger } } : undefined;
+    var out = [];
+    for (var i = 0; i < sorted.length - 1; i++) {
+      var a = sorted[i], b = sorted[i + 1], f = C.interpolate([a.color, b.color], mode, opts);
+      for (var k = 0; k < 8; k++) { out.push({ color: C.formatHex(toRgb(f(k / 8))), pos: round1(a.pos + (b.pos - a.pos) * k / 8) }); }
+    }
+    var last = sorted[sorted.length - 1];
+    out.push({ color: last.color, pos: last.pos });
+    return out;
+  }
+  function wrap(stopStr, method) {
+    var type = typeEl.value, m = method ? " in " + method : "";
+    if (type === "linear") { return "linear-gradient(" + angleEl.value + "deg" + m + ", " + stopStr + ")"; }
+    if (type === "radial") { return "radial-gradient(circle" + m + ", " + stopStr + ")"; }
+    return "conic-gradient(from " + angleEl.value + "deg" + m + ", " + stopStr + ")";
+  }
+  var list = function (st) { return st.map(function (s) { return s.color + " " + round1(s.pos) + "%"; }).join(", "); };
+  function buildGradientCss() {
+    var sorted = stops.slice().sort(function (a, b) { return a.pos - b.pos; });
+    var space = spaceEl.value;
+    var fallback = wrap(list(blended(sorted)));
+    if (space === "rgb") { return { preview: fallback, css: "background: " + fallback + ";" }; }
+    var method = space === "oklab" ? "oklab" : space === "oklch" ? "oklch" : "oklch longer hue";
+    return { preview: fallback, css: "background: " + fallback + ";\nbackground: " + wrap(list(sorted), method) + ";" };
+  }
+
+  function render() {
+    angleVal.textContent = angleEl.value + "°";
+    angleWrap.style.display = typeEl.value === "radial" ? "none" : "flex";
+    var g = buildGradientCss();
+    preview.style.background = g.preview;
+    cssOut.textContent = g.css;
+
+    /* stop bar */
+    var barCss = "linear-gradient(90deg, " + list(blended(stops.slice().sort(function (a, b) { return a.pos - b.pos; }))) + ")";
+    stopsBar.style.background = barCss;
+    stopsBar.querySelectorAll(".gr-handle").forEach(function (h) { h.remove(); });
+    stops.forEach(function (s, i) {
+      var h = document.createElement("div");
+      h.className = "gr-handle" + (i === selected ? " sel" : "");
+      h.style.left = s.pos + "%";
+      h.style.background = s.color;
+      h.dataset.i = i;
+      stopsBar.appendChild(h);
+    });
+
+    /* rows */
+    stopRows.innerHTML = "";
+    stops.forEach(function (s, i) {
+      var row = document.createElement("div");
+      row.className = "gr-stoprow";
+      row.innerHTML = '<input type="color" aria-label="Stop colour" value="' + s.color + '" style="width:38px;height:32px;border:none;background:none;padding:0;cursor:pointer">' +
+        '<input class="t-field t-mono" aria-label="Stop position, percent" type="number" min="0" max="100" value="' + Math.round(s.pos) + '" style="width:80px">' +
+        '<span style="flex:1"></span>';
+      if (i === selected) { row.style.background = "rgba(255,255,255,.05)"; row.style.borderRadius = "10px"; }
+      var colorInput = row.querySelector('input[type="color"]');
+      var posInput = row.querySelector('input[type="number"]');
+      colorInput.addEventListener("input", function () { s.color = colorInput.value; render(); });
+      posInput.addEventListener("input", function () { s.pos = Math.max(0, Math.min(100, parseFloat(posInput.value) || 0)); render(); });
+      row.addEventListener("click", function (e) { if (e.target === row) { selected = i; render(); } });
+      stopRows.appendChild(row);
+    });
+  }
+
+  typeEl.addEventListener("change", render);
+  spaceEl.addEventListener("change", render);
+  angleEl.addEventListener("input", render);
+
+  document.getElementById("addStop").addEventListener("click", function () {
+    stops.push({ color: "#ffffff", pos: 50 });
+    selected = stops.length - 1;
+    render();
+  });
+  document.getElementById("removeStop").addEventListener("click", function () {
+    if (stops.length <= 2) { return; }
+    stops.splice(selected, 1);
+    selected = Math.max(0, selected - 1);
+    render();
+  });
+
+  var dragging = null;
+  stopsBar.addEventListener("pointerdown", function (e) {
+    if (e.target.classList.contains("gr-handle")) {
+      dragging = parseInt(e.target.dataset.i, 10);
+      selected = dragging;
+      stopsBar.setPointerCapture(e.pointerId);
+      render();
+    }
+  });
+  stopsBar.addEventListener("pointermove", function (e) {
+    if (dragging === null) { return; }
+    var r = stopsBar.getBoundingClientRect();
+    var pos = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+    stops[dragging].pos = pos;
+    render();
+  });
+  stopsBar.addEventListener("pointerup", function () { dragging = null; });
+
+  document.getElementById("copyBtn").addEventListener("click", function () {
+    var btn = this;
+    var text = cssOut.textContent;
+    if (navigator.clipboard) { navigator.clipboard.writeText(text); }
+    var old = btn.textContent; btn.textContent = "Copied";
+    setTimeout(function () { btn.textContent = old; }, 1100);
+  });
+
+  var PRESETS = [
+    { type: "linear", angle: 135, stops: [["#3478f6", 0], ["#a234f6", 100]] },
+    { type: "linear", angle: 90, stops: [["#ff9500", 0], ["#ff453a", 100]] },
+    { type: "linear", angle: 45, stops: [["#30d158", 0], ["#0a84ff", 100]] },
+    { type: "radial", angle: 0, stops: [["#f5f5f7", 0], ["#141416", 100]] },
+    { type: "conic", angle: 0, stops: [["#ff453a", 0], ["#ff9500", 25], ["#ffd60a", 50], ["#30d158", 75], ["#ff453a", 100]] },
+    { type: "linear", angle: 160, stops: [["#0a2540", 0], ["#635bff", 100]] }
+  ];
+  var presetsEl = document.getElementById("presets");
+  PRESETS.forEach(function (p) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "gr-preset";
+    b.setAttribute("aria-label", p.type + " gradient, " +
+      p.stops.map(function (s) { return s[0]; }).join(" to "));
+    var stopStr = p.stops.map(function (s) { return s[0] + " " + s[1] + "%"; }).join(", ");
+    b.style.background = p.type === "linear" ? "linear-gradient(" + p.angle + "deg," + stopStr + ")" :
+      p.type === "radial" ? "radial-gradient(circle," + stopStr + ")" : "conic-gradient(from " + p.angle + "deg," + stopStr + ")";
+    b.addEventListener("click", function () {
+      typeEl.value = p.type; angleEl.value = p.angle;
+      stops = p.stops.map(function (s) { return { color: s[0], pos: s[1] }; });
+      selected = 0;
+      render();
+    });
+    presetsEl.appendChild(b);
+  });
+
+  render();
+})();
+</script>

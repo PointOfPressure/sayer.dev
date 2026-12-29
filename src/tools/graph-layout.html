@@ -1,0 +1,598 @@
+<!--
+title: Graph Layout · sayer
+desc: Force-directed graph layout: nodes repel, edges act as springs.
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/vendor/rough/rough.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Graph Layout</h1>
+        <p>Sketch: <a href="https://github.com/rough-stuff/rough" target="_blank" rel="noopener">Rough.js</a> by Preet Shihn, MIT licence.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage" id="stage">
+      <canvas id="c" aria-label="Graph editor canvas"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <div class="gl-seg" role="group" aria-label="Mode" id="modeSeg">
+        <button type="button" class="on" data-mode="move" aria-pressed="true">Move</button>
+        <button type="button" data-mode="add" aria-pressed="false">Add</button>
+        <button type="button" data-mode="connect" aria-pressed="false">Connect</button>
+        <button type="button" data-mode="delete" aria-pressed="false">Delete</button>
+      </div>
+      <button class="btn" id="addBtn" type="button">Add node</button>
+      <button class="btn" id="reheatBtn" type="button">Reheat</button>
+      <button class="btn" id="clearBtn" type="button">Clear</button>
+      <button class="btn" id="sketchBtn" type="button" aria-pressed="false">Sketch</button>
+      <button class="btn" id="pngBtn" type="button">Save PNG</button>
+      <select id="presetSel" aria-label="Load a preset">
+        <option value="">Preset…</option>
+        <option value="grid">Grid</option>
+        <option value="star">Star</option>
+        <option value="tree">Random tree</option>
+        <option value="complete">Complete graph (6)</option>
+      </select>
+    </div>
+    <div class="g-keys">
+      Move: drag a node, or click it then press <kbd>Delete</kbd> &middot;
+      Add: click empty canvas to drop a node &middot;
+      Connect: click a node, then another to draw an edge (a dashed ring marks the
+      one waiting) &middot; Delete: click a node or an edge to remove it &middot;
+      <kbd>F</kbd> fullscreen
+    </div>
+
+<style>
+  .gl-seg { display: inline-flex; padding: 3px; border-radius: 999px;
+            background-color: var(--mat); border: 1px solid var(--mat-edge); }
+  .gl-seg button { border: none; background: none; color: var(--text-3); cursor: pointer;
+                   font: inherit; font-size: 13.5px; padding: 8px 15px; border-radius: 999px;
+                   transition: color .2s var(--ease), background-color .2s var(--ease); }
+  .gl-seg button.on { color: #000; background-color: #f5f5f7; }
+  .gl-seg button:not(.on):hover { color: var(--text); }
+  #c { cursor: default; }
+  #sketchBtn[aria-pressed="true"] { color: #000; background-color: #f5f5f7; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- the algorithm ----------
+     A spring-electrical layout: every pair of nodes carries a repulsive
+     charge that falls off with the square of the distance between them
+     (so close nodes shove hard and far ones barely notice each other), every
+     edge is a spring pulling its two ends towards a fixed rest length
+     (stretched, it pulls in; compressed, it pushes back out), velocity is
+     damped every frame so the energy bleeds off instead of ringing forever,
+     and a weak spring to the canvas centre stops the whole graph drifting
+     off into a corner once nothing else is holding it in place. Four rules,
+     summed once per node per frame, and a readable layout falls out of them.
+     Nothing here knows what a "grid" or a "star" is, it only ever sees
+     points and the springs between them.
+
+     The constants below were tuned by simulating four shapes headless
+     (a single edge, a hub-and-spoke star, an isolated node dropped on top of
+     another, and a dense K6) and watching per-frame movement decay to zero
+     rather than settle into a slow explosion or an endless wobble. A single
+     edge settles a little past its rest length once repulsion is accounted
+     for. That is expected, not a bug: repulsion never fully turns off. */
+  var REPEL_K = 2200;      /* repulsion strength, inverse-square */
+  var MIN_DIST = 20;       /* repulsion is clamped below this separation, or two nodes forced onto the same point would divide by ~zero */
+  var SPRING_K = 0.02;     /* how hard an edge pulls back towards its rest length */
+  var REST_LEN = 90;       /* an edge's resting length, in canvas pixels */
+  var DAMPING = 0.82;      /* fraction of velocity kept each frame */
+  var CENTER_K = 0.0025;   /* pull towards the canvas centre, per pixel of offset */
+
+  function stepPhysics(nodesArr, edgesArr, w, h) {
+    var i, j, n = nodesArr.length;
+    for (i = 0; i < n; i++) { nodesArr[i].fx = 0; nodesArr[i].fy = 0; }
+
+    /* repulsion: every pair, inverse-square, capped at short range */
+    for (i = 0; i < n; i++) {
+      for (j = i + 1; j < n; j++) {
+        var a = nodesArr[i], b = nodesArr[j];
+        var dx = b.x - a.x, dy = b.y - a.y;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (d < 0.5) {
+          /* exactly (or almost) coincident: there is no real direction to
+             push along, so a stable pseudo-random one is manufactured from
+             the pair's own indices rather than leaving them locked together
+             forever waiting for a division that never resolves. */
+          var ang = ((i * 7 + j * 13) % 360) * Math.PI / 180;
+          dx = Math.cos(ang); dy = Math.sin(ang); d = 1;
+        }
+        if (d < MIN_DIST) { d = MIN_DIST; }
+        var f = REPEL_K / (d * d);
+        var fx = (dx / d) * f, fy = (dy / d) * f;
+        a.fx -= fx; a.fy -= fy;
+        b.fx += fx; b.fy += fy;
+      }
+    }
+
+    /* attraction: one spring per edge, towards a rest length */
+    for (i = 0; i < edgesArr.length; i++) {
+      var e = edgesArr[i], na = e.na, nb = e.nb;
+      if (!na || !nb) { continue; }
+      var edx = nb.x - na.x, edy = nb.y - na.y;
+      var ed = Math.sqrt(edx * edx + edy * edy) || 0.001;
+      var diff = ed - REST_LEN;
+      var ef = SPRING_K * diff;
+      var efx = (edx / ed) * ef, efy = (edy / ed) * ef;
+      na.fx += efx; na.fy += efy;
+      nb.fx -= efx; nb.fy -= efy;
+    }
+
+    /* mild centering, so an unconnected graph does not drift to a corner */
+    var cx = w / 2, cy = h / 2;
+    for (i = 0; i < n; i++) {
+      var nd = nodesArr[i];
+      nd.fx += (cx - nd.x) * CENTER_K;
+      nd.fy += (cy - nd.y) * CENTER_K;
+    }
+
+    /* integrate: a pinned node (mid-drag) ignores the simulation entirely,
+       its position set directly by the pointer, so it cannot fight the drag */
+    var totalMove = 0;
+    for (i = 0; i < n; i++) {
+      var p = nodesArr[i];
+      if (p.pinned) { p.vx = 0; p.vy = 0; continue; }
+      p.vx = (p.vx + p.fx) * DAMPING;
+      p.vy = (p.vy + p.fy) * DAMPING;
+      p.x += p.vx; p.y += p.vy;
+      totalMove += Math.abs(p.vx) + Math.abs(p.vy);
+    }
+    return totalMove;
+  }
+
+  /* ---------- state ---------- */
+  var W = 700, H = 460;
+  var NODE_R = 13;
+  var nodes = new Map();     /* id -> node */
+  var edges = [];            /* { a: id, b: id } */
+  var nextId = 1;
+  var mode = "move";
+  var selected = null;       /* node id, Move mode */
+  var pendingConnect = null; /* node id, Connect mode */
+  var drag = null;           /* { id, pointerId, sx, sy, maxDist } */
+  var hoverNode = null;      /* node id, desktop only */
+  var hoverEdge = null;      /* edge index, desktop only, Delete mode */
+  var lastPointer = null;    /* {x,y}, for the connect rubber-band line */
+  var lastMove = 0;          /* most recent frame's total |velocity|, exposed for tests */
+
+  /* Exposed purely so this can be verified against real state rather than a
+     screenshot: node/edge positions and counts, read directly by a test. */
+  window.__gl = {
+    nodes: nodes, edges: edges, getMode: function () { return mode; },
+    getSelected: function () { return selected; },
+    getPending: function () { return pendingConnect; },
+    getLastMove: function () { return lastMove; }
+  };
+
+  function rand(min, max) { return min + Math.random() * (max - min); }
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+  function addNode(x, y) {
+    var id = nextId++;
+    nodes.set(id, { id: id, x: x, y: y, vx: 0, vy: 0, pinned: false });
+    updateStats();
+    return id;
+  }
+
+  function edgeExists(a, b) {
+    for (var i = 0; i < edges.length; i++) {
+      var e = edges[i];
+      if ((e.a === a && e.b === b) || (e.a === b && e.b === a)) { return true; }
+    }
+    return false;
+  }
+
+  function addEdge(a, b) {
+    if (a === b || !nodes.has(a) || !nodes.has(b) || edgeExists(a, b)) { return; }
+    edges.push({ a: a, b: b });
+    updateStats();
+  }
+
+  function deleteNode(id) {
+    if (!nodes.delete(id)) { return; }
+    for (var i = edges.length - 1; i >= 0; i--) {
+      if (edges[i].a === id || edges[i].b === id) { edges.splice(i, 1); }
+    }
+    if (selected === id) { selected = null; }
+    if (pendingConnect === id) { pendingConnect = null; }
+    if (hoverNode === id) { hoverNode = null; }
+    updateStats();
+  }
+
+  function deleteEdge(idx) {
+    if (idx < 0 || idx >= edges.length) { return; }
+    edges.splice(idx, 1);
+    if (hoverEdge === idx) { hoverEdge = null; }
+    updateStats();
+  }
+
+  function clearAll() {
+    nodes.clear();
+    edges.length = 0;
+    selected = null; pendingConnect = null; drag = null; hoverNode = null; hoverEdge = null;
+    updateStats();
+  }
+
+  /* ---------- presets ----------
+     Each drops its nodes scattered at random across the canvas, on purpose:
+     the point is to watch the layout algorithm pull real structure out of
+     noise, not to load a graph that already looks tidy. */
+  var MARGIN = 60;
+  function scatterPos() { return { x: rand(MARGIN, W - MARGIN), y: rand(MARGIN, H - MARGIN) }; }
+
+  function loadPreset(kind) {
+    clearAll();
+    var p, i, ids;
+    if (kind === "grid") {
+      var rows = 4, cols = 4, grid = [];
+      for (i = 0; i < rows * cols; i++) { p = scatterPos(); grid.push(addNode(p.x, p.y)); }
+      for (var r = 0; r < rows; r++) {
+        for (var c = 0; c < cols; c++) {
+          var idx = r * cols + c;
+          if (c + 1 < cols) { addEdge(grid[idx], grid[idx + 1]); }
+          if (r + 1 < rows) { addEdge(grid[idx], grid[idx + cols]); }
+        }
+      }
+    } else if (kind === "star") {
+      p = scatterPos();
+      var hub = addNode(p.x, p.y);
+      for (i = 0; i < 8; i++) { p = scatterPos(); addEdge(hub, addNode(p.x, p.y)); }
+    } else if (kind === "tree") {
+      ids = [];
+      for (i = 0; i < 12; i++) {
+        p = scatterPos();
+        var id = addNode(p.x, p.y);
+        ids.push(id);
+        if (i > 0) { addEdge(id, ids[Math.floor(Math.random() * i)]); }
+      }
+    } else if (kind === "complete") {
+      ids = [];
+      for (i = 0; i < 6; i++) { p = scatterPos(); ids.push(addNode(p.x, p.y)); }
+      for (i = 0; i < 6; i++) { for (var j = i + 1; j < 6; j++) { addEdge(ids[i], ids[j]); } }
+    }
+  }
+
+  function reheat() {
+    nodes.forEach(function (n) {
+      var p = scatterPos();
+      n.x = p.x; n.y = p.y; n.vx = 0; n.vy = 0; n.pinned = false;
+    });
+    drag = null; selected = null; pendingConnect = null;
+  }
+
+  /* ---------- geometry helpers ---------- */
+  function hitNode(x, y, r) {
+    var best = null, bestD = r;
+    nodes.forEach(function (n) {
+      var d = Math.hypot(x - n.x, y - n.y);
+      if (d < bestD) { bestD = d; best = n; }
+    });
+    return best;
+  }
+
+  function pointSegDist(px, py, x1, y1, x2, y2) {
+    var dx = x2 - x1, dy = y2 - y1;
+    var len2 = dx * dx + dy * dy;
+    var t = len2 > 0 ? ((px - x1) * dx + (py - y1) * dy) / len2 : 0;
+    t = clamp(t, 0, 1);
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function hitEdge(x, y, thresh) {
+    var best = null, bestD = thresh;
+    for (var i = 0; i < edges.length; i++) {
+      var a = nodes.get(edges[i].a), b = nodes.get(edges[i].b);
+      if (!a || !b) { continue; }
+      var d = pointSegDist(x, y, a.x, a.y, b.x, b.y);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  /* ---------- drawing ----------
+     Everything is drawn straight into the canvas with 2D context calls,
+     nodes, edges, every selection and hover state, rather than as
+     positioned DOM elements, and none of it uses colour. State is told
+     apart purely by weight, size and opacity: a solid ring is a selection,
+     a dashed one is the node waiting to be connected, brighter fill is a
+     hover or an active drag. */
+  function txt(ctx, s, x, y, size, alpha, align) {
+    ctx.font = size + "px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = align || "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.globalAlpha = alpha; ctx.fillStyle = "#f5f5f7";
+    ctx.fillText(s, x, y);
+    ctx.globalAlpha = 1;
+  }
+
+  function modeStatus() {
+    if (mode === "move") { return "Move: drag a node, or click it then press Delete"; }
+    if (mode === "add") { return "Add: click empty canvas to drop a node"; }
+    if (mode === "connect") {
+      return pendingConnect === null
+        ? "Connect: click a node to start an edge"
+        : "Connect: click another node to finish, or click the first again to cancel";
+    }
+    return "Delete: click a node or an edge to remove it";
+  }
+
+  /* Sketch draws the same graph by hand with Rough.js. Every shape keeps its
+     own seed, so a line wobbles the same way each frame instead of boiling. */
+  var sketch = false, exporting = false, rc = null;
+  try { sketch = localStorage.getItem("graph-layout-sketch") === "1"; } catch (e) {}
+
+  function draw() {
+    var ctx = view.ctx;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    if (sketch) { drawSketch(ctx); return; }
+
+    /* edges */
+    ctx.lineCap = "round";
+    edges.forEach(function (e, i) {
+      var a = nodes.get(e.a), b = nodes.get(e.b);
+      if (!a || !b) { return; }
+      var hi = (i === hoverEdge);
+      ctx.strokeStyle = "#f5f5f7";
+      ctx.globalAlpha = hi ? 0.85 : 0.32;
+      ctx.lineWidth = hi ? 3 : 1.5;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+
+    /* the rubber-band line while a connection is pending */
+    if (mode === "connect" && pendingConnect !== null && lastPointer) {
+      var pn = nodes.get(pendingConnect);
+      if (pn) {
+        ctx.strokeStyle = "#f5f5f7"; ctx.globalAlpha = 0.45; ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.moveTo(pn.x, pn.y); ctx.lineTo(lastPointer.x, lastPointer.y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    /* nodes */
+    nodes.forEach(function (n) {
+      var isDragging = drag && drag.id === n.id;
+      var isHover = hoverNode === n.id && !isDragging;
+      var r = isDragging ? NODE_R * 1.15 : NODE_R;
+
+      ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+      ctx.globalAlpha = isDragging || isHover ? 1 : 0.82;
+      ctx.fillStyle = "#f5f5f7";
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      if (n.id === selected) {
+        ctx.beginPath(); ctx.arc(n.x, n.y, r + 6, 0, Math.PI * 2);
+        ctx.strokeStyle = "#f5f5f7"; ctx.globalAlpha = 0.9; ctx.lineWidth = 2.4;
+        ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      if (n.id === pendingConnect) {
+        ctx.beginPath(); ctx.arc(n.x, n.y, r + 7, 0, Math.PI * 2);
+        ctx.strokeStyle = "#f5f5f7"; ctx.globalAlpha = 0.9; ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+      if (mode === "delete" && isHover) {
+        ctx.strokeStyle = "#f5f5f7"; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(n.x - r * 0.5, n.y - r * 0.5); ctx.lineTo(n.x + r * 0.5, n.y + r * 0.5);
+        ctx.moveTo(n.x + r * 0.5, n.y - r * 0.5); ctx.lineTo(n.x - r * 0.5, n.y + r * 0.5);
+        ctx.stroke(); ctx.globalAlpha = 1;
+      }
+    });
+
+    labels(ctx);
+  }
+
+  function labels(ctx) {
+    if (exporting) { return; }
+    txt(ctx, modeStatus(), 14, 22, 12.5, 1, "left");
+    if (nodes.size === 0) {
+      txt(ctx, "Add a node, or load a preset below", W / 2, H / 2, 13, 1, "center");
+    }
+  }
+
+  function drawSketch(ctx) {
+    rc = rc || rough.canvas(el);
+    edges.forEach(function (e, i) {
+      var a = nodes.get(e.a), b = nodes.get(e.b);
+      if (!a || !b) { return; }
+      var hi = (i === hoverEdge);
+      rc.line(a.x, a.y, b.x, b.y, { stroke: "#f5f5f7", strokeWidth: hi ? 2.6 : 1.4,
+        roughness: 1.3, bowing: 1.5, seed: e.a * 7919 + e.b });
+    });
+    if (mode === "connect" && pendingConnect !== null && lastPointer) {
+      var pn = nodes.get(pendingConnect);
+      if (pn) {
+        rc.line(pn.x, pn.y, lastPointer.x, lastPointer.y, { stroke: "#f5f5f7", strokeWidth: 1.2,
+          roughness: 1.3, strokeLineDash: [5, 6], seed: 1 });
+      }
+    }
+    nodes.forEach(function (n) {
+      var isDragging = drag && drag.id === n.id;
+      var r = isDragging ? NODE_R * 1.15 : NODE_R;
+      rc.circle(n.x, n.y, r * 2.2, { stroke: "#f5f5f7", strokeWidth: 1.6, fill: "#f5f5f7",
+        fillStyle: "hachure", hachureGap: 3.5, fillWeight: 1.1, roughness: 1.1, seed: n.id });
+      if (n.id === selected || n.id === pendingConnect) {
+        rc.circle(n.x, n.y, (r + 7) * 2, { stroke: "#f5f5f7", strokeWidth: 1.4, roughness: 1.6,
+          strokeLineDash: n.id === pendingConnect ? [4, 5] : undefined, seed: n.id + 100000 });
+      }
+    });
+    labels(ctx);
+  }
+
+  /* ---------- stats ---------- */
+  var statsHost = document.getElementById("stats");
+  var setNodeStat = Shell.stat(statsHost, "Nodes");
+  var setEdgeStat = Shell.stat(statsHost, "Edges");
+  function updateStats() { setNodeStat(nodes.size); setEdgeStat(edges.length); }
+
+  /* ---------- canvas + loop ---------- */
+  var el = document.getElementById("c");
+  var view = Shell.canvas(el, W, H);
+  Shell.fullscreen(document.getElementById("stage"));
+
+  function step() {
+    var arr = Array.from(nodes.values());
+    var edgeRefs = edges.map(function (e) { return { na: nodes.get(e.a), nb: nodes.get(e.b) }; });
+    lastMove = stepPhysics(arr, edgeRefs, W, H);
+  }
+
+  Shell.loop(step, draw);
+
+  /* ---------- pointer input ---------- */
+  var CLICK_THRESH = 6;
+
+  function toCanvasXY(e) {
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height) { return null; }
+    return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+  }
+  function hitRadiusFor(e) { return e.pointerType === "touch" ? 26 : 20; }
+  function edgeThreshFor(e) { return e.pointerType === "touch" ? 15 : 8; }
+
+  /* A cursor is free hinting: touch never sees it, but a mouse gets a
+     crosshair in Add mode, a grab hand over anything draggable, and a
+     pointer over anything the current mode is about to act on. */
+  function updateCursor() {
+    if (drag) { el.style.cursor = "grabbing"; return; }
+    if (mode === "add") { el.style.cursor = "crosshair"; return; }
+    if (mode === "move") { el.style.cursor = hoverNode !== null ? "grab" : "default"; return; }
+    el.style.cursor = (hoverNode !== null || hoverEdge !== null) ? "pointer" : "default";
+  }
+
+  el.addEventListener("pointerdown", function (e) {
+    var p = toCanvasXY(e); if (!p) { return; }
+    lastPointer = p;
+    var hit = hitNode(p.x, p.y, hitRadiusFor(e));
+
+    if (mode === "move") {
+      if (hit) {
+        hit.pinned = true; hit.vx = 0; hit.vy = 0;
+        drag = { id: hit.id, pointerId: e.pointerId, sx: p.x, sy: p.y, maxDist: 0 };
+        try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      } else {
+        selected = null;
+      }
+    } else if (mode === "add") {
+      if (!hit) { addNode(p.x, p.y); }
+    } else if (mode === "connect") {
+      if (hit) {
+        if (pendingConnect === null) { pendingConnect = hit.id; }
+        else if (pendingConnect === hit.id) { pendingConnect = null; }
+        else { addEdge(pendingConnect, hit.id); pendingConnect = hit.id; }
+      } else {
+        pendingConnect = null;
+      }
+    } else if (mode === "delete") {
+      if (hit) { deleteNode(hit.id); }
+      else {
+        var ei = hitEdge(p.x, p.y, edgeThreshFor(e));
+        if (ei !== null) { deleteEdge(ei); }
+      }
+    }
+    updateCursor();
+    e.preventDefault();
+  });
+
+  el.addEventListener("pointermove", function (e) {
+    var p = toCanvasXY(e); if (!p) { return; }
+    lastPointer = p;
+
+    if (drag && e.pointerId === drag.pointerId) {
+      var node = nodes.get(drag.id);
+      if (node) {
+        node.x = clamp(p.x, NODE_R, W - NODE_R);
+        node.y = clamp(p.y, NODE_R, H - NODE_R);
+        var dd = Math.hypot(p.x - drag.sx, p.y - drag.sy);
+        if (dd > drag.maxDist) { drag.maxDist = dd; }
+      }
+      return;
+    }
+
+    if (e.pointerType !== "touch") {
+      var h = hitNode(p.x, p.y, 20);
+      hoverNode = h ? h.id : null;
+      hoverEdge = (mode === "delete" && !h) ? hitEdge(p.x, p.y, 8) : null;
+      updateCursor();
+    }
+  });
+
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.pointerId) { return; }
+    var node = nodes.get(drag.id);
+    if (node) {
+      node.pinned = false;
+      if (drag.maxDist < CLICK_THRESH) { selected = (selected === drag.id) ? null : drag.id; }
+    }
+    drag = null;
+    updateCursor();
+  }
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+  el.addEventListener("pointerleave", function (e) {
+    if (e.pointerType !== "touch") { hoverNode = null; hoverEdge = null; updateCursor(); }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    var t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) { return; }
+    if ((e.key === "Delete" || e.key === "Backspace") && selected !== null) {
+      deleteNode(selected);
+      e.preventDefault();
+    }
+  });
+
+  /* ---------- controls ---------- */
+  var modeSeg = document.getElementById("modeSeg");
+  Array.prototype.forEach.call(modeSeg.querySelectorAll("button"), function (b) {
+    b.addEventListener("click", function () {
+      if (b.classList.contains("on")) { return; }
+      Array.prototype.forEach.call(modeSeg.querySelectorAll("button"), function (x) {
+        x.classList.remove("on"); x.setAttribute("aria-pressed", "false");
+      });
+      b.classList.add("on"); b.setAttribute("aria-pressed", "true");
+      if (drag) { var n = nodes.get(drag.id); if (n) { n.pinned = false; } drag = null; }
+      pendingConnect = null; hoverEdge = null;
+      mode = b.getAttribute("data-mode");
+      updateCursor();
+    });
+  });
+
+  document.getElementById("addBtn").addEventListener("click", function () {
+    addNode(rand(W / 2 - 40, W / 2 + 40), rand(H / 2 - 40, H / 2 + 40));
+  });
+  document.getElementById("reheatBtn").addEventListener("click", reheat);
+  document.getElementById("clearBtn").addEventListener("click", clearAll);
+  var sketchBtn = document.getElementById("sketchBtn");
+  function setSketch(on) {
+    sketch = on; sketchBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    try { localStorage.setItem("graph-layout-sketch", on ? "1" : "0"); } catch (e) {}
+  }
+  sketchBtn.addEventListener("click", function () { setSketch(!sketch); });
+  setSketch(sketch);
+  document.getElementById("pngBtn").addEventListener("click", function () {
+    exporting = true; draw(); exporting = false;
+    el.toBlob(function (blob) {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "graph.png"; a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    }, "image/png");
+  });
+  document.getElementById("presetSel").addEventListener("change", function () {
+    if (this.value) { loadPreset(this.value); this.value = ""; }
+  });
+
+  /* ---------- start: a small random tree, so the page is not a blank void ---------- */
+  loadPreset("tree");
+  updateStats();
+})();
+</script>

@@ -1,0 +1,181 @@
+# Pages defaults every asset to max-age=0, must-revalidate, so a repeat visit
+# re-checks all of them over the network. These paths are versioned or
+# effectively immutable, so they can be cached properly.
+
+/assets/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# the icon sprite changes with the set; it must come before the wildcard,
+# because Pages joins every matching rule and a browser takes the first value
+/assets/img/pages.svg
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/img/*
+  Cache-Control: public, max-age=2592000
+
+# Scripts and styles change with every deploy and carry no version in their
+# address, so a day in the browser meant a day of the old homepage after a
+# fix had shipped. Revalidate every time: the answer is a 304 and costs
+# nothing, and a change lands on the next load.
+/assets/js/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/css/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Kettu refetches its themes on start; an edit should reach it on the next one
+/themes/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+
+/asmr/covers/*
+  Cache-Control: public, max-age=2592000
+
+/asmr/parts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/breakcore/audio/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The house mix, the same shape: 8 MiB parts that never change under their own
+# name, so a year on them.
+/personal/audio/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The streams the player uses. Each lives in a directory named for the render
+# it came from, so nothing under one ever changes and a year is safe; seeking
+# back to somewhere already heard costs nothing. Before /personal/* for the
+# same reason the audio rule is.
+/breakcore/hls/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/personal/hls/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Everything else under /personal/ is the page, its waveform and its cue sheet,
+# and each of those is only true for the cut of the mix it was built from, so
+# all three are re-checked on every load. This rule is written after the audio
+# one on purpose: Pages joins every rule that matches and the browser takes the
+# first value it reads, so a part gets the year and the page gets the check.
+/personal/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/asmr/icon-*.png
+  Cache-Control: public, max-age=2592000
+
+# The code runner's interpreters and libraries. Every path carries its
+# version, so a file never changes under its own name and a year is safe; 30
+# MB of Python is fetched once per browser, not once per visit. The CORS
+# header is for the code runner's pane: a sandboxed frame has an opaque
+# origin, and a module it imports from here is a CORS fetch that the browser
+# refuses without it. Measured 2026-09-07 in Chromium, Firefox and WebKit:
+# without the header all three refuse the import, with it all three load it.
+/runtimes/*
+  Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
+
+# The radio's manifest is the exception in that tree, and it has to come
+# first: Pages applies every rule that matches and joins the values with a
+# comma, so a rule written after /music/* produces
+# "max-age=31536000, immutable, max-age=600" and a browser takes the first
+# number it reads. Written here it produces "max-age=600" first instead,
+# which is ten minutes of freshness rather than a year. The page also asks
+# for this file with cache: "no-cache", because one deploy of a dial that
+# was cached for a year is one too many.
+/music/radio.json
+  Cache-Control: public, max-age=600
+
+# The jukebox's tracks and the arcade's game bundles: fetched trees whose
+# manifests pin every file, so the same rule as the runtimes.
+/music/*
+  Cache-Control: public, max-age=31536000, immutable
+/dos/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The code behind /projects/: a tree listing and one blob of every text file
+# per repository, both pinned by sha256 and both asked for with ?v=<commit>,
+# so a snapshot never changes under its own url. The pages beside them are
+# ordinary html and are not covered by these two rules.
+/projects/*/tree.json
+  Cache-Control: public, max-age=31536000, immutable
+/projects/*/blob*.txt
+  Cache-Control: public, max-age=31536000, immutable
+  Content-Type: text/plain; charset=utf-8
+# The console's emulators and cores. Same shape again: tools/fetch-cores.mjs
+# pins every file by sha256, so a file never changes under its own name.
+/cores/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# /console/ runs the PSP core, which is built with pthreads and will not
+# start without SharedArrayBuffer, and a browser only exposes that to a page
+# it has put in its own process. These two headers are what ask for that.
+# The cost is that every subresource the page loads must be same origin,
+# which /console/ already is: the emulator, the cores and the site's own
+# assets all come from here. The page checks crossOriginIsolated before it
+# offers the PSP and says so plainly when it is not there, so a browser that
+# ignores these loses one machine out of thirty one rather than the page.
+/console/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+# The machines. Every image part and the emulator itself are pinned by sha256
+# in tools/fetch-os.mjs and never change under their own name, so a year is
+# safe. The manifest is deliberately not here: it is the one file that moves
+# when a machine is added or its measured download figure changes.
+/os/img/*
+  Cache-Control: public, max-age=31536000, immutable
+/os/v86/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The Windows recreations. tools/fetch-windows.mjs pins every shipped file by
+# sha256, and both builds put a content hash in the name of every script,
+# stylesheet and font they emit, so those never change under their own name.
+# The two entry documents are not here: start.html is the one file that moves
+# when a build is rebuilt.
+/windows/11/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/windows/11/img/*
+  Cache-Control: public, max-age=2592000
+/windows/xp/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The downloadable builds behind /projects/: a flatpak, a zip, an installer.
+# tools/fetch-downloads.mjs pins every one of them by sha256 and the version
+# is in the file name, so they never change under their own name. The
+# disposition matters as much as the cache: without it a browser shows a zip
+# as a page of mojibake and a flatpak as a saved file with the wrong name.
+# The two big ones are in here as well, as the 8 MiB parts under
+# /downloads/parts/ that functions/dl/[name].js stitches back together. A part
+# is never linked to, so the disposition on it costs nothing and stops one
+# being opened as a page if somebody finds the address.
+/downloads/*
+  Cache-Control: public, max-age=31536000, immutable
+  Content-Disposition: attachment
+  X-Content-Type-Options: nosniff
+# the manifest the project pages are built from is the one file in that tree
+# that moves, and it is read, not downloaded
+/downloads/manifest.json
+  Cache-Control: public, max-age=600
+  Content-Type: application/json; charset=utf-8
+  Content-Disposition: inline
+
+# Discord domain verification: one line, read as text
+/.well-known/discord
+  Content-Type: text/plain; charset=utf-8
+
+# Not for training, not for AI answers. Search is fine.
+/*
+  X-Robots-Tag: noai, noimageai
+
+# Shogi and Xiangqi run Fairy-Stockfish, which is built with threads, and a
+# page only gets the shared memory threads need when it is cross-origin
+# isolated. Everything both pages load is the site's own, so this costs
+# nothing. Inside a SayerOS window the page is not isolated, and it offers
+# two players on one board instead of the computer.
+/shogi/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/xiangqi/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp

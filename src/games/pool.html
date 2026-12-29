@@ -1,0 +1,1177 @@
+<!--
+title: Pool · sayer
+desc: Eight-ball pool against the computer, with spin and ball in hand.
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/jukebox.js" defer></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Pool</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="jukebox" data-jukebox="chill"></div>
+
+    <div class="g-stage" id="stage">
+      <canvas id="c" aria-label="Pool table"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn" id="newBtn" type="button">New game</button>
+      <p class="pl-status" id="status" aria-live="polite"></p>
+    </div>
+
+    <div class="pl-rules" id="rules" hidden>
+      <h2>How it is played</h2>
+      <p>You break. The table is open until the first legal pot gives that player spots (1&ndash;7) or stripes (9&ndash;15). Potting your own ball gives another shot.</p>
+      <p>Foul: the cue ball is potted, hits nothing, or first hits the other group (or the black). After a foul the opponent has ball in hand anywhere, or behind the line after a foul on the break.</p>
+      <p>Clear your group, then pot the black to win. Potting it early, or with the cue ball, loses. Black potted on the break: re-rack and the same player breaks.</p>
+      <p>Aiming: the cue points from the pointer through the cue ball. Press and pull away to set power, release to shoot. On a phone, tap to aim and pull back to shoot.</p>
+      <p>Spin: the small ball in the control row sets the contact point. Left or right adds side; above centre follows through, below draws back. Tap the centre to clear it.</p>
+    </div>
+
+    <div class="g-keys">Move the pointer to point the cue &middot; press and pull away from the cue ball for power, let go to shoot &middot; drag the spin ball in the row to put side, follow or draw on &middot; after a foul, drag the cue ball to where you want it</div>
+
+<style>
+  .g-stage { --stage-w: 860px; }
+  #c { cursor: crosshair; }
+  #c.pl-place { cursor: grab; }
+  .pl-status { flex: 1 1 200px; margin: 0; min-height: 22px; font-size: 14px; color: var(--text-2); }
+  .pl-spin { width: 34px; height: 34px; padding: 0; border-radius: 50%; cursor: pointer; touch-action: none;
+             background-color: var(--mat); border: 1px solid var(--mat-edge); box-shadow: inset 0 1px 0 var(--mat-lip);
+             display: grid; place-items: center; position: relative; }
+  .pl-spin svg { width: 32px; height: 32px; display: block; }
+  .pl-spin:focus-visible { outline: 2px solid #0a84ff; outline-offset: 3px; }
+  @media (hover: none) { .pl-spin { width: 40px; height: 40px; } .pl-spin svg { width: 36px; height: 36px; } }
+  .pl-rules { margin-top: 16px; padding: 20px 22px; border-radius: var(--r-lg);
+              background-color: var(--mat); border: 1px solid var(--mat-edge);
+              box-shadow: inset 0 1px 0 var(--mat-lip); }
+  .pl-rules h2 { margin: 0 0 8px; font-size: 1rem; font-weight: 600; letter-spacing: -.02em; }
+  .pl-rules p { margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: var(--text-2); max-width: 72ch; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- table ----------
+     The cloth is a true 2:1 rectangle, which is what an English pub table and
+     an American eight footer both are, and the rails sit outside it. Every
+     other measurement is taken from the cloth so the proportions hold at any
+     canvas size: a 2.25in ball on an 88in bed is a radius of 0.0128 of the
+     bed's length, and the pockets are a little over two ball widths across. */
+  var RAIL = 22;
+  var PLAY_W = 592, PLAY_H = 296;
+  var W = PLAY_W + RAIL * 2, H = PLAY_H + RAIL * 2;
+  var L = RAIL, T = RAIL, RG = RAIL + PLAY_W, BT = RAIL + PLAY_H;
+  var BALL_R = 7.4, BALL_D = BALL_R * 2;
+  var POCKET_R = 12.5;
+  var HEAD_X = L + PLAY_W * 0.25;   /* the line a break foul puts the cue ball behind */
+  var FOOT_X = L + PLAY_W * 0.75;   /* apex of the rack */
+  var MID_Y = T + PLAY_H / 2;
+  var TAU = Math.PI * 2;
+
+  var POCKETS = [
+    { x: L, y: T }, { x: L + PLAY_W / 2, y: T }, { x: RG, y: T },
+    { x: L, y: BT }, { x: L + PLAY_W / 2, y: BT }, { x: RG, y: BT }
+  ];
+
+  /* ---------- physics constants ----------
+     Everything here is scaled from the real thing, because a table that is
+     slower than a real one looks wrong in exactly one place: the break, where
+     the pack barely opens. The bed is 88 inches across 592 pixels, so an inch
+     is 6.73 px and a metre is 265. Rolling resistance on cloth is close to a
+     constant deceleration of about 0.9 m/s^2, which is the first number; the
+     speed term stands in for the harder sliding friction a ball feels in the
+     moment after it is struck, before it settles into a roll. Full power is
+     about 6.4 m/s, a solid amateur break rather than a professional one. */
+  var MAX_SPEED = 1700;
+  var ROLL_DECEL = 250;      /* px/s^2, about 0.94 m/s^2 */
+  var DRAG_K = 0.08;         /* extra loss, proportional to speed */
+  var STOP_SPEED = 7;        /* below this a ball is simply at rest */
+  var CUSHION_E = 0.88;      /* speed kept along the cushion normal */
+  var CUSHION_F = 0.97;      /* speed kept along the cushion face */
+  var BALL_E = 0.96;         /* ball on ball, near enough elastic */
+  var SOLVER_PASSES = 6;     /* contact passes per substep */
+  var FOLLOW_K = 0.6;        /* how much of the cue ball's speed follow or draw keeps after contact */
+  var SIDE_K = 0.42;         /* the kick side puts on a cushion */
+
+  /* No step is allowed to move a ball more than a quarter of its radius, so
+     two balls closing head on at full speed still overlap by under a fifth of
+     a diameter before the contact is found. That is what stops a hard break
+     shooting a ball through the pack or through a cushion, and the count is
+     worked out from the fastest ball on the table each frame rather than
+     being fixed, so a slow table costs one pass and a break costs a dozen. */
+  var MAX_TRAVEL = BALL_R * 0.25;
+
+  var SPOTS = "spots", STRIPES = "stripes";
+
+  /* ---------- state ---------- */
+  var balls = [];            /* index 0 is always the cue ball */
+  var groups = { you: null, ai: null };
+  var turn = "you";
+  var state = "idle";        /* idle | aim | place | wait | rolling | over */
+  var isBreak = true;
+  var shot = null;           /* what happened since the cue ball was struck */
+  var message = "";
+  var lastAi = null;         /* what the computer saw on its last go */
+  var wins = Shell.best("pool-wins"), losses = Shell.best("pool-losses");
+  var inHand = null;         /* { kitchen } while a cue ball is being placed */
+  var spin = { x: 0, y: 0 }; /* where the cue strikes: side, and follow (up) or draw (down) */
+  var aim = { angle: null, power: 0, pulling: false, startD: 0, id: null };
+  var aiCue = null;          /* the computer's cue while it lines up: { angle, pull } */
+  var snap = 0;              /* the cue's forward flick after a strike, 1 to 0 */
+  var placing = null;        /* the cue ball being carried: { x, y, ok } */
+  var log = [];
+  function mark(ev) { log.push({ t: performance.now(), ev: ev }); if (log.length > 300) { log.shift(); } }
+
+  /* Running check on the simulation itself, read by the tests: a ball outside
+     the cushions, a pair of balls sharing space, or a ball that has gone
+     missing altogether are each the signature of a step that was too big. */
+  var audit = { outOfBounds: 0, overlaps: 0, worstOverlap: 0, worstPenetration: 0,
+                lost: 0, maxSpeed: 0, substeps: 0 };
+
+  function groupOf(n) {
+    if (n === 0) { return "cue"; }
+    if (n === 8) { return "black"; }
+    return n < 8 ? SPOTS : STRIPES;
+  }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  /* ---------- the rack ----------
+     Five rows, apex on the foot spot, the black in the middle of the third
+     row, and the two balls on the back corners from opposite groups. Rows are
+     a ball diameter apart across and root three times the radius apart along
+     the table, which is what makes a triangle of touching circles. The tiny
+     gap keeps the pack from starting inside itself. */
+  function buildRack() {
+    var spots = shuffle([1, 2, 3, 4, 5, 6, 7]);
+    var stripes = shuffle([9, 10, 11, 12, 13, 14, 15]);
+    var corners = Math.random() < 0.5 ? [spots.pop(), stripes.pop()] : [stripes.pop(), spots.pop()];
+    var rest = shuffle(spots.concat(stripes));
+    var slots = new Array(15);
+    slots[4] = 8; slots[10] = corners[0]; slots[14] = corners[1];
+    for (var i = 0, k = 0; i < 15; i++) { if (slots[i] === undefined) { slots[i] = rest[k++]; } }
+    var gapX = BALL_R * Math.sqrt(3) + 0.25, gapY = BALL_D + 0.25;
+    var out = [], s = 0;
+    for (var row = 0; row < 5; row++) {
+      for (var j = 0; j <= row; j++) { out.push(makeBall(slots[s++], FOOT_X + row * gapX, MID_Y + (j - row / 2) * gapY)); }
+    }
+    return out;
+  }
+  function makeBall(n, x, y) { return { n: n, group: groupOf(n), x: x, y: y, vx: 0, vy: 0, potted: false, sx: 0, sy: 0 }; }
+
+  function newGame() {
+    balls = [makeBall(0, HEAD_X, MID_Y)].concat(buildRack());
+    groups.you = null; groups.ai = null;
+    turn = "you"; isBreak = true; message = ""; inHand = null; placing = null; aiCue = null; snap = 0;
+    spin = { x: 0, y: 0 }; drawSpin();
+    audit.outOfBounds = 0; audit.overlaps = 0; audit.worstOverlap = 0;
+    audit.worstPenetration = 0; audit.lost = 0; audit.maxSpeed = 0; audit.substeps = 0;
+    aim = { angle: Math.atan2(0, 1), power: 0, pulling: false, startD: 0, id: null };
+    state = "aim";
+    ov.hide();
+    setStatus("Your break.");
+    updateStats();
+  }
+
+  /* ---------- helpers over the ball list ---------- */
+  function cue() { return balls[0]; }
+  function remaining(group) {
+    var n = 0;
+    for (var i = 0; i < balls.length; i++) { if (!balls[i].potted && balls[i].group === group) { n++; } }
+    return n;
+  }
+  function cleared(player) { return groups[player] !== null && remaining(groups[player]) === 0; }
+  function moving() {
+    for (var i = 0; i < balls.length; i++) { var b = balls[i]; if (!b.potted && (b.vx !== 0 || b.vy !== 0)) { return true; } }
+    return false;
+  }
+
+  /* ---------- sound, rate limited so a break is a crack and not a rattle ---------- */
+  var lastClick = 0, lastRail = 0;
+  function clickSound(rel) {
+    var now = performance.now();
+    if (now - lastClick < 28) { return; }
+    lastClick = now;
+    var g = Math.min(1, rel / 900);
+    if (g < 0.04) { return; }
+    Sfx.play("click", { gain: 0.25 + g * 0.9, rate: 1.1 - g * 0.25 });
+  }
+  function railSound(vn) {
+    var now = performance.now();
+    if (now - lastRail < 40) { return; }
+    lastRail = now;
+    var g = Math.min(1, Math.abs(vn) / 1000);
+    if (g < 0.05) { return; }
+    Sfx.play("tock", { gain: 0.15 + g * 0.5, rate: 0.7 });
+  }
+
+  /* ---------- one substep of the simulation ---------- */
+  function segDist(px, py, x1, y1, x2, y2) {
+    var dx = x2 - x1, dy = y2 - y1;
+    var len2 = dx * dx + dy * dy;
+    var t = len2 > 0 ? ((px - x1) * dx + (py - y1) * dy) / len2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+  function pot(b) {
+    b.potted = true; b.vx = 0; b.vy = 0; b.sx = 0; b.sy = 0;
+    if (shot) { shot.potted.push(b.n); }
+    Sfx.play("pop", { gain: 0.9, rate: 0.75 });
+    Sfx.play("land", { gain: 0.5, rate: 0.6, delay: 60 });
+  }
+  /* side kicks the ball along the cushion it hits; right hand side sends it
+     to the shooter's right */
+  function cushionKick(b, nx, ny) {
+    if (!b.sx) { return; }
+    var sp = Math.hypot(b.vx, b.vy);
+    if (sp < 1) { return; }
+    var dx = b.vx / sp, dy = b.vy / sp;
+    var rx = -dy, ry = dx;                    /* the shooter's right, for a ball going that way */
+    var tx = -ny, ty = nx;                    /* along the cushion */
+    var sign = (rx * tx + ry * ty) >= 0 ? 1 : -1;
+    var vn = Math.abs(b.vx * nx + b.vy * ny);
+    var kick = b.sx * SIDE_K * vn * sign;
+    b.vx += tx * kick; b.vy += ty * kick;
+    b.sx *= 0.4;
+  }
+
+  function substep(h) {
+    var i, j, b;
+    audit.substeps++;
+    for (i = 0; i < balls.length; i++) {
+      b = balls[i];
+      if (b.potted) { continue; }
+      var sp = Math.hypot(b.vx, b.vy);
+      if (sp > 0) {
+        var drop = (ROLL_DECEL + sp * DRAG_K) * h;
+        if (sp <= drop || sp < STOP_SPEED) { b.vx = 0; b.vy = 0; sp = 0; b.sx = 0; b.sy = 0; }
+        else { var f = (sp - drop) / sp; b.vx *= f; b.vy *= f; sp -= drop; }
+        if (b.sx || b.sy) { var dec = Math.exp(-h * 0.7); b.sx *= dec; b.sy *= dec; }
+      }
+      if (sp > audit.maxSpeed) { audit.maxSpeed = sp; }
+      b.px = b.x; b.py = b.y;
+      b.x += b.vx * h; b.y += b.vy * h;
+      roll(b, b.vx * h, b.vy * h);
+    }
+
+    /* Pockets are tested against the path the ball took across the substep,
+       not against where it happened to land, so a ball crossing a pocket at
+       speed still drops rather than skipping over the mouth. */
+    for (i = 0; i < balls.length; i++) {
+      b = balls[i];
+      if (b.potted) { continue; }
+      for (j = 0; j < POCKETS.length; j++) {
+        var p = POCKETS[j];
+        if (segDist(p.x, p.y, b.px, b.py, b.x, b.y) < POCKET_R) { pot(b); break; }
+      }
+    }
+
+    /* cushions: the position is clamped first, so a ball can never be outside
+       the cloth however hard it was hit, and the bounce is taken off the
+       clamped position */
+    for (i = 0; i < balls.length; i++) {
+      b = balls[i];
+      if (b.potted) { continue; }
+      if (b.x < L + BALL_R) {
+        b.x = L + BALL_R;
+        if (b.vx < 0) { railSound(b.vx); cushionKick(b, 1, 0); b.vx = -b.vx * CUSHION_E; b.vy *= CUSHION_F; }
+      } else if (b.x > RG - BALL_R) {
+        b.x = RG - BALL_R;
+        if (b.vx > 0) { railSound(b.vx); cushionKick(b, -1, 0); b.vx = -b.vx * CUSHION_E; b.vy *= CUSHION_F; }
+      }
+      if (b.y < T + BALL_R) {
+        b.y = T + BALL_R;
+        if (b.vy < 0) { railSound(b.vy); cushionKick(b, 0, 1); b.vy = -b.vy * CUSHION_E; b.vx *= CUSHION_F; }
+      } else if (b.y > BT - BALL_R) {
+        b.y = BT - BALL_R;
+        if (b.vy > 0) { railSound(b.vy); cushionKick(b, 0, -1); b.vy = -b.vy * CUSHION_E; b.vx *= CUSHION_F; }
+      }
+    }
+
+    /* Contacts. Equal masses, so the impulse along the line of centres is
+       just the closing speed shared between the pair, and at a restitution of
+       one that is the textbook result of the two balls swapping the parts of
+       their velocity that lie along that line while everything sideways is
+       untouched. Several passes per substep because a break is not a sequence
+       of separate collisions: the cue ball reaches the apex while the apex is
+       still resting against the two behind it, and one pass would leave the
+       back of the pack unaware that anything had happened. Passes run until
+       nothing is approaching any more, which is what carries the hit through
+       the rack in the step it arrived. */
+    for (var pass = 0; pass < SOLVER_PASSES; pass++) {
+      var touched = false;
+      for (i = 0; i < balls.length; i++) {
+        var a = balls[i];
+        if (a.potted) { continue; }
+        for (j = i + 1; j < balls.length; j++) {
+          var c = balls[j];
+          if (c.potted) { continue; }
+          var dx = c.x - a.x, dy = c.y - a.y;
+          var d = Math.hypot(dx, dy);
+          if (d >= BALL_D) { continue; }
+          touched = true;
+          if (pass === 0 && BALL_D - d > audit.worstPenetration) { audit.worstPenetration = BALL_D - d; }
+          if (d < 1e-6) {
+            var ang = ((a.n * 13 + c.n * 29) % 360) * Math.PI / 180;
+            dx = Math.cos(ang); dy = Math.sin(ang); d = 1e-6;
+          }
+          var nx = dx / d, ny = dy / d;
+          var overlap = (BALL_D - d) / 2;
+          a.x -= nx * overlap; a.y -= ny * overlap;
+          c.x += nx * overlap; c.y += ny * overlap;
+          var rvn = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;
+          if (rvn < 0) {
+            var cueBall = a.n === 0 ? a : c.n === 0 ? c : null;
+            var pre = cueBall ? { vx: cueBall.vx, vy: cueBall.vy } : null;
+            var imp = -(1 + BALL_E) * rvn / 2;
+            a.vx -= imp * nx; a.vy -= imp * ny;
+            c.vx += imp * nx; c.vy += imp * ny;
+            clickSound(-rvn);
+            if (shot && shot.first === null && cueBall) { shot.first = a.n === 0 ? c.n : a.n; }
+            /* follow and draw: after the first contact the cue ball keeps
+               (follow) or reverses (draw) a share of the speed it arrived
+               with, along the line it was travelling */
+            if (cueBall && cueBall.sy) {
+              var sp0 = Math.hypot(pre.vx, pre.vy);
+              if (sp0 > 1) {
+                var k = -cueBall.sy * FOLLOW_K * (0.35 + 0.65 * Math.abs(rvn) / sp0);
+                cueBall.vx += pre.vx / sp0 * sp0 * k; cueBall.vy += pre.vy / sp0 * sp0 * k;
+              }
+              cueBall.sy = 0;
+            }
+          }
+        }
+      }
+      if (!touched) { break; }
+    }
+
+    for (i = 0; i < balls.length; i++) {
+      b = balls[i];
+      if (b.potted) { continue; }
+      if (b.x < L + BALL_R) { b.x = L + BALL_R; } else if (b.x > RG - BALL_R) { b.x = RG - BALL_R; }
+      if (b.y < T + BALL_R) { b.y = T + BALL_R; } else if (b.y > BT - BALL_R) { b.y = BT - BALL_R; }
+    }
+    auditStep();
+  }
+
+  function auditStep() {
+    var seen = 0, i, j;
+    for (i = 0; i < balls.length; i++) {
+      var b = balls[i];
+      if (b.potted) { continue; }
+      seen++;
+      if (b.x < L + BALL_R - 0.01 || b.x > RG - BALL_R + 0.01 || b.y < T + BALL_R - 0.01 || b.y > BT - BALL_R + 0.01) { audit.outOfBounds++; }
+      for (j = i + 1; j < balls.length; j++) {
+        var c = balls[j];
+        if (c.potted) { continue; }
+        var ovl = BALL_D - Math.hypot(c.x - b.x, c.y - b.y);
+        if (ovl > audit.worstOverlap) { audit.worstOverlap = ovl; }
+        if (ovl > 0.5) { audit.overlaps++; }
+      }
+    }
+    var potted = 0;
+    for (i = 0; i < balls.length; i++) { if (balls[i].potted) { potted++; } }
+    if (seen + potted !== 16) { audit.lost++; }
+  }
+
+  function stepPhysics(dt) {
+    var fastest = 0;
+    for (var i = 0; i < balls.length; i++) {
+      var b = balls[i];
+      if (b.potted) { continue; }
+      var sp = Math.hypot(b.vx, b.vy);
+      if (sp > fastest) { fastest = sp; }
+    }
+    var n = Math.max(1, Math.min(96, Math.ceil(fastest * dt / MAX_TRAVEL)));
+    var h = dt / n;
+    for (var s = 0; s < n; s++) { substep(h); }
+  }
+
+  /* ---------- taking a shot ---------- */
+  function strike(angle, speed, sp) {
+    var b = cue();
+    if (b.potted) { return false; }
+    /* Legality is judged against the table as it stood when the ball was
+       struck, not as it stands once everything has stopped. The difference
+       decides one real case: clearing your last colour and dropping the black
+       on the same shot is a loss, because the black was not yours to shoot at
+       at the moment you hit it. */
+    shot = { first: null, potted: [], breaking: isBreak, by: turn, clearedAtStart: cleared(turn) };
+    b.vx = Math.cos(angle) * speed;
+    b.vy = Math.sin(angle) * speed;
+    b.sx = sp ? sp.x : 0; b.sy = sp ? sp.y : 0;
+    state = "rolling";
+    aim.pulling = false; aim.power = 0; aiCue = null;
+    snap = 1;
+    Shell.tween(90, "out", function (k) { snap = 1 - k; });
+    Sfx.play("hit", { gain: 0.35 + 0.65 * Math.min(1, speed / MAX_SPEED), rate: 1.3 });
+    mark(turn === "ai" ? "ai:strike" : "you:strike");
+    return true;
+  }
+
+  /* Which balls the player is allowed to hit first. An open table is anything
+     but the black; once a group is set it is that group, and once the group
+     is cleared it is the black and nothing else. */
+  function legalTargets(player) {
+    var g = groups[player], out = [];
+    for (var i = 1; i < balls.length; i++) {
+      var b = balls[i];
+      if (b.potted) { continue; }
+      if (g === null) { if (b.n !== 8) { out.push(b); } }
+      else if (cleared(player)) { if (b.n === 8) { out.push(b); } }
+      else if (b.group === g) { out.push(b); }
+    }
+    return out;
+  }
+  function legalFirstHit(player) {
+    if (shot.first === null) { return false; }
+    var g = groups[player];
+    if (g === null) { return shot.first !== 8; }
+    if (shot.clearedAtStart) { return shot.first === 8; }
+    return groupOf(shot.first) === g;
+  }
+  function other(p) { return p === "you" ? "ai" : "you"; }
+  function nameOf(p) { return p === "you" ? "You" : "The computer"; }
+
+  function endGame(winner, why) {
+    state = "over"; aiCue = null; placing = null;
+    if (winner === "you") { wins = Shell.best("pool-wins", wins + 1); } else { losses = Shell.best("pool-losses", losses + 1); }
+    updateStats();
+    Shell.sequence([
+      function () { setMessage(why); return 900; },
+      function () {
+        Sfx.play(winner === "you" ? "win" : "lose");
+        ov.show(winner === "you" ? "You win" : "Computer wins", why, "New game", newGame);
+      }
+    ], { gap: 200 });
+  }
+
+  /* Everything that has to be decided once the table is still again, told
+     one line at a time. */
+  function resolveShot() {
+    mark("settled");
+    var me = shot.by, potted = shot.potted;
+    var cueIn = potted.indexOf(0) !== -1;
+    var blackIn = potted.indexOf(8) !== -1;
+    var wasCleared = shot.clearedAtStart;
+    var lines = [];
+
+    if (blackIn && shot.breaking) {
+      var keep = turn;
+      newGame();
+      turn = keep;
+      lines.push("The black went down on the break, so the rack is set again.");
+      state = "wait";
+      return sequenceLines(lines).then(beginTurn);
+    }
+    if (blackIn) {
+      if (wasCleared && !cueIn && legalFirstHit(me)) { endGame(me, nameOf(me) + " cleared the table and potted the black."); }
+      else { endGame(other(me), nameOf(me) + " potted the black too early."); }
+      return;
+    }
+
+    var foul = cueIn || !legalFirstHit(me);
+    var gained = false;
+
+    /* An open table is settled by the first ball that goes down on a legal
+       shot after the break. The break itself never assigns a group, which is
+       the standard rule and the reason a good break is not also a free pick
+       of colours. */
+    if (!foul && groups[me] === null && !shot.breaking) {
+      for (var i = 0; i < potted.length; i++) {
+        if (potted[i] !== 0 && potted[i] !== 8) {
+          groups[me] = groupOf(potted[i]);
+          groups[other(me)] = groups[me] === SPOTS ? STRIPES : SPOTS;
+          lines.push(me === "you" ? "You are on " + groups.you + ". The computer has the " + groups.ai + "." : "The computer is on " + groups.ai + ". You have the " + groups.you + ".");
+          break;
+        }
+      }
+    }
+    if (!foul && groups[me] !== null) {
+      for (var k = 0; k < potted.length; k++) { if (potted[k] !== 0 && potted[k] !== 8 && groupOf(potted[k]) === groups[me]) { gained = true; } }
+    } else if (!foul && groups[me] === null) {
+      for (var m = 0; m < potted.length; m++) { if (potted[m] !== 0 && potted[m] !== 8) { gained = true; } }
+    }
+
+    var breakFoul = shot.breaking && foul;
+    isBreak = false;
+    if (foul) {
+      lines.push(cueIn ? "Foul: " + (me === "you" ? "you" : "the computer") + " potted the cue ball."
+        : shot.first === null ? "Foul: " + (me === "you" ? "you" : "the computer") + " hit nothing."
+        : "Foul: " + (me === "you" ? "you" : "the computer") + " hit the wrong ball first.");
+      lines.push(me === "you" ? "Ball in hand for the computer." : "Ball in hand: put the cue ball " + (breakFoul ? "behind the line." : "anywhere on the cloth."));
+      inHand = { kitchen: breakFoul };
+      if (cueIn) { cue().potted = true; }
+    } else if (gained) {
+      lines.push(me === "you" ? "Pot. You shoot again." : "The computer potted and shoots again.");
+    } else if (!lines.length) {
+      lines.push(me === "you" ? "The computer to play." : "Your shot.");
+    }
+    turn = gained && !foul ? me : other(me);
+    if (!foul) { inHand = null; }
+    state = "wait";
+    return sequenceLines(lines).then(beginTurn);
+  }
+  function sequenceLines(lines) {
+    return Shell.sequence(lines.map(function (t, i) { return function () { setMessage(t); return i === lines.length - 1 ? 700 : 950; }; }), { gap: 150 });
+  }
+
+  function beginTurn() {
+    updateStats();
+    if (state === "over") { return; }
+    if (turn === "ai") { aiTurn(); return; }
+    var c = cue();
+    if (inHand) {
+      state = "place";
+      placing = { x: c.potted ? HEAD_X : c.x, y: c.potted ? MID_Y : c.y, ok: true };
+      if (!placeOk(placing.x, placing.y)) { placing.ok = false; }
+      c.potted = true;
+      el.className = "pl-place";
+    } else {
+      state = "aim";
+      el.className = "";
+      aim.angle = defaultAngle();
+      aim.power = 0; aim.pulling = false;
+    }
+  }
+  function defaultAngle() {
+    var c = cue(), t = legalTargets("you"), best = null, bd = Infinity;
+    for (var i = 0; i < t.length; i++) { var d = Math.hypot(t[i].x - c.x, t[i].y - c.y); if (d < bd) { bd = d; best = t[i]; } }
+    return best ? Math.atan2(best.y - c.y, best.x - c.x) : 0;
+  }
+
+  /* ---------- ball in hand ---------- */
+  function placeOk(x, y) {
+    if (x < L + BALL_R || x > RG - BALL_R || y < T + BALL_R || y > BT - BALL_R) { return false; }
+    if (inHand && inHand.kitchen && x > HEAD_X) { return false; }
+    for (var j = 1; j < balls.length; j++) {
+      var o = balls[j];
+      if (o.potted) { continue; }
+      if (Math.hypot(o.x - x, o.y - y) < BALL_D + 0.5) { return false; }
+    }
+    return true;
+  }
+  function clampPlace(x, y) {
+    x = Math.max(L + BALL_R, Math.min(inHand && inHand.kitchen ? HEAD_X : RG - BALL_R, x));
+    y = Math.max(T + BALL_R, Math.min(BT - BALL_R, y));
+    return { x: x, y: y };
+  }
+  function placeCue(x, y) {
+    var c = cue();
+    c.x = x; c.y = y; c.potted = false; c.vx = 0; c.vy = 0; c.sx = 0; c.sy = 0;
+    inHand = null; placing = null;
+    Sfx.play("land", { gain: 0.5, rate: 1.1 });
+  }
+
+  /* ---------- the computer ----------
+     No search of the simulation. For every ball it may hit and every pocket,
+     it works out where the cue ball must be to send that ball at that pocket,
+     drops the option if either leg is blocked or the cut is too thin to
+     carry, and takes the easiest of what is left, aimed with a small error on
+     the contact point. With ball in hand it tries a spread of spots and
+     takes the one that gives the best shot. It does not play position and it
+     does not know what a safety is. */
+  function pathBlocked(x1, y1, x2, y2, ignore) {
+    for (var i = 0; i < balls.length; i++) {
+      var b = balls[i];
+      if (b.potted || ignore.indexOf(b) !== -1) { continue; }
+      if (segDist(b.x, b.y, x1, y1, x2, y2) < BALL_D - 0.5) { return true; }
+    }
+    return false;
+  }
+  function planShot(cx, cy, targets) {
+    var best = null;
+    for (var i = 0; i < targets.length; i++) {
+      var t = targets[i];
+      for (var j = 0; j < POCKETS.length; j++) {
+        var p = POCKETS[j];
+        var tp = Math.hypot(p.x - t.x, p.y - t.y);
+        if (tp < 1) { continue; }
+        var ux = (p.x - t.x) / tp, uy = (p.y - t.y) / tp;
+        var gx = t.x - ux * BALL_D, gy = t.y - uy * BALL_D;
+        if (gx < L || gx > RG || gy < T || gy > BT) { continue; }
+        var cg = Math.hypot(gx - cx, gy - cy);
+        if (cg < 1) { continue; }
+        var cut = ((gx - cx) / cg) * ux + ((gy - cy) / cg) * uy;
+        if (cut < 0.34) { continue; }
+        if (pathBlocked(cx, cy, gx, gy, [cue(), t])) { continue; }
+        if (pathBlocked(t.x, t.y, p.x, p.y, [t])) { continue; }
+        var score = cut * 260 - cg * 0.55 - tp * 0.75;
+        if (!best || score > best.score) {
+          best = { score: score, angle: Math.atan2(gy - cy, gx - cx), dist: cg + tp * 1.6, cg: cg, tp: tp, cut: cut, found: true };
+        }
+      }
+    }
+    return best;
+  }
+  function aiChoose() {
+    var c = cue();
+    var targets = legalTargets("ai");
+    if (!targets.length) { return null; }
+    var best = planShot(c.x, c.y, targets);
+    if (!best) {
+      var near = targets[0], nd = Infinity;
+      for (var k = 0; k < targets.length; k++) {
+        var d = Math.hypot(targets[k].x - c.x, targets[k].y - c.y);
+        if (d < nd) { nd = d; near = targets[k]; }
+      }
+      best = { angle: Math.atan2(near.y - c.y, near.x - c.x), dist: nd * 0.9, cg: nd, tp: 200, cut: 0, found: false };
+    }
+    /* The error is a wobble on the contact point, about a pixel of it, rather
+       than a wobble on the angle. That is the difference between a computer
+       that misses everything and one you can actually lose to: an angle a
+       degree out is nothing over the length of the cue ball's travel and a
+       disaster by the time the object ball has been sent somewhere, because
+       the object ball leaves along the line of centres and a pixel across the
+       face of a ball is already four degrees. Long pots pick up more of it,
+       so it takes the short ones and leaves you the table on the long ones. */
+    var err = Math.min(0.06, (0.38 + best.tp / 380) / Math.max(20, best.cg));
+    var angle = best.angle + (Math.random() - 0.5) * 2 * err;
+    lastAi = { found: best.found, cut: best.cut || 0, cg: best.cg, tp: best.tp, err: err };
+    var need = Math.max(60, best.dist);
+    var speed = Math.sqrt(2 * ROLL_DECEL * need);
+    speed = Math.sqrt(2 * (ROLL_DECEL + DRAG_K * speed / 2) * need) * 1.2;
+    speed = Math.max(240, Math.min(MAX_SPEED * 0.8, speed));
+    return { angle: angle, speed: speed };
+  }
+  function aiPlace() {
+    var targets = legalTargets("ai"), best = null, bx = HEAD_X, by = MID_Y;
+    var x0 = L + BALL_R * 2, x1 = (inHand && inHand.kitchen ? HEAD_X : RG - BALL_R * 2);
+    for (var gx = 0; gx <= 10; gx++) {
+      for (var gy = 0; gy <= 6; gy++) {
+        var x = x0 + (x1 - x0) * gx / 10, y = T + BALL_R * 2 + (PLAY_H - BALL_R * 4) * gy / 6;
+        if (!placeOk(x, y)) { continue; }
+        var s = planShot(x, y, targets);
+        var v = s ? s.score : -1000 + Math.random();
+        if (best === null || v > best) { best = v; bx = x; by = y; }
+      }
+    }
+    return { x: bx, y: by };
+  }
+
+  /* The computer's turn as a skippable sequence: it thinks behind the state
+     in the row, places the cue ball if it has it in hand, swings the cue into
+     line over about a second, draws back and strikes. */
+  function aiTurn() {
+    state = "wait"; el.className = "";
+    var plan = null, spot = null;
+    var steps = [];
+    if (inHand) {
+      steps.push(function () {
+        return Shell.think(function () { spot = aiPlace(); }, { min: 600, max: 900, label: "Placing" }).then(function () {
+          var c = cue(), from = c.potted ? { x: spot.x, y: spot.y - 60 } : { x: c.x, y: c.y };
+          if (c.potted) { from.y = Math.max(T + BALL_R, from.y); }
+          placing = { x: from.x, y: from.y, ok: true };
+          return Shell.tween(520, "inOut", function (k) { placing.x = from.x + (spot.x - from.x) * k; placing.y = from.y + (spot.y - from.y) * k; }).then(function () {
+            placeCue(spot.x, spot.y);
+          });
+        });
+      });
+    }
+    steps.push(function () {
+      return Shell.think(function () { plan = aiChoose(); }, { min: 700, max: 1200 });
+    });
+    steps.push(function () {
+      if (!plan) { return 0; }
+      var c = cue();
+      var a0 = plan.angle + 0.9, pull = 16 + (plan.speed / MAX_SPEED) * 56;
+      aiCue = { angle: a0, pull: 8 };
+      mark("ai:cue");
+      return Shell.tween(760, "inOut", function (k) { aiCue.angle = a0 + (plan.angle - a0) * k; })
+        .then(function () { return Shell.tween(320, "out", function (k) { aiCue.pull = 8 + (pull - 8) * k; }); })
+        .then(function () { return Shell.wait(120); });
+    });
+    return Shell.sequence(steps, { gap: 200 }).then(function () {
+      if (state === "over") { return; }
+      if (!plan) { turn = "you"; inHand = null; beginTurn(); return; }
+      strike(plan.angle, plan.speed, null);
+    });
+  }
+
+  /* ---------- aim preview ----------
+     Where the cue ball first meets something along the line it is pointed
+     down: the nearest ball whose centre comes within a diameter of the path,
+     or failing that the cushion. */
+  function firstContact(angle) {
+    var c = cue();
+    var dx = Math.cos(angle), dy = Math.sin(angle);
+    var bestT = Infinity, hit = null;
+    for (var i = 1; i < balls.length; i++) {
+      var b = balls[i];
+      if (b.potted) { continue; }
+      var ex = b.x - c.x, ey = b.y - c.y;
+      var proj = ex * dx + ey * dy;
+      if (proj <= 0) { continue; }
+      var perp2 = ex * ex + ey * ey - proj * proj;
+      var r2 = BALL_D * BALL_D;
+      if (perp2 > r2) { continue; }
+      var t = proj - Math.sqrt(r2 - perp2);
+      if (t > 0 && t < bestT) { bestT = t; hit = b; }
+    }
+    var wall = Infinity;
+    if (dx > 1e-6) { wall = Math.min(wall, (RG - BALL_R - c.x) / dx); }
+    if (dx < -1e-6) { wall = Math.min(wall, (L + BALL_R - c.x) / dx); }
+    if (dy > 1e-6) { wall = Math.min(wall, (BT - BALL_R - c.y) / dy); }
+    if (dy < -1e-6) { wall = Math.min(wall, (T + BALL_R - c.y) / dy); }
+    if (hit === null || wall < bestT) { return { x: c.x + dx * wall, y: c.y + dy * wall, ball: null, dx: dx, dy: dy }; }
+    return { x: c.x + dx * bestT, y: c.y + dy * bestT, ball: hit, dx: dx, dy: dy };
+  }
+
+  /* ---------- shell wiring ---------- */
+  var el = document.getElementById("c");
+  var stage = document.getElementById("stage");
+  var view = Shell.canvas(el, W, H);
+  var ctx = view.ctx;
+  var ov = Shell.overlay(stage);
+  Shell.fullscreen(stage);
+  Sfx.use();
+  var row = Shell.bar(stage);
+  var spinBtn = document.createElement("button");
+  spinBtn.type = "button"; spinBtn.className = "pl-spin"; spinBtn.title = "Spin: drag to set side, follow or draw";
+  spinBtn.setAttribute("aria-label", "Spin on the cue ball");
+  /* an SVG, not a canvas: the shell sizes every canvas in the stage to the
+     picture in fullscreen, and the row moves into the stage then */
+  spinBtn.innerHTML = '<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false">' +
+    '<circle cx="20" cy="20" r="16" fill="#f5f5f7" stroke="rgba(0,0,0,0.35)" stroke-width="1.2"/>' +
+    '<path d="M12 20h16M20 12v16" stroke="rgba(0,0,0,0.16)" stroke-width="1" fill="none"/>' +
+    '<circle class="pl-spin-dot" cx="20" cy="20" r="3.2" fill="#141416"/></svg>';
+  var spinDot = spinBtn.querySelector(".pl-spin-dot");
+  var helpBtn = document.createElement("button");
+  helpBtn.type = "button"; helpBtn.className = "g-ib"; helpBtn.innerHTML = Shell.icon("help");
+  helpBtn.setAttribute("aria-label", "How to play"); helpBtn.title = "How to play"; helpBtn.setAttribute("aria-expanded", "false");
+  row.right.insertBefore(helpBtn, row.right.firstChild);
+  row.right.insertBefore(spinBtn, row.right.firstChild);
+  var statsEl = document.getElementById("stats");
+  var setYou = Shell.stat(statsEl, "You");
+  var setThem = Shell.stat(statsEl, "Computer");
+  var setTurn = Shell.stat(statsEl, "Turn");
+  var setRecord = Shell.stat(statsEl, "Won");
+  var statusEl = document.getElementById("status");
+  var rulesEl = document.getElementById("rules");
+
+  function setStatus(t) { statusEl.textContent = t || ""; }
+  function setMessage(t) { message = t; setStatus(t); }
+  function sideLabel(player) {
+    var g = groups[player];
+    if (g === null) { return "open"; }
+    var left = remaining(g);
+    if (left === 0) { return "black"; }
+    return left + " " + g;
+  }
+  function updateStats() {
+    setYou(sideLabel("you"));
+    setThem(sideLabel("ai"));
+    setTurn(state === "over" ? "-" : turn === "you" ? "You" : "Computer");
+    setRecord(wins + " to " + losses);
+    syncDebug();
+  }
+
+  /* the spin control: a drawn ball, the strike point as a dot */
+  function drawSpin() {
+    spinDot.setAttribute("cx", (20 + spin.x * 11).toFixed(1));
+    spinDot.setAttribute("cy", (20 + spin.y * 11).toFixed(1));
+    spinDot.setAttribute("fill", (spin.x || spin.y) ? "#0a84ff" : "#141416");
+  }
+  function setSpinFrom(e) {
+    var r = spinBtn.getBoundingClientRect();
+    var x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1;
+    var d = Math.hypot(x, y);
+    if (d < 0.18) { x = 0; y = 0; }
+    else if (d > 1) { x /= d; y /= d; }
+    spin = { x: Math.round(x * 20) / 20, y: Math.round(y * 20) / 20 };
+    drawSpin();
+  }
+  var spinId = null;
+  spinBtn.addEventListener("pointerdown", function (e) { spinId = e.pointerId; setSpinFrom(e); try { spinBtn.setPointerCapture(e.pointerId); } catch (err) {} e.preventDefault(); });
+  spinBtn.addEventListener("pointermove", function (e) { if (spinId === e.pointerId) { setSpinFrom(e); } });
+  spinBtn.addEventListener("pointerup", function (e) { if (spinId === e.pointerId) { spinId = null; Sfx.play("tick", { gain: 0.4 }); } });
+  spinBtn.addEventListener("keydown", function (e) {
+    var step = 0.2, k = e.key;
+    if (k === "ArrowLeft") { spin.x = Math.max(-1, spin.x - step); } else if (k === "ArrowRight") { spin.x = Math.min(1, spin.x + step); }
+    else if (k === "ArrowUp") { spin.y = Math.max(-1, spin.y - step); } else if (k === "ArrowDown") { spin.y = Math.min(1, spin.y + step); }
+    else if (k === "Backspace" || k === "Delete" || k === "0") { spin = { x: 0, y: 0 }; } else { return; }
+    e.preventDefault(); drawSpin();
+  });
+  drawSpin();
+  helpBtn.addEventListener("click", function () {
+    rulesEl.hidden = !rulesEl.hidden;
+    helpBtn.setAttribute("aria-expanded", rulesEl.hidden ? "false" : "true");
+    if (!rulesEl.hidden) { rulesEl.scrollIntoView({ block: "nearest" }); }
+  });
+
+  /* ---------- drawing ---------- */
+  var COL = {
+    cloth: "#141518", rail: "rgba(255,255,255,0.05)", nose: "rgba(255,255,255,0.11)",
+    mark: "rgba(255,255,255,0.16)", line: "rgba(255,255,255,0.07)",
+    cueA: "#ffffff", cueB: "#b8b8bf",
+    spotA: "#dcdce1", spotB: "#8a8a91",
+    stripeA: "#34353b", stripeB: "#141519",
+    band: "#e6e6eb",
+    blackA: "#1c1d21", blackB: "#050506",
+    aim: "rgba(245,245,247,0.85)"
+  };
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function drawTable() {
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = COL.rail; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = COL.cloth;
+    roundRect(L, T, PLAY_W, PLAY_H, 5); ctx.fill();
+    /* the cushion nose */
+    ctx.strokeStyle = COL.nose; ctx.lineWidth = 1;
+    roundRect(L + 0.5, T + 0.5, PLAY_W - 1, PLAY_H - 1, 5); ctx.stroke();
+    /* the line the cue ball goes behind after a break foul, and the foot spot */
+    ctx.strokeStyle = COL.line; ctx.lineWidth = 1;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath(); ctx.moveTo(HEAD_X, T + 2); ctx.lineTo(HEAD_X, BT - 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = COL.line;
+    ctx.beginPath(); ctx.arc(FOOT_X, MID_Y, 2.2, 0, TAU); ctx.fill();
+    /* sights on the rails */
+    ctx.fillStyle = COL.mark;
+    var f, mx;
+    for (f = 1; f <= 7; f++) {
+      if (f === 4) { continue; }
+      mx = L + PLAY_W * f / 8;
+      ctx.beginPath(); ctx.arc(mx, T / 2, 1.7, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx, BT + RAIL / 2, 1.7, 0, TAU); ctx.fill();
+    }
+    for (f = 1; f <= 3; f++) {
+      var my = T + PLAY_H * f / 4;
+      ctx.beginPath(); ctx.arc(L / 2, my, 1.7, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(RG + RAIL / 2, my, 1.7, 0, TAU); ctx.fill();
+    }
+    for (var i = 0; i < POCKETS.length; i++) {
+      var p = POCKETS[i];
+      ctx.fillStyle = "#000";
+      ctx.beginPath(); ctx.arc(p.x, p.y, POCKET_R + 2.5, 0, TAU); ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.13)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(p.x, p.y, POCKET_R + 2.5, 0, TAU); ctx.stroke();
+    }
+    /* where the cue ball may go with ball in hand */
+    if (state === "place" && inHand) {
+      ctx.fillStyle = "rgba(255,255,255,0.035)";
+      if (inHand.kitchen) { ctx.fillRect(L, T, HEAD_X - L, PLAY_H); } else { roundRect(L, T, PLAY_W, PLAY_H, 5); ctx.fill(); }
+    }
+  }
+  function sphere(a, b) {
+    var grd = ctx.createRadialGradient(-BALL_R * 0.36, -BALL_R * 0.42, BALL_R * 0.12, 0, 0, BALL_R * 1.05);
+    grd.addColorStop(0, a); grd.addColorStop(1, b);
+    return grd;
+  }
+  /* ---------- rolling ----------
+     Every ball carries an orientation, a 3x3 rotation, and a ball that moves
+     d along the cloth turns d / R about the axis lying in the cloth at right
+     angles to its path, which is what rolling without slipping is. The ball
+     is then drawn from that orientation pixel by pixel: the number spot and
+     the stripe are fixed on the ball and the ball turns under the light, so
+     a stripe tilts and a number comes over the top and goes round the back.
+     Screen x right, y down, z into the table: the viewer is at minus z. */
+  function rot(b) { return b.rot || (b.rot = [1, 0, 0, 0, 1, 0, 0, 0, 1]); }
+  function roll(b, dx, dy) {
+    var d = Math.hypot(dx, dy);
+    if (d < 1e-6) { return; }
+    var a = d / BALL_R, kx = dy / d, ky = -dx / d;
+    var c = Math.cos(a), sn = Math.sin(a), t = 1 - c, m = rot(b);
+    /* Rodrigues for an axis (kx, ky, 0) */
+    var r = [t * kx * kx + c, t * kx * ky, sn * ky,
+             t * kx * ky, t * ky * ky + c, -sn * kx,
+             -sn * ky, sn * kx, c];
+    var o = new Array(9);
+    for (var i = 0; i < 3; i++) { for (var j = 0; j < 3; j++) {
+      o[i * 3 + j] = r[i * 3] * m[j] + r[i * 3 + 1] * m[3 + j] + r[i * 3 + 2] * m[6 + j];
+    } }
+    b.rot = o;
+  }
+  var LX = -0.36, LY = -0.42, LZ = -0.83;           /* the lamp, up and to the left */
+  function hex(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+  function ballCanvas(b, scale) {
+    var px = Math.max(8, Math.ceil(BALL_D * scale)), m = rot(b);
+    var key = px + ":" + m.map(function (v) { return v.toFixed(3); }).join(",");
+    if (b.img && b.imgKey === key) { return b.img; }
+    var cv = b.img || document.createElement("canvas");
+    cv.width = cv.height = px;
+    var g = cv.getContext("2d"), im = g.createImageData(px, px), D = im.data;
+    var base = b.n === 0 ? hex(COL.cueA) : b.n === 8 ? hex(COL.blackA) : b.group === SPOTS ? hex(COL.spotA) : hex(COL.stripeA);
+    var band = hex(COL.band), rim = b.n === 8 ? hex("#f5f5f7") : null;
+    for (var yy = 0; yy < px; yy++) {
+      for (var xx = 0; xx < px; xx++) {
+        var x = (xx + 0.5) / px * 2 - 1, y = (yy + 0.5) / px * 2 - 1, q = 1 - x * x - y * y;
+        var o = (yy * px + xx) * 4;
+        if (q <= 0) { D[o + 3] = 0; continue; }
+        var z = -Math.sqrt(q);
+        /* the point in the ball's own frame: transpose of the rotation */
+        var bx = m[0] * x + m[3] * y + m[6] * z, by = m[1] * x + m[4] * y + m[7] * z, bz = m[2] * x + m[5] * y + m[8] * z;
+        var col = base;
+        if (b.n > 8 && Math.abs(by) < 0.36) { col = band; }
+        /* the white disc round the number, on the ball's own pole */
+        var spot = b.n > 0 && bz < -0.8;
+        if (spot) { col = b.n === 8 || b.n > 8 ? (b.n === 8 ? hex("#2a2b30") : band) : col; }
+        if (rim && bz < -0.78 && bz > -0.84) { col = rim; }
+        var lit = Math.max(0, x * LX + y * LY + z * LZ);
+        var k = 0.42 + 0.62 * lit, spec = Math.pow(lit, 40) * 120;
+        var edge = Math.min(1, q * 9);                    /* antialiased rim */
+        D[o] = Math.min(255, col[0] * k + spec); D[o + 1] = Math.min(255, col[1] * k + spec);
+        D[o + 2] = Math.min(255, col[2] * k + spec); D[o + 3] = 255 * edge;
+      }
+    }
+    g.putImageData(im, 0, 0);
+    b.img = cv; b.imgKey = key;
+    return cv;
+  }
+
+  function drawBallAt(b, x, y, alpha) {
+    var tr = ctx.getTransform(), scale = Math.hypot(tr.a, tr.b) || 1;
+    ctx.save();
+    ctx.translate(x, y);
+    if (alpha !== undefined) { ctx.globalAlpha = alpha; }
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.beginPath(); ctx.ellipse(1.4, 2, BALL_R, BALL_R * 0.9, 0, 0, TAU); ctx.fill();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(ballCanvas(b, scale), -BALL_R, -BALL_R, BALL_D, BALL_D);
+    /* the number rides the pole: where it is, and squashed as it turns away */
+    var m = rot(b), sx = m[2] * -1, sy = m[5] * -1, sz = m[8] * -1;
+    if (b.n > 0 && sz < -0.15) {
+      var f = -sz;
+      ctx.save();
+      ctx.translate(sx * BALL_R, sy * BALL_R);
+      ctx.rotate(Math.atan2(m[3], m[0]));
+      ctx.scale(0.55 + 0.45 * f, 0.55 + 0.45 * f);
+      ctx.globalAlpha *= Math.min(1, (f - 0.15) * 3);
+      ctx.font = "700 8px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = b.n === 8 ? "#f5f5f7" : "rgba(10,10,12,0.9)";
+      ctx.fillText(String(b.n), 0, 0.4);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  function drawBall(b) { drawBallAt(b, b.x, b.y); }
+
+  /* the cue: a tapered stick behind the ball, pulled back by the power */
+  function drawCue(cx, cy, angle, pull, alpha) {
+    var ca = Math.cos(angle), sa = Math.sin(angle);
+    var tip = BALL_R + 3 + pull, len = 230;
+    ctx.save();
+    ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(245,245,247,0.55)"; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.moveTo(cx - ca * (tip + 40), cy - sa * (tip + 40)); ctx.lineTo(cx - ca * (tip + len), cy - sa * (tip + len)); ctx.stroke();
+    ctx.strokeStyle = "rgba(245,245,247,0.92)"; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(cx - ca * tip, cy - sa * tip); ctx.lineTo(cx - ca * (tip + 42), cy - sa * (tip + 42)); ctx.stroke();
+    ctx.fillStyle = "#0a84ff";
+    ctx.beginPath(); ctx.arc(cx - ca * tip, cy - sa * tip, 1.6, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  function drawAim() {
+    var c = cue();
+    if (c.potted || aim.angle === null) { return; }
+    var angle = aim.angle;
+    var hit = firstContact(angle);
+    ctx.strokeStyle = COL.aim; ctx.lineWidth = 1.2;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(hit.x, hit.y); ctx.stroke();
+    ctx.setLineDash([]);
+    /* the ghost ball, where the object ball sets off, and where the cue ball
+       goes after it: square on it stops, or follows and draws; thin, it
+       carries on along the tangent */
+    ctx.strokeStyle = "rgba(245,245,247,0.5)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(hit.x, hit.y, BALL_R, 0, TAU); ctx.stroke();
+    if (hit.ball) {
+      var ox = hit.ball.x - hit.x, oy = hit.ball.y - hit.y;
+      var od = Math.hypot(ox, oy) || 1;
+      ox /= od; oy /= od;
+      var full = hit.dx * ox + hit.dy * oy;      /* 1 square on, 0 the thinnest cut */
+      ctx.strokeStyle = "rgba(245,245,247,0.5)"; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(hit.ball.x, hit.ball.y); ctx.lineTo(hit.ball.x + ox * (22 + 40 * full), hit.ball.y + oy * (22 + 40 * full)); ctx.stroke();
+      var tx = hit.dx - ox * full, ty = hit.dy - oy * full;
+      var tl = Math.hypot(tx, ty);
+      var fx = -spin.y * ox * FOLLOW_K * full, fy = -spin.y * oy * FOLLOW_K * full;
+      var lx = (tl > 0.02 ? tx : 0) + fx, ly = (tl > 0.02 ? ty : 0) + fy;
+      var ll = Math.hypot(lx, ly);
+      if (ll > 0.03) {
+        ctx.strokeStyle = "rgba(245,245,247,0.3)"; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(hit.x, hit.y); ctx.lineTo(hit.x + lx / ll * (14 + 34 * Math.min(1, ll)), hit.y + ly / ll * (14 + 34 * Math.min(1, ll))); ctx.stroke();
+      }
+    }
+    var pull = 8 + aim.power * 56 + snap * 0;
+    drawCue(c.x, c.y, angle, pull);
+    /* the strike point, when it is off centre */
+    if (spin.x || spin.y) {
+      ctx.fillStyle = "#0a84ff";
+      ctx.beginPath(); ctx.arc(c.x + spin.x * BALL_R * 0.6, c.y + spin.y * BALL_R * 0.6, 1.5, 0, TAU); ctx.fill();
+    }
+    /* power, on the bottom rail where it never covers the table */
+    if (aim.pulling || aim.power > 0) {
+      var bw = 110, bx = L + 8, by = BT + RAIL / 2 - 2;
+      ctx.fillStyle = "rgba(255,255,255,0.10)";
+      roundRect(bx, by, bw, 4, 2); ctx.fill();
+      ctx.fillStyle = "#f5f5f7";
+      roundRect(bx, by, Math.max(2, bw * aim.power), 4, 2); ctx.fill();
+    }
+  }
+  function draw() {
+    drawTable();
+    for (var i = balls.length - 1; i >= 0; i--) { if (!balls[i].potted) { drawBall(balls[i]); } }
+    if (placing) { drawBallAt(balls[0], placing.x, placing.y, placing.ok ? 0.85 : 0.35); }
+    if (state === "aim" && turn === "you") { drawAim(); }
+    if (aiCue) { drawCue(cue().x, cue().y, aiCue.angle, aiCue.pull, 0.9); }
+    else if (snap > 0 && state === "rolling" && shot) {
+      /* the flick forward as the cue meets the ball */
+      var c = cue(), a = Math.atan2(c.vy, c.vx);
+      drawCue(c.x - Math.cos(a) * 2, c.y - Math.sin(a) * 2, a, -2 + 10 * snap, 0.9 * snap);
+    }
+    if (message) {
+      ctx.fillStyle = "rgba(161,161,166,0.92)";
+      ctx.font = "600 11.5px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(message, W / 2, T / 2 + 0.5);
+    }
+  }
+
+  /* ---------- input ----------
+     One pointer path for mouse, pen and finger. The cue points from the
+     pointer through the cue ball, so moving the pointer swings it. Press and
+     pull away from the ball for power; the pull's length is the power, so a
+     stray tap can never fire a ball across the table. With ball in hand the
+     same press carries the cue ball instead. */
+  var MAX_DRAG = 130;
+  function toTable(e) {
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height) { return null; }
+    return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+  }
+  function pointAt(p) {
+    var c = cue();
+    var d = Math.hypot(c.x - p.x, c.y - p.y);
+    if (d < 6) { return; }
+    aim.angle = Math.atan2(c.y - p.y, c.x - p.x);
+  }
+  el.addEventListener("pointerdown", function (e) {
+    if (Shell.busy()) { return; }
+    var p = toTable(e); if (!p) { return; }
+    if (state === "place" && turn === "you") {
+      var q = clampPlace(p.x, p.y);
+      placing = { x: q.x, y: q.y, ok: placeOk(q.x, q.y) };
+      aim.id = e.pointerId;
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+      return;
+    }
+    if (state !== "aim" || turn !== "you") { return; }
+    pointAt(p);
+    var c = cue();
+    aim.pulling = true; aim.power = 0; aim.startD = Math.hypot(c.x - p.x, c.y - p.y); aim.id = e.pointerId;
+    message = "";
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+  }, { passive: false });
+  el.addEventListener("pointermove", function (e) {
+    var p = toTable(e); if (!p) { return; }
+    if (state === "place" && turn === "you") {
+      if (placing && aim.id === e.pointerId) { var q = clampPlace(p.x, p.y); placing.x = q.x; placing.y = q.y; placing.ok = placeOk(q.x, q.y); }
+      return;
+    }
+    if (state !== "aim" || turn !== "you") { return; }
+    if (aim.pulling) {
+      if (e.pointerId !== aim.id) { return; }
+      pointAt(p);
+      var c = cue();
+      var d = Math.hypot(c.x - p.x, c.y - p.y);
+      aim.power = Math.max(0, Math.min(1, (d - aim.startD) / MAX_DRAG));
+      return;
+    }
+    if (e.pointerType === "mouse" || e.pointerType === "pen") { pointAt(p); }
+  });
+  function endPointer(e) {
+    if (e.pointerId !== aim.id) { return; }
+    aim.id = null;
+    if (state === "place" && turn === "you" && placing) {
+      if (placing.ok) { placeCue(placing.x, placing.y); state = "aim"; el.className = ""; aim.angle = defaultAngle(); aim.power = 0; setStatus(""); message = ""; }
+      return;
+    }
+    if (!aim.pulling) { return; }
+    var power = aim.power;
+    aim.pulling = false;
+    if (state !== "aim" || turn !== "you") { aim.power = 0; return; }
+    if (power < 0.03) { aim.power = 0; return; }
+    strike(aim.angle, power * MAX_SPEED, spin);
+    spin = { x: 0, y: 0 }; drawSpin();
+  }
+  el.addEventListener("pointerup", endPointer);
+  el.addEventListener("pointercancel", function (e) { if (e.pointerId === aim.id) { aim.id = null; aim.pulling = false; aim.power = 0; } });
+
+  document.getElementById("newBtn").addEventListener("click", newGame);
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !rulesEl.hidden) { rulesEl.hidden = true; helpBtn.setAttribute("aria-expanded", "false"); }
+  });
+
+  /* ---------- loop ---------- */
+  function tick(dt) {
+    if (state !== "rolling") { return; }
+    stepPhysics(dt);
+    if (!moving()) { resolveShot(); }
+  }
+  Shell.loop(tick, function () { draw(); syncDebug(); });
+
+  /* ---------- debug surface ----------
+     The live ball array, so a test can watch the simulation rather than a
+     screenshot, plus the running audit of the solver: a ball outside the
+     cushions, a pair sharing space by more than half a pixel, or a ball that
+     has gone missing all count here, and all three stay at zero however hard
+     the table is broken. */
+  function syncDebug() {
+    window.__poolDebug = {
+      balls: balls,
+      table: { left: L, right: RG, top: T, bottom: BT, w: W, h: H, ballR: BALL_R, pocketR: POCKET_R, pockets: POCKETS, headX: HEAD_X, footX: FOOT_X },
+      turn: turn, state: state, groups: { you: groups.you, ai: groups.ai }, isBreak: isBreak, message: message,
+      wins: wins, audit: audit, lastAi: lastAi, inHand: inHand, log: log, aim: { angle: aim.angle, power: aim.power, pulling: aim.pulling }, spin: spin,
+      pocketed: balls.filter(function (b) { return b.potted; }).map(function (b) { return b.n; }),
+      moving: moving(),
+      remaining: function (g) { return remaining(g); },
+      getState: function () { return state; },
+      getTurn: function () { return turn; },
+      getGroups: function () { return { you: groups.you, ai: groups.ai }; },
+      getBalls: function () { return balls; },
+      getPocketed: function () { return balls.filter(function (b) { return b.potted; }).map(function (b) { return b.n; }); },
+      shoot: function (angle, power, sp) {
+        if (state !== "aim" || turn !== "you") { return false; }
+        return strike(angle, Math.max(0, Math.min(1, power)) * MAX_SPEED, sp || null);
+      },
+      place: function (x, y) { if (state !== "place" || turn !== "you") { return false; } if (!placeOk(x, y)) { return false; } placeCue(x, y); state = "aim"; el.className = ""; aim.angle = defaultAngle(); return true; },
+      setSpin: function (x, y) { spin = { x: x, y: y }; drawSpin(); },
+      breakOff: function () { var c = cue(); return strike(Math.atan2(MID_Y - c.y, FOOT_X - c.x), MAX_SPEED, null); },
+      settle: function (maxSeconds) {
+        var t = 0, dt = 1 / 60;
+        while (t < (maxSeconds || 30) && state === "rolling") { tick(dt); t += dt; }
+        syncDebug();
+        return t;
+      },
+      /* hand the cue ball to the player, as after a foul by the computer */
+      giveBallInHand: function (kitchen) { if (state === "over") { return false; } cue().potted = true; inHand = { kitchen: !!kitchen }; turn = "you"; beginTurn(); return state === "place"; },
+      newGame: newGame
+    };
+  }
+
+  /* ---------- start ---------- */
+  newGame();
+  state = "idle";
+  updateStats();
+  ov.show("Pool", "Eight ball against the computer. Point the cue with the pointer, pull away from the cue ball for power, and let go.", "Break", newGame);
+})();
+</script>

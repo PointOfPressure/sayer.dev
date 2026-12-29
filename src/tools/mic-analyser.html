@@ -1,0 +1,305 @@
+<!--
+title: Mic Analyser · sayer
+desc: Live loudness, brightness, pitch classes and a spectrogram from the microphone or an audio file.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Mic Analyser</h1>
+        <p>Start the microphone, or open or drop a recording and play it. Loudness is the RMS level in decibels below full scale. Brightness is the spectral centroid, the balance point of the spectrum. Flatness runs from 0 for a pure tone to 1 for white noise. The chroma folds every octave onto the twelve notes, so a chord lights up its notes wherever they are played.</p>
+        <p>Engine: <a href="https://github.com/meyda/meyda" target="_blank" rel="noopener">Meyda</a> by Hugh Rawlinson, Nevo Segal, Jakub Fiala and contributors, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .ma-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .ma-src { font-size: 14px; margin: 12px 0 0; overflow-wrap: anywhere; min-height: 1.5em; }
+      .ma-player { display: block; width: 100%; margin-top: 12px; }
+      .ma-drop { margin-top: 14px; border-radius: 16px; padding: 18px; text-align: center; font-size: 14px;
+                 background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+      .ma-drop.over { background-color: rgba(255,255,255,.11); }
+      .ma-stats { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .ma-cell { padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.06); min-width: 0; }
+      .ma-cell b { display: block; font-size: 24px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .ma-cell span { display: block; font-size: 11px; letter-spacing: .13em; text-transform: uppercase; margin-top: 2px; }
+      .ma-cell small { display: block; font-size: 12.5px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+      .ma-meter { height: 6px; margin-top: 10px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+      .ma-meter i { display: block; height: 100%; width: 0; background: #f5f5f7; border-radius: 3px; transition: width .09s linear; }
+      .ma-chroma { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; align-items: end; height: 170px; }
+      .ma-bar { display: grid; grid-template-rows: 1fr auto; gap: 8px; height: 100%; min-width: 0; }
+      .ma-bar div { position: relative; border-radius: 8px; background: rgba(255,255,255,.06); overflow: hidden; }
+      .ma-bar div i { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: #f5f5f7; border-radius: 8px;
+                      transform-origin: bottom; transform: scaleY(0); transition: transform .09s linear; }
+      .ma-bar.top div i { background: #0a84ff; }
+      .ma-bar span { text-align: center; font-size: 13px; font-weight: 600; }
+      .ma-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; align-items: baseline; margin-bottom: 12px; }
+      .ma-head .t-label { margin: 0; }
+      .ma-note { font-size: 14px; font-variant-numeric: tabular-nums; }
+      .ma-spec { position: relative; border-radius: 14px; overflow: hidden; background: #000; }
+      .ma-spec canvas { display: block; width: 100%; height: 300px; }
+      .ma-ax { position: absolute; left: 6px; transform: translateY(-50%); padding: 1px 6px; border-radius: 6px;
+               background: rgba(0,0,0,.72); color: #fff; font-size: 11.5px; font-variant-numeric: tabular-nums; pointer-events: none; }
+      .ma-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .ma-seg > button { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+      .ma-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 760px) { .ma-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      @media (max-width: 520px) {
+        .ma-chroma { gap: 3px; height: 140px; }
+        .ma-bar span { font-size: 11.5px; }
+        .ma-cell b { font-size: 21px; }
+        .ma-spec canvas { height: 240px; }
+      }
+    </style>
+
+    <div class="t-wrap" id="wrap">
+      <div class="t-panel">
+        <div class="ma-acts">
+          <button class="btn btn-primary" id="mic" type="button">Start the microphone</button>
+          <button class="btn" id="open" type="button">Open a recording</button>
+        </div>
+        <input type="file" id="file" accept="audio/*,video/*" hidden />
+        <p class="ma-src" id="src">Nothing is listening yet.</p>
+        <div id="playerHost"></div>
+        <div class="ma-drop" id="drop">Or drop an audio file here</div>
+      </div>
+
+      <div class="t-panel">
+        <div class="ma-stats">
+          <div class="ma-cell"><b id="db">–</b><span>Loudness</span><div class="ma-meter"><i id="dbBar"></i></div></div>
+          <div class="ma-cell"><b id="rms">–</b><span>RMS</span><small id="peak">&nbsp;</small></div>
+          <div class="ma-cell"><b id="cent">–</b><span>Brightness</span><small id="centNote">&nbsp;</small></div>
+          <div class="ma-cell"><b id="flat">–</b><span>Flatness</span><div class="ma-meter"><i id="flatBar"></i></div></div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="ma-head"><span class="t-label">Chroma</span><span class="ma-note" id="topNote"></span></div>
+        <div class="ma-chroma" id="chroma"></div>
+      </div>
+
+      <div class="t-panel">
+        <div class="ma-head">
+          <span class="t-label">Spectrogram</span>
+          <div class="ma-seg" role="group" aria-label="Frequency scale" id="scale">
+            <button type="button" data-s="log" aria-pressed="true">Log</button>
+            <button type="button" data-s="lin" aria-pressed="false">Linear</button>
+          </div>
+        </div>
+        <div class="ma-spec" id="spec"><canvas id="cv" aria-label="Spectrogram"></canvas></div>
+      </div>
+    </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const NOTES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+/* 4,096 samples a frame: about a tenth of a second, and fine enough to tell
+   neighbouring notes apart down to middle C */
+const SIZE = 4096, FLOOR = -100;
+/* Meyda measures RMS on the frame after its Hann window, which takes a steady
+   signal down by the root of 3/8; dividing that back out gives the level of
+   the sound itself */
+const WIN = Math.sqrt(3 / 8);
+let Meyda = null, ac = null, bus = null, analyser = null, stream = null, micNode = null, player = null, mediaNode = null, mode = "";
+let scale = "log", lastText = 0, hold = [];
+
+$("chroma").innerHTML = NOTES.map((n, i) => `<div class="ma-bar" data-i="${i}"><div><i></i></div><span>${n}</span></div>`).join("");
+const bars = [...$("chroma").querySelectorAll(".ma-bar")];
+
+async function engine() {
+  if (!Meyda) { Meyda = (await import("/assets/js/vendor/meyda/meyda.min.mjs")).default; }
+  if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); }
+  if (ac.state === "suspended") { await ac.resume(); }
+  /* one analyser for the page's life, fed through a gain node that the mic
+     or a file plugs into: Meyda keeps its state on one shared object, so a
+     second analyser would mix its frames into the first one's */
+  if (!analyser) {
+    bus = ac.createGain();
+    analyser = Meyda.createMeydaAnalyzer({
+      audioContext: ac, source: bus, bufferSize: SIZE, windowingFunction: "hanning",
+      featureExtractors: ["rms", "spectralCentroid", "spectralFlatness", "chroma", "amplitudeSpectrum"],
+      callback: show
+    });
+    analyser.start();
+  }
+}
+
+function stopAll() {
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  if (micNode) { try { micNode.disconnect(); } catch (e) {} micNode = null; }
+  if (player) { player.pause(); }
+  if (mediaNode) { try { mediaNode.disconnect(); } catch (e) {} mediaNode = null; }
+  $("mic").textContent = "Start the microphone";
+  mode = "";
+}
+
+function listen(node) { node.connect(bus); }
+
+/* ---------- microphone ---------- */
+$("mic").addEventListener("click", async () => {
+  if (mode === "mic") { stopAll(); $("src").textContent = "The microphone is off."; return; }
+  stopAll();
+  try {
+    await engine();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    $("src").textContent = "The microphone is blocked. Allow it in the site settings, then try again.";
+    return;
+  }
+  if (player) { player.remove(); URL.revokeObjectURL(player.src); player = null; }
+  micNode = ac.createMediaStreamSource(stream);
+  listen(micNode);
+  mode = "mic";
+  $("mic").textContent = "Stop the microphone";
+  const label = stream.getAudioTracks()[0] && stream.getAudioTracks()[0].label;
+  $("src").textContent = "Listening" + (label ? " to " + label : "") + ", " + (ac.sampleRate / 1000) + " kHz";
+});
+
+/* ---------- a file, analysed while it plays ---------- */
+async function openFile(f) {
+  if (!f) { return; }
+  stopAll();
+  await engine();
+  if (player) { player.remove(); URL.revokeObjectURL(player.src); }
+  player = document.createElement("audio");
+  player.className = "ma-player"; player.controls = true; player.preload = "auto";
+  player.src = URL.createObjectURL(f);
+  $("playerHost").appendChild(player);
+  mediaNode = ac.createMediaElementSource(player);
+  mediaNode.connect(ac.destination);
+  listen(mediaNode);
+  mode = "file";
+  $("src").textContent = f.name + ". Press play to analyse it.";
+  player.addEventListener("play", () => { if (ac.state === "suspended") { ac.resume(); } });
+  player.addEventListener("error", () => { $("src").textContent = "That file has no sound this browser can play."; });
+}
+$("open").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", () => { openFile($("file").files[0]); $("file").value = ""; });
+const wrap = $("wrap"), drop = $("drop");
+wrap.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+wrap.addEventListener("dragleave", (e) => { if (!wrap.contains(e.relatedTarget)) { drop.classList.remove("over"); } });
+wrap.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); openFile(e.dataTransfer.files[0]); });
+drop.addEventListener("click", () => $("file").click());
+
+/* ---------- readings ---------- */
+const hzToNote = (hz) => {
+  if (!(hz > 0)) { return ""; }
+  const n = Math.round(12 * Math.log2(hz / 440)) + 69;
+  return NOTES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
+};
+const fmtHz = (hz) => hz >= 1000 ? (hz / 1000).toFixed(2) + " kHz" : Math.round(hz) + " Hz";
+
+function show(f) {
+  if (!f || !f.amplitudeSpectrum) { return; }
+  if (!mode || (mode === "file" && player && player.paused)) { return; }
+  const rms = f.rms / WIN;
+  const db = rms > 0 ? Math.max(FLOOR, 20 * Math.log10(rms)) : FLOOR;
+  const silent = db < -70;
+  const hz = f.spectralCentroid * ac.sampleRate / SIZE;
+  $("dbBar").style.width = ((db - FLOOR) / -FLOOR * 100).toFixed(1) + "%";
+  $("flatBar").style.width = (silent ? 0 : Math.min(1, f.spectralFlatness || 0) * 100).toFixed(1) + "%";
+  let top = -1, best = 0;
+  f.chroma.forEach((v, i) => {
+    const h = silent || !Number.isFinite(v) ? 0 : v;
+    bars[i].querySelector("i").style.transform = `scaleY(${h.toFixed(3)})`;
+    if (h > best) { best = h; top = i; }
+  });
+  bars.forEach((b, i) => b.classList.toggle("top", i === top));
+  const now = performance.now();
+  hold.push([now, db]);
+  while (hold.length && hold[0][0] < now - 3000) { hold.shift(); }
+  if (now - lastText > 120) {
+    lastText = now;
+    $("db").textContent = db <= FLOOR ? "−∞ dB" : db.toFixed(1).replace("-", "−") + " dB";
+    $("rms").textContent = rms.toFixed(4);
+    const loud = Math.max(...hold.map((x) => x[1]));
+    $("peak").textContent = loud > FLOOR ? "max " + loud.toFixed(1).replace("-", "−") + " dB" : " ";
+    $("cent").textContent = silent || !Number.isFinite(hz) ? "–" : fmtHz(hz);
+    $("centNote").textContent = silent || !Number.isFinite(hz) ? " " : "near " + hzToNote(hz);
+    $("flat").textContent = silent ? "–" : (f.spectralFlatness || 0).toFixed(3);
+    $("topNote").textContent = top >= 0 ? "Strongest: " + NOTES[top] : "";
+  }
+  column(f.amplitudeSpectrum);
+}
+
+/* ---------- spectrogram ---------- */
+const cv = $("cv"), cx = cv.getContext("2d");
+const LUT = (() => {
+  /* black through deep blue and violet to orange and white: louder is warmer */
+  const stops = [[0, 0, 0, 0], [0.25, 20, 10, 80], [0.5, 120, 30, 140], [0.75, 240, 120, 40], [1, 255, 250, 230]];
+  const out = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255; let k = 0;
+    while (k < stops.length - 2 && t > stops[k + 1][0]) { k++; }
+    const [a, b] = [stops[k], stops[k + 1]], u = (t - a[0]) / (b[0] - a[0]);
+    for (let c = 0; c < 3; c++) { out[i * 3 + c] = a[c + 1] + (b[c + 1] - a[c + 1]) * u; }
+  }
+  return out;
+})();
+let rowBin = null, colImg = null, COL = 4;
+function size() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== w || cv.height !== h) {
+    cv.width = w; cv.height = h; cx.fillStyle = "#000"; cx.fillRect(0, 0, w, h);
+    rowBin = null; COL = Math.max(3, Math.round(4 * dpr));
+  }
+  axis();
+}
+function fmin() { return 30; }
+function fmax() { return (ac ? ac.sampleRate : 48000) / 2; }
+function yToHz(y, h) {
+  const t = 1 - y / h;
+  return scale === "log" ? fmin() * Math.pow(fmax() / fmin(), t) : t * fmax();
+}
+function mapRows() {
+  const h = cv.height, bins = SIZE / 2, nyq = fmax();
+  rowBin = new Float32Array(h);
+  for (let y = 0; y < h; y++) { rowBin[y] = Math.min(bins - 1, yToHz(y + 0.5, h) / nyq * bins); }
+  colImg = cx.createImageData(COL, h);
+}
+function column(spec) {
+  if (!cv.width) { return; }
+  if (!rowBin) { mapRows(); }
+  const w = cv.width, h = cv.height, d = colImg.data, norm = 4 / SIZE;
+  cx.drawImage(cv, COL, 0, w - COL, h, 0, 0, w - COL, h);
+  for (let y = 0; y < h; y++) {
+    const b = rowBin[y], i0 = Math.floor(b), fr = b - i0;
+    const a = (spec[i0] || 0) * (1 - fr) + (spec[i0 + 1] || 0) * fr;
+    const dbv = a > 0 ? 20 * Math.log10(a * norm) : -200;
+    const t = Math.max(0, Math.min(255, Math.round((dbv + 100) / 90 * 255)));
+    for (let x = 0; x < COL; x++) {
+      const o = (y * COL + x) * 4;
+      d[o] = LUT[t * 3]; d[o + 1] = LUT[t * 3 + 1]; d[o + 2] = LUT[t * 3 + 2]; d[o + 3] = 255;
+    }
+  }
+  cx.putImageData(colImg, w - COL, 0);
+}
+function axis() {
+  const host = $("spec");
+  host.querySelectorAll(".ma-ax").forEach((n) => n.remove());
+  const h = cv.clientHeight;
+  const marks = scale === "log" ? [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000] : [2000, 5000, 10000, 15000, 20000];
+  for (const hz of marks) {
+    if (hz >= fmax()) { continue; }
+    const t = scale === "log" ? Math.log(hz / fmin()) / Math.log(fmax() / fmin()) : hz / fmax();
+    const y = (1 - t) * h;
+    if (y < 10 || y > h - 10) { continue; }
+    const s = document.createElement("span");
+    s.className = "ma-ax"; s.style.top = y + "px";
+    s.textContent = hz >= 1000 ? hz / 1000 + " kHz" : hz + " Hz";
+    host.appendChild(s);
+  }
+}
+$("scale").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-s]");
+  if (!b) { return; }
+  scale = b.dataset.s;
+  $("scale").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  rowBin = null; cx.fillStyle = "#000"; cx.fillRect(0, 0, cv.width, cv.height); axis();
+});
+size();
+window.addEventListener("resize", Tool.debounce(size, 150));
+</script>

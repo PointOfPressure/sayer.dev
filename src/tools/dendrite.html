@@ -1,0 +1,1877 @@
+<!--
+title: Dendrite · sayer
+desc: Branching growth simulation: frost, lightning, coral and copper from one model.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Dendrite</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Growing dendritic cluster"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="playBtn" type="button">Pause</button>
+      <button class="btn" id="resetBtn" type="button">Restart</button>
+      <button class="btn" id="pngBtn" type="button">Save image</button>
+
+      <label class="dn-sel">Growth
+        <select id="mode">
+          <option value="particles" selected>Wandering particles</option>
+          <option value="field">Electric field</option>
+        </select>
+      </label>
+      <label class="dn-sel">Start
+        <select id="seed">
+          <option value="point" selected>Seed in the middle</option>
+          <option value="floor">Floor line</option>
+          <option value="ring">Ring, growing inward</option>
+          <option value="bolt">Bolt to the ground</option>
+          <option value="paint">Empty, paint your own</option>
+        </select>
+      </label>
+      <label class="dn-sel">Colour
+        <select id="palette"></select>
+      </label>
+
+      <div class="dn-row" id="presets"></div>
+
+      <div class="dn-panel">
+        <span class="dn-h">The dial</span>
+        <div class="dn-panel-in">
+          <div class="dn-side">
+            <div class="dn-s">
+              <label class="dn-l" for="dn-eta"><span>Field exponent, eta</span><span class="dn-v" id="etaV"></span></label>
+              <input id="dn-eta" type="range" min="0" max="5" step="0.1">
+            </div>
+            <p class="dn-cap" id="etaCap">How strongly growth favours the strongest field: 0 is a blob, 1 frost, above 3 a single bolt. Changing it switches to field mode and regrows.</p>
+            <div class="dn-s">
+              <label class="dn-l" for="dn-stick"><span>Stickiness</span><span class="dn-v" id="stickV"></span></label>
+              <input id="dn-stick" type="range" min="0.02" max="1" step="0.01">
+            </div>
+            <p class="dn-cap" id="stickCap">Chance that a touching particle sticks. Lower gives thicker arms.</p>
+          </div>
+          <div class="dn-side">
+            <span class="dn-h">Measured dimension</span>
+            <canvas class="dn-plot" id="plot" aria-label="Box counting: the number of occupied boxes against box size, on log axes, with the fitted slope."></canvas>
+            <div id="dimOut"></div>
+          </div>
+        </div>
+      </div>
+
+      <details class="dn-more" id="more">
+        <summary>Pointer, size and pace<span class="dn-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="dn-more-in">
+          <div class="dn-sec">
+            <span class="dn-h">What the pointer does</span>
+            <div class="dn-row" id="tools">
+              <button class="btn dn-mini dn-on" type="button" data-tool="pan">Pan</button>
+              <button class="btn dn-mini" type="button" data-tool="paint">Paint seed</button>
+              <button class="btn dn-mini" type="button" id="zoomIn">Zoom in</button>
+              <button class="btn dn-mini" type="button" id="zoomOut">Zoom out</button>
+              <button class="btn dn-mini" type="button" id="fitBtn">Fit</button>
+            </div>
+          </div>
+          <div class="dn-sec">
+            <span class="dn-h">Grid and pace</span>
+            <div class="dn-row">
+              <label class="dn-sel">Grid
+                <select id="detail">
+                  <option value="-1" selected>Automatic</option>
+                  <option value="0">2048</option>
+                  <option value="1">1536</option>
+                  <option value="2">1024</option>
+                  <option value="3">768</option>
+                  <option value="4">512</option>
+                </select>
+              </label>
+              <label class="dn-sel">Grow to
+                <select id="target">
+                  <option value="0" selected>Fills the frame</option>
+                  <option value="25000">25 thousand</option>
+                  <option value="100000">100 thousand</option>
+                  <option value="400000">400 thousand</option>
+                </select>
+              </label>
+              <label class="dn-sel">Shading
+                <select id="shade">
+                  <option value="time" selected>Arrival time</option>
+                  <option value="flat">Flat</option>
+                </select>
+              </label>
+            </div>
+            <p class="dn-cap" id="gridCap" hidden></p>
+          </div>
+        </div>
+      </details>
+
+      <p class="dn-note" id="note" hidden></p>
+    </div>
+    <div class="g-keys">Drag to pan, scroll or pinch to zoom, paint with the pointer set to Paint &middot; <kbd>F</kbd> fullscreen</div>
+
+<style>
+  /* The grid is square and so is the frame. A dendrite grown from the middle
+     wants equal room in every direction, and the floor start still reads in a
+     square because the forest is as tall as the frame lets it get. The 820
+     goes on the stage rather than the canvas: a square that took the whole
+     column would be 1118px tall, and a square canvas capped inside a column
+     wide stage is a picture with bars, which is the shape this site is trying
+     to be rid of. */
+  .g-stage { --stage-w: 820px; }
+  .g-stage canvas { aspect-ratio: 1 / 1; touch-action: none; }
+  .g-stage { box-shadow: inset 0 1px 0 var(--mat-lip); }
+  .g-stage.dn-pan canvas { cursor: grab; }
+  .g-stage.dn-paint canvas { cursor: crosshair; }
+
+  .dn-sel { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); }
+  .dn-sel select { padding: 10px 34px 10px 13px; font-size: 13.5px; border-radius: var(--r-sm); }
+  .dn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; min-width: 0; }
+  .dn-s { display: grid; gap: 1px; min-width: 0; }
+  .dn-l { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+          font-size: 12px; color: var(--text-2); }
+  .dn-v { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .btn.dn-mini { padding: 9px 16px; font-size: 13px; }
+  .btn.dn-on { background-color: #f5f5f7; color: #000; border-color: transparent; box-shadow: none; }
+  .btn.dn-on:hover { background-color: #ffffff; border-color: transparent; }
+  .dn-note { width: 100%; margin: 4px 0 0; font-size: 13px; color: var(--text-3); line-height: 1.6; }
+
+  .dn-panel { width: 100%; min-width: 0; border-radius: var(--r-lg); padding: 18px;
+              background-color: var(--mat); border: 1px solid var(--mat-edge);
+              box-shadow: inset 0 1px 0 var(--mat-lip); display: grid; gap: 12px; }
+  .dn-h { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .dn-cap { margin: 0; font-size: 12.5px; color: var(--text-3); line-height: 1.6; max-width: 66ch; }
+  .dn-panel-in { display: grid; gap: 18px; min-width: 0; align-items: start; }
+  @media (min-width: 760px) {
+    .dn-panel-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  }
+  .dn-side { display: grid; gap: 12px; min-width: 0; align-content: start; }
+  .dn-plot { display: block; width: 100%; max-width: 460px; height: auto; aspect-ratio: 1.55;
+             border-radius: 12px; border: 1px solid var(--mat-edge); background-color: #08080a; }
+  /* The shared readout breaks anywhere, which is right for a hash and wrong for
+     a sentence: at 390px it was splitting the word grid across two lines. This
+     one breaks at the spaces it already has. */
+  #dimOut .t-out { font-size: 12.5px; padding: 11px 13px;
+                   word-break: normal; overflow-wrap: anywhere; }
+
+  .dn-more { width: 100%; margin-top: 2px; min-width: 0; }
+  .dn-more summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+                     list-style: none; padding: 10px 2px; font-size: 13px; color: var(--text-2);
+                     transition: color .22s var(--ease); }
+  .dn-more summary::-webkit-details-marker { display: none; }
+  .dn-more summary:hover { color: var(--text); }
+  .dn-chev { font-size: 10px; transition: transform .22s var(--ease); }
+  .dn-more[open] .dn-chev { transform: rotate(180deg); }
+  .dn-more-in { display: grid; gap: 20px; padding: 4px 0 6px; min-width: 0; }
+  .dn-sec { display: grid; gap: 9px; min-width: 0; }
+
+  /* [hidden] is a single attribute selector and loses to any author rule that
+     sets display, which .btn and .dn-sel both do. Without this, a control the
+     current mode cannot honour stays on screen taking presses that do nothing. */
+  .btn[hidden], .dn-sel[hidden], .dn-sec[hidden], .dn-row[hidden], .dn-s[hidden],
+  .dn-cap[hidden] { display: none; }
+</style>
+
+<script>
+/* Two growth rules that make the same family of shapes.
+
+   The first is diffusion limited aggregation. A seed sits somewhere, particles
+   wander at random until they touch it, and where they touch they stop. Nothing
+   in that rule mentions branches. They appear because a particle arriving from
+   outside has to get past the tips before it can reach the bays behind them, so
+   the tips catch nearly everything and the bays fill in almost never. That one
+   asymmetry, compounded a hundred thousand times, is frost on a window and the
+   copper deposit on a plating anode.
+
+   The second is dielectric breakdown. Solve Laplace's equation for the
+   potential with the cluster grounded and a far electrode held at one, then
+   grow onto the perimeter site chosen with probability proportional to the
+   local field raised to the power eta. At eta = 1 that is provably the same
+   process as the first rule, because the probability a wanderer lands on a
+   given site is exactly the harmonic measure there, which is exactly the field.
+   Below one the growth stops caring where the field is strong and fills out
+   into a blob; above one it cares far too much and collapses onto a single
+   leading tip, which is a lightning bolt.
+
+   So the interesting object on this page is not either picture. It is the dial
+   between them.
+
+   Canvas rather than WebGL, and the reason is the first rule. It is strictly
+   sequential: each particle's walk depends on the whole cluster built so far,
+   so there is nothing for a thousand shader invocations to do in parallel that
+   would still be the same process. Running many walkers at once is a different
+   model, one where two particles can claim the same site in the same tick. The
+   field solve is parallel, but it is only a few sweeps between growth steps and
+   its answer has to come back to the processor anyway to pick the next site,
+   and a readback per growth step costs more than the sweep. What the page does
+   need from the graphics card, it takes: the picture lives in offscreen canvas
+   bitmaps and every zoom and pan is one drawImage. */
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("c");
+  var noteEl = document.getElementById("note");
+  var statsHost = document.getElementById("stats");
+  var setStuck = Shell.stat(statsHost, "Stuck");
+  var setReach = Shell.stat(statsHost, "Radius");
+  var setRate = Shell.stat(statsHost, "Per second");
+  var setDim = Shell.stat(statsHost, "Dimension");
+
+  var TAU = Math.PI * 2;
+
+  /* ---------------- palettes ----------------
+     Every ramp runs dark to bright and is read with arrival time, so the
+     finished picture carries its own history: the seed end of the ramp is where
+     the growth started and the bright end is the last thing to arrive, which is
+     always the tips. A single flat colour throws that away and turns any of
+     these into a white blob, which is why it is an option and not the default. */
+  var PALETTES = [
+    { name: "Frost", bg: "#04070e",
+      stops: [[30, 52, 98], [42, 100, 172], [104, 182, 230], [206, 238, 255], [255, 255, 255]] },
+    { name: "Lightning", bg: "#06050e",
+      stops: [[48, 28, 92], [94, 50, 180], [158, 118, 250], [214, 206, 255], [255, 255, 255]] },
+    { name: "Copper", bg: "#0a0705",
+      stops: [[78, 40, 20], [142, 68, 28], [201, 116, 58], [226, 172, 98], [124, 214, 190]] },
+    { name: "Coral", bg: "#0b0508",
+      stops: [[84, 28, 46], [148, 42, 66], [224, 110, 88], [248, 186, 132], [255, 238, 208]] },
+    { name: "Chalk", bg: "#050506",
+      stops: [[66, 66, 72], [106, 106, 112], [158, 158, 166], [212, 212, 218], [255, 255, 255]] }
+  ];
+
+  /* ---------------- what the controls hold ---------------- */
+  var P = {
+    mode: "particles",
+    seed: "point",
+    eta: 1.0,
+    stick: 1.0,
+    palette: 0,
+    shade: "time",
+    target: 0          /* 0 means grow until the frame is full */
+  };
+
+  /* Every preset is a whole picture: rule, start, dial, stickiness and colour.
+     They are the fastest way to see that the four names at the top of the page
+     are one object seen from four places. */
+  var PRESETS = [
+    { name: "Frost", mode: "particles", seed: "floor", stick: 1, eta: 1, pal: 0 },
+    { name: "Copper", mode: "particles", seed: "point", stick: 1, eta: 1, pal: 2 },
+    { name: "Packed", mode: "particles", seed: "point", stick: 0.04, eta: 1, pal: 4 },
+    { name: "Coral", mode: "particles", seed: "ring", stick: 1, eta: 1, pal: 3 },
+    { name: "Lightning", mode: "field", seed: "bolt", stick: 1, eta: 3.6, pal: 1 },
+    { name: "Bush", mode: "field", seed: "point", stick: 1, eta: 1, pal: 0 },
+    { name: "Blob", mode: "field", seed: "point", stick: 1, eta: 0, pal: 2 }
+  ];
+
+  /* ---------------- the ladder ----------------
+     The particle rule is cheap per site and wants all the room it can get: the
+     number of particles a cluster of radius R holds goes as R to the power 1.7,
+     so doubling the grid is nearly a threefold increase in how big a thing can
+     be grown. The field rule is the opposite. Every growth step costs a
+     relaxation over the whole arena, so its grid is capped well below the other
+     one and the page says so rather than quietly running eight times slower. */
+  var LEVELS = [2048, 1536, 1024, 768, 512];
+  var FIELD_CAP = 512;
+
+  /* ---------------- the probe ----------------
+     A device cannot be asked how fast it is. What it can be asked is to do a
+     slab of exactly the two kinds of work this page does, which is a five point
+     stencil over a float array and a long run of scattered reads out of a byte
+     array, and be timed at it. Both are memory bound in the same way the real
+     loops are, so the answer transfers. It costs a few milliseconds once. */
+  function probeMs() {
+    var n = 256, a = new Float32Array(n * n), b = new Uint8Array(n * n);
+    var i, x, y, row, s = 0, pass;
+    for (i = 0; i < n * n; i += 7) { b[i] = 1; }
+    /* One pass before the clock starts. Every loop below is being compiled the
+       first time it runs, and timing a cold one measures the compiler rather
+       than the machine: this page read a fast desktop as a middling one and
+       handed it a quarter of the grid it could carry. */
+    for (y = 1; y < n - 1; y++) {
+      row = y * n;
+      for (x = 1; x < n - 1; x++) {
+        i = row + x;
+        if (b[i]) { continue; }
+        a[i] += 0.45 * (0.25 * (a[i - 1] + a[i + 1] + a[i - n] + a[i + n]) - a[i]) + 1e-7;
+      }
+    }
+    var t0 = performance.now();
+    for (pass = 0; pass < 5; pass++) {
+      for (y = 1; y < n - 1; y++) {
+        row = y * n;
+        for (x = 1; x < n - 1; x++) {
+          i = row + x;
+          if (b[i]) { continue; }
+          a[i] += 0.45 * (0.25 * (a[i - 1] + a[i + 1] + a[i - n] + a[i + n]) - a[i]) + 1e-7;
+        }
+      }
+    }
+    var seed = 123456789;
+    for (i = 0; i < 400000; i++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      s += b[(seed >>> 5) & (n * n - 1)];
+    }
+    /* the sum is returned so nothing above can be optimised away as dead */
+    return { ms: performance.now() - t0, sink: s + a[n * n / 2] };
+  }
+
+  var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  var devMem = navigator.deviceMemory || 0;
+  var probe = probeMs();
+  /* The cut points are set from measured frames rather than from what the
+     numbers look like: a machine that takes about fifteen milliseconds over the
+     slab above holds sixty frames a second on the largest grid here while
+     sticking thirty thousand particles a second, because the work per frame is
+     capped and only how much growth fits inside it moves. */
+  var autoLevel = (function (ms) {
+    var i = ms < 18 ? 0 : ms < 30 ? 1 : ms < 50 ? 2 : ms < 80 ? 3 : 4;
+    /* A phone that measures fast is still a phone: the arrays here are tens of
+       megabytes and a browser that reclaims one mid growth loses the picture. */
+    if (coarse && i < 2) { i = 2; }
+    if (devMem > 0 && devMem <= 3 && i < 3) { i = 3; }
+    /* A desktop never drops below 1024, because below that the shapes this page
+       is about stop having room to branch and the measured dimension is
+       measuring the frame rather than the cluster. */
+    if (!coarse && i > 2 && devMem >= 4) { i = 2; }
+    return i;
+  })(probe.ms);
+  var wantLevel = -1;
+
+  /* ---------------- the grid ---------------- */
+  var N = 0;                 /* cells a side */
+  var arr = null;            /* arrival index, 0 for empty */
+  var occ = null;            /* the same thing as one byte, for the walk */
+  var lev = [];              /* occupancy pyramid, lev[0] is occ */
+  var KTOP = 0;
+  var mipA1 = null, mipA2 = null;   /* arrival index at half and quarter scale */
+  var off = [null, null, null], octx = [null, null, null];
+  var count = 0, seedCount = 0, colourSpan = 1;
+  var maxR = 0, minR = 1e9, minY = 0, maxY = 0;
+  var cxc = 0, cyc = 0;      /* the centre the radial geometry is measured from */
+  var arenaR = 0;
+  var done = false, doneWhy = "";
+
+  var COL = new Array(256), COL32 = new Uint32Array(256), bg32 = 0;
+
+  function lerpStops(stops, t) {
+    var n = stops.length - 1;
+    var f = Math.max(0, Math.min(0.9999, t)) * n;
+    var i = f | 0, u = f - i;
+    var a = stops[i], b = stops[i + 1];
+    return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+  }
+  function hex2(v) { var s = (v | 0).toString(16); return s.length < 2 ? "0" + s : s; }
+  function buildPalette() {
+    var pal = PALETTES[P.palette], i, c;
+    for (i = 0; i < 256; i++) {
+      c = P.shade === "flat" ? lerpStops(pal.stops, 0.86) : lerpStops(pal.stops, i / 255);
+      var r = c[0] | 0, g = c[1] | 0, b = c[2] | 0;
+      COL[i] = "#" + hex2(r) + hex2(g) + hex2(b);
+      /* ImageData is bytes in memory order, so a 32 bit view on a little endian
+         machine wants alpha in the top byte and red in the bottom one */
+      COL32[i] = (255 << 24) | (b << 16) | (g << 8) | r;
+    }
+    var bgc = pal.bg;
+    bg32 = (255 << 24) |
+           (parseInt(bgc.substr(5, 2), 16) << 16) |
+           (parseInt(bgc.substr(3, 2), 16) << 8) |
+           parseInt(bgc.substr(1, 2), 16);
+  }
+  function colIdx(a) {
+    var t = (a - seedCount) / colourSpan;
+    return t <= 0 ? 0 : t >= 1 ? 255 : (t * 255) | 0;
+  }
+
+  function allocGrid(n) {
+    N = n;
+    arr = new Int32Array(n * n);
+    occ = new Uint8Array(n * n);
+    lev = [occ];
+    KTOP = 0;
+    var w = n;
+    while (w > 8) { w >>= 1; KTOP++; lev.push(new Uint8Array(w * w)); }
+    mipA1 = new Int32Array((n >> 1) * (n >> 1));
+    mipA2 = new Int32Array((n >> 2) * (n >> 2));
+    for (var m = 0; m < 3; m++) {
+      off[m] = document.createElement("canvas");
+      off[m].width = n >> m; off[m].height = n >> m;
+      octx[m] = off[m].getContext("2d", { alpha: false });
+    }
+    cxc = n / 2; cyc = n / 2;
+    arenaR = n * 0.47;
+  }
+
+  function clearGrid() {
+    arr.fill(0); occ.fill(0);
+    for (var k = 1; k <= KTOP; k++) { lev[k].fill(0); }
+    mipA1.fill(0); mipA2.fill(0);
+    count = 0; seedCount = 0;
+    maxR = 0; minR = 1e9; minY = N - 1; maxY = 0;
+    done = false; doneWhy = "";
+    nNew = 0;
+    for (var m = 0; m < 3; m++) {
+      octx[m].fillStyle = PALETTES[P.palette].bg;
+      octx[m].fillRect(0, 0, N >> m, N >> m);
+    }
+  }
+
+  /* ---------------- adding a cell ----------------
+     One place, because six things have to stay in step: the arrival raster, the
+     byte copy the walk reads, every level of the pyramid the big steps are
+     measured against, the two reduced rasters the zoomed out view is drawn
+     from, the bounds the launcher is placed against, and the queue of cells
+     still to be painted. */
+  var newX = new Int32Array(65536), newY = new Int32Array(65536), nNew = 0;
+
+  function addCell(i, x, y) {
+    count++;
+    arr[i] = count;
+    occ[i] = 1;
+    for (var k = 1; k <= KTOP; k++) {
+      lev[k][(y >> k) * (N >> k) + (x >> k)] = 1;
+    }
+    mipA1[(y >> 1) * (N >> 1) + (x >> 1)] = count;
+    mipA2[(y >> 2) * (N >> 2) + (x >> 2)] = count;
+    var dx = x + 0.5 - cxc, dy = y + 0.5 - cyc;
+    var r = Math.sqrt(dx * dx + dy * dy);
+    if (r > maxR) { maxR = r; }
+    if (r < minR) { minR = r; }
+    if (y < minY) { minY = y; }
+    if (y > maxY) { maxY = y; }
+    newX[nNew] = x; newY[nNew] = y;
+    if (++nNew >= newX.length) { flushNew(); }
+  }
+
+  function flushNew() {
+    if (!nNew) { return; }
+    /* One colour for the whole batch. A batch is at most a frame's growth,
+       which is under a percent of the ramp, so the banding is finer than the
+       eight bits the ramp is quantised to anyway. */
+    var c = COL[colIdx(count - (nNew >> 1))];
+    var m, j;
+    for (m = 0; m < 3; m++) { octx[m].fillStyle = c; }
+    for (j = 0; j < nNew; j++) {
+      var x = newX[j], y = newY[j];
+      octx[0].fillRect(x, y, 1, 1);
+      octx[1].fillRect(x >> 1, y >> 1, 1, 1);
+      octx[2].fillRect(x >> 2, y >> 2, 1, 1);
+    }
+    nNew = 0;
+    viewDirty = true;
+  }
+
+  /* Rebuilding all three rasters from the arrival array. Only wanted when the
+     mapping from arrival index to colour changes under everything already
+     drawn, which is a palette change, a shading change, or the growth running
+     past the span the ramp was scaled to. */
+  function repaintAll() {
+    flushNew();
+    for (var m = 0; m < 3; m++) {
+      var w = N >> m;
+      var src = m === 0 ? arr : m === 1 ? mipA1 : mipA2;
+      var img = octx[m].createImageData(w, w);
+      var buf = new Uint32Array(img.data.buffer);
+      for (var i = 0; i < w * w; i++) {
+        var a = src[i];
+        buf[i] = a ? COL32[colIdx(a)] : bg32;
+      }
+      octx[m].putImageData(img, 0, 0);
+    }
+    viewDirty = true;
+  }
+
+  /* ---------------- the starts ---------------- */
+  var periodicX = false;     /* the floor and bolt starts tile sideways */
+  var launcher = "out";      /* out, in, up, down */
+
+  function circleCells(r, thick) {
+    var steps = Math.max(64, Math.round(TAU * r * 1.6));
+    for (var t = 0; t < thick; t++) {
+      var rr = r + t;
+      for (var s = 0; s < steps; s++) {
+        var a = s / steps * TAU;
+        var x = Math.round(cxc + Math.cos(a) * rr), y = Math.round(cyc + Math.sin(a) * rr);
+        if (x < 0 || y < 0 || x >= N || y >= N) { continue; }
+        var i = y * N + x;
+        if (!occ[i]) { addCell(i, x, y); }
+      }
+    }
+  }
+
+  var ringR = 0;
+  function buildSeed() {
+    clearGrid();
+    periodicX = false;
+    launcher = "out";
+    var x, y, i;
+    if (P.seed === "point") {
+      addCell(((N >> 1) * N) + (N >> 1), N >> 1, N >> 1);
+    } else if (P.seed === "floor") {
+      /* The whole bottom row, so the forest starts as one flat sheet and every
+         tree in it competes with its neighbours from the first particle. */
+      y = N - 1;
+      for (x = 0; x < N; x++) { addCell(y * N + x, x, y); }
+      periodicX = true; launcher = "up";
+    } else if (P.seed === "ring") {
+      ringR = N * 0.44;
+      circleCells(ringR, 2);
+      launcher = "in";
+    } else if (P.seed === "bolt") {
+      /* A short leader already hanging from the cloud, not a bare dot. With a
+         single cell the field just under it is barely stronger than the field
+         beside it, and at a high exponent the growth is as likely to run
+         sideways as down; the first two sideways cells make a horizontal bar,
+         a bar has its strongest field at the two ends, and the whole thing
+         spreads into a sheet across the top of the picture instead of falling.
+         A few cells of stalk put the strongest field at the tip, which is the
+         same reason a lightning conductor is a spike and not a plate. */
+      var x0 = N >> 1, len = Math.max(4, Math.round(N * 0.012));
+      for (y = 1; y <= len; y++) { addCell(y * N + x0, x0, y); }
+      periodicX = true; launcher = "down";
+    }
+    seedCount = count;
+    /* How far along the ramp the last arrival should land. Guessing it wrong is
+       what turns a lightning bolt into a black rectangle: a bolt is two
+       thousand sites and a ramp scaled for twenty thousand leaves every one of
+       them in the first tenth of it, which is the colour of the background.
+
+       So the guess deliberately runs low and is doubled whenever the growth
+       passes it, because a ramp that turns out too short repaints itself and a
+       ramp that turns out too long cannot. For the particle rule the guess is
+       the scaling law this page goes on to measure, radius to the power of
+       about 1.7; for the field rule the same law with the exponent the dial is
+       expected to give. When the growth stops, the ramp is set to exactly what
+       grew and the picture is drawn once more against it. */
+    var span = launcher === "up" || launcher === "down" ? N * N * 0.03
+             : launcher === "in" ? Math.pow(ringR, 1.71) * 0.35
+             : Math.pow(arenaR, P.mode === "field" ? Math.max(1.05, 2 - 0.42 * P.eta) : 1.71) * 0.5;
+    if (P.mode === "field" && (launcher === "up" || launcher === "down")) {
+      span = Math.pow(N, Math.max(1.05, 2 - 0.42 * P.eta)) * 0.3;
+    }
+    colourSpan = Math.max(400, P.target > 0 ? Math.min(span, P.target * 0.7) : span);
+    walking = false;
+    if (P.mode === "field") { fieldInit(); }
+    flushNew();
+    if (count === 0) {
+      noteEl.hidden = false;
+      noteEl.textContent = "Nothing to grow on yet. Draw on the picture and growth " +
+        "starts from whatever you drew. The pointer is already a brush; the Pan " +
+        "button under Pointer, size and pace gives it back to dragging the view.";
+    }
+    grown = 0; growMs = 0; rate = 0;
+    dim = null; dimAt = 0;
+    setStuck(fmtCount(count - seedCount));
+    setDim("...");
+  }
+
+  /* ---------------- the walk ----------------
+     A particle released one cell at a time and stepped one cell at a time is
+     unwatchable: the walk from the launch circle to the cluster is a few
+     thousand steps at a radius of two hundred and grows as the square of the
+     radius after that, so a hundred thousand particles is an afternoon. Three
+     standard things fix it, and all three are in here.
+
+     One. Launch from a circle just outside the cluster rather than from far
+     away, because a walker released at infinity arrives at that circle with a
+     distribution barely different from uniform.
+
+     Two. Never kill a stray. The usual trick is to throw away any walker that
+     wanders past some outer radius and start another, which costs the walk so
+     far and biases the result by however much the outer radius is too close. It
+     is not needed. Brownian motion in two dimensions is recurrent, so a stray
+     walker returns to the launch circle with probability one, and the angle it
+     returns at has a known distribution: the exterior Poisson kernel, which is
+     the wrapped Cauchy law with concentration equal to the ratio of the two
+     radii. One tangent and one arctangent put the walker back exactly where the
+     random walk would have put it, with no walk in between and no bias.
+
+     Three, and this is the one that matters most. A walker with nothing within
+     distance d of it can be moved straight to a uniformly random point on the
+     circle of radius d, because that is exactly where Brownian motion first
+     leaves a disc it started at the centre of. So the whole cost of the method
+     is knowing d cheaply, and that is what the occupancy pyramid is for: at
+     each level a block is marked if anything under it is occupied, so finding
+     the largest empty three by three block around a point is a handful of byte
+     reads and gives a distance that is a lower bound on the real one. Far from
+     the cluster the walker crosses hundreds of cells per step. Near it, the
+     bound falls under one cell and the walk goes back to single steps, which is
+     the only place it needs to be careful. */
+
+  var wx = 0, wy = 0, walking = false;
+  var launchR = 0, killR = 0, launchY = 0, srcR = 0;
+
+  function farBound(x, y) {
+    /* A bound that holds everywhere, including outside the grid where the
+       pyramid has nothing to say. Nothing occupied lies beyond maxR of the
+       centre, or above the highest occupied row, so those distances are free. */
+    var d;
+    if (launcher === "out") {
+      var dx = x - cxc, dy = y - cyc;
+      d = Math.sqrt(dx * dx + dy * dy) - maxR - 1;
+    } else if (launcher === "in") {
+      var ex = x - cxc, ey = y - cyc;
+      d = minR - Math.sqrt(ex * ex + ey * ey) - 1;
+    } else if (launcher === "up") {
+      d = minY - y - 1;
+    } else {
+      d = y - maxY - 1;
+    }
+    return d > 0 ? d : 0;
+  }
+
+  /* Climbing rather than descending, and the difference is the whole page. A
+     block that holds nothing at one level holds nothing at every coarser level
+     too, and the converse: once a level comes back occupied, every level above
+     it does as well. So the search can start at single cells and stop at the
+     first level that is not clear, and the answer is the same one a search from
+     the top would have given.
+
+     Which way round it goes decides what the common case costs. Written top
+     down, a walker crawling along the surface pays a lookup at all nine levels
+     before being told what it already suspected, which is that there is
+     something right next to it; that version measured eight hundred particles a
+     second on a floor start where this one measures tens of thousands. Written
+     bottom up, being next to the cluster is the cheapest query there is, and
+     the levels are only climbed when there is a long jump to be won by it. */
+  function freeRadius(x, y) {
+    var far = farBound(x, y);
+    /* the coarsest level can offer two of its blocks and no more, so a walker
+       already known to be further out than that has nothing to gain by looking */
+    if (far >= (1 << (KTOP + 1))) { return far; }
+    var ix = Math.floor(x), iy = Math.floor(y);
+    var best = 0, k, bs, cw, bx, by, jx, jy, g, arrk, ok, l, r, d, u, m;
+    for (k = 0; k <= KTOP; k++) {
+      bs = 1 << k;
+      cw = N >> k;
+      bx = ix >> k; by = iy >> k;
+      arrk = lev[k];
+      ok = 1;
+      for (jy = by - 1; jy <= by + 1 && ok; jy++) {
+        if (jy < 0 || jy >= cw) { continue; }
+        g = jy * cw;
+        for (jx = bx - 1; jx <= bx + 1; jx++) {
+          if (jx < 0 || jx >= cw) { continue; }
+          if (arrk[g + jx]) { ok = 0; break; }
+        }
+      }
+      if (!ok) { break; }
+      /* Nothing is occupied in the three block square, so the distance to the
+         edge of that square is a free radius. Cells beyond the grid count as
+         empty, which is true, so this stays correct outside it. */
+      l = x - (bx - 1) * bs; r = (bx + 2) * bs - x;
+      d = y - (by - 1) * bs; u = (by + 2) * bs - y;
+      m = l < r ? l : r;
+      if (d < m) { m = d; }
+      if (u < m) { m = u; }
+      if (m > best) { best = m; }
+    }
+    return best > far ? best : far;
+  }
+
+  function launch() {
+    var a;
+    if (launcher === "out") {
+      launchR = maxR + 5;
+      /* Exact re entry means the outer radius is only a speed knob, not an
+         approximation: too close and the page spends its time re entering, too
+         far and it spends it travelling. Twice the launch radius is the usual
+         compromise. */
+      killR = launchR * 2 + 20;
+      a = Math.random() * TAU;
+      wx = cxc + Math.cos(a) * launchR;
+      wy = cyc + Math.sin(a) * launchR;
+    } else if (launcher === "in") {
+      /* Growing inward, so the source is in the middle and the particles come
+         out of it. The launch circle shrinks as the hole closes. */
+      srcR = Math.max(1.5, Math.min(minR - 3, ringR * 0.10));
+      a = Math.random() * TAU;
+      wx = cxc + Math.cos(a) * srcR;
+      wy = cyc + Math.sin(a) * srcR;
+    } else if (launcher === "up") {
+      launchY = Math.max(1, minY - 5);
+      wx = Math.random() * N;
+      wy = launchY;
+    } else {
+      launchY = Math.min(N - 2, maxY + 5);
+      wx = Math.random() * N;
+      wy = launchY;
+    }
+  }
+
+  function reenter(dx, dy, r) {
+    /* The first place a walker at radius r hits the circle of radius launchR,
+       drawn in one shot. Its angle relative to the walker is wrapped Cauchy
+       with concentration launchR / r, and that law inverts in closed form. */
+    var rho = launchR / r;
+    var u = Math.random();
+    var th = 2 * Math.atan(((1 - rho) / (1 + rho)) * Math.tan(Math.PI * (u - 0.5)));
+    var a = Math.atan2(dy, dx) + th;
+    wx = cxc + Math.cos(a) * launchR;
+    wy = cyc + Math.sin(a) * launchR;
+  }
+
+  function wrapX() {
+    /* A real modulo and not one width added back. A step out here is as long as
+       the walker's clearance, which high above the trees is most of the
+       picture, so a single move can carry it several widths sideways. Adding
+       one width back left it outside the strip with every block around it out
+       of range, which reads as empty, which makes the next step longer still:
+       the walker leaves for good and the page waits for one that does not. */
+    if (wx < 0 || wx >= N) { wx -= Math.floor(wx / N) * N; }
+  }
+
+  /* The straight line version of the same exact shortcut the circle gets. A
+     walker that has crossed to the empty side of the launch line has to cross
+     back before it can touch anything, because the whole cluster is on the far
+     side, and where a plane Brownian motion first returns to a straight line it
+     started height h from is a Cauchy displacement of scale h along it. So it
+     goes straight back to the line in one draw, with no walk in between, and
+     the picture tiles sideways so the draw simply wraps.
+
+     This is what the line starts were missing. Without it the walker above the
+     canopy is left to find its own way down, which for a floor of frost was
+     five hundred steps a particle and for a single seed hanging from the top
+     was worse than that: it wandered off above the seed and there was nothing
+     up there to bring it back. */
+  function returnToLine(h) {
+    var off = h * Math.tan(Math.PI * (Math.random() - 0.5));
+    if (!isFinite(off) || Math.abs(off) > 1e7) { wx = Math.random() * N; }
+    else { wx += off; }
+    wy = launchY;
+    wrapX();
+  }
+
+  function keepInside() {
+    if (periodicX) {
+      wrapX();
+      /* Not the moment it crosses the line. A walker just above it is cheap to
+         let wander, because up there its clearance is its own height and the
+         steps grow with it, and snapping it back the instant it lifts off
+         throws away most of those steps. The shortcut is worth taking when the
+         walk home would be long, which is the same reasoning that puts the
+         circle's outer radius at twice the launch radius. */
+      var hKill = N * 0.35;
+      if (launcher === "up") {
+        if (launchY - wy > hKill) { returnToLine(launchY - wy); }
+        /* nothing lies past the far edge, so it is a wall and not a way out */
+        else if (wy > N - 1) { wy = 2 * (N - 1) - wy; }
+      } else {
+        if (wy - launchY > hKill) { returnToLine(wy - launchY); }
+        else if (wy < 0) { wy = -wy; }
+      }
+      return;
+    }
+    var dx = wx - cxc, dy = wy - cyc;
+    var r = Math.sqrt(dx * dx + dy * dy);
+    if (launcher === "in") {
+      if (r > ringR + 4) { launch(); }
+    } else if (r > killR) {
+      reenter(dx, dy, r);
+    }
+  }
+
+  function touching(x, y) {
+    var i = y * N + x;
+    if (y > 0 && occ[i - N]) { return 1; }
+    if (y < N - 1 && occ[i + N]) { return 1; }
+    var xl = x > 0 ? x - 1 : periodicX ? N - 1 : -1;
+    var xr = x < N - 1 ? x + 1 : periodicX ? 0 : -1;
+    if (xl >= 0 && occ[y * N + xl]) { return 1; }
+    if (xr >= 0 && occ[y * N + xr]) { return 1; }
+    return 0;
+  }
+
+  /* Wrapping here and not after the move, which is the whole difference between
+     a walk and a hang. A walker that stepped off the left edge was tested for a
+     landing outside the grid, told it was clear, moved, and only then wrapped
+     round to the right edge, where the cell it now stood in could be solid
+     cluster. Inside the cluster nothing is adjacent in the way the sticking
+     test wants and every way out is refused, so it rattled for ever: a hundred
+     and thirteen million steps and not one particle stuck. */
+  function cellOcc(x, y) {
+    if (y < 0 || y >= N) { return 0; }
+    if (x < 0 || x >= N) {
+      if (!periodicX) { return 0; }
+      x -= Math.floor(x / N) * N;
+      if (x < 0 || x >= N) { return 0; }
+    }
+    return occ[(y | 0) * N + (x | 0)];
+  }
+
+  /* One walker, carried across frames. Nothing is ever abandoned half way,
+     which matters at low stickiness where a single particle can spend tens of
+     thousands of steps rattling around inside the cluster before it settles:
+     dropping those would quietly bias the answer towards the easy ones. */
+  /* Steps taken against particles stuck is the one number that says whether the
+     shortcuts above are working. A walk with none of them costs the square of
+     the cluster radius per particle; with them it is tens. */
+  var walkSteps = 0, strays = 0;
+  function advance(steps) {
+    var got = 0, s = 0;
+    while (s < steps) {
+      if (!walking) { launch(); walking = true; }
+      s++;
+      var d = freeRadius(wx, wy);
+      if (d >= 1) {
+        var a = Math.random() * TAU;
+        var nx = wx + Math.cos(a) * d, ny = wy + Math.sin(a) * d;
+        /* The bound ignores the sideways wrap, so on the one column where the
+           strip joins itself a jump could in principle land inside the cluster.
+           Refusing that single case costs nothing and keeps the rule exact. */
+        if (!cellOcc(nx, ny)) { wx = nx; wy = ny; keepInside(); continue; }
+        d = 0;
+      }
+      var cx0 = wx | 0, cy0 = wy | 0;
+      if (wx >= 0 && wy >= 0 && cx0 < N && cy0 < N) {
+        var i = cy0 * N + cx0;
+        /* Nothing above should ever leave a walker standing inside the cluster,
+           and a walk that does is a walk that never ends. Starting it again
+           costs one particle's history and is the only failure here that cannot
+           be allowed to be silent, so it is counted and the count is on the
+           debug hook. */
+        if (occ[i]) { strays++; walking = false; continue; }
+        if (touching(cx0, cy0)) {
+          if (P.stick >= 1 || Math.random() < P.stick) {
+            addCell(i, cx0, cy0);
+            walking = false;
+            got++;
+            if (stopNow()) { walkSteps += s; return got; }
+            continue;
+          }
+        }
+      }
+      var a2 = Math.random() * TAU;
+      var sx = wx + Math.cos(a2), sy = wy + Math.sin(a2);
+      /* A step into an occupied cell is refused rather than taken, which is
+         what makes a low stickiness particle slide along the surface and end up
+         deep in a bay instead of stopping at the first tip it met. */
+      if (!cellOcc(sx, sy)) { wx = sx; wy = sy; keepInside(); }
+    }
+    walkSteps += s;
+    return got;
+  }
+
+  function stopNow() {
+    if (P.target > 0 && count - seedCount >= P.target) {
+      done = true; doneWhy = "reached the number you asked for";
+      return true;
+    }
+    if (launcher === "out" && maxR > arenaR - 3) {
+      done = true; doneWhy = "grew to the edge of the frame";
+      return true;
+    }
+    if (launcher === "in" && minR < 6) {
+      done = true; doneWhy = "closed in on the middle";
+      return true;
+    }
+    if (launcher === "up" && minY < 3) {
+      done = true; doneWhy = "reached the top of the frame";
+      return true;
+    }
+    if (launcher === "down" && maxY > N - 4) {
+      done = true; doneWhy = "reached the ground";
+      return true;
+    }
+    return false;
+  }
+
+  /* ---------------- the field ----------------
+     Laplace's equation on the same grid, with the cluster held at zero and a
+     far electrode at one. Solved by red black successive over relaxation, which
+     is the cheapest thing that converges in a useful number of sweeps: the
+     over relaxation factor below is the one that is optimal for a square grid
+     of this size to within a percent, and it turns a solver that needs
+     thousands of sweeps into one that needs tens.
+
+     The cost that decides whether this page is watchable is not the first
+     solve, it is the one after every growth step. A full relaxation over the
+     arena is about two hundred thousand cell updates a sweep, which at four
+     sweeps is several milliseconds, and a lightning bolt is a few thousand
+     growth steps. Done naively that is a minute of staring.
+
+     What is done instead: grounding one more cell is a local change, and the
+     correction it makes to the potential falls off like one over distance
+     squared, so most of the arena does not move at all. Each growth step gets
+     eight sweeps of a small window around the new site, and a full relaxation
+     is folded in every thirty two steps to collect whatever the windows let
+     drift. That is roughly a twentyfold speedup. The approximation is not free
+     and the honest check on it is at the bottom of the page: at eta = 1 this
+     rule is provably the same process as the walk, so the two have to measure
+     the same dimension, and they do to within the scatter of the measurement.
+
+     One more shortcut, and it pays for itself exactly where it is safe. When
+     the perimeter is long, several sites are grown from a single solve. What
+     that neglects is the shadow the chosen sites would have cast on each other
+     during the step, which matters when they are close together and does not
+     when they are scattered around a long perimeter. It is switched off as eta
+     rises, because a high eta cluster is a thin bolt with a short perimeter,
+     which is where the batch would be picking neighbouring sites. */
+  var phi = null, fixd = null, cand = null, candPos = null, candN = 0, wts = null;
+  var OMEGA = 1.90;
+  var solveBox = { x0: 1, y0: 1, x1: 1, y1: 1 };
+  var stepsSinceFull = 0;
+
+  function fieldAlloc() {
+    if (phi && phi.length === N * N) { return; }
+    phi = new Float32Array(N * N);
+    fixd = new Uint8Array(N * N);
+    candPos = new Int32Array(N * N);
+    cand = new Int32Array(4096);
+    wts = new Float64Array(4096);
+  }
+
+  function growCand() {
+    var c = new Int32Array(cand.length * 2);
+    c.set(cand); cand = c;
+    wts = new Float64Array(cand.length);
+  }
+  function addCand(i) {
+    if (candPos[i] || occ[i] || fixd[i]) { return; }
+    if (candN >= cand.length) { growCand(); }
+    cand[candN] = i;
+    candPos[i] = candN + 1;
+    candN++;
+  }
+  function dropCand(i) {
+    var p = candPos[i];
+    if (!p) { return; }
+    p--;
+    candN--;
+    var last = cand[candN];
+    cand[p] = last;
+    candPos[last] = p + 1;
+    candPos[i] = 0;
+  }
+
+  function fieldInit() {
+    fieldAlloc();
+    phi.fill(0); fixd.fill(0); candPos.fill(0); candN = 0;
+    stepsSinceFull = 0;
+    var x, y, i, r, dx, dy;
+    if (launcher === "out") {
+      /* A grounded ring around the arena. The starting guess is the potential
+         of a bare disc, which is what the answer looks like before the cluster
+         has any shape, so the first relaxation has almost nothing to do. */
+      var r0 = 2, lr = Math.log(arenaR / r0);
+      for (y = 0; y < N; y++) {
+        for (x = 0; x < N; x++) {
+          i = y * N + x;
+          dx = x + 0.5 - cxc; dy = y + 0.5 - cyc;
+          r = Math.sqrt(dx * dx + dy * dy);
+          if (r >= arenaR) { fixd[i] = 1; phi[i] = 1; }
+          else if (occ[i]) { fixd[i] = 1; phi[i] = 0; }
+          else { phi[i] = Math.max(0, Math.min(1, Math.log(Math.max(r, r0) / r0) / lr)); }
+        }
+      }
+      solveBox = { x0: 1, y0: 1, x1: N - 2, y1: N - 2 };
+    } else if (launcher === "in") {
+      var rs = Math.max(3, ringR * 0.06), lr2 = Math.log(ringR / rs);
+      for (y = 0; y < N; y++) {
+        for (x = 0; x < N; x++) {
+          i = y * N + x;
+          dx = x + 0.5 - cxc; dy = y + 0.5 - cyc;
+          r = Math.sqrt(dx * dx + dy * dy);
+          if (occ[i]) { fixd[i] = 1; phi[i] = 0; }
+          else if (r <= rs) { fixd[i] = 1; phi[i] = 1; }
+          else if (r > ringR) { fixd[i] = 1; phi[i] = 0; }
+          else { phi[i] = Math.max(0, Math.min(1, 1 - Math.log(r / rs) / lr2)); }
+        }
+      }
+      solveBox = { x0: 1, y0: 1, x1: N - 2, y1: N - 2 };
+    } else {
+      /* Two plates. The cluster is grounded, the far row is the live one, and
+         the sides tile so a bolt is not pulled towards a wall. The bolt also
+         gets a grounded plate of its own overhead, which is the cloud: without
+         it the top of the picture is a wall that reflects the field back and
+         the growth crawls along it, and with it there is nothing to be gained
+         by going up at all. */
+      var up = launcher === "up";
+      for (y = 0; y < N; y++) {
+        var t = up ? 1 - y / (N - 1) : y / (N - 1);
+        for (x = 0; x < N; x++) {
+          i = y * N + x;
+          if (occ[i]) { fixd[i] = 1; phi[i] = 0; }
+          else if (up ? y === 0 : y === N - 1) { fixd[i] = 1; phi[i] = 1; }
+          else if (!up && y === 0) { fixd[i] = 1; phi[i] = 0; }
+          else { phi[i] = t; }
+        }
+      }
+      solveBox = { x0: 0, y0: 1, x1: N - 1, y1: N - 2 };
+    }
+    /* every free cell touching the cluster is a place growth can go next */
+    for (i = 0; i < N * N; i++) {
+      if (!occ[i]) { continue; }
+      x = i % N; y = (i / N) | 0;
+      neighbourCands(x, y);
+    }
+    sweepFull(60);
+  }
+
+  function neighbourCands(x, y) {
+    var i = y * N + x;
+    if (y > 0) { addCand(i - N); }
+    if (y < N - 1) { addCand(i + N); }
+    var xl = x > 0 ? x - 1 : periodicX ? N - 1 : -1;
+    var xr = x < N - 1 ? x + 1 : periodicX ? 0 : -1;
+    if (xl >= 0) { addCand(y * N + xl); }
+    if (xr >= 0) { addCand(y * N + xr); }
+  }
+
+  function sweepRect(x0, y0, x1, y1, parity) {
+    if (x0 < 1) { x0 = 1; }
+    if (y0 < 1) { y0 = 1; }
+    if (x1 > N - 2) { x1 = N - 2; }
+    if (y1 > N - 2) { y1 = N - 2; }
+    var om = OMEGA, y, x, i, row, v;
+    for (y = y0; y <= y1; y++) {
+      row = y * N;
+      for (x = x0 + (((x0 + y + parity) & 1)); x <= x1; x += 2) {
+        i = row + x;
+        if (fixd[i]) { continue; }
+        v = 0.25 * (phi[i - 1] + phi[i + 1] + phi[i - N] + phi[i + N]);
+        phi[i] += om * (v - phi[i]);
+      }
+    }
+  }
+
+  /* The two columns the fast loop cannot touch. With the sides tiling they are
+     an ordinary update with a wrapped neighbour; without, they mirror the
+     column inside them, which is the no flow condition a wall wants. */
+  function sweepEdges() {
+    if (!(launcher === "up" || launcher === "down")) { return; }
+    var y, i, j;
+    for (y = 1; y < N - 1; y++) {
+      i = y * N;
+      if (!fixd[i]) {
+        phi[i] += OMEGA * (0.25 * (phi[i + N - 1] + phi[i + 1] + phi[i - N] + phi[i + N]) - phi[i]);
+      }
+      j = i + N - 1;
+      if (!fixd[j]) {
+        phi[j] += OMEGA * (0.25 * (phi[j - 1] + phi[i] + phi[j - N] + phi[j + N]) - phi[j]);
+      }
+    }
+    /* the row behind the cluster end mirrors inward, so the box is closed */
+    var top = launcher === "up" ? N - 1 : 0;
+    var inw = launcher === "up" ? -N : N;
+    for (var x = 0; x < N; x++) {
+      i = top * N + x;
+      if (!fixd[i]) { phi[i] = phi[i + inw]; }
+    }
+  }
+
+  function sweepFull(times) {
+    for (var s = 0; s < times; s++) {
+      sweepRect(solveBox.x0, solveBox.y0, solveBox.x1, solveBox.y1, 0);
+      sweepRect(solveBox.x0, solveBox.y0, solveBox.x1, solveBox.y1, 1);
+      sweepEdges();
+    }
+    stepsSinceFull = 0;
+  }
+
+  function sweepLocal(x, y, rad, times) {
+    for (var s = 0; s < times; s++) {
+      sweepRect(x - rad, y - rad, x + rad, y + rad, 0);
+      sweepRect(x - rad, y - rad, x + rad, y + rad, 1);
+    }
+  }
+
+  /* one growth step: pick sites from the field, ground them, patch the solve */
+  function fieldStep() {
+    if (!candN) { done = true; doneWhy = "ran out of anywhere to grow"; return 0; }
+    var i, w, mx = 0;
+    for (i = 0; i < candN; i++) {
+      w = phi[cand[i]];
+      if (w > mx) { mx = w; }
+    }
+    if (mx <= 0) { done = true; doneWhy = "the field went flat"; return 0; }
+    var eta = P.eta, tot = 0;
+    for (i = 0; i < candN; i++) {
+      w = phi[cand[i]] / mx;
+      if (w <= 0) { w = 0; }
+      else if (eta === 0) { w = 1; }
+      else if (eta === 1) { /* as is */ }
+      else { w = Math.pow(w, eta); }
+      wts[i] = w;
+      tot += w;
+    }
+    if (!(tot > 0)) { done = true; doneWhy = "the field went flat"; return 0; }
+
+    var batch = 1;
+    if (eta < 2) {
+      batch = 1 + ((candN / 150) | 0);
+      if (batch > 14) { batch = 14; }
+      if (eta >= 1 && batch > 4) { batch = 4; }
+    }
+    /* Every site in the batch is chosen against this one solve, so the choosing
+       happens first and the grounding afterwards. Choosing and grounding in
+       step would have been wrong twice over: taking a site out of the list
+       moves the last entry into the hole it left, so the weights beside it stop
+       describing the sites they sit next to, and every new perimeter cell the
+       grounding creates arrives with no weight at all. */
+    var picked = [], b, sel;
+    for (b = 0; b < batch; b++) {
+      var pick = Math.random() * tot, acc = 0;
+      sel = -1;
+      for (i = 0; i < candN; i++) {
+        acc += wts[i];
+        if (acc >= pick) { sel = i; break; }
+      }
+      if (sel < 0 || wts[sel] <= 0) { break; }
+      picked.push(cand[sel]);
+      tot -= wts[sel];
+      wts[sel] = 0;
+      if (tot <= 0) { break; }
+    }
+    var got = 0;
+    for (b = 0; b < picked.length; b++) {
+      var idx = picked[b];
+      var x = idx % N, y = (idx / N) | 0;
+      if (occ[idx]) { continue; }
+      dropCand(idx);
+      addCell(idx, x, y);
+      fixd[idx] = 1; phi[idx] = 0;
+      neighbourCands(x, y);
+      got++;
+      /* A window sized to the cluster: the bigger the object, the further out
+         its own field reaches, and a window that stays small starves the tips
+         of the correction that stops them all growing at once. */
+      var rad = Math.max(10, Math.min(40, Math.round(maxR * 0.25) || 10));
+      sweepLocal(x, y, rad, 8);
+      if (touchesSource(x, y)) {
+        done = true;
+        doneWhy = launcher === "down" ? "struck the ground" : "reached the far electrode";
+        break;
+      }
+      if (P.target > 0 && count - seedCount >= P.target) {
+        done = true; doneWhy = "reached the number you asked for";
+        break;
+      }
+    }
+    if (++stepsSinceFull >= 32) { sweepFull(4); }
+    return got;
+  }
+
+  function touchesSource(x, y) {
+    if (launcher === "out") { return maxR > arenaR - 3; }
+    if (launcher === "in") { return minR < 6; }
+    if (launcher === "up") { return y <= 1; }
+    return y >= N - 2;
+  }
+
+  /* ---------------- box counting ----------------
+     The pyramid the walk uses is already a box count: level k is marked wherever
+     a box of two to the k holds anything, so counting the marks at each level
+     is the whole measurement and it costs one pass over arrays that exist
+     anyway.
+
+     Which levels to fit is the part that has to be argued rather than chosen.
+     Boxes wider than about a third of the cluster see only the cluster and
+     count as though it were solid, so they drag the slope towards two. Boxes of
+     one cell are on the lattice the thing is drawn on, so they count particles
+     rather than structure. The fit runs between those, and both ends of the
+     window are drawn on the plot in a dimmer colour so the discarded points are
+     visible rather than quietly missing. */
+  var dim = null, dimAt = 0, dimPts = null, dimFrom = 0, dimTo = 0;
+
+  function measureDim() {
+    var pts = [], k, i, arrk, n, w;
+    for (k = 0; k <= KTOP; k++) {
+      arrk = lev[k];
+      w = N >> k;
+      n = 0;
+      for (i = 0; i < w * w; i++) { if (arrk[i]) { n++; } }
+      pts.push({ s: 1 << k, n: n });
+    }
+    dimPts = pts;
+    /* the cluster's own size, which is what the top of the window is set from */
+    var span = launcher === "up" ? (N - 1 - minY) : launcher === "down" ? maxY
+             : launcher === "in" ? (ringR - minR) : maxR;
+    var hi = span / 5;
+    /* The bottom of the window wants to sit above the width of an arm, because
+       a box narrower than an arm is counting how long the arm is and not how
+       the arms are arranged, and that end of the plot runs towards a slope of
+       one whatever the object is. Eight cells is comfortably clear of it. A
+       small cluster cannot afford to give up three octaves, so the window
+       widens rather than refusing to answer, and the plot draws the points it
+       dropped so the choice is visible. */
+    var use = [];
+    var los = [8, 4, 2];
+    for (var t = 0; t < los.length; t++) {
+      use = [];
+      for (i = 0; i < pts.length; i++) {
+        if (pts[i].s >= los[t] && pts[i].s <= hi && pts[i].n > 1) { use.push(pts[i]); }
+      }
+      if (use.length >= 4) { break; }
+    }
+    if (use.length < 4) { dim = null; dimFrom = 0; dimTo = 0; return null; }
+    var sx = 0, sy = 0, sxx = 0, sxy = 0, m = use.length;
+    for (i = 0; i < m; i++) {
+      var lx = Math.log(use[i].s), ly = Math.log(use[i].n);
+      sx += lx; sy += ly; sxx += lx * lx; sxy += lx * ly;
+    }
+    var slope = (m * sxy - sx * sy) / (m * sxx - sx * sx);
+    dim = -slope;
+    dimFrom = use[0].s; dimTo = use[m - 1].s;
+    return dim;
+  }
+
+  /* ---------------- the plot ---------------- */
+  var plotEl = document.getElementById("plot");
+  var pctx = plotEl.getContext("2d");
+  var setDimOut = Tool.out(document.getElementById("dimOut"));
+
+  function drawPlot() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var r = plotEl.getBoundingClientRect();
+    var cw = Math.max(180, Math.round(r.width || 380));
+    var ch = Math.max(110, Math.round(cw / 1.55));
+    var bw = Math.round(cw * dpr), bh = Math.round(ch * dpr);
+    if (plotEl.width !== bw || plotEl.height !== bh) { plotEl.width = bw; plotEl.height = bh; }
+    pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pctx.clearRect(0, 0, cw, ch);
+    pctx.fillStyle = "#08080a";
+    pctx.fillRect(0, 0, cw, ch);
+
+    var pad = { l: 34, r: 10, t: 10, b: 22 };
+    var pw = cw - pad.l - pad.r, ph = ch - pad.t - pad.b;
+    pctx.strokeStyle = "rgba(255,255,255,.16)";
+    pctx.lineWidth = 1;
+    pctx.strokeRect(pad.l + 0.5, pad.t + 0.5, pw - 1, ph - 1);
+    pctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
+    pctx.fillStyle = "rgba(160,160,168,.9)";
+    pctx.textAlign = "center";
+    pctx.fillText("box size", pad.l + pw / 2, ch - 6);
+    pctx.save();
+    pctx.translate(11, pad.t + ph / 2);
+    pctx.rotate(-Math.PI / 2);
+    pctx.fillText("boxes full", 0, 0);
+    pctx.restore();
+
+    if (!dimPts || !dimPts.length || !dimPts[0].n) {
+      pctx.textAlign = "center";
+      pctx.fillStyle = "rgba(150,150,158,.8)";
+      pctx.fillText("nothing grown yet to measure", pad.l + pw / 2, pad.t + ph / 2);
+      return;
+    }
+    var i, lx0 = 0, lx1 = Math.log(dimPts[dimPts.length - 1].s);
+    var ly1 = Math.log(Math.max(2, dimPts[0].n)), ly0 = 0;
+    function px(s) { return pad.l + 6 + (Math.log(s) - lx0) / Math.max(1e-6, lx1 - lx0) * (pw - 16); }
+    function py(n) { return pad.t + ph - 8 - (Math.log(Math.max(1, n)) - ly0) / Math.max(1e-6, ly1 - ly0) * (ph - 18); }
+
+    if (dim !== null) {
+      /* the fitted line, drawn through the window it was fitted over */
+      var a = null, b = null;
+      for (i = 0; i < dimPts.length; i++) {
+        if (dimPts[i].s === dimFrom) { a = dimPts[i]; }
+        if (dimPts[i].s === dimTo) { b = dimPts[i]; }
+      }
+      if (a && b) {
+        pctx.strokeStyle = "rgba(255,255,255,.30)";
+        pctx.lineWidth = 1.2;
+        pctx.beginPath();
+        var mid = (Math.log(a.n) + Math.log(b.n)) / 2, midx = (Math.log(a.s) + Math.log(b.s)) / 2;
+        var e0 = Math.exp(mid + dim * (midx - lx0)), e1 = Math.exp(mid + dim * (midx - lx1));
+        pctx.moveTo(px(1), py(e0));
+        pctx.lineTo(px(dimPts[dimPts.length - 1].s), py(e1));
+        pctx.stroke();
+      }
+    }
+    for (i = 0; i < dimPts.length; i++) {
+      var p = dimPts[i];
+      var inFit = dim !== null && p.s >= dimFrom && p.s <= dimTo;
+      pctx.beginPath();
+      pctx.arc(px(p.s), py(p.n), inFit ? 3.2 : 2.2, 0, TAU);
+      pctx.fillStyle = inFit ? "#ffffff" : "rgba(150,150,160,.55)";
+      pctx.fill();
+    }
+    pctx.textAlign = "left";
+    pctx.fillStyle = "rgba(160,160,168,.9)";
+    pctx.fillText("1", px(1) - 2, ch - 12);
+    pctx.textAlign = "right";
+    pctx.fillText(String(dimPts[dimPts.length - 1].s), px(dimPts[dimPts.length - 1].s), ch - 12);
+  }
+
+  function refreshDim() {
+    measureDim();
+    drawPlot();
+    if (dim === null) {
+      setDim("...");
+      setDimOut("dimension not yet measurable   grid " + N + "   " +
+                (P.mode === "field" ? "eta " + P.eta.toFixed(1) : "stickiness " + P.stick.toFixed(2)));
+    } else {
+      setDim(dim.toFixed(3));
+      setDimOut("dimension " + dim.toFixed(3) + "   boxes " + dimFrom + " to " + dimTo +
+                "   grid " + N + "   " +
+                (P.mode === "field" ? "eta " + P.eta.toFixed(1) : "stickiness " + P.stick.toFixed(2)) +
+                "   sites " + (count - seedCount));
+    }
+  }
+
+  /* ---------------- the view ---------------- */
+  var view = { cx: 0, cy: 0, scale: 1 };
+  var outW = 0, outH = 0, viewDirty = true, viewTouched = false;
+  var dprCap = Math.min(window.devicePixelRatio || 1, 2);
+  var ctx = cv.getContext("2d", { alpha: false });
+
+  function fitView() {
+    view.cx = N / 2; view.cy = N / 2;
+    view.scale = Math.min(outW, outH) / N;
+    viewDirty = true;
+  }
+  function clampView() {
+    var minS = Math.min(outW, outH) / N * 0.85;
+    if (view.scale < minS) { view.scale = minS; }
+    if (view.scale > 48) { view.scale = 48; }
+    var hw = outW / view.scale / 2, hh = outH / view.scale / 2;
+    view.cx = Math.max(-hw * 0.4, Math.min(N + hw * 0.4, view.cx));
+    view.cy = Math.max(-hh * 0.4, Math.min(N + hh * 0.4, view.cy));
+    viewDirty = true;
+  }
+  function zoomAt(px2, py2, factor) {
+    viewTouched = true;
+    var gx = view.cx + (px2 - outW / 2) / view.scale;
+    var gy = view.cy + (py2 - outH / 2) / view.scale;
+    view.scale *= factor;
+    clampView();
+    view.cx = gx - (px2 - outW / 2) / view.scale;
+    view.cy = gy - (py2 - outH / 2) / view.scale;
+    clampView();
+  }
+
+  function fitCanvas() {
+    var r = cv.getBoundingClientRect();
+    var w = Math.max(64, Math.round((r.width || 600) * dprCap));
+    var h = Math.max(64, Math.round((r.height || 600) * dprCap));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    outW = w; outH = h;
+    if (viewTouched) { clampView(); } else { fitView(); }
+  }
+
+  function present() {
+    ctx.fillStyle = PALETTES[P.palette].bg;
+    ctx.fillRect(0, 0, outW, outH);
+    var s = view.scale;
+    /* Which of the three rasters to read. Drawing a thousand pixel wide picture
+       down into four hundred throws away most of the branches, because a branch
+       is one cell across and bilinear sampling misses it more often than not.
+       The reduced copies are built by keeping the newest arrival in each block
+       rather than by averaging, so a branch survives being shrunk. */
+    var m = 0;
+    while (m < 2 && s * (1 << m) < 0.75) { m++; }
+    var ms = s * (1 << m), mw = N >> m;
+    var px0 = (view.cx - outW / (2 * s)) / (1 << m);
+    var py0 = (view.cy - outH / (2 * s)) / (1 << m);
+    var sx = Math.max(0, px0), sy = Math.max(0, py0);
+    var sx1 = Math.min(mw, px0 + outW / ms), sy1 = Math.min(mw, py0 + outH / ms);
+    if (sx1 <= sx || sy1 <= sy) { return; }
+    ctx.imageSmoothingEnabled = ms < 1;
+    ctx.drawImage(off[m], sx, sy, sx1 - sx, sy1 - sy,
+                  (sx - px0) * ms, (sy - py0) * ms, (sx1 - sx) * ms, (sy1 - sy) * ms);
+  }
+
+  /* ---------------- the frame ---------------- */
+  var paused = false, grown = 0, growMs = 0, rate = 0;
+  var fpsAt = 0, raf = 0, needFit = true;
+  var BUDGET = 11;
+
+  var wasDone = false;
+  function rescale() {
+    if (count - seedCount > colourSpan) {
+      /* the run has passed the span the ramp was scaled to, so the ramp is
+         widened and everything already drawn is redrawn against it */
+      colourSpan *= 2;
+      repaintAll();
+    }
+    if (done && !wasDone) {
+      wasDone = true;
+      colourSpan = Math.max(64, count - seedCount);
+      repaintAll();
+    }
+    if (!done) { wasDone = false; }
+  }
+
+  function fmtCount(n) {
+    return n >= 1000000 ? (n / 1000000).toFixed(2) + " M"
+         : n >= 10000 ? Math.round(n / 1000) + "k"
+         : String(n);
+  }
+
+  function work() {
+    var t0 = performance.now(), got = 0, t;
+    /* An empty field has nothing for a particle to stick to and no perimeter
+       for the field to grow onto, so the loop below would spend every frame
+       walking in circles. The painted start opens on exactly that state. */
+    if (count === 0) { return 0; }
+    if (P.mode === "particles") {
+      do {
+        got += advance(3000);
+        t = performance.now();
+      } while (!done && t - t0 < BUDGET);
+    } else {
+      do {
+        got += fieldStep();
+        t = performance.now();
+      } while (!done && t - t0 < BUDGET);
+    }
+    grown += got;
+    growMs += t - t0;
+    if (growMs > 250) {
+      /* the rate is over the last window rather than the whole run, because it
+         falls as the cluster grows and an average over the run hides that */
+      rate = grown / (growMs / 1000);
+      grown = 0; growMs = 0;
+    }
+    return got;
+  }
+
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    if (document.hidden) { return; }
+    if (needFit) { needFit = false; fitCanvas(); }
+
+    if (!paused && !done) {
+      work();
+      flushNew();
+      rescale();
+    }
+    if (viewDirty) { viewDirty = false; present(); }
+
+    if (t - fpsAt > 320) {
+      fpsAt = t;
+      setStuck(fmtCount(count - seedCount));
+      setReach(Math.round(launcher === "up" ? N - 1 - minY : launcher === "down" ? maxY
+                        : launcher === "in" ? ringR - minR : maxR));
+      setRate(paused || done ? "0" : fmtCount(Math.round(rate)));
+      if (!paused && (performance.now() - dimAt > 900)) {
+        dimAt = performance.now();
+        refreshDim();
+      }
+      if (done && doneWhy) {
+        /* measured first, then reported: reading the number before taking it
+           had the finished line claim the dimension was not measurable while
+           the readout beside it was showing one */
+        refreshDim();
+        noteEl.hidden = false;
+        noteEl.textContent = "Finished: it " + doneWhy + ". " +
+          fmtCount(count - seedCount) + " sites, measured dimension " +
+          (dim === null ? "not measurable at this size" : dim.toFixed(3)) + ".";
+        doneWhy = "";
+      }
+    }
+  }
+
+  /* ---------------- pointer ---------------- */
+  var tool = "pan";
+  var pointers = Object.create(null), pinch = null, panFrom = null;
+
+  function localPt(e) {
+    var r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * outW, y: (e.clientY - r.top) / r.height * outH };
+  }
+  function activeList() {
+    var out = [];
+    for (var k in pointers) { out.push(pointers[k]); }
+    return out;
+  }
+  function cellAt(p) {
+    return [Math.floor(view.cx + (p.x - outW / 2) / view.scale),
+            Math.floor(view.cy + (p.y - outH / 2) / view.scale)];
+  }
+
+  var lastPaint = null;
+  function paintAt(p) {
+    var c = cellAt(p);
+    var r = Math.max(1, Math.round(2 / view.scale * dprCap) + 1);
+    var from = lastPaint || c;
+    var steps = Math.max(1, Math.round(Math.hypot(c[0] - from[0], c[1] - from[1])));
+    for (var s = 0; s <= steps; s++) {
+      var cx0 = Math.round(from[0] + (c[0] - from[0]) * s / steps);
+      var cy0 = Math.round(from[1] + (c[1] - from[1]) * s / steps);
+      for (var yy = cy0 - r; yy <= cy0 + r; yy++) {
+        for (var xx = cx0 - r; xx <= cx0 + r; xx++) {
+          if (xx < 0 || yy < 0 || xx >= N || yy >= N) { continue; }
+          if ((xx - cx0) * (xx - cx0) + (yy - cy0) * (yy - cy0) > r * r) { continue; }
+          var i = yy * N + xx;
+          if (occ[i]) { continue; }
+          addCell(i, xx, yy);
+          if (P.mode === "field") {
+            fixd[i] = 1; phi[i] = 0;
+            dropCand(i);
+            neighbourCands(xx, yy);
+          }
+        }
+      }
+    }
+    lastPaint = c;
+    /* painting into a live field moves the whole solution and not only the
+       cells that were painted, so it gets a full relaxation rather than a
+       window around each one */
+    if (P.mode === "field") { sweepFull(6); }
+    /* The walker in flight was launched against a cluster that no longer
+       exists. Its launch circle and the radius it gets pulled back to are both
+       fixed at launch, so painting a shape three hundred cells across while a
+       walker is circling a bare seed leaves that walker pinned in a five cell
+       disc in the middle, unable to reach anything and therefore never
+       finishing, which means never being relaunched either. It starts again. */
+    walking = false;
+    done = false;
+    flushNew();
+  }
+
+  cv.addEventListener("pointerdown", function (e) {
+    pointers[e.pointerId] = localPt(e);
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+    var list = activeList();
+    if (list.length >= 2) { pinch = pinchState(list); panFrom = null; lastPaint = null; return; }
+    if (tool === "paint") { lastPaint = null; paintAt(pointers[e.pointerId]); }
+    else { panFrom = { p: pointers[e.pointerId], cx: view.cx, cy: view.cy }; }
+  });
+  cv.addEventListener("pointermove", function (e) {
+    if (!pointers[e.pointerId]) { return; }
+    pointers[e.pointerId] = localPt(e);
+    var list = activeList();
+    if (list.length >= 2) {
+      var now = pinchState(list);
+      if (pinch) {
+        viewTouched = true;
+        view.scale *= now.d / pinch.d;
+        clampView();
+        view.cx += (pinch.x - now.x) / view.scale;
+        view.cy += (pinch.y - now.y) / view.scale;
+        clampView();
+      }
+      pinch = now;
+      return;
+    }
+    if (panFrom) {
+      viewTouched = true;
+      var p = pointers[e.pointerId];
+      view.cx = panFrom.cx - (p.x - panFrom.p.x) / view.scale;
+      view.cy = panFrom.cy - (p.y - panFrom.p.y) / view.scale;
+      clampView();
+      return;
+    }
+    if (tool === "paint") { paintAt(pointers[e.pointerId]); }
+  });
+  function upPointer(e) {
+    delete pointers[e.pointerId];
+    if (activeList().length < 2) { pinch = null; }
+    if (!activeList().length) { panFrom = null; lastPaint = null; }
+  }
+  cv.addEventListener("pointerup", upPointer);
+  cv.addEventListener("pointercancel", upPointer);
+  cv.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    var p = localPt(e);
+    zoomAt(p.x, p.y, Math.pow(0.999, e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY));
+  }, { passive: false });
+
+  function pinchState(list) {
+    var dx = list[0].x - list[1].x, dy = list[0].y - list[1].y;
+    return { d: Math.max(1, Math.sqrt(dx * dx + dy * dy)),
+             x: (list[0].x + list[1].x) / 2, y: (list[0].y + list[1].y) / 2 };
+  }
+
+  /* ---------------- keeping one ---------------- */
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function stamp() {
+    var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" +
+           p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function savePng() {
+    flushNew();
+    /* Twice the size on screen, drawn again out of the full resolution raster
+       rather than scraped off the visible canvas, so if the view is zoomed in
+       the extra pixels are cells and not an upscale of pixels. */
+    var W2 = Math.min(4096, Math.max(1200, outW * 2));
+    var H2 = Math.round(W2 * outH / outW);
+    var oc = document.createElement("canvas");
+    oc.width = W2; oc.height = H2;
+    var o = oc.getContext("2d", { alpha: false });
+    o.fillStyle = PALETTES[P.palette].bg;
+    o.fillRect(0, 0, W2, H2);
+    var s = view.scale * (W2 / outW);
+    var px0 = view.cx - W2 / (2 * s), py0 = view.cy - H2 / (2 * s);
+    var sx = Math.max(0, px0), sy = Math.max(0, py0);
+    var sx1 = Math.min(N, px0 + W2 / s), sy1 = Math.min(N, py0 + H2 / s);
+    if (sx1 > sx && sy1 > sy) {
+      o.imageSmoothingEnabled = s < 1;
+      o.drawImage(off[0], sx, sy, sx1 - sx, sy1 - sy,
+                  (sx - px0) * s, (sy - py0) * s, (sx1 - sx) * s, (sy1 - sy) * s);
+    }
+    oc.toBlob(function (b) { if (b) { download(b, "dendrite-" + stamp() + ".png"); } });
+  }
+
+  /* ---------------- controls ---------------- */
+  var etaEl = document.getElementById("dn-eta"), etaV = document.getElementById("etaV");
+  var stickEl = document.getElementById("dn-stick"), stickV = document.getElementById("stickV");
+  var modeEl = document.getElementById("mode"), seedEl = document.getElementById("seed");
+  var palEl = document.getElementById("palette"), shadeEl = document.getElementById("shade");
+  var detailEl = document.getElementById("detail"), targetEl = document.getElementById("target");
+  var gridCap = document.getElementById("gridCap");
+
+  (function fillPalettes() {
+    for (var i = 0; i < PALETTES.length; i++) {
+      var o = document.createElement("option");
+      o.value = i; o.textContent = PALETTES[i].name;
+      palEl.appendChild(o);
+    }
+  })();
+
+  function levelIndex() {
+    var i = wantLevel >= 0 ? wantLevel : autoLevel;
+    var n = LEVELS[i];
+    if (P.mode === "field" && n > FIELD_CAP) { n = FIELD_CAP; }
+    return n;
+  }
+
+  function syncUi() {
+    var field = P.mode === "field";
+    etaV.textContent = P.eta.toFixed(1);
+    stickV.textContent = P.stick >= 1 ? "always" : Math.round(P.stick * 100) + "%";
+    etaEl.value = P.eta;
+    stickEl.value = P.stick;
+    modeEl.value = P.mode;
+    seedEl.value = P.seed;
+    palEl.value = P.palette;
+    shadeEl.value = P.shade;
+    targetEl.value = String(P.target);
+    stickEl.parentNode.hidden = field;
+    document.getElementById("stickCap").hidden = field;
+    gridCap.textContent = "The probe took " + probe.ms.toFixed(1) +
+      " milliseconds over its slab of work, which puts this machine on a " +
+      LEVELS[wantLevel >= 0 ? wantLevel : autoLevel] + " grid. " +
+      "The field rule is capped at " + FIELD_CAP +
+      " because every one of its growth steps costs a relaxation over the whole arena, " +
+      "where a wandering particle costs a walk." +
+      (P.mode === "field" && LEVELS[wantLevel >= 0 ? wantLevel : autoLevel] > FIELD_CAP
+        ? " Running at " + FIELD_CAP + " now." : "");
+  }
+
+  var restartTimer = null;
+  function restart(soon) {
+    clearTimeout(restartTimer);
+    if (soon) { restartTimer = setTimeout(function () { restart(false); }, 130); return; }
+    noteEl.hidden = true;
+    var want = levelIndex();
+    if (want !== N) { allocGrid(want); viewTouched = false; needFit = true; fitCanvas(); }
+    buildPalette();
+    buildSeed();
+    if (!viewTouched) { fitView(); }
+    repaintAll();
+    refreshDim();
+    syncUi();
+  }
+
+  var presetBtns = [], activePreset = -1;
+  (function buildPresets() {
+    var host = document.getElementById("presets");
+    for (var i = 0; i < PRESETS.length; i++) {
+      (function (pr, n) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn dn-mini";
+        b.textContent = pr.name;
+        host.appendChild(b);
+        presetBtns.push(b);
+        b.addEventListener("click", function () {
+          P.mode = pr.mode; P.seed = pr.seed; P.eta = pr.eta;
+          P.stick = pr.stick; P.palette = pr.pal;
+          markPreset(n);
+          paused = false;
+          document.getElementById("playBtn").textContent = "Pause";
+          restart();
+        });
+      })(PRESETS[i], i);
+    }
+  })();
+  function markPreset(n) {
+    activePreset = n;
+    for (var i = 0; i < presetBtns.length; i++) { presetBtns[i].classList.toggle("dn-on", i === n); }
+  }
+
+  etaEl.addEventListener("input", function () {
+    P.eta = parseFloat(this.value);
+    etaV.textContent = P.eta.toFixed(1);
+    markPreset(-1);
+    /* The dial only means anything to the field rule, so reaching for it is
+       taken as asking for that rule. This is the one moment the page is for. */
+    if (P.mode !== "field") { P.mode = "field"; modeEl.value = "field"; syncUi(); }
+    restart(true);
+  });
+  stickEl.addEventListener("input", function () {
+    P.stick = parseFloat(this.value);
+    stickV.textContent = P.stick >= 1 ? "always" : Math.round(P.stick * 100) + "%";
+    markPreset(-1);
+    restart(true);
+  });
+  modeEl.addEventListener("change", function () { P.mode = this.value; markPreset(-1); restart(); });
+  seedEl.addEventListener("change", function () {
+    P.seed = this.value;
+    markPreset(-1);
+    /* Asking for an empty picture is asking to draw one, so the pointer becomes
+       a brush and the drawer it lives in opens itself. Leaving that to be found
+       meant choosing this start and watching nothing happen. */
+    if (P.seed === "paint") {
+      setTool("paint");
+      document.getElementById("more").open = true;
+    } else if (tool === "paint") {
+      setTool("pan");
+    }
+    restart();
+  });
+  targetEl.addEventListener("change", function () {
+    P.target = parseInt(this.value, 10) || 0;
+    restart();
+  });
+  palEl.addEventListener("change", function () {
+    P.palette = parseInt(this.value, 10) || 0;
+    buildPalette();
+    repaintAll();
+  });
+  shadeEl.addEventListener("change", function () {
+    P.shade = this.value;
+    buildPalette();
+    repaintAll();
+  });
+  detailEl.addEventListener("change", function () {
+    wantLevel = parseInt(this.value, 10);
+    restart();
+  });
+
+  document.getElementById("playBtn").addEventListener("click", function () {
+    paused = !paused;
+    this.textContent = paused ? "Run" : "Pause";
+  });
+  document.getElementById("resetBtn").addEventListener("click", function () {
+    paused = false;
+    document.getElementById("playBtn").textContent = "Pause";
+    restart();
+  });
+  document.getElementById("pngBtn").addEventListener("click", savePng);
+  document.getElementById("zoomIn").addEventListener("click", function () { zoomAt(outW / 2, outH / 2, 1.6); });
+  document.getElementById("zoomOut").addEventListener("click", function () { zoomAt(outW / 2, outH / 2, 1 / 1.6); });
+  document.getElementById("fitBtn").addEventListener("click", function () {
+    viewTouched = false; fitView();
+  });
+
+  var toolBtns = document.getElementById("tools").querySelectorAll("[data-tool]");
+  function setTool(name) {
+    tool = name;
+    for (var i = 0; i < toolBtns.length; i++) {
+      toolBtns[i].classList.toggle("dn-on", toolBtns[i].dataset.tool === tool);
+    }
+    stage.classList.toggle("dn-pan", tool === "pan");
+    stage.classList.toggle("dn-paint", tool === "paint");
+  }
+  for (var ti = 0; ti < toolBtns.length; ti++) {
+    toolBtns[ti].addEventListener("click", function () { setTool(this.dataset.tool); });
+  }
+  setTool("pan");
+
+  /* ---------------- start ---------------- */
+  allocGrid(levelIndex());
+  buildPalette();
+  fitCanvas();
+  buildSeed();
+  fitView();
+  repaintAll();
+  refreshDim();
+  markPreset(-1);
+  syncUi();
+
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { needFit = true; }).observe(cv);
+    new ResizeObserver(Tool.debounce(drawPlot, 120)).observe(plotEl);
+  } else {
+    window.addEventListener("resize", function () { needFit = true; drawPlot(); });
+  }
+  document.addEventListener("fullscreenchange", function () {
+    needFit = true;
+    requestAnimationFrame(function () { needFit = true; });
+  });
+
+  Shell.fullscreen(stage);
+  raf = requestAnimationFrame(frame);
+
+  /* ---------------- the hatch ----------------
+     Enough to drive the page from a script and to check that the picture and
+     the numbers under it are the same object. */
+  window.__dendriteDebug = {
+    get mode() { return P.mode; },
+    get eta() { return P.eta; },
+    get stickiness() { return P.stick; },
+    get seed() { return P.seed; },
+    get particles() { return count - seedCount; },
+    get seedCells() { return seedCount; },
+    get radius() {
+      return launcher === "up" ? N - 1 - minY : launcher === "down" ? maxY
+           : launcher === "in" ? ringR - minR : maxR;
+    },
+    get dimension() { return dim; },
+    get boxes() { return dimPts ? dimPts.map(function (p) { return [p.s, p.n]; }) : []; },
+    get fitRange() { return [dimFrom, dimTo]; },
+    get particlesPerSecond() { return Math.round(rate); },
+    get walkSteps() { return walkSteps; },
+    get strays() { return strays; },
+    get grid() { return N; },
+    get done() { return done; },
+    get probeMs() { return probe.ms; },
+    get paused() { return paused; },
+    presets: PRESETS.map(function (p) { return p.name; }),
+    set: function (o) {
+      if (!o) { return; }
+      if (o.mode) { P.mode = o.mode; }
+      if (o.seed) { P.seed = o.seed; }
+      if (typeof o.eta === "number") { P.eta = o.eta; }
+      if (typeof o.stickiness === "number") { P.stick = o.stickiness; }
+      if (typeof o.target === "number") { P.target = o.target; }
+      if (typeof o.palette === "number") { P.palette = o.palette; }
+      if (typeof o.grid === "number") {
+        for (var i = 0; i < LEVELS.length; i++) { if (LEVELS[i] === o.grid) { wantLevel = i; } }
+      }
+      markPreset(-1);
+      restart();
+    },
+    preset: function (name) {
+      for (var i = 0; i < PRESETS.length; i++) {
+        if (PRESETS[i].name.toLowerCase() === String(name).toLowerCase()) { presetBtns[i].click(); return true; }
+      }
+      return false;
+    },
+    /* Grow on the spot for a fixed slice of milliseconds rather than waiting on
+       frames, so a test can reach a grown cluster without sitting through it. */
+    grow: function (ms) {
+      var t0 = performance.now(), got = 0;
+      ms = Math.max(1, Math.min(20000, ms | 0));
+      while (!done && performance.now() - t0 < ms) {
+        got += P.mode === "particles" ? advance(20000) : fieldStep();
+      }
+      flushNew();
+      rescale();
+      viewDirty = true;
+      present();
+      return got;
+    },
+    measure: function () { refreshDim(); return dim; },
+    pause: function (v) {
+      paused = !!v;
+      document.getElementById("playBtn").textContent = paused ? "Run" : "Pause";
+    },
+    view: view
+  };
+})();
+</script>

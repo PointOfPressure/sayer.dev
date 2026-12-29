@@ -1,0 +1,706 @@
+<!--
+title: Sequencer · sayer
+desc: A 16-step drum machine with six synthesised voices.
+-->
+    <header class="g-head">
+      <div>
+        <h1>Sequencer</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="sq-toolbar t-row">
+        <button class="btn btn-primary" id="playBtn" type="button">Play</button>
+        <button class="btn" id="clearBtn" type="button">Clear</button>
+        <label class="sq-bpm">
+          <span>BPM</span>
+          <input class="t-field" type="range" id="bpmRange" min="40" max="220" value="120" step="1" aria-label="Tempo in beats per minute">
+          <b id="bpmVal">120</b>
+        </label>
+        <div class="sq-presets t-row">
+          <button class="btn" data-preset="fourFloor" type="button">Four on the floor</button>
+          <button class="btn" data-preset="backbeat" type="button">Backbeat</button>
+        </div>
+      </div>
+
+      <div class="t-panel sq-panel">
+        <div class="sq-grid-wrap" id="gridWrap"></div>
+      </div>
+    </div>
+
+    <div class="g-keys">Tap a step to toggle it &middot; <kbd>Space</kbd> plays or stops the loop.</div>
+
+<style>
+  /* ---------- toolbar ---------- */
+  .sq-bpm { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-2); }
+  .sq-bpm input[type="range"] { width: 130px; }
+  .sq-bpm b { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; min-width: 2.4em; }
+  .sq-presets { margin-left: auto; }
+
+  /* ---------- grid ----------
+     The left column (name, mute, volume) is sticky so it stays put while the
+     sixteen steps scroll under a thumb on a narrow phone; --mat-solid backs
+     it so scrolled-past steps don't show through underneath. */
+  .sq-grid-wrap { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+  .sq-grid { display: flex; flex-direction: column; gap: 8px; width: max-content; min-width: 100%; }
+  .sq-row { display: flex; align-items: center; gap: 10px; }
+
+  /* Name on its own line, mute+volume together on the line below: a fixed
+     176px column has no room for all three side by side once a flex item's
+     default min-width:auto (min-content) is honoured, so it silently grew
+     past the declared width and sat on top of the first couple of steps.
+     Wrapping to two lines keeps every line's min-content comfortably under
+     the column width instead of fighting the browser to shrink it. */
+  .sq-row-head {
+    position: sticky; left: 0; z-index: 2;
+    display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 3px 8px;
+    width: 176px; flex: 0 0 176px;
+    padding: 3px 8px 3px 2px; border-radius: var(--r-sm);
+    background-color: var(--mat-solid);
+  }
+  .sq-ruler .sq-row-head { background-color: transparent; }
+  .sq-track-name { flex: 1 1 100%; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+  .sq-mute { padding: 6px 10px; font-size: 10.5px; min-height: 0; flex: none; letter-spacing: .02em; }
+  /* the global input[type=range] rule sets width:100% with an attribute
+     selector, which outranks a bare class, so this needs the same
+     element+class combinator site.css itself uses for .t-field's override.
+     min-width:0 lets it actually shrink below its intrinsic size instead of
+     forcing the row wider than the fixed column, and flex:1 fills whatever
+     the fixed column has left over after the mute button. */
+  input[type="range"].sq-vol { flex: 1 1 auto; min-width: 0; width: auto; }
+
+  .sq-steps { display: flex; gap: 10px; }
+  .sq-group { display: flex; gap: 4px; padding: 3px; border-radius: var(--r-sm); background-color: rgba(255,255,255,.025); }
+
+  .sq-step {
+    width: 30px; height: 30px; padding: 0; border-radius: var(--r-sm);
+    background-color: rgba(255,255,255,.07); border: 1px solid transparent;
+    box-shadow: inset 0 1px 0 var(--mat-lip);
+    cursor: pointer; touch-action: manipulation;
+    transition: background-color .15s var(--ease), border-color .15s var(--ease),
+                filter .1s var(--ease), transform .1s var(--ease);
+  }
+  .sq-step.sq-beat1 { border-color: transparent; }
+  .sq-step:hover { background-color: var(--mat-hover); border-color: transparent; }
+  .sq-step:active { transform: scale(.9); }
+  .sq-step.on {
+    background-color: rgba(255,255,255,.6); border-color: transparent;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.45);
+  }
+  .sq-step.on:hover { background-color: rgba(255,255,255,.72); }
+  /* the playhead: a brightness pulse, never a colour, so it reads under any
+     on/off fill state and respects the site-wide reduced-motion collapse */
+  .sq-step.sq-col-cur { filter: brightness(1.7); }
+
+  .sq-ruler-tick {
+    width: 30px; height: 7px; border-radius: 4px;
+    background-color: var(--mat-edge); transition: filter .1s var(--ease), background-color .1s var(--ease);
+  }
+  .sq-ruler-tick.sq-beat1 { background-color: var(--mat-edge-hi); }
+  .sq-ruler-tick.sq-col-cur { filter: brightness(2.1); background-color: rgba(255,255,255,.5); }
+
+  @media (max-width: 480px) {
+    .sq-row-head { width: 132px; flex-basis: 132px; }
+    .sq-track-name { font-size: 11.5px; }
+    .sq-step, .sq-ruler-tick { width: 26px; }
+    .sq-step { height: 26px; }
+  }
+</style>
+
+<script>
+/* A from-scratch step sequencer: six drum voices, none of them a sample.
+   Timing runs on the standard "lookahead scheduler" shape used for reliable
+   Web Audio playback: a cheap setTimeout tick that re-checks often and
+   commits any step whose time falls inside a short lookahead window using
+   AudioContext.currentTime, rather than trusting setTimeout's own clock to
+   land each note on time. */
+(function () {
+  "use strict";
+
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var STEPS = 16;
+
+  var TRACKS = [
+    { id: "kick", name: "Kick" },
+    { id: "snare", name: "Snare" },
+    { id: "chat", name: "Closed hat" },
+    { id: "ohat", name: "Open hat" },
+    { id: "clap", name: "Clap" },
+    { id: "tom", name: "Tom" }
+  ];
+
+  function stepsFrom(indices) {
+    var a = new Array(STEPS).fill(false);
+    indices.forEach(function (i) { a[i] = true; });
+    return a;
+  }
+
+  /* A tasteful starting groove so the first press of Play is never silence.
+     Overwritten immediately if a saved pattern is found in localStorage. */
+  var pattern = {
+    kick: stepsFrom([0, 8]),
+    snare: stepsFrom([4, 12]),
+    chat: stepsFrom([0, 2, 4, 6, 8, 10, 12, 14]),
+    ohat: stepsFrom([14]),
+    clap: stepsFrom([]),
+    tom: stepsFrom([])
+  };
+
+  var PRESETS = {
+    fourFloor: {
+      kick: stepsFrom([0, 4, 8, 12]),
+      snare: stepsFrom([]),
+      chat: stepsFrom([0, 2, 4, 6, 8, 10, 12, 14]),
+      ohat: stepsFrom([2, 6, 10, 14]),
+      clap: stepsFrom([4, 12]),
+      tom: stepsFrom([])
+    },
+    backbeat: {
+      kick: stepsFrom([0, 8]),
+      snare: stepsFrom([4, 12]),
+      chat: stepsFrom([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+      ohat: stepsFrom([]),
+      clap: stepsFrom([]),
+      tom: stepsFrom([14])
+    }
+  };
+
+  var mute = { kick: false, snare: false, chat: false, ohat: false, clap: false, tom: false };
+  var vol = { kick: 85, snare: 80, chat: 55, ohat: 55, clap: 70, tom: 70 };
+  var bpm = 120;
+
+  /* ---------- persistence ----------
+     Auto-saves on every edit, restored on load. A visitor's beat survives a
+     reload without them ever pressing a Save button. */
+  var STORE_KEY = "sayer:tool:sequencer:v1";
+  function saveState() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ bpm: bpm, pattern: pattern, mute: mute, vol: vol }));
+    } catch (e) {}
+  }
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) { return false; }
+      var data = JSON.parse(raw);
+      if (!data || !data.pattern) { return false; }
+      if (typeof data.bpm === "number") { bpm = Math.max(40, Math.min(220, data.bpm)); }
+      TRACKS.forEach(function (t) {
+        var saved = data.pattern[t.id];
+        if (Array.isArray(saved) && saved.length === STEPS) { pattern[t.id] = saved.map(Boolean); }
+        if (data.mute && typeof data.mute[t.id] === "boolean") { mute[t.id] = data.mute[t.id]; }
+        if (data.vol && typeof data.vol[t.id] === "number") { vol[t.id] = Math.max(0, Math.min(100, data.vol[t.id])); }
+      });
+      return true;
+    } catch (e) { return false; }
+  }
+  loadState();
+
+  /* ---------- audio graph ----------
+     One persistent gain node per track (for mute and volume) plus one master
+     gain, built once on first play. Everything a step triggers is an
+     ephemeral oscillator/noise burst feeding its track's persistent gain, the
+     same shape synth.html and rhythm.html use for their own notes. */
+  var ac = null, masterGain = null, analyser = null, analyserBuf = null, noiseBuffer = null;
+  var trackGain = {};
+  var pending = []; /* every currently-scheduled/sounding voice: {source, gain} */
+
+  function makeNoiseBuffer(ctx, seconds) {
+    var len = Math.max(1, Math.floor(seconds * ctx.sampleRate));
+    var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) { d[i] = Math.random() * 2 - 1; }
+    return buf;
+  }
+
+  function effectiveGain(id) { return mute[id] ? 0.0001 : Math.max(0.0001, vol[id] / 100); }
+
+  function applyTrackGain(id) {
+    var g = trackGain[id];
+    if (!g || !ac) { return; }
+    var t = ac.currentTime;
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(Math.max(g.gain.value, 0.0001), t);
+    g.gain.exponentialRampToValueAtTime(effectiveGain(id), t + 0.015);
+  }
+
+  function ensureAudio() {
+    if (ac) { return; }
+    ac = new AC();
+    noiseBuffer = makeNoiseBuffer(ac, 1.0);
+
+    masterGain = ac.createGain(); masterGain.gain.value = 0.9;
+    analyser = ac.createAnalyser(); analyser.fftSize = 1024;
+    analyserBuf = new Uint8Array(analyser.frequencyBinCount);
+    masterGain.connect(analyser); /* analysis-only tap: never feeds back into the signal path */
+    masterGain.connect(ac.destination);
+
+    TRACKS.forEach(function (t) {
+      var g = ac.createGain();
+      g.gain.value = effectiveGain(t.id);
+      g.connect(masterGain);
+      trackGain[t.id] = g;
+    });
+  }
+
+  /* Every scheduled source is tracked in `pending` until it ends on its own,
+     so Stop can reach into the future and silence anything already
+     committed, not just anything already scheduled to be silenced later. */
+  function voice(source, gain) {
+    var entry = { source: source, gain: gain };
+    pending.push(entry);
+    source.onended = function () {
+      var i = pending.indexOf(entry);
+      if (i >= 0) { pending.splice(i, 1); }
+    };
+  }
+
+  /* ---------- the six voices ----------
+     Kick and tom: a sine sweeping fast from a starting pitch down to a
+     resting one, the classic subtractive-drum-machine kick trick, just at
+     two different registers and decay lengths so they read as different
+     drums rather than the same one twice.
+     Snare: bandpassed noise (the "shell") plus a very short triangle thump
+     (the "body"), the two envelopes overlapping.
+     Closed/open hat: highpassed noise; the only difference between them is
+     how long the envelope is held open, exactly as a real hi-hat's closed
+     and open samples differ only in decay.
+     Clap: three quick bandpassed noise bursts a few milliseconds apart, the
+     multi-transient shape a clap's flams gives on a real drum machine,
+     landing into one longer tail on the last burst. */
+  function triggerKick(t, dest) {
+    var osc = ac.createOscillator(), g = ac.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(155, t);
+    osc.frequency.exponentialRampToValueAtTime(48, t + 0.14);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(1.0, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    osc.connect(g); g.connect(dest);
+    osc.start(t); osc.stop(t + 0.34);
+    voice(osc, g);
+  }
+
+  function triggerTom(t, dest) {
+    var osc = ac.createOscillator(), g = ac.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(220, t);
+    osc.frequency.exponentialRampToValueAtTime(90, t + 0.22);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.85, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+    osc.connect(g); g.connect(dest);
+    osc.start(t); osc.stop(t + 0.44);
+    voice(osc, g);
+  }
+
+  function noiseVoice(t, dest, filterType, freq, q, peak, decay, dur) {
+    var src = ac.createBufferSource(); src.buffer = noiseBuffer;
+    var f = ac.createBiquadFilter(); f.type = filterType; f.frequency.value = freq; f.Q.value = q;
+    var g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    src.connect(f); f.connect(g); g.connect(dest);
+    src.start(t); src.stop(t + dur);
+    voice(src, g);
+  }
+
+  function triggerSnare(t, dest) {
+    noiseVoice(t, dest, "bandpass", 1800, 0.9, 0.9, 0.16, 0.18);
+    var osc = ac.createOscillator(), g = ac.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(190, t);
+    osc.frequency.exponentialRampToValueAtTime(120, t + 0.06);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    osc.connect(g); g.connect(dest);
+    osc.start(t); osc.stop(t + 0.1);
+    voice(osc, g);
+  }
+
+  function triggerClosedHat(t, dest) { noiseVoice(t, dest, "highpass", 7500, 0.7, 0.5, 0.045, 0.06); }
+  function triggerOpenHat(t, dest) { noiseVoice(t, dest, "highpass", 7000, 0.7, 0.45, 0.30, 0.32); }
+
+  function triggerClap(t, dest) {
+    for (var k = 0; k < 3; k++) {
+      var bt = t + k * 0.011;
+      var last = k === 2;
+      noiseVoice(bt, dest, "bandpass", 1500, 1.2, last ? 0.7 : 0.55, last ? 0.18 : 0.02, last ? 0.2 : 0.03);
+    }
+  }
+
+  var TRIGGERS = {
+    kick: triggerKick, snare: triggerSnare, chat: triggerClosedHat,
+    ohat: triggerOpenHat, clap: triggerClap, tom: triggerTom
+  };
+
+  /* Structural fingerprints, exposed read-only, so "are these six sounds
+     actually different" can be checked without relying on ears: two tone
+     voices at different registers/decays, two noise voices at opposite ends
+     of the spectrum, one bandpassed single hit and one bandpassed multi-hit. */
+  var TRACK_META = {
+    kick: { kind: "tone-sweep", osc: "sine", freqFrom: 155, freqTo: 48, decayMs: 320 },
+    tom: { kind: "tone-sweep", osc: "sine", freqFrom: 220, freqTo: 90, decayMs: 420 },
+    snare: { kind: "noise+tone", filter: "bandpass", filterFreq: 1800, decayMs: 160 },
+    chat: { kind: "noise", filter: "highpass", filterFreq: 7500, decayMs: 45 },
+    ohat: { kind: "noise", filter: "highpass", filterFreq: 7000, decayMs: 300 },
+    clap: { kind: "noise-burst", filter: "bandpass", filterFreq: 1500, decayMs: 180, bursts: 3 }
+  };
+
+  /* ---------- lookahead scheduler ----------
+     scheduler() runs on a plain timer every LOOKAHEAD_MS. Each time it runs,
+     it commits every step whose ideal time falls before "now + the lookahead
+     window" using the audio clock (ac.currentTime), not the timer's own
+     clock, and only then advances the timer's own view of what step comes
+     next. That is what keeps playback steady even though the timer itself is
+     coarse and can be delayed by other work on the page: the timer only ever
+     decides *when to check*, never *when a note plays*. */
+  var LOOKAHEAD_MS = 25;
+  var SCHEDULE_AHEAD_SEC = 0.1;
+
+  var isPlaying = false;
+  var currentStep = 0;
+  var nextStepTime = 0;
+  var schedulerHandle = null;
+  var drawQueue = []; /* {step, time} pairs waiting to reach the audio clock, for the on-screen playhead */
+
+  function stepSeconds() { return 60 / bpm / 4; } /* 16 steps per bar = sixteenth notes */
+
+  var triggerCount = 0;
+  var log = [], MAX_LOG = 1000;
+
+  function scheduleStep(step, time) {
+    TRACKS.forEach(function (t) {
+      if (!pattern[t.id][step]) { return; }
+      TRIGGERS[t.id](time, trackGain[t.id]);
+      triggerCount++;
+      log.push({ track: t.id, step: step, time: time });
+      if (log.length > MAX_LOG) { log.shift(); }
+    });
+    drawQueue.push({ step: step, time: time });
+  }
+
+  function scheduler() {
+    while (nextStepTime < ac.currentTime + SCHEDULE_AHEAD_SEC) {
+      scheduleStep(currentStep, nextStepTime);
+      nextStepTime += stepSeconds();
+      currentStep = (currentStep + 1) % STEPS;
+    }
+    schedulerHandle = setTimeout(scheduler, LOOKAHEAD_MS);
+  }
+
+  /* Cutting every pending voice's own gain to the floor before stopping it
+     is what keeps Stop click-free; stopping the oscillator/source outright,
+     rather than only silencing it, is what keeps it from lingering. */
+  function hardStopAll() {
+    if (!ac) { return; }
+    var now = ac.currentTime;
+    pending.slice().forEach(function (v) {
+      try {
+        v.gain.gain.cancelScheduledValues(now);
+        v.gain.gain.setValueAtTime(Math.max(v.gain.gain.value, 0.0001), now);
+        v.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
+      } catch (e) {}
+      try { v.source.stop(now + 0.04); } catch (e) {}
+    });
+    pending.length = 0;
+  }
+
+  function startSequencer() {
+    ensureAudio();
+    if (ac.state === "suspended") { ac.resume(); }
+    if (isPlaying) { return; }
+    isPlaying = true;
+    currentStep = 0;
+    nextStepTime = ac.currentTime + 0.06;
+    scheduler();
+    requestAnimationFrame(updatePlayhead);
+    playBtn.textContent = "Stop";
+  }
+
+  function stopSequencer() {
+    if (!isPlaying) { return; }
+    isPlaying = false;
+    if (schedulerHandle) { clearTimeout(schedulerHandle); schedulerHandle = null; }
+    drawQueue.length = 0;
+    hardStopAll();
+    clearHighlight();
+    playBtn.textContent = "Play";
+  }
+
+  /* ---------- playhead ----------
+     Steps are committed to the audio graph up to SCHEDULE_AHEAD_SEC before
+     they sound, but the highlight has to wait until they actually do, so this
+     drains drawQueue against the live audio clock every animation frame, so
+     the lit column always matches what is audibly playing right now, not
+     what has merely been scheduled. */
+  var lastHighlight = -1;
+  var stepEls = {}, rulerEls = [], muteEls = {}, volEls = {};
+
+  function setHighlight(step) {
+    if (step === lastHighlight) { return; }
+    if (lastHighlight >= 0) {
+      TRACKS.forEach(function (t) { stepEls[t.id][lastHighlight].classList.remove("sq-col-cur"); });
+      if (rulerEls[lastHighlight]) { rulerEls[lastHighlight].classList.remove("sq-col-cur"); }
+    }
+    TRACKS.forEach(function (t) { stepEls[t.id][step].classList.add("sq-col-cur"); });
+    if (rulerEls[step]) { rulerEls[step].classList.add("sq-col-cur"); }
+    lastHighlight = step;
+  }
+  function clearHighlight() {
+    if (lastHighlight < 0) { return; }
+    TRACKS.forEach(function (t) { stepEls[t.id][lastHighlight].classList.remove("sq-col-cur"); });
+    if (rulerEls[lastHighlight]) { rulerEls[lastHighlight].classList.remove("sq-col-cur"); }
+    lastHighlight = -1;
+  }
+
+  function updatePlayhead() {
+    if (ac) {
+      var now = ac.currentTime;
+      while (drawQueue.length && drawQueue[0].time <= now) { setHighlight(drawQueue.shift().step); }
+    }
+    if (isPlaying) { requestAnimationFrame(updatePlayhead); }
+  }
+
+  /* ---------- grid UI ---------- */
+  var gridWrap = document.getElementById("gridWrap");
+
+  function buildGrid() {
+    gridWrap.innerHTML = "";
+    var grid = document.createElement("div");
+    grid.className = "sq-grid";
+
+    /* ruler row: a beat-position readout independent of any track, so the
+       playhead is visible even on a bar where every step happens to be off */
+    var rulerRow = document.createElement("div");
+    rulerRow.className = "sq-row sq-ruler";
+    var rulerHead = document.createElement("div");
+    rulerHead.className = "sq-row-head";
+    rulerRow.appendChild(rulerHead);
+    var rulerSteps = document.createElement("div");
+    rulerSteps.className = "sq-steps";
+    rulerEls = [];
+    for (var gi = 0; gi < 4; gi++) {
+      var rgroup = document.createElement("div");
+      rgroup.className = "sq-group";
+      for (var si = 0; si < 4; si++) {
+        var idx = gi * 4 + si;
+        var tick = document.createElement("div");
+        tick.className = "sq-ruler-tick" + (si === 0 ? " sq-beat1" : "");
+        rgroup.appendChild(tick);
+        rulerEls[idx] = tick;
+      }
+      rulerSteps.appendChild(rgroup);
+    }
+    rulerRow.appendChild(rulerSteps);
+    grid.appendChild(rulerRow);
+
+    TRACKS.forEach(function (t) {
+      var row = document.createElement("div");
+      row.className = "sq-row";
+
+      var head = document.createElement("div");
+      head.className = "sq-row-head";
+      var name = document.createElement("span");
+      name.className = "sq-track-name";
+      name.textContent = t.name;
+      var muteBtn = document.createElement("button");
+      muteBtn.type = "button";
+      muteBtn.className = "btn sq-mute" + (mute[t.id] ? " btn-primary" : "");
+      muteBtn.setAttribute("aria-pressed", mute[t.id] ? "true" : "false");
+      muteBtn.textContent = "Mute";
+      muteBtn.addEventListener("click", function () {
+        mute[t.id] = !mute[t.id];
+        muteBtn.classList.toggle("btn-primary", mute[t.id]);
+        muteBtn.setAttribute("aria-pressed", mute[t.id] ? "true" : "false");
+        applyTrackGain(t.id);
+        saveState();
+      });
+      var volInput = document.createElement("input");
+      volInput.type = "range"; volInput.min = "0"; volInput.max = "100"; volInput.step = "1";
+      volInput.value = String(vol[t.id]);
+      volInput.className = "sq-vol";
+      volInput.setAttribute("aria-label", t.name + " volume");
+      volInput.addEventListener("input", function () {
+        vol[t.id] = +volInput.value;
+        applyTrackGain(t.id);
+        saveState();
+      });
+      head.appendChild(name); head.appendChild(muteBtn); head.appendChild(volInput);
+      row.appendChild(head);
+      muteEls[t.id] = muteBtn;
+      volEls[t.id] = volInput;
+
+      var stepsWrap = document.createElement("div");
+      stepsWrap.className = "sq-steps";
+      stepEls[t.id] = [];
+      for (var g = 0; g < 4; g++) {
+        var group = document.createElement("div");
+        group.className = "sq-group";
+        for (var s = 0; s < 4; s++) {
+          (function (stepIndex) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "sq-step" + (s === 0 ? " sq-beat1" : "") + (pattern[t.id][stepIndex] ? " on" : "");
+            btn.setAttribute("aria-pressed", pattern[t.id][stepIndex] ? "true" : "false");
+            btn.setAttribute("aria-label", t.name + ", step " + (stepIndex + 1) +
+              (pattern[t.id][stepIndex] ? ", on" : ", off"));
+            btn.addEventListener("click", function () { toggleStep(t.id, stepIndex); });
+            group.appendChild(btn);
+            stepEls[t.id][stepIndex] = btn;
+          })(g * 4 + s);
+        }
+        stepsWrap.appendChild(group);
+      }
+      row.appendChild(stepsWrap);
+      grid.appendChild(row);
+    });
+
+    gridWrap.appendChild(grid);
+  }
+
+  function toggleStep(trackId, stepIndex) {
+    var on = !pattern[trackId][stepIndex];
+    pattern[trackId][stepIndex] = on;
+    var btn = stepEls[trackId][stepIndex];
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.setAttribute("aria-label", TRACKS.find(function (t) { return t.id === trackId; }).name +
+      ", step " + (stepIndex + 1) + (on ? ", on" : ", off"));
+    saveState();
+  }
+
+  function refreshGridFromState() {
+    TRACKS.forEach(function (t) {
+      for (var i = 0; i < STEPS; i++) {
+        var on = pattern[t.id][i];
+        var btn = stepEls[t.id][i];
+        btn.classList.toggle("on", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        btn.setAttribute("aria-label", t.name + ", step " + (i + 1) + (on ? ", on" : ", off"));
+      }
+    });
+  }
+
+  function clearAll() {
+    TRACKS.forEach(function (t) { pattern[t.id] = new Array(STEPS).fill(false); });
+    refreshGridFromState();
+    saveState();
+  }
+
+  function loadPreset(name) {
+    var p = PRESETS[name];
+    if (!p) { return; }
+    TRACKS.forEach(function (t) { pattern[t.id] = p[t.id].slice(); });
+    refreshGridFromState();
+    saveState();
+  }
+
+  /* ---------- controls ---------- */
+  var playBtn = document.getElementById("playBtn");
+  var clearBtn = document.getElementById("clearBtn");
+  var bpmRange = document.getElementById("bpmRange");
+  var bpmVal = document.getElementById("bpmVal");
+
+  playBtn.addEventListener("click", function () { isPlaying ? stopSequencer() : startSequencer(); });
+  clearBtn.addEventListener("click", clearAll);
+
+  bpmRange.value = String(bpm);
+  bpmVal.textContent = String(bpm);
+  bpmRange.addEventListener("input", function () {
+    bpm = +bpmRange.value;
+    bpmVal.textContent = String(bpm);
+    saveState();
+  });
+
+  document.querySelectorAll(".sq-presets [data-preset]").forEach(function (btn) {
+    btn.addEventListener("click", function () { loadPreset(btn.getAttribute("data-preset")); });
+  });
+
+  function typing(el) {
+    if (!el) { return false; }
+    var tag = (el.tagName || "").toLowerCase();
+    return tag === "input" || tag === "textarea" || tag === "select" || el.isContentEditable;
+  }
+  window.addEventListener("keydown", function (e) {
+    if (e.code !== "Space" || e.repeat || typing(e.target)) { return; }
+    e.preventDefault();
+    isPlaying ? stopSequencer() : startSequencer();
+  });
+
+  /* A generative loop left running is the whole point, but a background tab
+     is still silently burning the lookahead timer for nobody, so tuck the
+     transport away the same way rhythm.html pauses on hide. */
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden && isPlaying) { stopSequencer(); }
+  });
+
+  buildGrid();
+
+  /* ---------- debug hook for the site's headless checks ----------
+     Exposes real scheduling data (not a simulation of it): trigger log with
+     genuine ac.currentTime values, pending-voice count, live track gain, and
+     a solo-trigger/analyser path for checking the six voices are actually
+     spectrally distinct rather than just differently labelled. */
+  window.__sequencer = {
+    STEPS: STEPS,
+    trackIds: TRACKS.map(function (t) { return t.id; }),
+    trackMeta: TRACK_META,
+    start: startSequencer,
+    stop: stopSequencer,
+    isPlaying: function () { return isPlaying; },
+    audioState: function () { return ac ? ac.state : null; },
+    setBpm: function (v) { bpm = Math.max(40, Math.min(220, v)); bpmRange.value = String(bpm); bpmVal.textContent = String(bpm); saveState(); },
+    getBpm: function () { return bpm; },
+    stepSeconds: stepSeconds,
+    toggleStep: toggleStep,
+    setStep: function (trackId, stepIndex, on) {
+      pattern[trackId][stepIndex] = !!on;
+      refreshGridFromState();
+      saveState();
+    },
+    getPattern: function () {
+      var out = {};
+      TRACKS.forEach(function (t) { out[t.id] = pattern[t.id].slice(); });
+      return out;
+    },
+    setMute: function (trackId, m) {
+      mute[trackId] = !!m;
+      applyTrackGain(trackId);
+      if (muteEls[trackId]) {
+        muteEls[trackId].classList.toggle("btn-primary", mute[trackId]);
+        muteEls[trackId].setAttribute("aria-pressed", mute[trackId] ? "true" : "false");
+      }
+      saveState();
+    },
+    getMute: function (trackId) { return mute[trackId]; },
+    setVolume: function (trackId, v) {
+      vol[trackId] = Math.max(0, Math.min(100, v));
+      applyTrackGain(trackId);
+      if (volEls[trackId]) { volEls[trackId].value = String(vol[trackId]); }
+      saveState();
+    },
+    getTrackGainValue: function (trackId) { return trackGain[trackId] ? trackGain[trackId].gain.value : null; },
+    clearAll: clearAll,
+    loadPreset: loadPreset,
+    getTriggerCount: function () { return triggerCount; },
+    getPendingCount: function () { return pending.length; },
+    getLog: function () { return log.slice(); },
+    clearLog: function () { log.length = 0; },
+    debugTriggerSolo: function (trackId) {
+      ensureAudio();
+      if (ac.state === "suspended") { ac.resume(); }
+      var t = ac.currentTime + 0.02;
+      TRIGGERS[trackId](t, masterGain);
+    },
+    getFrequencySnapshot: function () {
+      if (!analyser) { return null; }
+      analyser.getByteFrequencyData(analyserBuf);
+      return Array.from(analyserBuf);
+    },
+    getCurrentStep: function () { return lastHighlight; }
+  };
+})();
+</script>

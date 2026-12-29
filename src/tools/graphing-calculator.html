@@ -1,0 +1,672 @@
+<!--
+title: Graphing Calculator · sayer
+desc: Plot up to four functions with derivatives, roots, turning points and area.
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/maths/expr.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Graphing Calculator</h1>
+        <p>Drag to pan, scroll to zoom, hover to trace.</p>
+        <p>Exact algebra: <a href="https://github.com/jiggzson/nerdamer" target="_blank" rel="noopener">nerdamer</a> by Martin Donk, MIT licence. It loads when you press Work it out.</p>
+      </div>
+    </header>
+
+    <style>
+      /* wrap, or the error span's 100% basis competes with the input on the
+         same line and squeezes it down to nothing */
+      .gc-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .gc-row + .gc-row { margin-top: 8px; }
+      .gc-dot { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+      .gc-dx { flex: none; font: inherit; font-size: 11px; letter-spacing: .04em;
+               padding: 5px 10px; border-radius: 8px; cursor: pointer;
+               color: var(--text-3); background: rgba(255,255,255,.07);
+               border: 1px solid transparent; }
+      .gc-dx.on { color: var(--text-1); background: rgba(255,255,255,.14);
+                  border-color: transparent; }
+      .gc-err { font-size: 12px; color: #ff453a; min-width: 0; flex: 1 0 100%; }
+
+      /* the derivative reads as maths, so it gets the mono face and room to wrap */
+      .gc-deriv { margin-top: 10px; font-size: 12.5px; line-height: 1.65;
+                  color: var(--text-3); word-break: break-word; }
+      .gc-deriv b { color: var(--text-2); font-weight: 500; }
+      .gc-deriv code { color: var(--text-1); }
+
+      .gc-find { margin-top: 4px; }
+      .gc-group + .gc-group { margin-top: 14px; }
+      .gc-glabel { font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+                   color: var(--text-3); margin-bottom: 7px; }
+      .gc-hits { display: flex; flex-wrap: wrap; gap: 7px; }
+      .gc-hit { font: inherit; font-size: 12px; font-variant-numeric: tabular-nums;
+                padding: 6px 11px; border-radius: 8px; cursor: pointer;
+                color: var(--text-2); background: rgba(255,255,255,.07);
+                border: 1px solid transparent; }
+      .gc-hit:hover { color: var(--text-1); background: rgba(255,255,255,.11); }
+      .gc-hit i { font-style: normal; color: var(--text-3); }
+      .gc-none { font-size: 12.5px; color: var(--text-3); }
+
+      .gc-area { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+      .gc-area label { font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+                       color: var(--text-3); display: block; margin-bottom: 5px; }
+      .gc-area input { width: 92px; }
+      .gc-out { font-variant-numeric: tabular-nums; }
+
+      .gc-exact:empty { display: none; }
+      .gc-exact { margin-top: 14px; display: grid; gap: 9px; }
+      .gc-exact div { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap;
+                      font-size: 13px; line-height: 1.6; }
+      .gc-exact b { flex: none; min-width: 96px; font-weight: 500; color: var(--text-3);
+                    font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+      .gc-exact code { color: var(--text-1); word-break: break-word; }
+      .gc-exact .gc-nope { color: var(--text-3); }
+    
+      /* A finger needs more than 29px. Desktop keeps the compact row. */
+      @media (hover: none) {
+        .gc-dx, .gc-hit { min-height: 38px; padding-inline: 14px; }
+      }
+</style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div id="fields"></div>
+        <p class="t-note" style="margin-top:10px">
+          + &minus; * / ^, parentheses, and sin cos tan asin acos atan sqrt abs
+          ln log exp floor ceil sign, pi and e. <code>2x</code> and <code>3sin(x)</code> work.
+        </p>
+        <div class="gc-deriv" id="derivOut"></div>
+      </div>
+
+      <div class="t-panel" style="padding:0; overflow:hidden">
+        <canvas id="c" style="width:100%; display:block; touch-action:none; cursor:crosshair"></canvas>
+      </div>
+
+      <div class="t-row">
+        <button class="btn" id="resetView" type="button">Reset view</button>
+        <span class="t-note gc-out" id="traceOut" style="margin:0"></span>
+        <span class="t-note gc-out" id="viewInfo" style="margin:0 0 0 auto"></span>
+      </div>
+
+      <div class="t-panel gc-find" id="findPanel"></div>
+
+      <div class="t-panel">
+        <div class="gc-glabel">Exact results</div>
+        <div class="gc-area" style="align-items:center">
+          <div><label for="exactFn">Function</label>
+            <select class="t-field" id="exactFn"></select></div>
+          <button class="btn btn-primary" id="exactGo" type="button" style="margin-bottom:1px">Work it out</button>
+          <span class="t-note" id="exactState" style="margin:0"></span>
+        </div>
+        <div class="gc-exact" id="exactOut"></div>
+      </div>
+
+      <div class="t-panel">
+        <div class="gc-glabel">Area under a curve</div>
+        <div class="gc-area">
+          <div><label for="areaFn">Function</label>
+            <select class="t-field" id="areaFn"></select></div>
+          <div><label for="areaA">From x</label>
+            <input class="t-field t-mono" id="areaA" value="0"></div>
+          <div><label for="areaB">To x</label>
+            <input class="t-field t-mono" id="areaB" value="2"></div>
+          <div style="flex:1; min-width:170px">
+            <label>Integral</label>
+            <div class="t-out gc-out" id="areaOut" style="display:block">-</div></div>
+        </div>
+        <p class="t-note" style="margin-top:9px">
+          Area below the axis counts as negative.
+        </p>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* The tokenizer, parser, evaluator, simplifier, differentiator and printer
+     used to live here. The numerical methods page needed the same symbolic
+     derivative, and a second copy of that is the wrong answer, so they moved
+     to assets/js/maths/expr.js. These names are kept so the rest of this file,
+     and the test suite, read as before. */
+  var E = MathsExpr;
+  var parse = E.parse, evalAst = E.evalAst, simp = E.simp, deriv = E.deriv;
+  var toStr = E.str, fnOf = E.fn;
+
+
+  /* ---------- numerics ----------
+     Everything below works on a compiled closure rather than the tree, because
+     root finding calls it tens of thousands of times per frame. That closure
+     is fnOf above, now MathsExpr.fn. */
+  function bisect(f, a, b) {
+    var fa = f(a), fb = f(b);
+    if (!isFinite(fa) || !isFinite(fb) || fa * fb > 0) { return null; }
+    for (var i = 0; i < 80; i++) {
+      var m = (a + b) / 2, fm = f(m);
+      if (!isFinite(fm)) { return null; }
+      if (fa * fm <= 0) { b = m; fb = fm; } else { a = m; fa = fm; }
+    }
+    return (a + b) / 2;
+  }
+
+  /* A sign change is not proof of a root: 1/x and tan(x) flip sign across an
+     asymptote without ever being zero. So a candidate has to come back small
+     relative to how fast the function is moving there. */
+  function findRoots(f, lo, hi, samples) {
+    var out = [], n = samples || 2000, step = (hi - lo) / n;
+    var px = lo, pv = f(lo);
+    for (var i = 1; i <= n; i++) {
+      var x = lo + i * step, v = f(x);
+      if (isFinite(pv) && isFinite(v)) {
+        if (pv === 0) { out.push(px); }
+        else if (pv * v < 0) {
+          var r = bisect(f, px, x);
+          if (r !== null) {
+            var slope = Math.abs((v - pv) / step);
+            var tol = Math.max(1e-7, slope * step * 4);
+            if (Math.abs(f(r)) <= tol) { out.push(r); }
+          }
+        }
+      }
+      px = x; pv = v;
+    }
+    return dedupe(out, (hi - lo) * 1e-4);
+  }
+
+  function dedupe(xs, eps) {
+    xs.sort(function (a, b) { return a - b; });
+    var out = [];
+    for (var i = 0; i < xs.length; i++) {
+      if (!out.length || Math.abs(xs[i] - out[out.length - 1]) > eps) { out.push(xs[i]); }
+    }
+    return out;
+  }
+
+  /* adaptive Simpson: split until the halves agree with the whole */
+  function simpson(f, a, b) {
+    var c = (a + b) / 2;
+    return (b - a) / 6 * (f(a) + 4 * f(c) + f(b));
+  }
+  function adaptive(f, a, b, whole, eps, depth) {
+    var c = (a + b) / 2;
+    var left = simpson(f, a, c), right = simpson(f, c, b);
+    if (depth <= 0 || Math.abs(left + right - whole) <= 15 * eps) {
+      return left + right + (left + right - whole) / 15;
+    }
+    return adaptive(f, a, c, left, eps / 2, depth - 1) +
+           adaptive(f, c, b, right, eps / 2, depth - 1);
+  }
+  function integrate(f, a, b) {
+    if (!isFinite(a) || !isFinite(b)) { return NaN; }
+    if (a === b) { return 0; }
+    var sign = 1;
+    if (a > b) { var t = a; a = b; b = t; sign = -1; }
+    return sign * adaptive(f, a, b, simpson(f, a, b), 1e-9, 40);
+  }
+
+  /* ---------- UI ---------- */
+  var COLORS = ["#f5f5f7", "#0a84ff", "#e8a33d", "#ff453a"];
+  var DEFAULTS = ["x^3 - 3x", "x", "", ""];
+  var fieldsEl = document.getElementById("fields");
+  var slots = [];
+
+  DEFAULTS.forEach(function (val, i) {
+    var row = document.createElement("div");
+    row.className = "gc-row";
+    row.innerHTML =
+      '<span class="gc-dot" style="background:' + COLORS[i] + '"></span>' +
+      '<input class="t-field t-mono" style="flex:1; min-width:0" value="' + val +
+        '" placeholder="f' + (i + 1) + '(x) = ..." aria-label="Function ' + (i + 1) + '">' +
+      '<button class="gc-dx" type="button" title="Show the derivative">d/dx</button>' +
+      '<span class="gc-err"></span>';
+    fieldsEl.appendChild(row);
+    var slot = {
+      i: i,
+      input: row.querySelector("input"),
+      dx: row.querySelector(".gc-dx"),
+      err: row.querySelector(".gc-err"),
+      ast: null, d: null, dd: null, f: null, df: null, showD: false
+    };
+    slot.dx.addEventListener("click", function () {
+      slot.showD = !slot.showD;
+      slot.dx.classList.toggle("on", slot.showD);
+      refresh();
+    });
+    slots.push(slot);
+  });
+
+  var el = document.getElementById("c");
+  var W = 640, H = 420;
+  var view = Shell.canvas(el, W, H);
+  var ctx = view.ctx;
+  var cam = { cx: 0, cy: 0, scale: 46 };
+  var trace = null;
+  var marks = [];          /* what the analysis found, in world coordinates */
+
+  var derivOut = document.getElementById("derivOut");
+  var findPanel = document.getElementById("findPanel");
+  var areaFn = document.getElementById("areaFn");
+  var areaOut = document.getElementById("areaOut");
+  var areaA = document.getElementById("areaA");
+  var areaB = document.getElementById("areaB");
+
+  function niceStep(target) {
+    var pow = Math.pow(10, Math.floor(Math.log10(target)));
+    var n = target / pow;
+    var step = n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10;
+    return step * pow;
+  }
+  function worldToScreen(wx, wy) { return { x: W / 2 + (wx - cam.cx) * cam.scale, y: H / 2 - (wy - cam.cy) * cam.scale }; }
+  function screenToWorld(sx, sy) { return { x: cam.cx + (sx - W / 2) / cam.scale, y: cam.cy - (sy - H / 2) / cam.scale }; }
+  function bounds() { return { lo: screenToWorld(0, 0).x, hi: screenToWorld(W, 0).x }; }
+  function fmt(v) {
+    if (!isFinite(v)) { return "-"; }
+    if (Math.abs(v) < 5e-7) { return "0"; }
+    return String(Number(v.toPrecision(5)));
+  }
+
+  /* ---------- parse everything once per edit ---------- */
+  function compile() {
+    slots.forEach(function (s) {
+      var src = s.input.value.trim();
+      s.err.textContent = "";
+      s.ast = s.d = s.dd = s.f = s.df = null;
+      if (!src) { return; }
+      try { s.ast = parse(src); } catch (e) { s.err.textContent = e.message; return; }
+      s.f = fnOf(s.ast);
+      try {
+        s.d = simp(deriv(s.ast));
+        s.df = fnOf(s.d);
+        s.dd = simp(deriv(s.d));
+      } catch (e) { s.d = s.df = s.dd = null; }
+    });
+
+    var opts = slots.filter(function (s) { return s.ast; })
+      .map(function (s) { return '<option value="' + s.i + '">f' + (s.i + 1) + '(x) = ' + toStr(s.ast, 0) + '</option>'; });
+    [areaFn, exactFn].forEach(function (sel) {
+      var keep = sel.value;
+      sel.innerHTML = opts.join("") || '<option value="">nothing to work with</option>';
+      if (keep && sel.querySelector('option[value="' + keep + '"]')) { sel.value = keep; }
+    });
+  }
+
+  function drawAxes() {
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    var stepX = niceStep(80 / cam.scale), stepY = niceStep(80 / cam.scale);
+    var left = screenToWorld(0, 0).x, right = screenToWorld(W, 0).x;
+    var top = screenToWorld(0, 0).y, bottom = screenToWorld(0, H).y;
+
+    ctx.strokeStyle = "rgba(255,255,255,.06)"; ctx.lineWidth = 1;
+    ctx.fillStyle = "rgba(161,161,166,.8)"; ctx.font = "11px -apple-system, sans-serif";
+    var gx = Math.ceil(left / stepX) * stepX;
+    for (; gx < right; gx += stepX) {
+      var sx = worldToScreen(gx, 0).x;
+      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, H); ctx.stroke();
+      if (Math.abs(gx) > stepX * 1e-6) { ctx.fillText(gx.toFixed(stepX < 1 ? 2 : 0), sx + 3, H / 2 + 12); }
+    }
+    var gy = Math.ceil(bottom / stepY) * stepY;
+    for (; gy < top; gy += stepY) {
+      var sy = worldToScreen(0, gy).y;
+      ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(W, sy); ctx.stroke();
+      if (Math.abs(gy) > stepY * 1e-6) { ctx.fillText(gy.toFixed(stepY < 1 ? 2 : 0), 4, sy - 3); }
+    }
+    var origin = worldToScreen(0, 0);
+    ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, origin.y); ctx.lineTo(W, origin.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(origin.x, 0); ctx.lineTo(origin.x, H); ctx.stroke();
+  }
+
+  function strokeFn(f, colour, dashed) {
+    ctx.strokeStyle = colour; ctx.lineWidth = dashed ? 1.4 : 2;
+    ctx.setLineDash(dashed ? [5, 4] : []);
+    ctx.beginPath();
+    var started = false, prevY = null;
+    for (var sx = 0; sx <= W; sx++) {
+      var wy = f(screenToWorld(sx, 0).x);
+      if (!isFinite(wy)) { started = false; prevY = null; continue; }
+      var sy = worldToScreen(0, wy).y;
+      /* a jump taller than the canvas is an asymptote, not a line to draw */
+      if (prevY !== null && Math.abs(sy - prevY) > H * 0.9) { started = false; }
+      if (!started) { ctx.moveTo(sx, sy); started = true; } else { ctx.lineTo(sx, sy); }
+      prevY = sy;
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function shadeArea() {
+    var idx = areaFn.value;
+    if (idx === "") { areaOut.textContent = "-"; return; }
+    var s = slots[Number(idx)];
+    var a = parseFloat(areaA.value), b = parseFloat(areaB.value);
+    if (!s || !s.f || !isFinite(a) || !isFinite(b)) { areaOut.textContent = "-"; return; }
+
+    var value = integrate(s.f, a, b);
+    areaOut.textContent = isFinite(value) ? fmt(value) : "does not converge";
+
+    var lo = Math.min(a, b), hi = Math.max(a, b);
+    ctx.fillStyle = COLORS[s.i] + "26";
+    ctx.beginPath();
+    var y0 = worldToScreen(0, 0).y;
+    var x0 = worldToScreen(lo, 0).x;
+    ctx.moveTo(x0, y0);
+    var steps = 220, drew = false;
+    for (var i = 0; i <= steps; i++) {
+      var wx = lo + (hi - lo) * i / steps, wy = s.f(wx);
+      if (!isFinite(wy)) { continue; }
+      var p = worldToScreen(wx, wy);
+      ctx.lineTo(p.x, p.y); drew = true;
+    }
+    if (!drew) { return; }
+    ctx.lineTo(worldToScreen(hi, 0).x, y0);
+    ctx.closePath(); ctx.fill();
+  }
+
+  function drawMarks() {
+    marks.forEach(function (m) {
+      var p = worldToScreen(m.x, m.y);
+      if (p.x < -6 || p.x > W + 6 || p.y < -6 || p.y > H + 6) { return; }
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, m.kind === "root" ? 3.6 : 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#000"; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = m.colour; ctx.stroke();
+    });
+  }
+
+  function drawTrace() {
+    if (!trace) { return; }
+    var p = worldToScreen(trace.x, trace.y);
+    ctx.strokeStyle = "rgba(255,255,255,.22)"; ctx.lineWidth = 1;
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.moveTo(p.x, 0); ctx.lineTo(p.x, H); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = trace.colour; ctx.fill();
+  }
+
+  function draw() {
+    drawAxes();
+    shadeArea();
+    slots.forEach(function (s) {
+      if (!s.f) { return; }
+      strokeFn(s.f, COLORS[s.i], false);
+      if (s.showD && s.df) { strokeFn(s.df, COLORS[s.i], true); }
+    });
+    drawMarks();
+    drawTrace();
+    document.getElementById("viewInfo").textContent =
+      "centre (" + fmt(cam.cx) + ", " + fmt(cam.cy) + ")  ·  " + cam.scale.toFixed(1) + " px/unit";
+  }
+
+  /* ---------- analysis ---------- */
+  function analyse() {
+    var b = bounds();
+    marks = [];
+    var groups = [];
+
+    slots.forEach(function (s) {
+      if (!s.f) { return; }
+      var name = "f" + (s.i + 1);
+
+      var roots = findRoots(s.f, b.lo, b.hi);
+      roots.forEach(function (x) { marks.push({ x: x, y: 0, colour: COLORS[s.i], kind: "root" }); });
+      if (roots.length) {
+        groups.push({ label: name + " roots", colour: COLORS[s.i],
+          hits: roots.map(function (x) { return { x: x, y: 0, text: "x = " + fmt(x) }; }) });
+      }
+
+      if (s.df) {
+        var sp = findRoots(s.df, b.lo, b.hi);
+        var hits = sp.map(function (x) {
+          var y = s.f(x);
+          var second = s.dd ? fnOf(s.dd)(x) : NaN;
+          /* second derivative zero, or unavailable, means the test says
+             nothing: call it stationary and stop there */
+          var kind = !isFinite(second) || Math.abs(second) < 1e-9 ? "stationary"
+                   : second > 0 ? "minimum" : "maximum";
+          marks.push({ x: x, y: y, colour: COLORS[s.i], kind: "turn" });
+          return { x: x, y: y, text: kind + " at (" + fmt(x) + ", " + fmt(y) + ")" };
+        }).filter(function (h) { return isFinite(h.x); });
+        if (hits.length) {
+          groups.push({ label: name + " turning points", colour: COLORS[s.i], hits: hits });
+        }
+      }
+    });
+
+    /* intersections, each pair once */
+    var live = slots.filter(function (s) { return s.f; });
+    for (var i = 0; i < live.length; i++) {
+      for (var j = i + 1; j < live.length; j++) {
+        (function (A, B) {
+          var diff = function (x) { return A.f(x) - B.f(x); };
+          var xs = findRoots(diff, b.lo, b.hi);
+          if (!xs.length) { return; }
+          var hits = xs.map(function (x) {
+            var y = A.f(x);
+            marks.push({ x: x, y: y, colour: "#30d158", kind: "cross" });
+            return { x: x, y: y, text: "(" + fmt(x) + ", " + fmt(y) + ")" };
+          });
+          groups.push({ label: "f" + (A.i + 1) + " meets f" + (B.i + 1), colour: "#30d158", hits: hits });
+        })(live[i], live[j]);
+      }
+    }
+
+    renderFindings(groups);
+    renderDerivatives();
+  }
+
+  function renderFindings(groups) {
+    if (!groups.length) {
+      findPanel.innerHTML = '<div class="gc-glabel">In view</div>' +
+        '<p class="gc-none">Nothing crossing the axis or turning between x = ' +
+        fmt(bounds().lo) + " and x = " + fmt(bounds().hi) + ".</p>";
+      return;
+    }
+    var html = "";
+    groups.forEach(function (g) {
+      html += '<div class="gc-group"><div class="gc-glabel" style="color:' + g.colour + '">' +
+        g.label + "</div><div class=\"gc-hits\">";
+      g.hits.forEach(function (h) {
+        html += '<button class="gc-hit" type="button" data-x="' + h.x + '" data-y="' + h.y + '">' +
+          h.text.replace(/^(minimum|maximum|stationary)/, "<i>$1</i>") + "</button>";
+      });
+      html += "</div></div>";
+    });
+    findPanel.innerHTML = html;
+  }
+
+  /* clicking a finding centres the view on it */
+  findPanel.addEventListener("click", function (e) {
+    var btn = e.target.closest(".gc-hit");
+    if (!btn) { return; }
+    cam.cx = parseFloat(btn.dataset.x);
+    cam.cy = parseFloat(btn.dataset.y);
+    refresh();
+  });
+
+  function renderDerivatives() {
+    var shown = slots.filter(function (s) { return s.showD && s.ast; });
+    if (!shown.length) { derivOut.innerHTML = ""; return; }
+    derivOut.innerHTML = shown.map(function (s) {
+      if (!s.d) { return "<div><b>f" + (s.i + 1) + "&prime;(x)</b> cannot be differentiated symbolically.</div>"; }
+      return '<div><b style="color:' + COLORS[s.i] + '">f' + (s.i + 1) +
+        "&prime;(x)</b> = <code>" + toStr(s.d, 0) + "</code></div>";
+    }).join("");
+  }
+
+  /* ---------- driving it ----------
+     Analysis walks the visible range a few thousand times per function, so it
+     runs on a frame after the draw rather than inside a pan. */
+  var pending = 0;
+  function refresh(analysisToo) {
+    draw();
+    if (analysisToo === false) { return; }
+    clearTimeout(pending);
+    pending = setTimeout(function () { analyse(); draw(); }, 90);
+  }
+  function recompile() { compile(); refresh(); }
+
+  slots.forEach(function (s) { s.input.addEventListener("input", recompile); });
+  [areaFn, areaA, areaB].forEach(function (n) { n.addEventListener("input", function () { refresh(false); }); });
+
+  var dragging = false, last = null;
+  el.addEventListener("pointerdown", function (e) {
+    dragging = true; last = { x: e.clientX, y: e.clientY };
+    el.setPointerCapture(e.pointerId); el.style.cursor = "grabbing";
+  });
+  el.addEventListener("pointermove", function (e) {
+    var r = el.getBoundingClientRect();
+    if (dragging) {
+      var dx = (e.clientX - last.x) * (W / r.width), dy = (e.clientY - last.y) * (H / r.height);
+      cam.cx -= dx / cam.scale; cam.cy += dy / cam.scale;
+      last = { x: e.clientX, y: e.clientY };
+      refresh();
+      return;
+    }
+    /* trace: read the nearest curve at this x, and its gradient there */
+    var mx = (e.clientX - r.left) * (W / r.width), my = (e.clientY - r.top) * (H / r.height);
+    var wx = screenToWorld(mx, 0).x;
+    var best = null;
+    slots.forEach(function (s) {
+      if (!s.f) { return; }
+      var wy = s.f(wx);
+      if (!isFinite(wy)) { return; }
+      var d = Math.abs(worldToScreen(0, wy).y - my);
+      if (!best || d < best.d) { best = { d: d, x: wx, y: wy, s: s }; }
+    });
+    if (best && best.d < 44) {
+      var g = best.s.df ? best.s.df(best.x) : NaN;
+      trace = { x: best.x, y: best.y, colour: COLORS[best.s.i] };
+      document.getElementById("traceOut").textContent =
+        "f" + (best.s.i + 1) + "(" + fmt(best.x) + ") = " + fmt(best.y) +
+        (isFinite(g) ? "   gradient " + fmt(g) : "");
+    } else {
+      trace = null;
+      document.getElementById("traceOut").textContent = "";
+    }
+    draw();
+  });
+  el.addEventListener("pointerleave", function () {
+    trace = null; document.getElementById("traceOut").textContent = ""; draw();
+  });
+  el.addEventListener("pointerup", function () { dragging = false; el.style.cursor = "crosshair"; });
+  el.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    var r = el.getBoundingClientRect();
+    var mx = (e.clientX - r.left) * (W / r.width), my = (e.clientY - r.top) * (H / r.height);
+    var before = screenToWorld(mx, my);
+    cam.scale *= e.deltaY > 0 ? 0.88 : 1.13;
+    cam.scale = Math.max(2, Math.min(4000, cam.scale));
+    var after = screenToWorld(mx, my);
+    cam.cx -= (after.x - before.x); cam.cy -= (after.y - before.y);
+    refresh();
+  }, { passive: false });
+
+  document.getElementById("resetView").addEventListener("click", function () {
+    cam = { cx: 0, cy: 0, scale: 46 }; refresh();
+  });
+
+  /* ---------- exact algebra, on demand ----------
+     Everything above is this file's own work and stays that way, because it
+     runs on every frame and has to be small. Antiderivatives, exact roots and
+     factorisation are a different problem: doing them properly means a real
+     computer algebra system, so this borrows one.
+
+     nerdamer is 426 kB, which is larger than the rest of the site put
+     together, so it is fetched the first time someone asks for an exact answer
+     and never on page load. The page weighs what it always did until you press
+     the button. */
+  var NERD = "/assets/js/vendor/nerdamer.all.min.js";
+  var nerdLoading = null;
+  function loadNerdamer() {
+    if (window.nerdamer) { return Promise.resolve(window.nerdamer); }
+    if (nerdLoading) { return nerdLoading; }
+    nerdLoading = new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = NERD;
+      s.onload = function () { resolve(window.nerdamer); };
+      s.onerror = function () { nerdLoading = null; reject(new Error("could not load")); };
+      document.head.appendChild(s);
+    });
+    return nerdLoading;
+  }
+
+  var exactFn = document.getElementById("exactFn");
+  var exactOut = document.getElementById("exactOut");
+  var exactState = document.getElementById("exactState");
+
+  /* nerdamer writes the natural log as log and inverse trig as asin; this
+     file, and school, write ln. Only the display is translated. */
+  function pretty(s) {
+    return String(s).replace(/\blog\(/g, "ln(");
+  }
+  function row(label, body, plain) {
+    return "<div><b>" + label + "</b>" +
+      (plain ? '<span class="gc-nope">' + body + "</span>" : "<code>" + body + "</code>") + "</div>";
+  }
+
+  document.getElementById("exactGo").addEventListener("click", function () {
+    var idx = exactFn.value;
+    if (idx === "") { return; }
+    var s = slots[Number(idx)];
+    if (!s || !s.ast) { return; }
+    var src = s.input.value.trim();
+
+    exactState.textContent = window.nerdamer ? "working" : "fetching the algebra engine";
+    exactOut.innerHTML = "";
+    loadNerdamer().then(function (nerdamer) {
+      exactState.textContent = "";
+      var out = "", shown = {};
+      function attempt(label, key, fn) {
+        var v;
+        try { v = fn(); } catch (e) { v = null; }
+        if (v === null || v === undefined || v === "") {
+          out += row(label, "not available for this one", true);
+          return;
+        }
+        shown[key] = String(v);
+        out += row(label, pretty(v));
+      }
+      /* nerdamer leaves an integral it cannot do as "integrate(...)", which is
+         an answer of a sort but not one worth printing as if it were solved */
+      attempt("f(x)", "simple", function () { return nerdamer("simplify(" + src + ")").toString(); });
+      attempt("f&prime;(x)", "diff", function () { return nerdamer("diff(" + src + ",x)").toString(); });
+      attempt("&int; f dx", "int", function () {
+        var r = nerdamer("integrate(" + src + ",x)").toString();
+        return /integrate\(/.test(r) ? null : r + " + C";
+      });
+      /* solve() hands back rational approximations dressed as exact answers:
+         it gives 138907099/80198051 for root three, and thirty-six of those
+         for sin(x) = 0. solveEquations gets it right for polynomials, and
+         anything periodic still comes back as fraction soup, so a result is
+         rejected unless it looks genuinely exact. The numeric roots above are
+         already correct, so there is nothing lost in refusing. */
+      attempt("f(x) = 0", "roots", function () {
+        var r = nerdamer.solveEquations(src + "=0", "x").toString();
+        if (!r || r === "[]") { return null; }
+        var xs = r.replace(/^\[|\]$/g, "").split(",");
+        if (xs.length > 8) { return null; }
+        if (xs.some(function (v) { return /\d{5,}/.test(v); })) { return null; }
+        return xs.join(",  ");
+      });
+      /* simplify often factors on its own, and repeating the same expression
+         under a second heading just makes the panel look padded */
+      attempt("factorised", "factor", function () {
+        var r = nerdamer("factor(" + src + ")").toString();
+        return r === shown.simple || r === nerdamer(src).toString() ? null : r;
+      });
+      exactOut.innerHTML = out;
+    }).catch(function () {
+      exactState.textContent = "";
+      exactOut.innerHTML = row("", "The algebra engine did not load.", true);
+    });
+  });
+
+  /* exposed so the correctness suite can check the maths rather than the pixels */
+  window.GC = {
+    loadNerdamer: loadNerdamer,
+    parse: parse, deriv: deriv, simp: simp, toStr: toStr,
+    evalAst: evalAst, findRoots: findRoots, integrate: integrate, fnOf: fnOf
+  };
+
+  recompile();
+  window.addEventListener("resize", function () { refresh(false); });
+})();
+</script>

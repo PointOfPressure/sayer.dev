@@ -1,0 +1,251 @@
+<!--
+title: Emoji Search · sayer
+desc: Search every emoji by name or keyword, with skin tones, codepoints, shortcodes and the year each arrived.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Emoji Search</h1>
+        <p>Search by name, keyword or shortcode, or browse a group. Tap an emoji to copy it; its details show underneath. The skin tone applies to every emoji that has one. How an emoji looks depends on the device: the newest ones show as boxes where the system font is older than they are.</p>
+        <p>Data: <a href="https://github.com/milesj/emojibase" target="_blank" rel="noopener">Emojibase</a> by Miles Johnson, MIT licence, from the Unicode emoji files and CLDR.</p>
+      </div>
+    </header>
+
+    <style>
+      .em-font { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif; }
+      .em-top { display: grid; gap: 16px 22px; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+      .em-top > div { min-width: 0; }
+      .em-search { font-size: 16px; }
+      .em-tones { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .em-tones button { width: 40px; height: 40px; border: 0; border-radius: 999px; background: transparent; font-size: 22px; line-height: 1; cursor: pointer; padding: 0; }
+      .em-tones button[aria-pressed="true"] { background-color: #f5f5f7; }
+      .em-groups { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 16px; padding-bottom: 2px; }
+      .em-groups::-webkit-scrollbar { display: none; }
+      @media (min-width: 761px) { .em-groups { flex-wrap: wrap; overflow: visible; } }
+      .em-groups button { flex: none; height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(255,255,255,.07); color: var(--text);
+                          font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+      .em-groups button span { font-size: 17px; }
+      .em-groups button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .em-count { font-size: 13.5px; margin: 14px 0 0; font-variant-numeric: tabular-nums; }
+      .em-sec { padding: 0; }
+      .em-sec h2 { font-size: 13px; font-weight: 600; margin: 18px 0 8px; }
+      .em-sec:first-child h2 { margin-top: 0; }
+      .em-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 2px; }
+      .em-grid button { aspect-ratio: 1; border: 0; border-radius: 12px; background: transparent; font-size: 30px; line-height: 1; cursor: pointer; padding: 0;
+                        display: flex; align-items: center; justify-content: center; transition: background-color .15s var(--ease); }
+      .em-grid button:hover, .em-grid button:focus-visible { background: rgba(255,255,255,.09); outline: none; }
+      .em-grid button.on { background: rgba(255,255,255,.16); }
+      .em-none { font-size: 14.5px; margin: 6px 0; }
+      .em-detail { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px 22px; align-items: start; }
+      .em-big { font-size: 84px; line-height: 1; width: 112px; height: 112px; display: flex; align-items: center; justify-content: center;
+                border-radius: 24px; background: rgba(255,255,255,.05); }
+      .em-name { font-size: 22px; font-weight: 600; margin: 0 0 12px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+      .em-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; font-size: 14.5px; }
+      .em-facts dt { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; padding-top: 3px; }
+      .em-facts dd { margin: 0; overflow-wrap: anywhere; }
+      .em-facts code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+      .em-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+      .em-toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 50;
+                  padding: 10px 18px; border-radius: 999px; background: #f5f5f7; color: #000; font-size: 14.5px;
+                  transition: opacity .2s var(--ease), transform .2s var(--ease); }
+      .em-toast.on { opacity: 1; transform: translate(-50%, 0); }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 600px) {
+        .em-top { grid-template-columns: minmax(0, 1fr); }
+        .em-tones { justify-content: space-between; }
+        .em-detail { grid-template-columns: minmax(0, 1fr); }
+        .em-big { width: 96px; height: 96px; font-size: 70px; }
+        .em-grid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+        .em-grid button { font-size: 27px; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="em-top">
+          <div>
+            <label class="t-label" for="q">Search</label>
+            <input class="t-field em-search" id="q" type="search" placeholder="Name, keyword or :shortcode:" autocomplete="off" spellcheck="false" />
+          </div>
+          <div>
+            <span class="t-label">Skin tone</span>
+            <div class="em-tones em-font" role="group" aria-label="Skin tone" id="tones">
+              <button type="button" data-t="0" aria-pressed="true" aria-label="Default">👋</button>
+              <button type="button" data-t="1" aria-pressed="false" aria-label="Light">👋🏻</button>
+              <button type="button" data-t="2" aria-pressed="false" aria-label="Medium-light">👋🏼</button>
+              <button type="button" data-t="3" aria-pressed="false" aria-label="Medium">👋🏽</button>
+              <button type="button" data-t="4" aria-pressed="false" aria-label="Medium-dark">👋🏾</button>
+              <button type="button" data-t="5" aria-pressed="false" aria-label="Dark">👋🏿</button>
+            </div>
+          </div>
+        </div>
+        <div class="em-groups" role="group" aria-label="Group" id="groups"></div>
+        <p class="em-count" id="count">Loading the emoji</p>
+      </div>
+
+      <div class="t-panel" id="detailPanel" hidden>
+        <div class="em-detail">
+          <div class="em-big em-font" id="big"></div>
+          <div>
+            <p class="em-name" id="name"></p>
+            <dl class="em-facts">
+              <dt>Codepoints</dt><dd><code id="cps"></code></dd>
+              <dt>Shortcodes</dt><dd><code id="sc"></code></dd>
+              <dt>Arrived</dt><dd id="ver"></dd>
+              <dt>Group</dt><dd id="grp"></dd>
+              <dt>Keywords</dt><dd id="tags"></dd>
+            </dl>
+            <div class="em-acts">
+              <button class="btn btn-primary" id="cpEmoji" type="button">Copy emoji</button>
+              <button class="btn" id="cpCodes" type="button">Copy codepoints</button>
+              <button class="btn" id="cpShort" type="button">Copy shortcode</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div id="list"></div>
+      </div>
+    </div>
+    <div class="em-toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const YEAR = { 0.6: "Emoji 0.6, in Unicode by 2010", 0.7: "Emoji 0.7, in Unicode by 2014", 1: "Emoji 1.0, 2015", 2: "Emoji 2.0, 2015", 3: "Emoji 3.0, 2016",
+  4: "Emoji 4.0, 2016", 5: "Emoji 5.0, 2017", 11: "Emoji 11.0, 2018", 12: "Emoji 12.0, 2019", 12.1: "Emoji 12.1, 2019", 13: "Emoji 13.0, 2020",
+  13.1: "Emoji 13.1, 2020", 14: "Emoji 14.0, 2021", 15: "Emoji 15.0, 2022", 15.1: "Emoji 15.1, 2023", 16: "Emoji 16.0, 2024", 17: "Emoji 17.0, 2025", 18: "Emoji 18.0, 2026" };
+const ICON = { 0: "😀", 1: "👋", 3: "🐻", 4: "🍔", 5: "🚗", 6: "⚽", 7: "💡", 8: "❤️", 9: "🏁" };
+let data = null, groups = [], subgroups = [], group = -1, tone = 0, current = null;
+try { tone = Number(localStorage.getItem("sayer:emoji-tone")) || 0; } catch (e) {}
+
+const glyph = (e) => tone && e.skins ? e.skins[tone - 1] : e.ch;
+const codes = (s) => [...s].map((c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")).join(" ");
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+async function load() {
+  const r = await fetch("/assets/js/vendor/emojibase/emoji-en.json");
+  if (!r.ok) { throw new Error("no data"); }
+  const j = await r.json();
+  groups = j.groups; subgroups = j.subgroups;
+  data = j.emoji.map(([ch, label, g, sg, v, tags, sc, skins], i) => ({
+    i, ch, label, g, sg, v, tags, sc: sc ? sc.split(" ") : [], skins: skins || null,
+    hay: (label + " " + tags + " " + sc).toLowerCase()
+  }));
+  $("groups").innerHTML = `<button type="button" data-g="-1" aria-pressed="true">All</button>` +
+    groups.map(([g, name]) => `<button type="button" data-g="${g}" aria-pressed="false"><span class="em-font">${ICON[g] || ""}</span>${esc(cap(name.replace(" & ", " and ")))}</button>`).join("");
+  setTone(tone);
+  render();
+}
+
+/* ---------- searching ---------- */
+function score(e, words, raw) {
+  const label = e.label.toLowerCase();
+  let s = 0;
+  if (raw.startsWith(":")) {
+    const c = raw.replace(/:/g, "");
+    if (!c) { return 1; }
+    if (e.sc.includes(c)) { return 100; }
+    return e.sc.some((x) => x.startsWith(c)) ? 50 : e.sc.some((x) => x.includes(c)) ? 10 : 0;
+  }
+  if (label === raw) { s += 1000; }
+  for (const w of words) {
+    if (!e.hay.includes(w)) { return 0; }
+    if (label.startsWith(w)) { s += 60; }
+    else if (new RegExp("(^|[\\s:,-])" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(label)) { s += 40; }
+    else if ((" " + e.tags + " ").includes(" " + w + " ")) { s += 25; }
+    else if (e.sc.some((x) => x.split("_").includes(w))) { s += 15; }
+    else { s += 3; }
+  }
+  return s - label.length * 0.05;
+}
+function render() {
+  if (!data) { return; }
+  const raw = $("q").value.trim().toLowerCase();
+  const words = raw.split(/\s+/).filter(Boolean);
+  let list = data.filter((e) => group < 0 || e.g === group);
+  let html = "";
+  if (words.length) {
+    list = list.map((e) => [e, score(e, words, raw)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1] || a[0].i - b[0].i).map((x) => x[0]);
+    html = list.length ? `<div class="em-grid em-font">${list.map(btn).join("")}</div>` : `<p class="em-none">No emoji match “${esc(raw)}”.</p>`;
+  } else {
+    /* browsing: one heading per subgroup within a group, per group for All */
+    const key = group < 0 ? "g" : "sg";
+    const name = (e) => group < 0 ? groups.find((x) => x[0] === e.g)[1] : subgroups[e.sg] || "";
+    let run = null;
+    for (const e of list) {
+      if (!run || run.k !== e[key]) {
+        if (run) { html += `</div></section>`; }
+        run = { k: e[key] };
+        html += `<section class="em-sec"><h2>${esc(cap(name(e).replace(" & ", " and ")))}</h2><div class="em-grid em-font">`;
+      }
+      html += btn(e);
+    }
+    if (run) { html += `</div></section>`; }
+  }
+  $("list").innerHTML = html;
+  $("count").textContent = list.length.toLocaleString("en-GB") + " emoji" + (words.length ? " found" : "");
+}
+const btn = (e) => `<button type="button" data-i="${e.i}" title="${esc(e.label)}" aria-label="${esc(e.label)}"${current === e ? ' class="on"' : ""}>${glyph(e)}</button>`;
+
+/* ---------- picking ---------- */
+let toastT = 0;
+function toast(text) {
+  const t = $("toast"); t.textContent = text; t.classList.add("on");
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 1300);
+}
+function copy(text, what) {
+  const done = () => toast("Copied " + what);
+  if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done, () => toast("Copy did not work here")); }
+  else { done(); }
+}
+function detail(e) {
+  current = e;
+  const g = glyph(e);
+  $("detailPanel").hidden = false;
+  $("big").textContent = g;
+  $("name").textContent = cap(tone && e.skins ? e.label + ", " + ["light", "medium-light", "medium", "medium-dark", "dark"][tone - 1] + " skin tone" : e.label);
+  $("cps").textContent = codes(g);
+  $("sc").textContent = e.sc.length ? e.sc.map((s) => ":" + s + ":").join("  ") : "none";
+  $("ver").textContent = YEAR[e.v] || "Emoji " + e.v;
+  $("grp").textContent = cap(groups.find((x) => x[0] === e.g)[1].replace(" & ", " and ")) + ", " + subgroups[e.sg].replace(" & ", " and ");
+  $("tags").textContent = e.tags ? e.tags.split(" ").join(", ") : "none";
+  $("cpShort").hidden = !e.sc.length;
+  document.querySelectorAll(".em-grid button.on").forEach((b) => b.classList.remove("on"));
+  document.querySelectorAll(`.em-grid button[data-i="${e.i}"]`).forEach((b) => b.classList.add("on"));
+}
+$("list").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-i]");
+  if (!b) { return; }
+  const e = data[Number(b.dataset.i)];
+  detail(e);
+  copy(glyph(e), glyph(e));
+});
+$("cpEmoji").addEventListener("click", () => current && copy(glyph(current), glyph(current)));
+$("cpCodes").addEventListener("click", () => current && copy(codes(glyph(current)), "the codepoints"));
+$("cpShort").addEventListener("click", () => current && current.sc.length && copy(":" + current.sc[0] + ":", ":" + current.sc[0] + ":"));
+
+function setTone(t) {
+  tone = t;
+  $("tones").querySelectorAll("[data-t]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.t) === t)));
+  try { localStorage.setItem("sayer:emoji-tone", String(t)); } catch (e) {}
+}
+$("tones").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-t]");
+  if (!b) { return; }
+  setTone(Number(b.dataset.t));
+  render();
+  if (current) { detail(current); }
+});
+$("groups").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-g]");
+  if (!b) { return; }
+  group = Number(b.dataset.g);
+  $("groups").querySelectorAll("[data-g]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  render();
+});
+$("q").addEventListener("input", Tool.debounce(render, 120));
+
+load().catch(() => { $("count").textContent = "The emoji list did not load. Reload the page to try again."; });
+</script>

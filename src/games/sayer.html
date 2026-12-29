@@ -1,0 +1,98 @@
+<!--
+title: SayerOS · sayer
+desc: The whole site as a desktop, with every page as a windowed app.
+keys: none
+scripts: <link rel="stylesheet" href="/assets/css/sayer.css"><script src="/assets/js/game.js"></script><script src="/assets/js/os-menu.js"></script><script src="/assets/js/sayer.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>SayerOS</h1>
+      </div>
+    </header>
+
+    <div class="os" id="osDesk" tabindex="-1" data-raw-keys>
+      <div class="os-wins" id="osWins">
+        <div class="os-icons" id="osIcons"></div>
+        <div class="os-empty" id="osIdle">
+          <b>Nothing open</b>
+          Double click an icon, press <kbd>ctrl K</kbd>, or use Apps.
+        </div>
+      </div>
+
+      <div class="os-snap" id="osSnap" hidden></div>
+
+      <div class="os-bar" id="osBar">
+        <button class="os-home" id="osHome" type="button" aria-haspopup="true"
+                title="The desktop">sayer</button>
+        <button class="os-b" id="osLaunchBtn" type="button" aria-haspopup="true">
+          <svg class="ic" width="16" height="16" aria-hidden="true" focusable="false"><use href="#ic-grid"></use></svg>
+          Apps<kbd>ctrl K</kbd>
+        </button>
+        <div class="os-tasks" id="osTasks"></div>
+        <div class="os-right">
+          <button class="os-b os-ib os-note-b" id="osNotes" type="button"
+                  aria-label="Notices" aria-haspopup="true" hidden>
+            <svg class="ic" width="16" height="16" aria-hidden="true" focusable="false"><use href="#ic-info"></use></svg>
+            <i></i>
+          </button>
+          <div class="os-radio" id="osRadio" hidden>
+            <button class="os-rb os-rname" type="button" data-r="show"><b></b></button>
+            <button class="os-rb os-ri" type="button" data-r="toggle" aria-label="Play or pause"></button>
+            <button class="os-rb os-ri" type="button" data-r="next" aria-label="Next station">
+              <svg class="ic" width="14" height="14" aria-hidden="true" focusable="false"><use href="#ic-next"></use></svg>
+            </button>
+          </div>
+          <span class="os-clock" id="osClock" aria-hidden="true"></span>
+          <button class="os-b os-ib" id="osFs" type="button" aria-label="Fullscreen">
+            <svg class="ic" width="16" height="16" aria-hidden="true" focusable="false"><use href="#ic-fullscreen"></use></svg>
+          </button>
+          <button class="os-b os-ib" id="osSet" type="button" aria-label="Settings" aria-haspopup="true">
+            <svg class="ic" width="16" height="16" aria-hidden="true" focusable="false"><use href="#ic-sliders"></use></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="os-menu" id="osMenu" hidden>
+        <button class="os-mi" id="osSettings" type="button">Settings<u>all of them</u></button>
+        <hr class="os-ctx-sep">
+        <button class="os-mi" id="osRestart" type="button">Restart<u>reopens this session</u></button>
+        <button class="os-mi" id="osOff" type="button">Shut down<u>back to the site</u></button>
+        <button class="os-mi" id="osLockBtn" type="button">Lock<u>any key unlocks</u></button>
+        <p class="os-note">The focused window takes the keyboard. <kbd>ctrl alt space</kbd> returns here.</p>
+      </div>
+
+      <div class="os-pops" id="osNotesList" hidden></div>
+
+      <div class="os-switch" id="osSwitch" hidden></div>
+
+      <div class="os-lock" id="osLock" hidden>
+        <b id="osLockClock"></b>
+        <span>Press any key</span>
+      </div>
+
+      <div class="os-launcher" id="osLauncher" hidden>
+        <div class="os-panel" id="osPanel" role="dialog" aria-label="Apps">
+          <div class="os-ltop">
+            <svg class="ic" width="16" height="16" aria-hidden="true" focusable="false"><use href="#ic-search"></use></svg>
+            <input class="os-lin" id="osIn" type="text" placeholder="Search apps"
+                   autocomplete="off" spellcheck="false" aria-label="Search apps" />
+            <span class="os-lcount" id="osCount"></span>
+          </div>
+          <div class="os-nav">
+            <div class="os-groups" id="osGroups"></div>
+            <div class="os-llist" id="osList"></div>
+          </div>
+          <div class="os-lempty" id="osEmptyList" hidden>Nothing matches that.</div>
+          <div class="os-lfoot">
+            <span><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&larr;</kbd><kbd>&rarr;</kbd> app</span>
+            <span><kbd>tab</kbd> section</span>
+            <span><kbd>&crarr;</kbd> open</span>
+            <span>type to search</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="os-toast" id="osToast" hidden></div>
+    </div>
+
+    <div class="os-plain" id="osPlain" hidden></div>

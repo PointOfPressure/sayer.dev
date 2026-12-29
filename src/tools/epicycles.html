@@ -1,0 +1,296 @@
+<!--
+title: Fourier Epicycles · sayer
+desc: Draw a closed shape and watch it redrawn by a chain of rotating circles, from its Fourier series.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Fourier Epicycles</h1>
+        <p>Each circle spins at a fixed whole number of turns per loop, one way or the other, and rides on the rim of the one before it. Their sizes and starting angles are the Fourier coefficients of the outline, so added tip to tip they trace it back: the big slow circles give the rough shape, the small fast ones the corners.</p>
+        <p>Pick a shape or draw your own; the end joins back to the start. The outline is sampled at 1,024 evenly spaced points and put through a fast Fourier transform. The treble clef is the outline of the Noto Music glyph, OFL licence.</p>
+        <p>Engine: <a href="https://github.com/indutny/fft.js" target="_blank" rel="noopener">fft.js</a> by Fedor Indutny, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .ep-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+      .ep-presets .btn { justify-content: center; }
+      .btn[aria-pressed="true"] { color: #000; background-color: #f5f5f7; }
+      .btn[aria-pressed="true"]:hover { background-color: #fff; }
+      .ep-stage { position: relative; margin-top: 16px; border-radius: 18px; overflow: hidden; background: #000; touch-action: none; }
+      .ep-stage canvas { display: block; width: 100%; height: min(68vh, 620px); cursor: crosshair; }
+      .ep-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 16px; pointer-events: none; text-align: center; }
+      .ep-ctl { display: grid; gap: 16px 22px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: start; }
+      .ep-ctl > div { min-width: 0; }
+      .ep-lab { display: flex; justify-content: space-between; gap: 10px; }
+      .ep-lab output { font-size: 12px; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
+      input[type="range"].t-field { display: block; width: 100%; height: 38px; }
+      .ep-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; }
+      .ep-read { font-size: 14px; font-variant-numeric: tabular-nums; margin: 14px 0 0; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 520px) { .ep-stage canvas { height: min(62vh, 96vw); } .ep-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="ep-presets" id="presets">
+          <button class="btn" type="button" data-p="heart" aria-pressed="true">Heart</button>
+          <button class="btn" type="button" data-p="clef" aria-pressed="false">Clef</button>
+          <button class="btn" type="button" data-p="s" aria-pressed="false">The s</button>
+          <button class="btn" type="button" data-p="star" aria-pressed="false">Star</button>
+          <button class="btn" type="button" data-p="square" aria-pressed="false">Square</button>
+          <button class="btn" type="button" data-p="draw" aria-pressed="false">Draw</button>
+        </div>
+        <div class="ep-stage" id="stage">
+          <canvas id="cv" aria-label="Epicycles"></canvas>
+          <p class="ep-hint" id="hint" hidden>Draw a shape here</p>
+        </div>
+        <p class="ep-read" id="read"></p>
+      </div>
+
+      <div class="t-panel">
+        <div class="ep-ctl">
+          <div>
+            <label class="t-label ep-lab" for="k"><span>Circles</span><output id="kOut"></output></label>
+            <input class="t-field" type="range" id="k" min="0" max="1000" step="1" value="660" />
+          </div>
+          <div>
+            <label class="t-label ep-lab" for="speed"><span>Speed</span><output id="speedOut"></output></label>
+            <input class="t-field" type="range" id="speed" min="0.1" max="3" step="0.05" value="1" />
+          </div>
+          <div>
+            <label class="t-label ep-lab" for="trail"><span>Trail</span><output id="trailOut"></output></label>
+            <input class="t-field" type="range" id="trail" min="0" max="100" step="1" value="100" />
+          </div>
+        </div>
+        <div class="ep-acts">
+          <button class="btn" id="pause" type="button">Pause</button>
+          <button class="btn" id="circles" type="button" aria-pressed="true">Circles</button>
+          <button class="btn" id="ghost" type="button" aria-pressed="false">Original outline</button>
+        </div>
+      </div>
+    </div>
+
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true"><path id="probe" d="M0 0" /></svg>
+
+<script type="module">
+import FFT from "/assets/js/vendor/fftjs/fft.min.mjs";
+const $ = (id) => document.getElementById(id);
+const N = 1024;
+const fft = new FFT(N);
+const PATHS = {
+  s: "M36.96 20.44L36.95 19.55L36.87 18.7L36.74 17.88L36.55 17.1L36.31 16.34L36.02 15.6L35.69 14.88L35.29 14.17L34.83 13.48L34.29 12.82L33.67 12.2L32.98 11.65L32.21 11.17L31.36 10.78L30.46 10.51L29.51 10.36L28.53 10.35L27.54 10.51L26.58 10.84L25.75 11.49L25.03 12.27L24.42 13.13L23.94 14.04L23.58 14.98L23.33 15.92L23.19 16.84L23.13 17.73L23.16 18.58L23.24 19.4L23.39 20.18L23.57 20.94L23.81 21.67L24.09 22.39L24.42 23.1L24.82 23.8L25.28 24.48L26.12 25.29L27.01 26.11L27.91 26.94L28.81 27.77L29.71 28.6L30.62 29.44L31.53 30.28L32.45 31.13L33.37 31.98L34.29 32.83L35.26 33.71L36.52 34.86L37.63 36.22L38.56 37.75L39.29 39.42L39.8 41.2L40.07 43.05L40.09 44.92L39.88 46.75L39.43 48.51L38.78 50.17L37.95 51.68L36.97 53.04L35.87 54.22L34.67 55.24L33.41 56.08L32.1 56.76L30.77 57.31L29.46 57.9L28.1 58.39L26.69 58.72L25.25 58.88L23.77 58.85L22.3 58.63L20.85 58.21L19.44 57.58L18.1 56.74L16.86 55.7L15.75 54.49L14.79 53.1L14 51.57L13.41 49.94L13.03 48.22L12.86 46.47L12.91 44.72L13.16 43.01L13.62 41.37L14.75 41.73L15.89 42.1L17.04 42.47L18.19 42.83L19.35 43.2L19.35 44.07L19.42 44.9L19.54 45.7L19.72 46.48L19.94 47.23L20.2 47.97L20.51 48.71L20.89 49.43L21.32 50.15L21.83 50.84L22.42 51.5L23.08 52.12L23.83 52.67L24.65 53.13L25.54 53.5L26.48 53.74L27.46 53.84L28.46 53.79L29.44 53.54L30.29 52.95L31.04 52.22L31.66 51.39L32.16 50.48L32.54 49.54L32.8 48.59L32.95 47.65L33 46.73L32.98 45.84L32.88 45L32.73 44.18L32.53 43.39L32.29 42.62L31.99 41.87L31.64 41.12L31.24 40.39L30.76 39.68L29.89 38.84L28.99 37.98L28.08 37.12L27.19 36.27L26.29 35.42L25.4 34.58L24.52 33.73L23.63 32.9L22.76 32.06L21.88 31.23L20.97 30.39L19.8 29.29L18.79 28.01L17.94 26.57L17.28 25.01L16.83 23.34L16.6 21.61L16.59 19.86L16.79 18.13L17.2 16.45L17.79 14.85L18.55 13.36L19.45 12L20.46 10.78L21.58 9.71L22.77 8.78L24.01 7.99L25.28 7.31L26.56 6.59L27.89 5.96L29.29 5.47L30.75 5.14L32.25 4.98L33.78 5.02L35.3 5.27L36.8 5.74L38.24 6.43L39.6 7.34L40.83 8.48L41.91 9.81L42.81 11.33L43.49 12.99L43.94 14.77L44.15 16.61L44.11 18.47L43.82 20.3L43.32 22.06L42.03 21.73L40.75 21.41L39.48 21.08L38.21 20.76Z",
+  clef: "M314 -801Q300 -854 291 -906Q282 -958 282 -1012Q282 -1059 288 -1100Q295 -1142 307 -1177Q320 -1217 341 -1252Q362 -1288 386 -1311Q409 -1334 427 -1334Q451 -1334 493 -1249Q514 -1206 524 -1156Q534 -1106 534 -1049Q534 -978 515 -908Q496 -837 460 -775Q423 -713 372 -666L407 -498Q422 -500 432 -501Q442 -502 447 -502Q508 -502 556 -468Q604 -433 632 -377Q661 -321 661 -254Q661 -177 622 -116Q582 -54 503 -25Q508 -8 532 117Q538 147 541 164Q544 182 545 195Q546 208 546 225Q546 275 522 314Q497 354 456 376Q414 398 363 398Q311 398 271 378Q231 359 208 324Q185 290 185 245Q185 197 212 165Q238 133 287 133Q329 133 356 164Q382 194 382 236Q382 272 357 299Q332 326 292 326H282Q308 365 364 365Q433 365 472 320Q511 275 511 205Q511 188 507 160Q503 131 493 91Q483 51 478 25Q472 -1 470 -12Q436 -2 390 -2Q304 -2 222 -52Q142 -102 96 -184Q50 -266 50 -361Q50 -451 91 -530Q132 -609 192 -675Q253 -741 314 -801ZM341 -826Q364 -838 390 -870Q416 -903 440 -945Q464 -987 479 -1030Q494 -1072 494 -1106Q494 -1142 483 -1163Q472 -1184 445 -1184Q421 -1184 398 -1162Q376 -1140 358 -1104Q341 -1067 331 -1022Q321 -977 321 -930Q321 -898 328 -872Q334 -846 341 -826ZM398 -379Q371 -373 347 -354Q323 -334 308 -306Q294 -279 294 -248Q294 -223 307 -196Q320 -170 339 -154Q352 -142 365 -136Q380 -129 380 -123Q380 -120 370 -117Q332 -126 302 -151Q271 -176 254 -212Q236 -247 236 -287Q236 -330 254 -370Q271 -410 302 -442Q334 -474 374 -490L345 -641Q229 -547 174 -456Q120 -366 120 -277Q120 -212 154 -156Q188 -100 247 -66Q306 -31 380 -31Q400 -31 420 -35Q441 -39 464 -45ZM495 -55Q593 -97 593 -227Q593 -270 571 -306Q549 -341 512 -362Q475 -383 429 -383Z",
+  star: (() => { let d = ""; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.42 : 1; d += (i ? "L" : "M") + (Math.cos(a) * r).toFixed(4) + " " + (Math.sin(a) * r).toFixed(4); } return d + "Z"; })(),
+  square: "M-1 -1L1 -1L1 1L-1 1Z"
+};
+
+let shape = null, coeffs = [], K = 1, t = 0, run = 0, playing = true, drawing = null, last = 0, energy = [], curve = null;
+
+/* ---------- outlines, as 1,024 points evenly spaced along their length ---------- */
+/* A glyph is several outlines. Sampled as they stand, the jump from one to
+   the next is a cliff the series rings round; joined by straight bridges
+   instead, the line stays unbroken and only the bridges show. */
+function joinSubpaths(d) {
+  const parts = d.trim().split(/(?=M)/);
+  if (parts.length < 2) { return d; }
+  return parts.map((part, i) => {
+    const m = /^M\s*(-?[\d.]+)[\s,]+(-?[\d.]+)/.exec(part);
+    const body = part.replace(/Z\s*$/i, "") + "L" + m[1] + " " + m[2];
+    return i ? "L" + body.slice(1) : body;
+  }).join("") + "Z";
+}
+function fromSvg(d) {
+  d = joinSubpaths(d);
+  const p = $("probe");
+  p.setAttribute("d", d);
+  const L = p.getTotalLength(), pts = [];
+  for (let i = 0; i < N; i++) { const q = p.getPointAtLength(L * i / N); pts.push([q.x, q.y]); }
+  return pts;
+}
+function heart() {
+  const raw = [];
+  for (let i = 0; i < 4096; i++) {
+    const a = i / 4096 * Math.PI * 2;
+    raw.push([16 * Math.pow(Math.sin(a), 3), -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]);
+  }
+  return resample(raw);
+}
+function resample(pts) {
+  /* a closed polyline cut into N pieces of equal length */
+  const n = pts.length, cum = [0];
+  for (let i = 1; i <= n; i++) { const a = pts[i - 1], b = pts[i % n]; cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const L = cum[n], out = [];
+  let j = 0;
+  for (let i = 0; i < N; i++) {
+    const s = L * i / N;
+    while (cum[j + 1] < s) { j++; }
+    const a = pts[j], b = pts[(j + 1) % n], u = (s - cum[j]) / ((cum[j + 1] - cum[j]) || 1);
+    out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]);
+  }
+  return out;
+}
+function normalise(pts) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, s = 2 / Math.max(x1 - x0, y1 - y0, 1e-9);
+  return pts.map(([x, y]) => [(x - cx) * s, (y - cy) * s]);
+}
+
+/* ---------- the transform ---------- */
+function analyse(pts) {
+  shape = normalise(pts);
+  const input = fft.createComplexArray(), out = fft.createComplexArray();
+  shape.forEach(([x, y], i) => { input[2 * i] = x; input[2 * i + 1] = y; });
+  fft.transform(out, input);
+  coeffs = [];
+  for (let k = 0; k < N; k++) {
+    const re = out[2 * k] / N, im = out[2 * k + 1] / N;
+    coeffs.push({ f: k < N / 2 ? k : k - N, re, im, r: Math.hypot(re, im) });
+  }
+  /* the still one first, as the centre, then the rest largest first */
+  const dc = coeffs[0];
+  coeffs = [dc, ...coeffs.slice(1).sort((a, b) => b.r - a.r)];
+  const total = coeffs.reduce((s, c, i) => s + (i ? c.r * c.r : 0), 0) || 1;
+  energy = [0]; let run = 0;
+  for (let i = 1; i < N; i++) { run += coeffs[i].r * coeffs[i].r; energy.push(run / total); }
+  t = 0; run = 0;
+  build();
+  readout();
+}
+function setK() {
+  const v = Number($("k").value);
+  K = Math.max(1, Math.round(Math.pow(N - 1, v / 1000)));
+  $("kOut").textContent = K.toLocaleString("en-GB");
+  run = 0;
+  build();
+  readout();
+}
+/* the path the first K circles trace over one loop, worked out once, so the
+   trail is the true curve however fast the smallest circles spin */
+function build() {
+  if (!coeffs.length) { curve = null; return; }
+  curve = new Float64Array(2 * N);
+  for (let i = 0; i <= Math.min(K, N - 1); i++) {
+    const c = coeffs[i], w = 2 * Math.PI * c.f / N;
+    for (let n = 0; n < N; n++) {
+      const cos = Math.cos(w * n), sin = Math.sin(w * n);
+      curve[2 * n] += c.re * cos - c.im * sin; curve[2 * n + 1] += c.re * sin + c.im * cos;
+    }
+  }
+}
+function readout() {
+  if (!coeffs.length) { $("read").textContent = ""; return; }
+  const e = energy[Math.min(K, N - 1)] * 100;
+  $("read").textContent = K.toLocaleString("en-GB") + " circle" + (K > 1 ? "s" : "") + " carry " + (e >= 99.9995 ? "all but a trace" : e.toFixed(e > 99.9 ? 3 : e > 99 ? 2 : 1) + "%") + " of the outline’s energy. The fastest turns " + Math.max(...coeffs.slice(1, K + 1).map((c) => Math.abs(c.f))) + " times a loop.";
+}
+
+/* ---------- drawing ---------- */
+const cv = $("cv"), cx = cv.getContext("2d");
+let W = 0, H = 0, dpr = 1;
+function size() {
+  dpr = window.devicePixelRatio || 1;
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+}
+const scale = () => Math.min(W, H) * 0.4;
+const toPx = (x, y) => [W / 2 + x * scale(), H / 2 + y * scale()];
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H);
+  if (drawing) { stroke(drawing.map(([x, y]) => [x, y]), "#fff", 2.5, false); requestAnimationFrame(frame); return; }
+  if (!coeffs.length) { requestAnimationFrame(frame); return; }
+  if ($("ghost").getAttribute("aria-pressed") === "true") {
+    cx.setLineDash([4, 5]); stroke(shape.map(([x, y]) => toPx(x, y)), "rgba(10,132,255,.85)", 1.25, true); cx.setLineDash([]);
+  }
+  if (playing) { const step = dt * Number($("speed").value) / 10; t = (t + step) % 1; run += step; }
+  /* chain the circles tip to tip */
+  let x = coeffs[0].re, y = coeffs[0].im;
+  const show = $("circles").getAttribute("aria-pressed") === "true";
+  const arms = [toPx(x, y)];
+  if (show) { cx.strokeStyle = "rgba(255,255,255,.28)"; cx.lineWidth = 1; }
+  for (let i = 1; i <= K && i < N; i++) {
+    const c = coeffs[i], a = 2 * Math.PI * c.f * t;
+    const cos = Math.cos(a), sin = Math.sin(a);
+    const [px, py] = toPx(x, y), rr = c.r * scale();
+    if (show && rr > 0.6) { cx.beginPath(); cx.arc(px, py, rr, 0, Math.PI * 2); cx.stroke(); }
+    x += c.re * cos - c.im * sin; y += c.re * sin + c.im * cos;
+    arms.push(toPx(x, y));
+  }
+  if (show) { stroke(arms, "rgba(255,255,255,.75)", 1.25, false); }
+  const tip = arms[arms.length - 1];
+  const keep = Math.min(Number($("trail").value) / 100, run);
+  if (curve && keep > 0) {
+    const trail = [], end = t * N, n0 = Math.ceil(end - keep * N);
+    for (let n = n0; n <= end; n++) { const m = ((n % N) + N) % N; trail.push(toPx(curve[2 * m], curve[2 * m + 1])); }
+    trail.push(tip);
+    if (Number($("trail").value) >= 100) { stroke(trail, "#fff", 2, false); }
+    else {
+      cx.lineWidth = 2; cx.lineCap = "round";
+      for (let i = 1; i < trail.length; i++) {
+        cx.strokeStyle = `rgba(255,255,255,${(i / trail.length).toFixed(3)})`;
+        cx.beginPath(); cx.moveTo(trail[i - 1][0], trail[i - 1][1]); cx.lineTo(trail[i][0], trail[i][1]); cx.stroke();
+      }
+    }
+  }
+  cx.fillStyle = "#0a84ff"; cx.beginPath(); cx.arc(tip[0], tip[1], 3.5, 0, Math.PI * 2); cx.fill();
+  requestAnimationFrame(frame);
+}
+function stroke(pts, colour, w, close) {
+  if (pts.length < 2) { return; }
+  cx.strokeStyle = colour; cx.lineWidth = w; cx.lineJoin = "round"; cx.lineCap = "round";
+  cx.beginPath(); cx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) { cx.lineTo(pts[i][0], pts[i][1]); }
+  if (close) { cx.closePath(); }
+  cx.stroke();
+}
+
+/* ---------- presets and drawing your own ---------- */
+function preset(name) {
+  $("presets").querySelectorAll("[data-p]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === name)));
+  $("hint").hidden = name !== "draw";
+  if (name === "draw") { coeffs = []; shape = null; curve = null; $("read").textContent = "Draw one closed line: the end joins back to the start."; return; }
+  /* each shape starts with about as many circles as it needs to look right */
+  const k = { heart: 24, clef: 320, s: 120, star: 60, square: 40 }[name];
+  $("k").value = Math.round(Math.log(k) / Math.log(N - 1) * 1000);
+  setK();
+  analyse(name === "heart" ? heart() : fromSvg(PATHS[name]));
+}
+$("presets").addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (b) { preset(b.dataset.p); } });
+const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+cv.addEventListener("pointerdown", (e) => {
+  drawing = [at(e)];
+  cv.setPointerCapture(e.pointerId);
+  $("hint").hidden = true;
+  $("presets").querySelectorAll("[data-p]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === "draw")));
+});
+cv.addEventListener("pointermove", (e) => {
+  if (!drawing) { return; }
+  const p = at(e), q = drawing[drawing.length - 1];
+  if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 1.5) { drawing.push(p); }
+});
+function finish() {
+  if (!drawing) { return; }
+  const pts = drawing; drawing = null;
+  let len = 0; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); }
+  if (pts.length < 8 || len < 40) { $("read").textContent = "That was too small to use. Draw a bigger shape."; $("hint").hidden = false; return; }
+  analyse(resample(pts));
+}
+cv.addEventListener("pointerup", finish);
+cv.addEventListener("pointercancel", finish);
+
+/* ---------- controls ---------- */
+$("k").addEventListener("input", setK);
+$("speed").addEventListener("input", () => { $("speedOut").textContent = Number($("speed").value).toFixed(2) + "×"; });
+$("trail").addEventListener("input", () => { const v = Number($("trail").value); $("trailOut").textContent = v >= 100 ? "one whole loop" : v ? v + "% of a loop" : "off"; });
+$("pause").addEventListener("click", () => { playing = !playing; $("pause").textContent = playing ? "Pause" : "Play"; });
+["circles", "ghost"].forEach((id) => $(id).addEventListener("click", () => $(id).setAttribute("aria-pressed", String($(id).getAttribute("aria-pressed") !== "true"))));
+window.addEventListener("resize", Tool.debounce(size, 120));
+$("speed").dispatchEvent(new Event("input"));
+$("trail").dispatchEvent(new Event("input"));
+size();
+setK();
+preset("heart");
+requestAnimationFrame(frame);
+</script>

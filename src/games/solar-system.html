@@ -1,0 +1,448 @@
+<!--
+title: Solar System · sayer
+desc: Where the eight planets really are on any date, from above, with rise and set times, the Moon's phase and the next eclipses.
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/vendor/astronomy/astronomy.browser.min.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Solar System</h1>
+        <p>The planets from above, at their real positions for the date below. Drag to move, scroll or pinch to zoom, click a planet for where it is in your sky.</p>
+        <p>Positions: <a href="https://github.com/cosinekitty/astronomy" target="_blank" rel="noopener">Astronomy Engine</a> by Don Cross, MIT licence, good to about an arcminute.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed ss-stage" id="stage">
+      <canvas id="c" aria-label="The solar system from above"></canvas>
+      <div class="ss-card" id="card" hidden>
+        <b id="cardName"></b>
+        <dl id="cardFacts"></dl>
+      </div>
+    </div>
+
+    <div class="g-controls ss-controls">
+      <input class="t-field ss-date" id="date" type="datetime-local" step="60" aria-label="Date and time" />
+      <button class="btn" id="nowBtn" type="button">Now</button>
+      <select class="t-field ss-sel" id="speedSel" aria-label="Speed">
+        <option value="0">Still</option>
+        <option value="1">1 day a second</option>
+        <option value="7">1 week a second</option>
+        <option value="30">1 month a second</option>
+        <option value="365">1 year a second</option>
+        <option value="-30">Back, 1 month a second</option>
+      </select>
+      <button class="btn" id="scaleBtn" type="button">True distances</button>
+      <button class="btn" id="resetBtn" type="button">Reset view</button>
+    </div>
+
+    <div class="t-wrap ss-alm">
+      <div class="t-panel">
+        <div class="t-row ss-where">
+          <span class="t-label" style="margin:0">Your sky</span>
+          <input class="t-field ss-ll" id="lat" inputmode="decimal" aria-label="Latitude" />
+          <input class="t-field ss-ll" id="lon" inputmode="decimal" aria-label="Longitude" />
+          <button class="btn" id="geoBtn" type="button">Use my location</button>
+          <span id="whereMsg"></span>
+        </div>
+        <div class="ss-grid" id="today"></div>
+        <div class="ss-table-wrap">
+          <table class="ss-table" id="planets">
+            <thead><tr><th>Planet</th><th>Rises</th><th>Highest</th><th>Sets</th><th>Brightness</th><th>In</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="t-panel">
+        <span class="t-label">Coming up</span>
+        <div class="ss-grid" id="next"></div>
+      </div>
+    </div>
+
+<style>
+  .g-stage.ss-stage { --stage-w: none; height: clamp(420px, calc(100vh - 300px), 900px); display: block; position: relative; }
+  .ss-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  .g-stage.ss-stage.g-full, .g-stage.ss-stage.g-full-css { height: 100%; }
+  .ss-card { position: absolute; left: 14px; top: 14px; z-index: 3; min-width: 230px; max-width: min(340px, calc(100% - 28px));
+             padding: 14px 16px; border-radius: 16px; background: rgba(14,14,16,.9); }
+  .ss-card b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+  .ss-card dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; }
+  .ss-card dt { font-weight: 600; }
+  .ss-card dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .ss-controls { gap: 8px; }
+  .ss-date { width: auto; flex: 0 1 230px; }
+  .ss-sel { width: auto; }
+  #scaleBtn.on { background-color: #f5f5f7; color: #000; }
+  .ss-alm { margin-top: 14px; }
+  .ss-where { gap: 8px; }
+  .ss-ll { width: 110px; }
+  .ss-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-top: 14px; }
+  .ss-fact { padding: 11px 14px; border-radius: 14px; background: rgba(255,255,255,.06); }
+  .ss-fact b { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 3px; }
+  .ss-fact span { font-size: 15px; font-variant-numeric: tabular-nums; }
+  .ss-table-wrap { overflow-x: auto; margin-top: 14px; }
+  .ss-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .ss-table th { text-align: left; font-weight: 600; font-size: 12.5px; padding: 6px 10px; white-space: nowrap; }
+  .ss-table td { padding: 8px 10px; white-space: nowrap; }
+  .ss-table tbody tr:nth-child(odd) td { background: rgba(255,255,255,.04); }
+  .ss-table td:first-child { border-radius: 10px 0 0 10px; font-weight: 600; }
+  .ss-table td:last-child { border-radius: 0 10px 10px 0; }
+  .ss-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var A = window.Astronomy;
+  var el = document.getElementById("c"), stage = document.getElementById("stage"), ctx = el.getContext("2d");
+  Shell.fullscreen(stage);
+  var statsEl = document.getElementById("stats");
+  var setDay = Shell.stat(statsEl, "Date");
+  var $ = function (id) { return document.getElementById(id); };
+  var store = {
+    get: function (k) { try { return JSON.parse(localStorage.getItem("sayer:solar:" + k)); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem("sayer:solar:" + k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  /* period in days, for drawing each orbit once round */
+  var PLANETS = [
+    { name: "Mercury", col: "#b9b4b0", r: 3,   period: 87.97 },
+    { name: "Venus",   col: "#ecd7a6", r: 4.5, period: 224.7 },
+    { name: "Earth",   col: "#5b93ff", r: 4.5, period: 365.26 },
+    { name: "Mars",    col: "#e2683f", r: 3.5, period: 686.98 },
+    { name: "Jupiter", col: "#dcb78e", r: 8,   period: 4332.6 },
+    { name: "Saturn",  col: "#e9d294", r: 7,   period: 10759 },
+    { name: "Uranus",  col: "#a3dbe2", r: 5.5, period: 30687 },
+    { name: "Neptune", col: "#6a8cff", r: 5.5, period: 60190 }
+  ];
+  var OUTER = 30.1;
+  var DAY = 86400000;
+
+  /* the date, and how fast it runs */
+  var date = new Date(), speed = 0, trueScale = false;
+  var cam = { x: 0, y: 0, zoom: 1 };
+  var selected = null;
+
+  /* sun-centred, in the plane of the Earth's orbit */
+  var toEcl = A.Rotation_EQJ_ECL();
+  function helio(name, d) {
+    var v = A.RotateVector(toEcl, A.HelioVector(name, d));
+    return { x: v.x, y: v.y, z: v.z, r: Math.hypot(v.x, v.y, v.z) };
+  }
+
+  /* orbits are traced once: a planet's path barely moves in a lifetime */
+  PLANETS.forEach(function (p) {
+    var pts = [], n = 160;
+    for (var i = 0; i <= n; i++) { pts.push(helio(p.name, new Date(Date.now() + (i / n) * p.period * DAY))); }
+    p.orbit = pts;
+  });
+
+  /* ---------- drawing ---------- */
+  var W = 0, H = 0, DPR = 1;
+  function fit() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = el.clientWidth; H = el.clientHeight;
+    el.width = Math.round(W * DPR); el.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", fit);
+  fit();
+
+  /* Neptune is 77 times further out than Mercury, so by default distance is
+     drawn on a square root: every orbit gets room. True distances is the
+     honest picture, where the inner four crowd round the Sun. */
+  function radial(au) {
+    var R = Math.min(W, H) * 0.44 * cam.zoom;
+    return R * (trueScale ? au / OUTER : Math.sqrt(au / OUTER));
+  }
+  function screen(v) {
+    var k = v.r > 0 ? radial(Math.hypot(v.x, v.y)) / Math.hypot(v.x, v.y) : 0;
+    return { x: W / 2 + cam.x + v.x * k, y: H / 2 + cam.y - v.y * k };
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    var sun = { x: W / 2 + cam.x, y: H / 2 + cam.y };
+    /* orbits */
+    ctx.lineWidth = 1;
+    PLANETS.forEach(function (p) {
+      ctx.strokeStyle = p === selected ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.16)";
+      ctx.beginPath();
+      p.orbit.forEach(function (v, i) { var s = screen(v); ctx[i ? "lineTo" : "moveTo"](s.x, s.y); });
+      ctx.stroke();
+    });
+    /* the Sun */
+    var g = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, 22);
+    g.addColorStop(0, "rgba(255,226,140,1)"); g.addColorStop(0.35, "rgba(255,196,80,.9)"); g.addColorStop(1, "rgba(255,170,40,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sun.x, sun.y, 22, 0, Math.PI * 2); ctx.fill();
+    /* the planets */
+    ctx.font = "600 12px " + getComputedStyle(document.body).fontFamily;
+    ctx.textBaseline = "middle";
+    /* every dot is somewhere a label may not go, so it cannot sit on a neighbour */
+    var placed = PLANETS.map(function (p) {
+      var s = screen(helio(p.name, date));
+      return { x: s.x - p.r - 2, y: s.y, w: p.r * 2 + 4, of: p };
+    });
+    PLANETS.forEach(function (p) {
+      var v = helio(p.name, date), s = screen(v);
+      p.now = v; p.sx = s.x; p.sy = s.y;
+      if (p.name === "Saturn") {
+        ctx.strokeStyle = "rgba(233,210,148,.75)"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(s.x, s.y, p.r * 2, p.r * 0.75, -0.4, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = p.col;
+      ctx.beginPath(); ctx.arc(s.x, s.y, p.r, 0, Math.PI * 2); ctx.fill();
+      if (p === selected) {
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(s.x, s.y, p.r + 5, 0, Math.PI * 2); ctx.stroke();
+      }
+      /* a label tries the right of its planet, then the left, above and
+         below, and takes the first spot clear of the labels already down */
+      var tw = ctx.measureText(p.name).width, gap = p.r + 6;
+      var mid = Math.max(4, Math.min(W - 4 - tw, s.x - tw / 2));
+      var spots = [[s.x + gap, s.y], [s.x - gap - tw, s.y], [mid, s.y - gap - 6], [mid, s.y + gap + 6]];
+      var spot = spots.find(function (c) {
+        return c[0] > 3 && c[0] + tw < W - 3 && !placed.some(function (q) {
+          return q.of !== p && c[0] < q.x + q.w + 4 && c[0] + tw + 4 > q.x && Math.abs(c[1] - q.y) < 14;
+        });
+      }) || spots[0];
+      placed.push({ x: spot[0], y: spot[1], w: tw });
+      ctx.fillStyle = "#f5f5f7";
+      ctx.fillText(p.name, spot[0], spot[1]);
+    });
+    /* Earth to the selected planet: the line you would look along */
+    if (selected && selected.name !== "Earth") {
+      var e = PLANETS[2];
+      ctx.setLineDash([4, 5]); ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(e.sx, e.sy); ctx.lineTo(selected.sx, selected.sy); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  /* ---------- the date ---------- */
+  var dateIn = $("date");
+  var pad = function (n) { return String(n).padStart(2, "0"); };
+  function showDate() {
+    if (document.activeElement !== dateIn) {
+      dateIn.value = date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + "T" + pad(date.getHours()) + ":" + pad(date.getMinutes());
+    }
+    setDay(date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
+  }
+  dateIn.addEventListener("change", function () {
+    var d = new Date(dateIn.value);
+    if (!isNaN(d)) { date = d; changed(true); }
+  });
+  $("nowBtn").addEventListener("click", function () { date = new Date(); changed(true); });
+  $("speedSel").addEventListener("change", function () { speed = parseFloat(this.value); });
+  $("scaleBtn").addEventListener("click", function () {
+    trueScale = !trueScale; this.classList.toggle("on", trueScale);
+    if (trueScale && cam.zoom < 2) { cam.zoom = 1; }
+  });
+  $("resetBtn").addEventListener("click", function () { cam = { x: 0, y: 0, zoom: 1 }; });
+
+  var lastAlm = 0;
+  function changed(now) {
+    showDate();
+    if (selected) { card(); }
+    var t = performance.now();
+    if (now || t - lastAlm > 700) { lastAlm = t; almanac(); }
+  }
+
+  var prev = performance.now();
+  function frame(t) {
+    var dt = Math.min(0.1, (t - prev) / 1000); prev = t;
+    if (speed) {
+      date = new Date(date.getTime() + speed * DAY * dt);
+      changed(false);
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- pointer: drag pans, wheel and pinch zoom, a click picks ---------- */
+  var pts = new Map(), moved = 0, pinch = 0;
+  el.addEventListener("pointerdown", function (e) {
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0;
+    try { el.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  el.addEventListener("pointermove", function (e) {
+    var last = pts.get(e.pointerId); if (!last) { return; }
+    var dx = e.clientX - last.x, dy = e.clientY - last.y;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) {
+      var a = Array.from(pts.values()), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+      if (pinch) { zoomBy(d / pinch); }
+      pinch = d; moved += 10; return;
+    }
+    moved += Math.abs(dx) + Math.abs(dy);
+    cam.x += dx; cam.y += dy;
+  });
+  function lift(e) {
+    var had = pts.has(e.pointerId); pts.delete(e.pointerId); if (pts.size < 2) { pinch = 0; }
+    if (!had || moved > 5 || e.type !== "pointerup") { return; }
+    var r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, best = null, bd = 24;
+    PLANETS.forEach(function (p) { var d = Math.hypot(p.sx - x, p.sy - y); if (d < bd) { bd = d; best = p; } });
+    selected = best === selected ? null : best;
+    card();
+  }
+  el.addEventListener("pointerup", lift);
+  el.addEventListener("pointercancel", lift);
+  function zoomBy(f) { cam.zoom = Math.max(0.4, Math.min(40, cam.zoom * f)); }
+  el.addEventListener("wheel", function (e) { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+
+  /* ---------- where it is in your sky ---------- */
+  var observer = null;
+  function where() {
+    var saved = store.get("where") || { lat: 51.48, lon: 0 };
+    $("lat").value = saved.lat; $("lon").value = saved.lon;
+    observer = new A.Observer(saved.lat, saved.lon, 0);
+  }
+  function setWhere(lat, lon) {
+    if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) { $("whereMsg").textContent = "Latitude runs -90 to 90, longitude -180 to 180."; return; }
+    $("whereMsg").textContent = "";
+    store.set("where", { lat: +(+lat).toFixed(2), lon: +(+lon).toFixed(2) });
+    where(); almanac(); if (selected) { card(); }
+  }
+  ["lat", "lon"].forEach(function (id) {
+    $(id).addEventListener("change", function () { setWhere(parseFloat($("lat").value), parseFloat($("lon").value)); });
+  });
+  $("geoBtn").addEventListener("click", function () {
+    if (!navigator.geolocation) { $("whereMsg").textContent = "This browser cannot give a location."; return; }
+    $("whereMsg").textContent = "Finding you";
+    navigator.geolocation.getCurrentPosition(function (p) { setWhere(p.coords.latitude, p.coords.longitude); },
+      function () { $("whereMsg").textContent = "Location was refused. Type it in instead."; }, { timeout: 10000 });
+  });
+  $("lat").placeholder = "Latitude"; $("lon").placeholder = "Longitude";
+  where();
+
+  var hm = function (t) { return t ? t.date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "none"; };
+  var dayTxt = function (d) { return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }); };
+  var dayHm = function (d) { return dayTxt(d) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
+  function midnight(d) { var m = new Date(d); m.setHours(0, 0, 0, 0); return m; }
+  function riseSet(body, start) {
+    try {
+      return {
+        rise: A.SearchRiseSet(body, observer, +1, start, 1),
+        set: A.SearchRiseSet(body, observer, -1, start, 1),
+        top: A.SearchHourAngle(body, observer, 0, start, +1)
+      };
+    } catch (e) { return { rise: null, set: null, top: null }; }
+  }
+  function seenFrom(body, d) {
+    var eq = A.Equator(body, d, observer, true, true);
+    var hor = A.Horizon(d, observer, eq.ra, eq.dec, "normal");
+    var con = A.Constellation(A.Equator(body, d, observer, false, true).ra, A.Equator(body, d, observer, false, true).dec);
+    return { dist: eq.dist, alt: hor.altitude, az: hor.azimuth, con: con.name };
+  }
+  var PHASES = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"];
+  function moonName(deg) { return PHASES[Math.round(deg / 45) % 8]; }
+  var COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
+  function fact(host, label, value) {
+    var d = document.createElement("div"); d.className = "ss-fact";
+    var b = document.createElement("b"); b.textContent = label;
+    var s = document.createElement("span"); s.textContent = value;
+    d.append(b, s); host.appendChild(d);
+  }
+
+  function almanac() {
+    var day = midnight(date);
+    var today = $("today"); today.textContent = "";
+    var sun = riseSet("Sun", day), moon = riseSet("Moon", day);
+    fact(today, "Sunrise", hm(sun.rise));
+    fact(today, "Sunset", hm(sun.set));
+    if (sun.rise && sun.set) {
+      var len = (sun.set.date - sun.rise.date) / 3600000;
+      if (len > 0) { fact(today, "Daylight", Math.floor(len) + " h " + Math.round((len % 1) * 60) + " min"); }
+    }
+    var ph = A.MoonPhase(date), ill = A.Illumination("Moon", date);
+    fact(today, "Moon", moonName(ph) + ", " + Math.round(ill.phase_fraction * 100) + "% lit");
+    fact(today, "Moonrise", hm(moon.rise));
+    fact(today, "Moonset", hm(moon.set));
+
+    var tb = $("planets").tBodies[0]; tb.textContent = "";
+    PLANETS.forEach(function (p) {
+      if (p.name === "Earth") { return; }
+      var rs = riseSet(p.name, day), s = seenFrom(p.name, date);
+      var tr = document.createElement("tr");
+      var mag = A.Illumination(p.name, date).mag;
+      var c0 = document.createElement("td");
+      var dot = document.createElement("span"); dot.className = "ss-dot"; dot.style.background = p.col;
+      c0.append(dot, document.createTextNode(p.name));
+      tr.appendChild(c0);
+      [hm(rs.rise), hm(rs.top && rs.top.time), hm(rs.set), "mag " + mag.toFixed(1), s.con].forEach(function (v) {
+        var td = document.createElement("td"); td.textContent = v; tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+
+    var next = $("next"); next.textContent = "";
+    var q = A.SearchMoonQuarter(date), seen = {};
+    for (var i = 0; i < 4; i++) {
+      if ((q.quarter === 0 || q.quarter === 2) && !seen[q.quarter]) {
+        seen[q.quarter] = 1;
+        fact(next, q.quarter ? "Full moon" : "New moon", dayHm(q.time.date));
+      }
+      q = A.NextMoonQuarter(q);
+    }
+    var le = A.SearchLunarEclipse(date);
+    fact(next, "Lunar eclipse", cap(le.kind) + ", " + dayTxt(le.peak.date));
+    var se = A.SearchGlobalSolarEclipse(date);
+    fact(next, "Solar eclipse", cap(se.kind) + ", " + dayTxt(se.peak.date) +
+      (se.latitude !== undefined && se.kind !== "partial" ? ", best at " + latlon(se.latitude, se.longitude) : ""));
+    var y = date.getFullYear(), seasons = [];
+    [y, y + 1].forEach(function (yy) {
+      var s = A.Seasons(yy);
+      seasons.push(["March equinox", s.mar_equinox], ["June solstice", s.jun_solstice], ["September equinox", s.sep_equinox], ["December solstice", s.dec_solstice]);
+    });
+    var up = seasons.filter(function (s) { return s[1].date > date; })[0];
+    if (up) { fact(next, up[0], dayHm(up[1].date)); }
+    var opp = nextOpposition();
+    if (opp) { fact(next, "Next opposition", opp); }
+  }
+  function cap(s) { return String(s).charAt(0).toUpperCase() + String(s).slice(1); }
+  function latlon(la, lo) {
+    return Math.abs(la).toFixed(0) + "°" + (la >= 0 ? "N" : "S") + " " + Math.abs(lo).toFixed(0) + "°" + (lo >= 0 ? "E" : "W");
+  }
+  /* the outer planet that comes closest and brightest soonest */
+  function nextOpposition() {
+    var best = null;
+    ["Mars", "Jupiter", "Saturn", "Uranus", "Neptune"].forEach(function (n) {
+      try {
+        var t = A.SearchRelativeLongitude(n, 0, date);
+        if (!best || t.date < best.t) { best = { n: n, t: t.date }; }
+      } catch (e) {}
+    });
+    return best ? best.n + ", " + dayTxt(best.t) : "";
+  }
+
+  /* ---------- the card ---------- */
+  function card() {
+    var c = $("card");
+    if (!selected) { c.hidden = true; return; }
+    c.hidden = false;
+    $("cardName").textContent = selected.name;
+    var dl = $("cardFacts"); dl.textContent = "";
+    var add = function (k, v) {
+      var dt = document.createElement("dt"); dt.textContent = k;
+      var dd = document.createElement("dd"); dd.textContent = v;
+      dl.append(dt, dd);
+    };
+    var v = helio(selected.name, date);
+    add("From the Sun", v.r.toFixed(3) + " AU, " + Math.round(v.r * 149.598) + " million km");
+    if (selected.name !== "Earth") {
+      var s = seenFrom(selected.name, date);
+      add("From Earth", s.dist.toFixed(3) + " AU, light takes " + Math.round(s.dist * 8.317) + " min");
+      add("In", s.con);
+      add("Brightness", "magnitude " + A.Illumination(selected.name, date).mag.toFixed(1));
+      add("Your sky now", s.alt > 0 ? Math.round(s.alt) + "° up, to the " + COMPASS[Math.round(s.az / 45) % 8] : "below the horizon");
+      var elong = A.Elongation(selected.name, date);
+      add("From the Sun, seen", Math.round(elong.elongation) + "° " + (elong.visibility === "morning" ? "west, a morning sky" : "east, an evening sky"));
+    } else {
+      add("Year", "day " + (Math.floor((date - new Date(date.getFullYear(), 0, 1)) / DAY) + 1) + " of " + (new Date(date.getFullYear(), 1, 29).getDate() === 29 ? 366 : 365));
+    }
+  }
+
+  changed(true);
+  requestAnimationFrame(frame);
+})();
+</script>

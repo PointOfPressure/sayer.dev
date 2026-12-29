@@ -1,0 +1,219 @@
+<!--
+title: Matrices · sayer
+desc: Determinant, inverse, eigenvalues and linear systems for matrices up to 5×5.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/maths/kit.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Matrices</h1>
+      </div>
+    </header>
+
+    <style>
+      .mx-size { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+      .mx-size label { font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+                       color: var(--text-3); display: block; margin-bottom: 5px; }
+      .mx-size select { width: 78px; }
+      .mx-grid { display: grid; gap: 6px; margin-top: 10px; }
+      .mx-grid input { width: 100%; text-align: center; padding: 9px 4px; }
+      .mx-name { font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+                 color: var(--text-3); margin-bottom: 8px; }
+      .mx-ops { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 4px; }
+      .mx-res { margin-top: 14px; }
+      .mx-mat { display: inline-grid; gap: 5px; margin-top: 8px;
+                font-variant-numeric: tabular-nums; }
+      .mx-mat span { padding: 7px 12px; border-radius: 7px; text-align: right;
+                     background: rgba(255,255,255,.05); font-size: 13.5px;
+                     font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .mx-line { margin-top: 10px; font-size: 13.5px; line-height: 1.7; }
+      .mx-line b { color: var(--text-3); font-weight: 500; font-size: 11px;
+                   letter-spacing: .12em; text-transform: uppercase; margin-right: 10px; }
+      .mx-line code { font-variant-numeric: tabular-nums; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-grid2">
+        <div class="t-panel">
+          <div class="mx-name">Matrix A</div>
+          <div class="mx-size">
+            <div><label for="ar">Rows</label><select class="t-field" id="ar"></select></div>
+            <div><label for="ac">Columns</label><select class="t-field" id="ac"></select></div>
+          </div>
+          <div class="mx-grid" id="agrid"></div>
+        </div>
+        <div class="t-panel">
+          <div class="mx-name">Matrix B</div>
+          <div class="mx-size">
+            <div><label for="br">Rows</label><select class="t-field" id="br"></select></div>
+            <div><label for="bc">Columns</label><select class="t-field" id="bc"></select></div>
+          </div>
+          <div class="mx-grid" id="bgrid"></div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="mx-name">On A alone</div>
+        <div class="mx-ops">
+          <button class="btn" data-op="det" type="button">Determinant</button>
+          <button class="btn" data-op="inv" type="button">Inverse</button>
+          <button class="btn" data-op="tr" type="button">Transpose</button>
+          <button class="btn" data-op="rank" type="button">Rank and trace</button>
+          <button class="btn" data-op="eig" type="button">Eigenvalues</button>
+          <button class="btn" data-op="pow" type="button">A squared</button>
+        </div>
+        <div class="mx-name" style="margin-top:16px">With B</div>
+        <div class="mx-ops">
+          <button class="btn" data-op="add" type="button">A + B</button>
+          <button class="btn" data-op="sub" type="button">A &minus; B</button>
+          <button class="btn" data-op="mul" type="button">A &times; B</button>
+          <button class="btn" data-op="solve" type="button">Solve Ax = b</button>
+        </div>
+        <p class="t-note" style="margin-top:10px">
+          Solve takes b from the first column of B.
+        </p>
+        <div class="mx-res" id="out"></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var M = MathsKit.Matrix, Z = MathsKit.Complex;
+  var MAX = 5;
+
+  function fillSizes(sel, value) {
+    for (var i = 1; i <= MAX; i++) {
+      var o = document.createElement("option");
+      o.value = i; o.textContent = i;
+      if (i === value) { o.selected = true; }
+      sel.appendChild(o);
+    }
+  }
+  ["ar", "ac", "br", "bc"].forEach(function (id) { fillSizes(document.getElementById(id), 2); });
+
+  /* Rebuilding the grid must not wipe what has already been typed, or resizing
+     a matrix to add one row costs you every entry. */
+  function buildGrid(host, rows, cols) {
+    var old = {};
+    host.querySelectorAll("input").forEach(function (inp) { old[inp.dataset.rc] = inp.value; });
+    host.innerHTML = "";
+    host.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, 1fr))";
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        var inp = document.createElement("input");
+        inp.className = "t-field t-mono";
+        inp.dataset.rc = r + "," + c;
+        inp.value = old[r + "," + c] !== undefined ? old[r + "," + c] : (r === c ? "1" : "0");
+        inp.setAttribute("aria-label", "row " + (r + 1) + " column " + (c + 1));
+        host.appendChild(inp);
+      }
+    }
+  }
+  function read(host, rows, cols) {
+    var m = [];
+    for (var r = 0; r < rows; r++) {
+      m.push([]);
+      for (var c = 0; c < cols; c++) {
+        var inp = host.querySelector('[data-rc="' + r + "," + c + '"]');
+        var v = parseFloat(inp && inp.value);
+        m[r].push(isFinite(v) ? v : 0);
+      }
+    }
+    return m;
+  }
+
+  var agrid = document.getElementById("agrid"), bgrid = document.getElementById("bgrid");
+  function sizeOf(a, b) { return [Number(document.getElementById(a).value), Number(document.getElementById(b).value)]; }
+  function refresh() {
+    var A = sizeOf("ar", "ac"), B = sizeOf("br", "bc");
+    buildGrid(agrid, A[0], A[1]);
+    buildGrid(bgrid, B[0], B[1]);
+  }
+  ["ar", "ac", "br", "bc"].forEach(function (id) {
+    document.getElementById(id).addEventListener("change", refresh);
+  });
+  refresh();
+
+  var out = document.getElementById("out");
+  function fmt(v) { return MathsKit.tidy(MathsKit.round(v, 6)); }
+  function matHtml(m) {
+    var html = '<div class="mx-mat" style="grid-template-columns:repeat(' + m[0].length + ',auto)">';
+    m.forEach(function (row) { row.forEach(function (v) { html += "<span>" + fmt(v) + "</span>"; }); });
+    return html + "</div>";
+  }
+  function line(label, body) { return '<div class="mx-line"><b>' + label + "</b><code>" + body + "</code></div>"; }
+  function show(html) { out.innerHTML = html; }
+  function err(msg) { out.innerHTML = '<p class="t-err" style="margin-top:12px">' + msg + "</p>"; }
+
+  document.querySelector(".t-panel .mx-ops").parentNode.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-op]");
+    if (!btn) { return; }
+    var As = sizeOf("ar", "ac"), Bs = sizeOf("br", "bc");
+    var A = read(agrid, As[0], As[1]), B = read(bgrid, Bs[0], Bs[1]);
+    var square = As[0] === As[1];
+    var op = btn.dataset.op;
+
+    try {
+      if (op === "det") {
+        if (!square) { return err("A determinant needs a square matrix."); }
+        return show(line("det A", fmt(M.det(A))));
+      }
+      if (op === "inv") {
+        if (!square) { return err("Only a square matrix has an inverse."); }
+        var inv = M.inverse(A);
+        if (!inv) { return err("A is singular: its determinant is zero, so there is no inverse."); }
+        return show(matHtml(inv));
+      }
+      if (op === "tr") { return show(matHtml(M.transpose(A))); }
+      if (op === "rank") {
+        return show(line("rank", M.rank(A)) + (square ? line("trace", fmt(M.trace(A))) : ""));
+      }
+      if (op === "pow") {
+        if (!square) { return err("Only a square matrix can be squared."); }
+        return show(matHtml(M.mul(A, A)));
+      }
+      if (op === "eig") {
+        if (!square) { return err("Only a square matrix has eigenvalues."); }
+        var vals = M.eigenvalues(A);
+        var html = line("characteristic", M.charPoly(A).map(function (c, i, arr) {
+          var p = arr.length - 1 - i;
+          return fmt(c) + (p ? "&lambda;" + (p > 1 ? "^" + p : "") : "");
+        }).join(" + ").replace(/\+ -/g, "&minus; ") + " = 0");
+        vals.forEach(function (z, i) {
+          var s = "&lambda;" + (i + 1) + " = " + Z.str(z, 6);
+          if (Math.abs(z.im) < 1e-9) {
+            var v = M.eigenvector(A, z.re);
+            if (v) { s += "&nbsp;&nbsp;with eigenvector (" + v.map(fmt).join(", ") + ")"; }
+          }
+          html += line("", s);
+        });
+        return show(html);
+      }
+      if (op === "add" || op === "sub") {
+        if (As[0] !== Bs[0] || As[1] !== Bs[1]) { return err("A and B must be the same shape to add."); }
+        return show(matHtml(op === "add" ? M.add(A, B) : M.sub(A, B)));
+      }
+      if (op === "mul") {
+        if (As[1] !== Bs[0]) {
+          return err("A has " + As[1] + " column" + (As[1] === 1 ? "" : "s") +
+            " and B has " + Bs[0] + " row" + (Bs[0] === 1 ? "" : "s") + ", so they do not multiply.");
+        }
+        return show(matHtml(M.mul(A, B)));
+      }
+      if (op === "solve") {
+        if (!square) { return err("Solving needs a square coefficient matrix."); }
+        if (Bs[0] !== As[0]) { return err("B needs " + As[0] + " rows to supply b."); }
+        var b = B.map(function (row) { return row[0]; });
+        var r = M.solve(A, b);
+        if (r.kind === "none") { return err("No solution: the equations contradict each other."); }
+        if (r.kind === "infinite") {
+          return err("Infinitely many solutions: the equations are not independent (rank " + r.rank + ").");
+        }
+        return show(r.x.map(function (v, i) {
+          return line("x" + (i + 1), fmt(v));
+        }).join(""));
+      }
+    } catch (e2) { err(e2.message); }
+  });
+})();
+</script>

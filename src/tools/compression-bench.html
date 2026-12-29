@@ -1,0 +1,217 @@
+<!--
+title: Compression Bench · sayer
+desc: One file through gzip, deflate, Brotli and Zstandard at several levels: sizes, ratios and timings.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Compression Bench</h1>
+        <p>Drop a file to squeeze it with gzip, Brotli and Zstandard at a few levels each. Every result is decompressed again and compared with the original byte for byte, and any of them can be saved.</p>
+        <p>Times are this device's, averaged over several runs for small files. Higher levels trade time for size; Brotli 11 and Zstandard 19 are the slowest by far and are left out for big files unless switched on.</p>
+        <p>Engines: <a href="https://github.com/httptoolkit/brotli-wasm" target="_blank" rel="noopener">brotli-wasm</a> by HTTP Toolkit, Apache 2.0 licence, on Google&rsquo;s <a href="https://github.com/google/brotli" target="_blank" rel="noopener">Brotli</a>, MIT licence. <a href="https://github.com/bokuweb/zstd-wasm" target="_blank" rel="noopener">zstd-wasm</a> by bokuweb, MIT licence, on Meta&rsquo;s <a href="https://github.com/facebook/zstd" target="_blank" rel="noopener">Zstandard</a>, BSD licence. <a href="https://github.com/101arrowz/fflate" target="_blank" rel="noopener">fflate</a> by Arjun Barrett, MIT licence, and the browser&rsquo;s own CompressionStream for gzip.</p>
+      </div>
+    </header>
+
+    <style>
+      .cb-drop { border-radius: 16px; padding: 30px 20px; text-align: center; cursor: pointer;
+                 background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+      .cb-drop:hover, .cb-drop.over { background-color: rgba(255,255,255,.09); }
+      .cb-drop p { margin: 0; }
+      .cb-drop b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+      .cb-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+      .cb-acts .btn[aria-pressed="true"] { color: #000; background-color: #f5f5f7; }
+      .cb-stat { font-size: 14.5px; font-variant-numeric: tabular-nums; }
+      .cb-wrap { overflow-x: auto; border-radius: 12px; -webkit-overflow-scrolling: touch; }
+      .cb-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; min-width: 760px; }
+      .cb-table th, .cb-table td { padding: 8px 10px; text-align: left; white-space: nowrap; vertical-align: middle; }
+      .cb-table th { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; font-weight: 600; }
+      .cb-table td.n { text-align: right; }
+      .cb-table th.n { text-align: right; }
+      .cb-table tbody tr:nth-child(odd) td { background: rgba(255,255,255,.035); }
+      .cb-table tbody tr.orig td { background: rgba(255,255,255,.08); font-weight: 600; }
+      .cb-table td:first-child { border-radius: 9px 0 0 9px; }
+      .cb-table td:last-child { border-radius: 0 9px 9px 0; }
+      .cb-algo { font-weight: 600; }
+      .cb-bar { position: relative; width: 140px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+      .cb-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: #f5f5f7; }
+      .cb-bar.t i { background: #64d2ff; }
+      .cb-ok { color: #30d158; font-weight: 600; }
+      .cb-bad { color: #ff6b60; font-weight: 600; }
+      .cb-best { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; background: rgba(48,209,88,.2); font-weight: 500; }
+      .cb-wait { font-style: italic; }
+      .cb-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0 0; font-size: 13.5px; align-items: center; }
+      .cb-key span { display: inline-flex; align-items: center; gap: 7px; }
+      .cb-key i { display: inline-block; width: 18px; height: 8px; border-radius: 4px; background: #f5f5f7; }
+      .cb-key i.t { background: #64d2ff; }
+      .cb-lvm { display: none; }
+      @media (max-width: 620px) {
+        .cb-table { min-width: 0; }
+        .cb-table thead { display: none; }
+        .cb-table, .cb-table tbody { display: block; }
+        .cb-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 14px; border-radius: 13px;
+                       margin-bottom: 6px; background: rgba(255,255,255,.04); }
+        .cb-table tbody tr:nth-child(odd) td, .cb-table tbody tr.orig td { background: none; }
+        .cb-table tbody tr.orig { background: rgba(255,255,255,.08); }
+        .cb-table td { display: block; padding: 0; white-space: normal; text-align: left !important; border-radius: 0 !important; min-width: 0; }
+        .cb-table td:empty, .cb-table td.lv { display: none; }
+        .cb-table td.cb-algo, .cb-table td.bar, .cb-table td[colspan] { grid-column: 1 / -1; }
+        .cb-table td[data-l]::before { content: attr(data-l); display: block; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase;
+                                       font-weight: 600; margin-bottom: 2px; }
+        .cb-table td { background: none !important; }
+        .cb-table td.o3 { order: 3; } .cb-table td.o4 { order: 4; } .cb-table td.o5 { order: 5; } .cb-table td.o6 { order: 6; }
+        .cb-table td.o7 { order: 7; justify-self: start; align-self: end; } .cb-table td.o8 { order: 8; }
+        .cb-lvm { display: inline; }
+        .cb-bar { width: 100%; }
+        .cb-best { margin-left: 0; margin-top: 3px; }
+      }
+      .t-wrap [hidden] { display: none !important; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="cb-drop" id="drop" tabindex="0" role="button">
+          <b id="dropName">Choose a file</b>
+          <p id="dropSub">or drop one here</p>
+        </div>
+        <input type="file" id="file" hidden />
+        <div class="cb-acts">
+          <button class="btn" type="button" id="sample">Try this page&rsquo;s HTML</button>
+          <button class="btn" type="button" id="slow" aria-pressed="true">Slowest levels</button>
+          <button class="btn" type="button" id="stop" hidden>Stop</button>
+          <span class="cb-stat" id="stat"></span>
+        </div>
+        <p class="t-err" id="err" hidden style="margin:12px 0 0"></p>
+      </div>
+
+      <div class="t-panel" id="outPanel" hidden>
+        <div class="cb-wrap">
+          <table class="cb-table">
+            <thead><tr><th>Method</th><th class="n">Level</th><th class="n">Size</th><th class="n">Ratio</th><th>Size bar</th>
+              <th class="n">Compress</th><th>Time bar</th><th class="n">Decompress</th><th>Round trip</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="cb-key"><span><i></i>size against the original</span><span><i class="t"></i>compress time against the slowest</span></div>
+      </div>
+    </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const size = (n) => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " kB" : n < 1073741824 ? (n / 1048576).toFixed(2) + " MB" : (n / 1073741824).toFixed(2) + " GB";
+const ms = (t) => t < 1 ? t.toFixed(2) + " ms" : t < 1000 ? t.toFixed(t < 10 ? 1 : 0) + " ms" : (t / 1000).toFixed(2) + " s";
+const rate = (n, t) => { const v = n / 1048576 / (t / 1000); return v >= 100 ? Math.round(v) + " MB/s" : v.toFixed(1) + " MB/s"; };
+const fail = (m) => { $("err").textContent = m || ""; $("err").hidden = !m; };
+
+const NAMES = { gzip: "gzip", "cs-gzip": "gzip, browser", brotli: "Brotli", zstd: "Zstandard" };
+const EXT = { gzip: ".gz", "cs-gzip": ".gz", brotli: ".br", zstd: ".zst" };
+const JOBS = [
+  ["gzip", 1], ["gzip", 6], ["gzip", 9], ["cs-gzip", null],
+  ["brotli", 1], ["brotli", 5], ["brotli", 9], ["brotli", 11, true],
+  ["zstd", 1], ["zstd", 3], ["zstd", 9], ["zstd", 19, true]
+];
+const BIG = 16 * 1048576;
+
+let worker = null, file = null, bytes = null, results = [], runId = 0, slowOn = true, slowTouched = false;
+function newWorker() {
+  if (worker) { worker.terminate(); }
+  worker = new Worker("/assets/js/compress-bench-worker.mjs", { type: "module" });
+}
+function ask(msg, transfer) {
+  return new Promise((ok) => {
+    const on = (e) => { if (e.data.cmd === "ready" || e.data.id === msg.id) { worker.removeEventListener("message", on); ok(e.data); } };
+    worker.addEventListener("message", on);
+    worker.postMessage(msg, transfer || []);
+  });
+}
+
+function render() {
+  const total = bytes ? bytes.length : 0;
+  const done = results.filter((r) => r.size != null && r.ok);
+  const smallest = done.length ? Math.min(...done.map((r) => r.size)) : -1;
+  const fastest = done.length ? Math.min(...done.map((r) => r.ct)) : -1;
+  const slowest = done.length ? Math.max(...done.map((r) => r.ct)) : 1;
+  const rows = [`<tr class="orig"><td class="cb-algo">Original</td><td class="n lv"></td><td class="n" data-l="Size">${size(total)}</td><td class="n" data-l="Ratio">1.00×</td>` +
+    `<td class="bar"><div class="cb-bar"><i style="width:100%"></i></div></td><td class="n"></td><td></td><td class="n"></td><td></td><td></td></tr>`];
+  results.forEach((r, i) => {
+    const lvl = r.level == null ? "" : r.level, lvm = r.level == null ? "" : `<span class="cb-lvm">, level ${r.level}</span>`;
+    if (r.skip) { rows.push(`<tr><td class="cb-algo">${NAMES[r.algo]}${lvm}</td><td class="n lv">${lvl}</td><td colspan="8">Left out: switch on Slowest levels to include it.</td></tr>`); return; }
+    if (r.error) { rows.push(`<tr><td class="cb-algo">${NAMES[r.algo]}${lvm}</td><td class="n lv">${lvl}</td><td colspan="8" class="cb-bad">${esc(r.error)}</td></tr>`); return; }
+    if (r.size == null) { rows.push(`<tr><td class="cb-algo">${NAMES[r.algo]}${lvm}</td><td class="n lv">${lvl}</td><td colspan="8" class="cb-wait">${r.running ? "Working…" : "Waiting"}</td></tr>`); return; }
+    const pct = total ? Math.min(100, (r.size / total) * 100) : 0;
+    rows.push(`<tr><td class="cb-algo">${NAMES[r.algo]}${lvm}</td><td class="n lv">${lvl}</td>` +
+      `<td class="n" data-l="Size">${size(r.size)}${r.size === smallest ? '<span class="cb-best">smallest</span>' : ""}</td>` +
+      `<td class="n" data-l="Ratio">${r.size ? (total / r.size).toFixed(2) + "×" : "∞"}</td>` +
+      `<td class="bar o4"><div class="cb-bar"><i style="width:${pct.toFixed(1)}%"></i></div></td>` +
+      `<td class="n o5" data-l="Compress">${ms(r.ct)}${r.ct === fastest ? '<span class="cb-best">fastest</span>' : ""}<br>${rate(total, r.ct)}</td>` +
+      `<td class="bar o8"><div class="cb-bar t"><i style="width:${Math.max(1, (r.ct / slowest) * 100).toFixed(1)}%"></i></div></td>` +
+      `<td class="n o6" data-l="Decompress">${ms(r.dt)}<br>${rate(total, r.dt)}</td>` +
+      `<td class="o3" data-l="Round trip">${r.ok ? '<span class="cb-ok">Identical</span>' : '<span class="cb-bad">Differs</span>'}</td>` +
+      `<td class="o7"><button class="t-copy" type="button" data-save="${i}">Save</button></td></tr>`);
+  });
+  $("rows").innerHTML = rows.join("");
+}
+
+async function run() {
+  if (!bytes) { return; }
+  const my = ++runId;
+  fail(""); newWorker();
+  results = JOBS.filter(([a]) => a !== "cs-gzip" || typeof CompressionStream === "function")
+    .map(([algo, level, slow]) => ({ algo, level, skip: slow && !slowOn }));
+  $("outPanel").hidden = false; $("stop").hidden = false; render();
+  const copy = bytes.slice();
+  await ask({ cmd: "file", buf: copy.buffer }, [copy.buffer]);
+  const t0 = performance.now();
+  for (const [i, r] of results.entries()) {
+    if (my !== runId) { return; }
+    if (r.skip) { continue; }
+    r.running = true; render();
+    $("stat").textContent = `${i + 1} of ${results.length}…`;
+    const res = await ask({ cmd: "job", id: i, algo: r.algo, level: r.level });
+    if (my !== runId) { return; }
+    r.running = false;
+    if (res.error) { r.error = res.error; } else { Object.assign(r, { size: res.size, ct: res.ct, dt: res.dt, ok: res.ok, out: res.out }); }
+    render();
+  }
+  $("stop").hidden = true;
+  const n = results.filter((r) => r.ok).length;
+  $("stat").textContent = `Done in ${ms(performance.now() - t0)}. ${n} of ${results.filter((r) => !r.skip).length} came back identical.`;
+}
+$("stop").addEventListener("click", () => {
+  runId++; if (worker) { worker.terminate(); worker = null; }
+  results.forEach((r) => { if (r.size == null && !r.error && !r.skip) { r.error = "Stopped"; r.running = false; } });
+  render(); $("stop").hidden = true; $("stat").textContent = "Stopped.";
+});
+$("rows").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-save]"); if (!b) { return; }
+  const r = results[Number(b.dataset.save)];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([r.out], { type: "application/octet-stream" }));
+  a.download = (file ? file.name : "file") + EXT[r.algo];
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+
+async function take(f) {
+  file = f; runId++; $("stat").textContent = "Reading…";
+  bytes = new Uint8Array(await f.arrayBuffer());
+  $("dropName").textContent = f.name; $("dropSub").textContent = size(f.size) + ". Choose another, or drop one here";
+  if (!slowTouched) { slowOn = bytes.length <= BIG; $("slow").setAttribute("aria-pressed", String(slowOn)); }
+  if (!bytes.length) { fail("That file is empty."); return; }
+  run();
+}
+const drop = $("drop");
+drop.addEventListener("click", () => $("file").click());
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) { take(e.dataTransfer.files[0]); } });
+$("file").addEventListener("change", () => { if ($("file").files[0]) { take($("file").files[0]); } $("file").value = ""; });
+$("sample").addEventListener("click", async () => {
+  const t = await (await fetch(location.pathname)).text();
+  take(new File([t], "compression-bench.html", { type: "text/html" }));
+});
+$("slow").addEventListener("click", () => {
+  slowOn = !slowOn; slowTouched = true; $("slow").setAttribute("aria-pressed", String(slowOn));
+  if (bytes) { run(); }
+});
+</script>

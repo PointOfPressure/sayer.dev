@@ -1,0 +1,794 @@
+<!--
+title: Thicket · sayer
+desc: Combine four elements into 655 things by dragging one onto another.
+keys: none
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Thicket</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <div class="th-wrap" id="wrap">
+        <aside class="th-rail" id="rail">
+          <div class="th-find">
+            <input id="q" type="search" placeholder="Search what you have" autocomplete="off" spellcheck="false" aria-label="Search your elements">
+          </div>
+          <div class="th-groups" id="groups"></div>
+          <div class="th-list" id="list" role="list"></div>
+        </aside>
+        <div class="th-board" id="board">
+          <p class="th-empty" id="empty"><span class="th-wide">Drag something across from the left, then drop it on something else.</span><span class="th-narrow">Open the list below, drag something onto the board, then drop it on something else.</span></p>
+        </div>
+        <button class="th-drawer" id="drawer" type="button" aria-expanded="false">
+          <span id="drawerCount">4</span> found
+        </button>
+      </div>
+      <div class="th-toast" id="toast" hidden aria-live="polite"></div>
+      <div class="th-ask" id="ask" hidden>
+        <p id="askText">Throw away everything you have found and start again?</p>
+        <div class="th-ask-row">
+          <button class="btn btn-primary" id="askYes" type="button">Start over</button>
+          <button class="btn" id="askNo" type="button">Keep it</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="hintBtn" type="button">Hint</button>
+      <button class="btn" id="clearBtn" type="button">Clear board</button>
+      <button class="btn" id="undoBtn" type="button">Undo</button>
+      <button class="btn" id="saveBtn" type="button">Export</button>
+      <button class="btn" id="loadBtn" type="button">Import</button>
+      <button class="btn" id="resetBtn" type="button">Start over</button>
+    </div>
+    <input id="file" type="file" accept="application/json,.json" hidden>
+
+    <div class="g-keys">
+      <span id="keysDesk">
+      Drag a thing off the rail onto the board, and drop it on another to combine them &middot;
+      or click one on the board and then click a second, which does the same &middot;
+      drag a thing off the board to get rid of it &middot;
+      <kbd>/</kbd> jumps to the search, <kbd>Esc</kbd> clears it &middot;
+      the group buttons filter the rail, and a filled corner marks a thing nothing else is made from &middot;
+      <b>Hint</b> shows one pair worth trying, once every forty seconds &middot;
+      <b>Undo</b> takes back a clear or a combine &middot; <kbd>F</kbd> for fullscreen
+      </span>
+      <span id="keysTouch" hidden>
+      Tap <b>found</b> to open the rail, then tap a thing to drop it on the board &middot;
+      drag a thing on the board onto another to combine them, or tap one and then tap a second &middot;
+      drag a thing off the bottom of the board to get rid of it &middot;
+      the group buttons filter the rail &middot;
+      <b>Hint</b> shows a pair worth trying, once every forty seconds.
+      </span>
+    </div>
+
+<style>
+  /* The board is the game, so the stage takes a real slice of the window
+     rather than the 640 a board game wants, and the rail lives inside the
+     same frame: one frame, and the rail is part of the picture, not a panel
+     bolted to the side of it. */
+  .g-stage.g-bleed#stage { --stage-w: none; height: clamp(430px, 66vh, 660px); }
+  html.os-game .g-stage#stage { height: auto; }
+  #stage { place-items: stretch; }
+
+  .th-wrap { position: relative; display: flex; width: 100%; height: 100%;
+             min-height: 0; min-width: 0; }
+
+  /* ---- the rail ---- */
+  .th-rail { flex: 0 0 236px; min-width: 0; display: flex; flex-direction: column;
+             border-right: 1px solid transparent; background-color: rgba(255,255,255,.02); }
+  .th-find { padding: 12px 12px 8px; }
+  .th-find input { width: 100%; font: inherit; font-size: 13px; color: var(--text);
+                   padding: 8px 12px; border-radius: var(--r-pill); box-sizing: border-box;
+                   background-color: rgba(255,255,255,.05); border: 1px solid var(--mat-edge); }
+  .th-find input::placeholder { color: var(--text-3); }
+  .th-find input:focus { outline: none; border-color: #0a84ff; background-color: var(--mat-hover); }
+  .th-find input::-webkit-search-cancel-button { display: none; }
+
+  .th-groups { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 12px 10px; }
+  .th-groups button { font: inherit; font-size: 11px; letter-spacing: .01em; color: var(--text-3);
+                      padding: 4px 9px; border-radius: var(--r-pill); cursor: pointer;
+                      background-color: transparent; border: 1px solid var(--mat-edge); }
+  .th-groups button:hover { color: var(--text-2); border-color: var(--mat-edge-hi); }
+  .th-groups button.on { color: #000; background-color: #f5f5f7; border-color: transparent; }
+
+  .th-list { flex: 1 1 0; overflow-y: auto; overscroll-behavior: contain;
+             padding: 0 8px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .th-list::-webkit-scrollbar { width: 8px; }
+  .th-list::-webkit-scrollbar-thumb { background-color: rgba(255,255,255,.12); border-radius: 4px; }
+  .th-none { padding: 14px 8px; font-size: 12.5px; color: var(--text-3); }
+
+  .th-el { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
+           font: inherit; font-size: 13px; color: var(--text-2); cursor: grab;
+           padding: 6px 8px; border-radius: 10px; border: 1px solid transparent;
+           background-color: transparent; position: relative; touch-action: none; }
+  .th-el:hover { color: var(--text); background-color: var(--mat); border-color: var(--mat-edge); }
+  .th-el b { font-weight: 460; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Every thing belongs to one of fourteen groups and each group has a
+     colour: the icon carries it in the rail, on the board and in the hand,
+     and the group's own button wears a dot of it. Colour here is meaning,
+     it says what kind of thing you are holding before the name does. */
+  [data-g="earth"] { --gc: #c08552; } [data-g="water"] { --gc: #4aa3ff; } [data-g="air"] { --gc: #a7d8ff; }
+  [data-g="fire"] { --gc: #ff7a3d; } [data-g="life"] { --gc: #ff6b8b; } [data-g="plant"] { --gc: #5fd36a; }
+  [data-g="beast"] { --gc: #e0b060; } [data-g="food"] { --gc: #ffd24a; } [data-g="craft"] { --gc: #c58cff; }
+  [data-g="tool"] { --gc: #9fb4c8; } [data-g="place"] { --gc: #3fd0c0; } [data-g="culture"] { --gc: #ff8fd8; }
+  [data-g="science"] { --gc: #5ee6ff; } [data-g="space"] { --gc: #8f8cff; }
+  .th-el[data-g] svg, .th-chip[data-g] svg, .th-ghost[data-g] svg { color: var(--gc); }
+  .th-chip[data-g] { box-shadow: inset 3px 0 0 var(--gc); }
+  #groups [data-g]:not([data-g=""])::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px;
+                                               border-radius: 50%; background-color: var(--gc); vertical-align: 1px; }
+  .th-el svg, .th-chip svg, .th-ghost svg, .th-toast svg {
+    width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor;
+    stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+  /* a thing nothing else is made from, once you have it. In the rail it
+     follows the name, because pinned to the right of a 236px row it read as
+     a dot floating on its own in the gutter. */
+  .th-el.fin b::after {
+    content: ""; display: inline-block; vertical-align: middle; margin-left: 7px;
+    width: 5px; height: 5px; border-radius: 50%; background-color: var(--text-3); }
+  .th-chip.fin::after {
+    content: ""; position: absolute; top: 4px; right: 5px; width: 5px; height: 5px;
+    border-radius: 50%; background-color: var(--text-3); }
+
+  /* ---- the board ---- */
+  .th-board { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden;
+              touch-action: none; }
+  .th-empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+              margin: 0; width: min(300px, 78%); text-align: center;
+              font-size: 13px; line-height: 1.5; color: var(--text-3); }
+
+  .th-chip { position: absolute; display: flex; align-items: center; gap: 8px;
+             font: inherit; font-size: 13px; color: var(--text); cursor: grab;
+             padding: 7px 12px 7px 9px; border-radius: 12px; white-space: nowrap;
+             background-color: var(--mat-solid); border: 1px solid var(--mat-edge-hi);
+             box-shadow: 0 2px 10px rgba(0,0,0,.45); touch-action: none;
+             transform: translate(-50%, -50%); will-change: transform; }
+  .th-chip:hover { border-color: #fff; }
+  .th-chip.sel { border-color: #0a84ff; box-shadow: 0 0 0 2px rgba(10,132,255,.45), 0 2px 10px rgba(0,0,0,.45); }
+  .th-chip.new { border-color: #fff; }
+  .th-chip.drag { cursor: grabbing; z-index: 5; box-shadow: 0 8px 26px rgba(0,0,0,.6); }
+  .th-chip.over { border-color: #0a84ff; }
+  .th-chip.bad { border-color: rgba(255,255,255,.35); }
+
+  .th-ghost { position: fixed; z-index: 60; pointer-events: none;
+              display: flex; align-items: center; gap: 8px;
+              font-size: 13px; color: var(--text); padding: 7px 12px 7px 9px;
+              border-radius: 12px; white-space: nowrap; transform: translate(-50%, -50%);
+              background-color: var(--mat-solid); border: 1px solid #fff;
+              box-shadow: 0 10px 30px rgba(0,0,0,.65); }
+
+  /* ---- the line that says what you just made ---- */
+  .th-toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+              display: flex; align-items: center; gap: 11px; max-width: min(460px, 88%);
+              padding: 10px 16px 10px 13px; border-radius: 16px; z-index: 20;
+              background-color: var(--mat-solid); border: 1px solid var(--mat-edge-hi);
+              box-shadow: var(--mat-shadow); }
+  .th-toast[hidden] { display: none; }
+  .th-toast svg { width: 24px; height: 24px; color: var(--text); }
+  .th-toast div { min-width: 0; }
+  .th-toast strong { display: block; font-size: 13.5px; font-weight: 560; color: var(--text); }
+  .th-toast span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
+  .th-toast em { font-style: normal; color: var(--text-3); }
+
+  /* ---- the one question the page asks ---- */
+  .th-ask { position: absolute; inset: 0; z-index: 40; display: flex; gap: 14px;
+            flex-direction: column; align-items: center; justify-content: center;
+            padding: 24px; text-align: center; background-color: rgba(0,0,0,.72); }
+  .th-ask[hidden] { display: none; }
+  .th-ask p { margin: 0; max-width: 320px; font-size: 14px; line-height: 1.5; color: var(--text); }
+  .th-ask-row { display: flex; gap: 10px; }
+
+  /* the rail's handle, phones only */
+  .th-drawer { display: none; }
+  .th-narrow { display: none; }
+
+  @media (max-width: 720px) {
+    .g-stage.g-bleed#stage { height: clamp(400px, 74vh, 620px); }
+    /* opaque, not glass: at 94% the board showed through the list and two
+       sets of words sat on top of each other */
+    .th-rail { position: absolute; inset: auto 0 0 0; z-index: 30; flex: none;
+               height: 62%; border-right: none; border-top: 1px solid transparent;
+               background-color: #0c0c0e; border-radius: 18px 18px 0 0;
+               transform: translateY(100%); transition: transform .22s var(--ease); }
+    .th-rail.open { transform: translateY(0); }
+    /* fourteen groups is three stacked rows on a phone and half the drawer;
+       one row that scrolls sideways gives the list back */
+    .th-groups { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain;
+                 scrollbar-width: none; padding-bottom: 12px; }
+    .th-groups::-webkit-scrollbar { display: none; }
+    .th-groups button { flex: none; padding: 6px 12px; font-size: 12px; }
+    .th-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+               gap: 4px; align-content: start; }
+    .th-el { font-size: 12.5px; padding: 8px; }
+    .th-drawer { display: block; position: absolute; left: 50%; bottom: 10px; z-index: 31;
+                 transform: translateX(-50%); font: inherit; font-size: 12.5px;
+                 color: var(--text); padding: 8px 18px; border-radius: var(--r-pill);
+                 background-color: #1d1d21; border: 0;
+                 box-shadow: 0 4px 18px rgba(0,0,0,.5); }
+    .th-rail.open ~ .th-drawer { bottom: calc(62% + 10px); }
+    .th-toast { bottom: 58px; }
+    .th-wide { display: none; }
+    .th-narrow { display: inline; }
+  }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  var DATA = null, PAIRS = Object.create(null), USES = Object.create(null);
+  var KEY = "sayer:thicket";
+  var stage = document.getElementById("stage");
+  var board = document.getElementById("board");
+  var listEl = document.getElementById("list");
+  var groupsEl = document.getElementById("groups");
+  var railEl = document.getElementById("rail");
+  var emptyEl = document.getElementById("empty");
+  var toastEl = document.getElementById("toast");
+  var askEl = document.getElementById("ask");
+  var qEl = document.getElementById("q");
+
+  var found = Object.create(null);   /* id -> 1 */
+  var chips = [];                    /* { id, x, y, el } with x,y as 0..1 of the board */
+  var sel = null;                    /* the chip waiting for a partner */
+  var undoStack = [];
+  var filters = Object.create(null); /* group -> 1, empty means all */
+  var query = "";
+  var busy = false;
+
+  var setFound, setFinal, setDeep;
+  var hintBtn = document.getElementById("hintBtn");
+  var hintAt = 0, HINT_WAIT = 40000, hintTimer = null;
+
+  /* ---------- loading ----------
+     The graph and the drawings are two files, fetched once. The sprite is
+     six hundred and fifty five symbols in one document, which is why the
+     page does not ask for six hundred and fifty five files. */
+  function boot() {
+    Promise.all([
+      fetch("/assets/data/thicket-recipes.json").then(function (r) { return r.json(); }),
+      fetch("/assets/img/thicket.svg").then(function (r) { return r.text(); })
+    ]).then(function (both) {
+      DATA = both[0];
+      var host = document.createElement("div");
+      host.style.display = "none";
+      host.innerHTML = both[1];
+      document.body.appendChild(host);
+      index();
+      start();
+    }, function () {
+      emptyEl.textContent = "The elements did not load. A reload usually settles it.";
+    });
+  }
+
+  function index() {
+    for (var i = 0; i < DATA.recipes.length; i++) {
+      var r = DATA.recipes[i];
+      PAIRS[key(r[0], r[1])] = r[2];
+      (USES[r[0]] || (USES[r[0]] = [])).push(i);
+      if (r[1] !== r[0]) { (USES[r[1]] || (USES[r[1]] = [])).push(i); }
+    }
+  }
+  function key(a, b) { return a < b ? a + "+" + b : b + "+" + a; }
+  function el(id) { return DATA.elements[id]; }
+  function icon(id) {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#th-' + id + '"></use></svg>';
+  }
+
+  /* ---------- what has been found ---------- */
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({
+        v: 1,
+        found: Object.keys(found),
+        board: chips.map(function (c) { return [c.id, Math.round(c.x * 1000) / 1000, Math.round(c.y * 1000) / 1000]; })
+      }));
+    } catch (e) {}
+  }
+  function load() {
+    var raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) {}
+    if (!raw) { return null; }
+    try { return JSON.parse(raw); } catch (e) { return null; }
+  }
+
+  function totals() {
+    var ids = Object.keys(DATA.elements), fin = 0;
+    for (var i = 0; i < ids.length; i++) { if (el(ids[i]).final) { fin++; } }
+    return { all: ids.length, fin: fin };
+  }
+  var TOT = null;
+
+  function stats() {
+    var ids = Object.keys(found), fin = 0, deep = 0;
+    for (var i = 0; i < ids.length; i++) {
+      var e = el(ids[i]);
+      if (!e) { continue; }
+      if (e.final) { fin++; }
+      if (e.depth > deep) { deep = e.depth; }
+    }
+    setFound(ids.length + " of " + TOT.all);
+    setFinal(fin + " of " + TOT.fin);
+    setDeep(String(deep));
+    var d = document.getElementById("drawerCount");
+    if (d) { d.textContent = String(ids.length); }
+  }
+
+  /* ---------- the rail ---------- */
+  function renderGroups() {
+    var html = '<button type="button" data-g="" class="on">All</button>';
+    for (var i = 0; i < DATA.groups.length; i++) {
+      var g = DATA.groups[i];
+      html += '<button type="button" data-g="' + g + '">' + g.charAt(0).toUpperCase() + g.slice(1) + "</button>";
+    }
+    groupsEl.innerHTML = html;
+  }
+  function syncGroups() {
+    var on = Object.keys(filters), bs = groupsEl.children;
+    for (var i = 0; i < bs.length; i++) {
+      var g = bs[i].getAttribute("data-g");
+      bs[i].classList.toggle("on", g ? !!filters[g] : on.length === 0);
+    }
+  }
+  function renderList() {
+    var ids = Object.keys(found), on = Object.keys(filters), out = [];
+    ids.sort(function (a, b) { return el(a).name.localeCompare(el(b).name); });
+    for (var i = 0; i < ids.length; i++) {
+      var e = el(ids[i]);
+      if (on.length && !filters[e.group]) { continue; }
+      if (query && e.name.toLowerCase().indexOf(query) < 0) { continue; }
+      out.push('<button class="th-el' + (e.final ? " fin" : "") + '" type="button" role="listitem" data-id="' +
+               ids[i] + '" data-g="' + e.group + '" title="' + e.group + '">' + icon(ids[i]) + "<b>" + e.name + "</b></button>");
+    }
+    listEl.innerHTML = out.length ? out.join("") :
+      '<p class="th-none">Nothing here yet. Try another group, or clear the search.</p>';
+  }
+
+  /* ---------- the board ---------- */
+  function rect() { return board.getBoundingClientRect(); }
+  function place(c) {
+    c.el.style.left = (c.x * 100) + "%";
+    c.el.style.top = (c.y * 100) + "%";
+  }
+  function add(id, x, y) {
+    var e = el(id);
+    var node = document.createElement("div");
+    node.className = "th-chip" + (e.final ? " fin" : "");
+    node.setAttribute("data-id", id);
+    node.setAttribute("data-g", e.group);
+    node.innerHTML = icon(id) + "<span>" + e.name + "</span>";
+    board.appendChild(node);
+    var c = { id: id, x: clamp(x), y: clamp(y), el: node };
+    chips.push(c);
+    place(c);
+    emptyEl.hidden = true;
+    return c;
+  }
+  function clamp(v) { return v < 0.04 ? 0.04 : v > 0.96 ? 0.96 : v; }
+  function drop(c) {
+    var i = chips.indexOf(c);
+    if (i >= 0) { chips.splice(i, 1); }
+    if (c.el.parentNode) { c.el.parentNode.removeChild(c.el); }
+    if (sel === c) { sel = null; }
+    if (!chips.length) { emptyEl.hidden = false; }
+  }
+  function clearBoard() {
+    while (chips.length) { drop(chips[0]); }
+    sel = null;
+  }
+  function snapshot() {
+    undoStack.push(chips.map(function (c) { return [c.id, c.x, c.y]; }));
+    if (undoStack.length > 30) { undoStack.shift(); }
+    document.getElementById("undoBtn").disabled = false;
+  }
+  function restore(rows) {
+    clearBoard();
+    for (var i = 0; i < rows.length; i++) { add(rows[i][0], rows[i][1], rows[i][2]); }
+  }
+
+  /* ---------- combining ---------- */
+  function discover(id, at) {
+    var isNew = !found[id];
+    if (isNew) { found[id] = 1; }
+    var c = add(id, at.x, at.y);
+    c.el.classList.add("new");
+    setTimeout(function () { c.el.classList.remove("new"); }, 900);
+    if (isNew) {
+      renderList();
+      stats();
+      say(id, el(id).final ? "Nothing is made from it." : null);
+      if (window.Sfx) { Sfx.play(el(id).final ? "win" : "coin", { gain: el(id).final ? 0.7 : 1 }); }
+    } else {
+      if (window.Sfx) { Sfx.play("select", { gain: 0.7 }); }
+      say(id, "You had this already.");
+    }
+    return c;
+  }
+
+  /* The result arrives from its two parents: they travel to the point between
+     them, shrink into it, and the new thing grows out of the same point. It
+     plays under prefers-reduced-motion as well, because it is the sentence
+     the game is speaking, not decoration. */
+  function combine(a, b) {
+    if (busy || a === b) { return; }
+    var res = PAIRS[key(a.id, b.id)];
+    if (!res) { refuse(a, b); return; }
+    busy = true;
+    snapshot();
+    var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    var r = rect();
+    var ax = (mid.x - a.x) * r.width, ay = (mid.y - a.y) * r.height;
+    var bx = (mid.x - b.x) * r.width, by = (mid.y - b.y) * r.height;
+    a.el.classList.add("drag"); b.el.classList.add("drag");
+    Shell.tween(240, "inOut", function (t) {
+      a.el.style.transform = "translate(-50%,-50%) translate(" + (ax * t) + "px," + (ay * t) + "px) scale(" + (1 - 0.45 * t) + ")";
+      b.el.style.transform = "translate(-50%,-50%) translate(" + (bx * t) + "px," + (by * t) + "px) scale(" + (1 - 0.45 * t) + ")";
+      a.el.style.opacity = b.el.style.opacity = String(1 - 0.7 * t);
+    }).then(function () {
+      drop(a); drop(b);
+      var c = discover(res, mid);
+      c.el.style.transform = "translate(-50%,-50%) scale(.4)";
+      return Shell.tween(280, "back", function (t) {
+        c.el.style.transform = "translate(-50%,-50%) scale(" + (0.4 + 0.6 * t) + ")";
+      });
+    }).then(function () {
+      busy = false;
+      save();
+    });
+  }
+
+  function refuse(a, b) {
+    if (window.Sfx) { Sfx.play("error", { gain: 0.55 }); }
+    /* a is always the one that was moved. It has just been dropped on top of
+       b, so it is standing exactly where b is; step it aside first or the
+       shake happens behind the other thing and one of them looks lost. */
+    if (Math.abs(a.x - b.x) < 0.1 && Math.abs(a.y - b.y) < 0.08) {
+      a.x = clamp(b.x + (b.x > 0.5 ? -0.15 : 0.15));
+      a.y = clamp(b.y + 0.02);
+      place(a);
+    }
+    [a, b].forEach(function (c) {
+      c.el.classList.add("bad");
+      Shell.tween(260, "out", function (t) {
+        var k = Math.sin(t * Math.PI * 4) * 5 * (1 - t);
+        c.el.style.transform = "translate(-50%,-50%) translate(" + k + "px,0)";
+      }).then(function () {
+        c.el.style.transform = "translate(-50%,-50%)";
+        c.el.classList.remove("bad");
+      });
+    });
+    say(null, "Those two do not make anything.");
+  }
+
+  /* ---------- the line under the board ---------- */
+  var sayTimer = null;
+  function say(id, extra) {
+    clearTimeout(sayTimer);
+    if (id) {
+      var e = el(id);
+      toastEl.innerHTML = icon(id) + "<div><strong>" + e.name + "</strong><span>" + e.note +
+        (extra ? " <em>" + extra + "</em>" : "") + "</span></div>";
+    } else {
+      toastEl.innerHTML = "<div><span>" + extra + "</span></div>";
+    }
+    toastEl.hidden = false;
+    sayTimer = setTimeout(function () { toastEl.hidden = true; }, id ? 5200 : 2600);
+  }
+
+  /* ---------- pointer ----------
+     One path for a mouse and a finger. A drag that moves places or combines;
+     a press that does not move selects, so two taps do the same job on a
+     phone as one drag does on a desk. */
+  var drag = null;
+  function pointFrom(e) { return { x: e.clientX, y: e.clientY }; }
+
+  function ghost(id) {
+    var g = document.createElement("div");
+    g.className = "th-ghost";
+    g.setAttribute("data-g", el(id).group);
+    g.innerHTML = icon(id) + "<span>" + el(id).name + "</span>";
+    document.body.appendChild(g);
+    return g;
+  }
+  function moveGhost(g, p) { g.style.left = p.x + "px"; g.style.top = p.y + "px"; }
+
+  function hit(p, not) {
+    for (var i = chips.length - 1; i >= 0; i--) {
+      var c = chips[i];
+      if (c === not) { continue; }
+      var r = c.el.getBoundingClientRect();
+      if (p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom) { return c; }
+    }
+    return null;
+  }
+  function inBoard(p) {
+    var r = rect();
+    return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+  }
+  function toBoard(p) {
+    var r = rect();
+    return { x: (p.x - r.left) / r.width, y: (p.y - r.top) / r.height };
+  }
+
+  function down(e, id, chip) {
+    if (busy || e.button > 0) { return; }
+    e.preventDefault();
+    drag = { id: id, chip: chip, from: pointFrom(e), moved: false, g: null, over: null, pid: e.pointerId };
+    try { (chip ? chip.el : listEl).setPointerCapture(e.pointerId); } catch (x) {}
+  }
+  function move(e) {
+    if (!drag || e.pointerId !== drag.pid) { return; }
+    var p = pointFrom(e);
+    if (!drag.moved) {
+      if (Math.abs(p.x - drag.from.x) + Math.abs(p.y - drag.from.y) < 7) { return; }
+      drag.moved = true;
+      if (window.Sfx) { Sfx.play("click", { gain: 0.4 }); }
+      if (drag.chip) { drag.chip.el.classList.add("drag"); }
+      else { drag.g = ghost(drag.id); }
+    }
+    if (drag.g) { moveGhost(drag.g, p); }
+    else if (drag.chip && inBoard(p)) {
+      var b = toBoard(p);
+      drag.chip.x = clamp(b.x); drag.chip.y = clamp(b.y);
+      place(drag.chip);
+    }
+    var over = inBoard(p) ? hit(p, drag.chip) : null;
+    if (over !== drag.over) {
+      if (drag.over) { drag.over.el.classList.remove("over"); }
+      if (over) { over.el.classList.add("over"); }
+      drag.over = over;
+    }
+  }
+  function up(e) {
+    if (!drag || e.pointerId !== drag.pid) { return; }
+    var p = pointFrom(e), d = drag;
+    drag = null;
+    if (d.g && d.g.parentNode) { d.g.parentNode.removeChild(d.g); }
+    if (d.over) { d.over.el.classList.remove("over"); }
+    if (d.chip) { d.chip.el.classList.remove("drag"); }
+
+    if (!d.moved) { tap(d); return; }
+    if (!inBoard(p)) {
+      /* dragged off: a board thing is thrown away, a rail thing never landed */
+      if (d.chip) { snapshot(); drop(d.chip); if (window.Sfx) { Sfx.play("slide", { gain: 0.5 }); } save(); }
+      return;
+    }
+    var at = toBoard(p);
+    if (d.chip) {
+      if (d.over) { combine(d.chip, d.over); return; }
+      d.chip.x = clamp(at.x); d.chip.y = clamp(at.y); place(d.chip);
+      if (window.Sfx) { Sfx.play("land", { gain: 0.35 }); }
+      save();
+      return;
+    }
+    snapshot();
+    var made = add(d.id, at.x, at.y);
+    if (d.over) { combine(made, d.over); return; }
+    if (window.Sfx) { Sfx.play("land", { gain: 0.4 }); }
+    save();
+  }
+
+  function tap(d) {
+    if (d.chip) {
+      if (sel && sel !== d.chip) { var a = sel; select(null); combine(a, d.chip); return; }
+      select(sel === d.chip ? null : d.chip);
+      if (window.Sfx) { Sfx.play("select", { gain: 0.5 }); }
+      return;
+    }
+    /* a rail thing tapped rather than dragged goes somewhere free */
+    snapshot();
+    var spot = free();
+    var made = add(d.id, spot.x, spot.y);
+    if (window.Sfx) { Sfx.play("land", { gain: 0.4 }); }
+    if (railEl.classList.contains("open")) { railEl.classList.remove("open"); syncDrawer(); }
+    if (sel) { var s = sel; select(null); combine(s, made); return; }
+    save();
+  }
+  function select(c) {
+    if (sel) { sel.el.classList.remove("sel"); }
+    sel = c;
+    if (sel) { sel.el.classList.add("sel"); }
+  }
+  /* somewhere the chips are not, walked out from the middle */
+  function free() {
+    for (var ring = 0; ring < 9; ring++) {
+      for (var k = 0; k < 8; k++) {
+        var a = (k / 8) * Math.PI * 2;
+        var p = { x: 0.5 + Math.cos(a) * ring * 0.09, y: 0.5 + Math.sin(a) * ring * 0.09 };
+        if (ring === 0) { p = { x: 0.5, y: 0.5 }; }
+        p.x = clamp(p.x); p.y = clamp(p.y);
+        var clash = false;
+        for (var i = 0; i < chips.length; i++) {
+          if (Math.abs(chips[i].x - p.x) < 0.11 && Math.abs(chips[i].y - p.y) < 0.09) { clash = true; break; }
+        }
+        if (!clash) { return p; }
+        if (ring === 0) { break; }
+      }
+    }
+    return { x: 0.5, y: 0.5 };
+  }
+
+  /* ---------- hints ----------
+     One pair you could try, never the answer, and only every forty seconds,
+     so it can nudge you and cannot play the game for you. */
+  function hint() {
+    if (Date.now() < hintAt) { return; }
+    var open = [];
+    for (var i = 0; i < DATA.recipes.length; i++) {
+      var r = DATA.recipes[i];
+      if (found[r[0]] && found[r[1]] && !found[r[2]]) { open.push(r); }
+    }
+    if (!open.length) {
+      say(null, Object.keys(found).length >= TOT.all
+        ? "That is all of them. Every last one."
+        : "Nothing you are holding makes anything new. Go back a few steps.");
+      return;
+    }
+    var r = open[Math.floor(Math.random() * open.length)];
+    say(null, "Try " + el(r[0]).name.toLowerCase() + " and " + el(r[1]).name.toLowerCase() + ".");
+    if (window.Sfx) { Sfx.play("tock", { gain: 0.5 }); }
+    hintAt = Date.now() + HINT_WAIT;
+    tickHint();
+  }
+  function tickHint() {
+    clearTimeout(hintTimer);
+    var left = Math.ceil((hintAt - Date.now()) / 1000);
+    if (left > 0) {
+      hintBtn.disabled = true;
+      hintBtn.textContent = "Hint in " + left;
+      hintTimer = setTimeout(tickHint, 250);
+    } else {
+      hintBtn.disabled = false;
+      hintBtn.textContent = "Hint";
+    }
+  }
+
+  /* ---------- keeping it ---------- */
+  function exportFile() {
+    var blob = new Blob([JSON.stringify({ game: "thicket", v: 1, found: Object.keys(found).sort() }, null, 1)],
+                        { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "thicket-" + new Date().toISOString().slice(0, 10) + ".json";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    say(null, "Saved to a file. Import it anywhere you play this.");
+  }
+  function importFile(f) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var d = null;
+      try { d = JSON.parse(String(fr.result)); } catch (e) {}
+      if (!d || !d.found || !d.found.length) { say(null, "That file has nothing in it this game recognises."); return; }
+      var n = 0;
+      for (var i = 0; i < d.found.length; i++) {
+        var id = d.found[i];
+        if (DATA.elements[id] && !found[id]) { found[id] = 1; n++; }
+      }
+      for (var b = 0; b < DATA.bases.length; b++) { found[DATA.bases[b]] = 1; }
+      renderList(); stats(); save();
+      say(null, n ? n + " new, and the rest you already had." : "Nothing in there you had not already found.");
+      if (window.Sfx) { Sfx.play("win", { gain: 0.6 }); }
+    };
+    fr.readAsText(f);
+  }
+  function reset() {
+    found = Object.create(null);
+    for (var b = 0; b < DATA.bases.length; b++) { found[DATA.bases[b]] = 1; }
+    clearBoard();
+    undoStack.length = 0;
+    document.getElementById("undoBtn").disabled = true;
+    query = ""; qEl.value = "";
+    filters = Object.create(null); syncGroups();
+    renderList(); stats(); save();
+    say(null, "Back to four.");
+  }
+
+  /* ---------- wiring ---------- */
+  function syncDrawer() {
+    var d = document.getElementById("drawer"), open = railEl.classList.contains("open");
+    d.setAttribute("aria-expanded", open ? "true" : "false");
+    d.innerHTML = open ? "Close" : '<span id="drawerCount">' + Object.keys(found).length + "</span> found";
+  }
+
+  function start() {
+    TOT = totals();
+    Shell.fullscreen(stage);
+    setFound = Shell.stat(document.getElementById("stats"), "Found");
+    setFinal = Shell.stat(document.getElementById("stats"), "Final");
+    setDeep = Shell.stat(document.getElementById("stats"), "Depth");
+    if (window.Sfx) { Sfx.use ? Sfx.use() : Sfx.play("click", { gain: 0 }); }
+
+    var saved = load();
+    for (var b = 0; b < DATA.bases.length; b++) { found[DATA.bases[b]] = 1; }
+    if (saved && saved.found) {
+      for (var i = 0; i < saved.found.length; i++) {
+        if (DATA.elements[saved.found[i]]) { found[saved.found[i]] = 1; }
+      }
+    }
+    renderGroups();
+    renderList();
+    stats();
+    if (saved && saved.board) {
+      for (var j = 0; j < saved.board.length; j++) {
+        var row = saved.board[j];
+        if (DATA.elements[row[0]] && found[row[0]]) { add(row[0], row[1], row[2]); }
+      }
+    }
+    document.getElementById("undoBtn").disabled = true;
+
+    listEl.addEventListener("pointerdown", function (e) {
+      var t = e.target.closest ? e.target.closest(".th-el") : null;
+      if (t) { down(e, t.getAttribute("data-id"), null); }
+    });
+    board.addEventListener("pointerdown", function (e) {
+      var t = e.target.closest ? e.target.closest(".th-chip") : null;
+      if (!t) { select(null); return; }
+      for (var i = 0; i < chips.length; i++) {
+        if (chips[i].el === t) { down(e, chips[i].id, chips[i]); return; }
+      }
+    });
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+
+    groupsEl.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("button") : null;
+      if (!b) { return; }
+      var g = b.getAttribute("data-g");
+      if (!g) { filters = Object.create(null); }
+      else if (filters[g]) { delete filters[g]; }
+      else { filters[g] = 1; }
+      syncGroups(); renderList();
+    });
+    qEl.addEventListener("input", function () { query = qEl.value.trim().toLowerCase(); renderList(); });
+    qEl.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { qEl.value = ""; query = ""; renderList(); qEl.blur(); }
+    });
+    window.addEventListener("keydown", function (e) {
+      var t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) { return; }
+      if (e.key === "/") { e.preventDefault(); qEl.focus(); qEl.select(); }
+      if (e.key === "Escape") { select(null); askEl.hidden = true; }
+    });
+
+    hintBtn.addEventListener("click", hint);
+    document.getElementById("clearBtn").addEventListener("click", function () {
+      if (!chips.length) { return; }
+      snapshot(); clearBoard(); save();
+      if (window.Sfx) { Sfx.play("slide", { gain: 0.5 }); }
+    });
+    document.getElementById("undoBtn").addEventListener("click", function () {
+      if (!undoStack.length) { return; }
+      restore(undoStack.pop());
+      document.getElementById("undoBtn").disabled = !undoStack.length;
+      save();
+      if (window.Sfx) { Sfx.play("tock", { gain: 0.6 }); }
+    });
+    document.getElementById("saveBtn").addEventListener("click", exportFile);
+    document.getElementById("loadBtn").addEventListener("click", function () { document.getElementById("file").click(); });
+    document.getElementById("file").addEventListener("change", function (e) {
+      if (e.target.files && e.target.files[0]) { importFile(e.target.files[0]); }
+      e.target.value = "";
+    });
+    document.getElementById("resetBtn").addEventListener("click", function () { askEl.hidden = false; });
+    document.getElementById("askNo").addEventListener("click", function () { askEl.hidden = true; });
+    document.getElementById("askYes").addEventListener("click", function () { askEl.hidden = true; reset(); });
+    document.getElementById("drawer").addEventListener("click", function () {
+      railEl.classList.toggle("open"); syncDrawer();
+    });
+
+    if (window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches) {
+      document.getElementById("keysDesk").hidden = true;
+      document.getElementById("keysTouch").hidden = false;
+    }
+  }
+
+  boot();
+})();
+</script>

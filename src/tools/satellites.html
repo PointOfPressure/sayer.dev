@@ -1,0 +1,359 @@
+<!--
+title: Satellite Tracker · sayer
+desc: The ISS, Tiangong, Hubble and the newest Starlink train on a world map, and when they next pass over you.
+scripts: <script src="/assets/js/tool.js"></script><link rel="stylesheet" href="/assets/js/vendor/leaflet/leaflet.css" /><script src="/assets/js/vendor/leaflet/leaflet.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Satellite Tracker</h1>
+        <p>Where the ISS, the Chinese space station Tiangong, the Hubble Space Telescope and the most recent batch of Starlink satellites are now, with the path each will trace over the next orbit, and the night shaded. A pass counts as visible when the satellite climbs above 10°, the sky is dark (the Sun more than 6° below the horizon) and the satellite is still in sunlight, which is why the best passes come in the hour or two after dusk and before dawn. Directions are compass points from where you stand. Hubble's orbit keeps it within about 28° of the equator, so it never rises far above the horizon in Britain.</p>
+        <p>Orbits are two-line element sets from <a href="https://celestrak.org" target="_blank" rel="noopener">CelesTrak</a>, refreshed every few hours. Engine: <a href="https://github.com/shashwatak/satellite-js" target="_blank" rel="noopener">satellite.js</a> by Shashwat Kandadai and contributors, MIT licence, an SGP4 propagator. Map: <a href="https://github.com/Leaflet/Leaflet" target="_blank" rel="noopener">Leaflet</a> by Volodymyr Agafonkin, BSD 2-Clause licence; map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</p>
+      </div>
+    </header>
+
+    <style>
+      .st-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .st-seg > button { height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .st-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .st-map { height: min(62vh, 560px); min-height: 300px; border-radius: 14px; overflow: hidden; background: #000; }
+      .st-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg); }
+      .st-map .leaflet-container { background: #000; }
+      .st-map .leaflet-control-attribution { background: rgba(0,0,0,.75); color: #fff; font-size: 11px; }
+      .st-map .leaflet-control-attribution a { color: #fff; }
+      .st-map .leaflet-bar a { background: #1c1c1e; color: #fff; border-color: #333; }
+      .st-sat { display: flex; align-items: center; gap: 6px; white-space: nowrap; pointer-events: auto; }
+      .st-sat i { flex: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2.5px #000; }
+      .st-sat b { font: 600 12px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: #fff; background: rgba(0,0,0,.78); padding: 4px 7px; border-radius: 999px; }
+      .st-sat.on i { background: #e8a33d; }
+      .st-sat.mini i { width: 6px; height: 6px; box-shadow: 0 0 0 1.5px #000; }
+      .st-me { width: 12px; height: 12px; border-radius: 3px; background: #e8a33d; box-shadow: 0 0 0 2.5px #000; transform: rotate(45deg); }
+      .st-src { font-size: 14px; margin: 12px 0 0; }
+      .st-list { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+      .st-card { text-align: left; padding: 14px 16px; border-radius: 14px; border: 0; background: rgba(255,255,255,.05); color: var(--text); font: inherit; cursor: pointer; min-width: 0; }
+      .st-card[aria-pressed="true"] { background: rgba(255,255,255,.13); box-shadow: inset 0 0 0 1.5px #e8a33d; }
+      .st-card h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+      .st-card div { font-size: 13.5px; line-height: 1.55; font-variant-numeric: tabular-nums; }
+      .st-loc { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+      .st-loc p { margin: 0; font-size: 15px; }
+      .st-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 18px 0 12px; }
+      .st-head .t-label { margin: 0; }
+      .st-passes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+      .st-pass { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); gap: 6px 14px; align-items: start; padding: 12px 14px;
+                 border-radius: 13px; background: rgba(255,255,255,.04); font-variant-numeric: tabular-nums; }
+      .st-pass > div { min-width: 0; }
+      .st-pass b { display: block; font-size: 15px; font-weight: 600; }
+      .st-pass span { display: block; font-size: 13.5px; }
+      .st-pass small { display: block; font-size: 11px; letter-spacing: .13em; text-transform: uppercase; margin-bottom: 2px; }
+      .st-pass .vis { color: #e8a33d; }
+      .st-empty { font-size: 15px; margin: 0; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 700px) {
+        .st-pass { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .st-pass > div:first-child { grid-column: 1 / -1; }
+        .st-map { height: 300px; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="st-map" id="map" aria-label="World map with satellites"></div>
+        <p class="st-src" id="src">Loading orbits…</p>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Now</span>
+        <div class="st-list" id="list"></div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Passes over</span>
+        <div class="st-loc">
+          <p id="where">Exeter</p>
+          <button class="btn" type="button" id="here">Use my location</button>
+          <button class="btn" type="button" id="exeter" hidden>Back to Exeter</button>
+        </div>
+        <p class="t-err" id="locErr" hidden style="margin:10px 0 0"></p>
+        <div class="st-head">
+          <span class="t-label" id="passLabel">Next visible passes</span>
+          <div class="st-seg" role="group" aria-label="Which passes">
+            <button type="button" data-show="vis" aria-pressed="true">Visible</button>
+            <button type="button" data-show="all" aria-pressed="false">All</button>
+          </div>
+        </div>
+        <ul class="st-passes" id="passes"></ul>
+        <p class="st-empty" id="noPasses" hidden></p>
+      </div>
+    </div>
+
+<script type="module">
+import * as S from "/assets/js/vendor/satellite/satellite.min.mjs";
+
+const $ = (id) => document.getElementById(id);
+const DEG = 180 / Math.PI, RAD = Math.PI / 180, RE = 6378.137;
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+const EXETER = { lat: 50.7236, lon: -3.5275, h: 0.03, name: "Exeter" };
+const pad = (n) => String(n).padStart(2, "0");
+let obs = { ...EXETER }, show = "vis", sats = [], groups = [], selected = "ISS";
+
+/* ---------- orbits: the live copy if the Pages Function answers, else the bundled one ---------- */
+async function loadTle() {
+  let live = null, bundled = null;
+  try { const r = await fetch("/api/tle"); if (r.ok && /json/.test(r.headers.get("content-type") || "")) { live = await r.json(); } } catch { live = null; }
+  if (!live || !live.ok) { live = null; }
+  try { bundled = await (await fetch("/assets/data/tle-fallback.json")).json(); } catch { bundled = null; }
+  const base = live || bundled;
+  if (!base) { $("src").textContent = "No orbits could be loaded."; return; }
+  const list = [...base.sats];
+  /* a group the live answer lacks comes from the bundled copy */
+  if (live && bundled) { for (const s of bundled.sats) { if (!list.some((x) => x.group === s.group || (/^Starlink/.test(x.group) && /^Starlink/.test(s.group)))) { list.push({ ...s, old: true }); } } }
+  sats = list.map((s) => ({ ...s, rec: S.twoline2satrec(s.l1, s.l2) })).filter((s) => !s.rec.error);
+  const groupNames = [...new Set(sats.map((s) => s.group))];
+  groups = groupNames.map((g) => { const m = sats.filter((s) => s.group === g); return { name: g, lead: m[0], members: m, train: m.length > 1 }; });
+  const when = fmtDate(new Date(base.fetched)), ages = sats.map((s) => (Date.now() - epoch(s.rec)) / 864e5);
+  $("src").textContent = live
+    ? `Orbits from CelesTrak, fetched ${when}.` + (list.some((s) => s.old) ? " Starlink is from the copy bundled with this page." : "")
+    : `Live orbits couldn't be fetched, so these are the copy bundled with this page, from ${when}. Positions drift by a few kilometres for each day it ages.`;
+  if (Math.max(...ages) > 14) { $("src").textContent += ` The oldest set is ${Math.round(Math.max(...ages))} days old, so expect errors of tens of kilometres.`; }
+}
+const epoch = (rec) => (rec.jdsatepoch + (rec.jdsatepochF || 0) - 2440587.5) * 864e5;
+
+/* ---------- where a satellite is ---------- */
+function where(rec, t) {
+  const d = new Date(t), pv = S.propagate(rec, d);
+  if (!pv || !pv.position || typeof pv.position === "boolean") { return null; }
+  const gmst = S.gstime(d), gd = S.eciToGeodetic(pv.position, gmst);
+  const v = pv.velocity ? Math.hypot(pv.velocity.x, pv.velocity.y, pv.velocity.z) : 0;
+  return { eci: pv.position, gmst, lat: gd.latitude * DEG, lon: gd.longitude * DEG, h: gd.height, v };
+}
+function look(p) {
+  const og = { latitude: obs.lat * RAD, longitude: obs.lon * RAD, height: obs.h };
+  const la = S.ecfToLookAngles(og, S.eciToEcf(p.eci, p.gmst));
+  return { el: la.elevation * DEG, az: (la.azimuth * DEG + 360) % 360, range: la.rangeSat };
+}
+const AU = 149597870.7;
+function sunAt(t) {
+  const d = new Date(t), j = S.jday(d), s = S.sunPos(j).rsun, gmst = S.gstime(d);
+  const og = { latitude: obs.lat * RAD, longitude: obs.lon * RAD, height: obs.h };
+  const ecf = S.eciToEcf({ x: s.x * AU, y: s.y * AU, z: s.z * AU }, gmst);
+  return { rsun: s, el: S.ecfToLookAngles(og, ecf).elevation * DEG, ra: S.sunPos(j).rtasc, dec: S.sunPos(j).decl, gmst };
+}
+const lit = (p, t) => S.shadowFraction(S.sunPos(S.jday(new Date(t))).rsun, p.eci) < 0.5;
+
+/* ---------- passes: a 30 s scan, then each edge pinned to the second ---------- */
+function elev(rec, t) { const p = where(rec, t); return p ? look(p).el : -90; }
+function edge(rec, a, b) { for (let k = 0; k < 20 && b - a > 500; k++) { const m = (a + b) / 2; if ((elev(rec, m) >= 0) === (elev(rec, a) >= 0)) { a = m; } else { b = m; } } return (a + b) / 2; }
+function passes(g, from, days) {
+  const rec = g.lead.rec, out = [], step = 30000, end = from + days * 864e5;
+  let prev = elev(rec, from), rise = prev >= 0 ? from : null;
+  for (let t = from + step; t <= end; t += step) {
+    const e = elev(rec, t);
+    if (prev < 0 && e >= 0) { rise = edge(rec, t - step, t); }
+    if (prev >= 0 && e < 0 && rise !== null) { out.push(detail(g, rise, edge(rec, t - step, t))); rise = null; }
+    prev = e;
+  }
+  return out.filter((p) => p.max.el >= 10);
+}
+function detail(g, rise, set) {
+  const rec = g.lead.rec;
+  let best = { t: rise, el: -90 };
+  for (let t = rise; t <= set; t += 5000) { const e = elev(rec, t); if (e > best.el) { best = { t, el: e }; } }
+  let a = Math.max(rise, best.t - 5000), b = Math.min(set, best.t + 5000);
+  for (let k = 0; k < 30; k++) { const m1 = a + (b - a) / 3, m2 = b - (b - a) / 3; if (elev(rec, m1) < elev(rec, m2)) { a = m1; } else { b = m2; } }
+  const tm = (a + b) / 2, at = (t) => { const p = where(rec, t); return { t, ...look(p), p }; };
+  const r = at(rise), m = at(tm), s = at(set);
+  /* the stretch that can be seen: high enough, dark sky, sunlit satellite */
+  let v0 = null, v1 = null, dark = false, sunlit = false;
+  for (let t = rise; t <= set; t += 10000) {
+    const x = at(t), sky = sunAt(t).el < -6, l = lit(x.p, t);
+    if (sky) { dark = true; } if (l) { sunlit = true; }
+    if (x.el >= 10 && sky && l) { if (v0 === null) { v0 = t; } v1 = t; }
+  }
+  return { g, rise: r, max: m, set: s, vis: v0 !== null ? [v0, v1] : null, why: v0 !== null ? "" : !dark ? "in daylight" : !sunlit ? "in Earth's shadow" : "too low while lit" };
+}
+
+/* ---------- formatting ---------- */
+const dir = (az) => COMPASS[Math.round(az / 22.5) % 16];
+const hm = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const hms = (t) => { const d = new Date(t); return `${hm(t)}:${pad(d.getSeconds())}`; };
+function fmtDate(d) { return `${DAYS[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function dayName(t) {
+  const d = new Date(t), n = new Date(), a = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+  const k = Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - a) / 864e5);
+  return k === 0 ? (d.getHours() >= 17 ? "Tonight" : "Today") : k === 1 ? (d.getHours() < 7 ? "Tomorrow morning" : "Tomorrow") : `${DAYS[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`;
+}
+const label = (g) => (g.train ? `${g.name.replace(/^Starlink /, "Starlink train ")}` : g.name);
+
+/* ---------- the map ---------- */
+const map = L.map("map", { worldCopyJump: true, minZoom: 1, maxZoom: 8, zoomSnap: 0.25 }).setView([25, 0], 1.5);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 8, crossOrigin: true, attribution: "© OpenStreetMap" }).addTo(map);
+map.attributionControl.setPrefix(false);
+if (map.getSize().x < 600) { map.setView([30, 0], 1); }
+const night = L.polygon([], { stroke: false, fillColor: "#000", fillOpacity: 0.42, interactive: false }).addTo(map);
+const me = L.marker([obs.lat, obs.lon], { interactive: false, icon: L.divIcon({ className: "", html: '<div class="st-me"></div>', iconSize: [12, 12], iconAnchor: [6, 6] }) }).addTo(map);
+const layers = new Map();  /* group name -> { marks, track, foot } */
+
+/* the Sun's subpoint, then the line where it sets, then the dark side out to the pole */
+function drawNight(t) {
+  const s = sunAt(t);
+  let lonSun = ((s.ra - s.gmst) * DEG + 540) % 360 - 180;
+  const dec = s.dec, pts = [];
+  for (let lon = -180; lon <= 180; lon += 3) {
+    const lat = Math.atan(-Math.cos((lon - lonSun) * RAD) / Math.tan(dec)) * DEG;
+    pts.push([lat, lon]);
+  }
+  const pole = dec > 0 ? -90 : 90;
+  const ring = (o) => [[pole, -180 + o], ...pts.map(([a, b]) => [a, b + o]), [pole, 180 + o]];
+  night.setLatLngs([[ring(0)], [ring(360)], [ring(-360)]]);
+}
+function trackFor(g, t) {
+  const period = (2 * Math.PI / g.lead.rec.no) * 60000, line = [];
+  let seg = [], last = null;
+  for (let x = t - period * 0.35; x <= t + period * 1.05; x += 30000) {
+    const p = where(g.lead.rec, x); if (!p) { continue; }
+    if (last !== null && Math.abs(p.lon - last) > 180) { line.push(seg); seg = []; }
+    seg.push([p.lat, p.lon]); last = p.lon;
+  }
+  line.push(seg);
+  /* the same path on the copies of the world either side, so a pan doesn't lose it */
+  return [...line, ...line.map((s) => s.map(([a, b]) => [a, b + 360])), ...line.map((s) => s.map(([a, b]) => [a, b - 360]))];
+}
+function icon(g, name, mini) {
+  return L.divIcon({ className: "", html: `<div class="st-sat${mini ? " mini" : ""}${g.name === selected ? " on" : ""}"><i></i>${mini ? "" : `<b>${label(g)}</b>`}</div>`, iconSize: null, iconAnchor: mini ? [3, 3] : [6, 6] });
+}
+function drawSats(t, tracks) {
+  for (const g of groups) {
+    let L0 = layers.get(g.name);
+    if (!L0) {
+      L0 = { marks: g.members.map((m, i) => L.marker([0, 0], { icon: icon(g, m.name, i > 0), keyboard: false, zIndexOffset: i ? 0 : 500 }).on("click", () => choose(g.name)).addTo(map)), track: null, foot: null };
+      layers.set(g.name, L0);
+    }
+    g.members.forEach((m, i) => { const p = where(m.rec, t); if (p) { L0.marks[i].setLatLng([p.lat, p.lon]); } });
+    if (tracks) {
+      if (L0.track) { map.removeLayer(L0.track); }
+      const on = g.name === selected;
+      L0.track = L.polyline(trackFor(g, t), { color: on ? "#e8a33d" : "#fff", weight: on ? 2.5 : 1.5, opacity: on ? 1 : 0.55, dashArray: on ? null : "4 5", interactive: false }).addTo(map);
+    }
+    const p = where(g.lead.rec, t);
+    if (g.name === selected && p) {
+      /* the circle on the ground from which it is above the horizon */
+      const r = RE * Math.acos(RE / (RE + p.h)) * 1000;
+      if (!L0.foot) { L0.foot = L.circle([p.lat, p.lon], { radius: r, color: "#e8a33d", weight: 1, fillOpacity: 0.06, interactive: false }).addTo(map); }
+      L0.foot.setLatLng([p.lat, p.lon]); L0.foot.setRadius(r);
+    } else if (L0.foot) { map.removeLayer(L0.foot); L0.foot = null; }
+  }
+}
+function choose(name) {
+  selected = name;
+  for (const g of groups) { const L0 = layers.get(g.name); if (L0) { L0.marks.forEach((m, i) => m.setIcon(icon(g, "", i > 0))); } }
+  const g = groups.find((x) => x.name === name), p = g && where(g.lead.rec, Date.now());
+  if (p) { map.panTo([p.lat, p.lon]); }
+  tick(true); cards();
+}
+
+/* ---------- the cards ---------- */
+function cards() {
+  const t = Date.now();
+  $("list").replaceChildren(...groups.map((g) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "st-card"; b.dataset.g = g.name;
+    b.setAttribute("aria-pressed", String(g.name === selected));
+    b.addEventListener("click", () => choose(g.name));
+    const h = document.createElement("h3"); h.textContent = label(g);
+    const d = document.createElement("div"); d.className = "st-now";
+    b.append(h, d); return b;
+  }));
+  fillCards(t);
+}
+function fillCards(t) {
+  for (const b of $("list").children) {
+    const g = groups.find((x) => x.name === b.dataset.g), p = where(g.lead.rec, t); if (!p) { continue; }
+    const l = look(p);
+    const ns = (v, a, z) => `${Math.abs(v).toFixed(2)}° ${v >= 0 ? a : z}`;
+    const lines = [`${ns(p.lat, "N", "S")}, ${ns(p.lon, "E", "W")}`, `${Math.round(p.h)} km up, ${p.v.toFixed(2)} km/s`,
+      l.el > 0 ? `Above your horizon now: ${Math.round(l.el)}° ${dir(l.az)}` : `${Math.round(l.range).toLocaleString("en-GB")} km from you`];
+    if (g.train) { lines.push(`${g.members.length} satellites`); }
+    const txt = lines.join("\n");
+    const d = b.querySelector(".st-now");
+    if (d.dataset.v !== txt) { d.dataset.v = txt; d.replaceChildren(...lines.map((x) => { const e = document.createElement("div"); e.textContent = x; return e; })); }
+  }
+}
+
+/* ---------- the pass list ---------- */
+let found = [];
+function findPasses() {
+  const t = Date.now() - 10 * 60000;
+  found = groups.flatMap((g) => passes(g, t, 5)).filter((p) => p.set.t > Date.now()).sort((a, b) => a.rise.t - b.rise.t);
+  drawPasses();
+}
+function drawPasses() {
+  const list = (show === "vis" ? found.filter((p) => p.vis) : found).slice(0, 30);
+  $("passLabel").textContent = show === "vis" ? "Next visible passes, five days" : "Every pass above 10°, five days";
+  $("passes").replaceChildren(...list.map((p) => {
+    const li = document.createElement("li"); li.className = "st-pass";
+    const head = document.createElement("div");
+    const b = document.createElement("b"); b.textContent = label(p.g);
+    const w = document.createElement("span"); w.textContent = dayName(p.rise.t);
+    const v = document.createElement("span");
+    v.textContent = !p.vis ? `Not visible: ${p.why}` : hm(p.vis[0]) === hm(p.vis[1]) ? `Visible briefly at ${hm(p.vis[0])}` : `Visible ${hm(p.vis[0])} to ${hm(p.vis[1])}`;
+    if (p.vis) { v.className = "vis"; }
+    head.append(b, w, v);
+    const col = (k, x, extra) => { const d = document.createElement("div"); const s = document.createElement("small"); s.textContent = k; const a = document.createElement("span"); a.textContent = hms(x.t); const c = document.createElement("span"); c.textContent = extra; d.append(s, a, c); return d; };
+    li.append(head, col("Rises", p.rise, dir(p.rise.az)), col("Highest", p.max, `${Math.round(p.max.el)}° ${dir(p.max.az)}`), col("Sets", p.set, dir(p.set.az)));
+    return li;
+  }));
+  const none = !list.length;
+  $("noPasses").hidden = !none;
+  if (none) {
+    const hubbleOnly = groups.length && obs.lat > 45;
+    $("noPasses").textContent = show === "vis" ? "No visible passes in the next five days. Try All to see the ones in daylight or shadow." : "No passes above 10° in the next five days.";
+    if (hubbleOnly && !found.length) { $("noPasses").textContent += " At this latitude Hubble never climbs that high."; }
+  }
+}
+document.querySelectorAll("[data-show]").forEach((b) => b.addEventListener("click", () => {
+  show = b.dataset.show; document.querySelectorAll("[data-show]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); drawPasses();
+}));
+
+/* ---------- location ---------- */
+function setObs(o) {
+  obs = o;
+  me.setLatLng([o.lat, o.lon]);
+  $("where").textContent = o.name || `Your location, ${Math.abs(o.lat).toFixed(2)}° ${o.lat >= 0 ? "N" : "S"}, ${Math.abs(o.lon).toFixed(2)}° ${o.lon >= 0 ? "E" : "W"}`;
+  $("exeter").hidden = o === EXETER || o.name === "Exeter";
+  findPasses(); fillCards(Date.now());
+}
+$("here").addEventListener("click", () => {
+  $("locErr").hidden = true;
+  if (!navigator.geolocation) { $("locErr").textContent = "This browser can't give a location."; $("locErr").hidden = false; return; }
+  $("here").textContent = "Finding you…";
+  navigator.geolocation.getCurrentPosition((p) => {
+    $("here").textContent = "Use my location";
+    setObs({ lat: p.coords.latitude, lon: p.coords.longitude, h: Math.max(0, (p.coords.altitude || 0) / 1000), name: "" });
+  }, (e) => {
+    $("here").textContent = "Use my location";
+    $("locErr").textContent = e.code === 1 ? "Location was not allowed, so this stays on Exeter." : "No location came back.";
+    $("locErr").hidden = false;
+  }, { timeout: 20000, maximumAge: 600000 });
+});
+$("exeter").addEventListener("click", () => setObs({ ...EXETER }));
+
+/* ---------- the clock ---------- */
+let lastTrack = 0;
+function tick(force) {
+  const t = Date.now(), tracks = force || t - lastTrack > 60000;
+  if (tracks) { lastTrack = t; drawNight(t); }
+  drawSats(t, tracks);
+  fillCards(t);
+}
+
+await loadTle();
+if (groups.length) {
+  if (!groups.some((g) => g.name === selected)) { selected = groups[0].name; }
+  cards(); tick(true);
+  setInterval(() => { if (!document.hidden) { tick(false); } }, 1000);
+  /* passes take a moment; let the map paint first */
+  setTimeout(findPasses, 50);
+  setInterval(() => { if (!document.hidden) { findPasses(); } }, 10 * 60000);
+}
+</script>

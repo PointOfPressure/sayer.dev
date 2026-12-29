@@ -1,0 +1,1770 @@
+<!--
+title: Evolve · sayer
+desc: Evolve creatures of bone and muscle to cross five kinds of terrain.
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/evolve-sim.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Evolve</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Evolving creatures"></canvas>
+    </div>
+
+    <div class="evo-worlds" id="worlds" role="group" aria-label="Choose the ground"></div>
+    <p class="evo-line" id="lineage"></p>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="autoBtn" type="button">Automatic</button>
+      <button class="btn" id="breedBtn" type="button">Selective breeding</button>
+      <button class="btn" id="champBtn" type="button">Replay champion</button>
+      <button class="btn" id="resetBtn" type="button">Start over</button>
+      <span class="evo-turbo">
+        <label class="evo-tlab" for="turboN">Run ahead</label>
+        <input class="t-field evo-num" id="turboN" type="number" inputmode="numeric"
+               min="1" max="2000" step="1" value="500" aria-describedby="turboCap" />
+        <span class="evo-tlab" id="turboCap">generations, up to 2000</span>
+        <button class="btn" id="turboBtn" type="button">Run</button>
+      </span>
+    </div>
+
+    <details class="evo-more">
+      <summary>More controls <span class="evo-chev" aria-hidden="true">&#9662;</span></summary>
+      <div class="evo-more-in">
+        <button class="btn" id="reflexBtn" type="button">Reflexes on</button>
+        <button class="btn" id="senseBtn" type="button">Show what they feel</button>
+        <button class="btn" id="forgetBtn" type="button">Forget this ground&rsquo;s best</button>
+        <p>This run started from seed <b id="seedOut">0</b>. Add <code>?seed=</code> and a number to the address to choose one.</p>
+      </div>
+    </details>
+
+    <div class="g-keys" id="hint"></div>
+
+<style>
+  /* A stage canvas is capped at 640 site-wide because most of them are square
+     boards. This one is a track, so .g-bleed lets it take the width it is
+     given, all of it: the 1000px it used to stop at left 60px of mat down
+     each side, which reads as a frame inside the frame. */
+
+  /* Five grounds in one wrapping row. flex:1 with min-width:0 is what keeps a
+     390px screen from growing a horizontal scrollbar: the chips shrink and
+     wrap instead of pushing the page sideways. */
+  .evo-worlds { margin-top: 14px; display: flex; gap: 6px; flex-wrap: wrap; }
+  /* pills, like every other choice: the ground that is up is the white one */
+  .evo-w { flex: 0 1 auto; min-width: 0; height: 38px; padding: 0 18px; border-radius: var(--r-pill);
+           cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 500; color: var(--text);
+           background-color: var(--mat); border: 1px solid var(--mat-edge);
+           transition: background-color .2s var(--ease), box-shadow .3s var(--ease), color .2s var(--ease); }
+  .evo-w:hover { background-color: var(--mat-hover); box-shadow: 0 0 20px -6px rgba(255,255,255,.22); }
+  .evo-w[aria-pressed="true"] { color: #000; background-color: #f5f5f7; border-color: transparent; }
+  /* Run ahead as one capsule: its name, the number and the button */
+  .evo-turbo { display: inline-flex !important; align-items: center; gap: 0 !important; flex-wrap: nowrap !important;
+               padding: 4px 4px 4px 16px; border-radius: var(--r-pill); background-color: var(--mat); border: 1px solid var(--mat-edge); }
+  .evo-turbo .evo-tlab { color: var(--text); font-size: 13.5px; white-space: nowrap; }
+  .evo-turbo .evo-num { width: 74px; min-height: 0; padding: 8px 4px; border: 0; background: none; box-shadow: none; text-align: center; }
+  .evo-turbo .btn { padding: 9px 18px; min-height: 0; }
+  #turboCap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  .evo-line { margin: 12px 0 0; font-size: 12.5px; color: var(--text-3);
+              line-height: 1.75; min-height: 2.6em; }
+  .evo-line b { color: var(--text-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .evo-line i { font-style: normal; opacity: .45; padding: 0 5px; }
+
+  .evo-more { margin-top: 16px; }
+  .evo-more summary { cursor: pointer; list-style: none; font-size: 12.5px;
+                      color: var(--text-3); }
+  .evo-more summary::-webkit-details-marker { display: none; }
+  .evo-more summary:hover { color: var(--text); }
+  .evo-chev { display: inline-block; transition: transform .2s var(--ease); }
+  .evo-more[open] .evo-chev { transform: rotate(180deg); }
+  .evo-more-in { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap;
+                 align-items: center; }
+  .evo-more-in p { flex: 1 1 100%; margin: 2px 0 0; font-size: 12.5px;
+                   color: var(--text-3); line-height: 1.7; max-width: 62ch; }
+
+  /* the run ahead row: a field the page draws itself beside its button, and
+     the ceiling written next to it rather than applied silently */
+  .evo-turbo { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .evo-tlab { font-size: 12.5px; color: var(--text-3); }
+  .evo-num { width: 84px; text-align: center; padding: 9px 8px; font-size: 14px; }
+  .evo-num:disabled { opacity: .45; }
+  .evo-seed { font-variant-numeric: tabular-nums; }
+  /* A thumb is not a mouse pointer. Everything on this page that is tapped is
+     at least forty four across on a coarse pointer, the field included, which
+     the shared rule takes only as far as forty. */
+  @media (hover: none) {
+    .evo-w, .evo-num, .evo-turbo .btn, .g-controls .btn, .evo-more-in .btn { min-height: 44px; }
+    .evo-num { width: 92px; }
+  }
+
+
+  /* The shared control row takes its icon buttons to forty on a coarse
+     pointer, and the bar this page is judged against is forty four. Site wide
+     that is a change to site.css; here it is these two pages catching up.
+     Nothing else moves: the row lays out the same, the icons stay eighteen. */
+  @media (hover: none) {
+    .g-bar .g-ib { width: 44px; height: 44px; }
+  }
+  @media (max-width: 430px) {
+    .evo-w { font-size: 12px; padding: 9px 7px; }
+    .evo-turbo { width: 100%; }
+    .evo-num { flex: 0 0 auto; }
+  }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  /* Karl Sims evolved virtual creatures in 1994: a genome that described both a
+     body and the neural network driving it, scored in a fluid simulation on a
+     Connection Machine. This is the flat, much dumber cousin. The controller is
+     one sine wave per muscle plus three numbers that let the ground and the
+     body's own tilt lean on that wave, which is small enough to mutate usefully
+     inside the few seconds a browser tab is willing to spend on a generation. */
+
+  /* A walking track wants width more than it wants height: the camera follows
+     the creature in world units, so a wider canvas simply shows more of the
+     ground it has covered. The site caps a stage canvas at 640 because most of
+     them are square boards; this one lifts that cap just for itself.
+
+     On a phone that shape is wrong. A 1000x520 canvas shown 390px wide is a
+     203px strip, and every 10px label in it lands at four physical pixels,
+     which is not text, it is texture. So a narrow screen gets a squarer canvas
+     and larger type, and the camera simply shows a little less track. */
+  var NARROW = (window.innerWidth || 1000) < 620;
+  /* Height and the ground row were 520 and H-68, which put the ground line
+     eighty seven per cent of the way down and left 394 pixels of sky over an
+     animal that measured 120 to 200 of them. Winning gaits are flat and wide,
+     so the height term of the fit below never bound and nothing ever grew to
+     fill that. Two thirds down is where the ground line belongs: it gives the
+     sky a size the animal can fill, and it gives the world somewhere to go
+     downwards, which gaps needed and never had. Measured over a four second run
+     on each of the five, the animal went from between a third and a half of the
+     sky to between two fifths and two thirds of it, and on a phone, where the
+     old shape was worst, from a fifth to over a half. */
+  /* The narrow one does not shorten as far as the numbers alone would like.
+     Selective breeding puts thirty creatures in a five by six grid on the same
+     canvas, and that mode wants every pixel of height it can get. 400 keeps a
+     grid cell within a sixth of what it had while still taking most of the
+     empty sky out of the view that is on screen by default. */
+  var W = NARROW ? 560 : 1000, H = NARROW ? 400 : 470;
+  var CHART_H = NARROW ? 52 : 58;   /* the band at the top that holds the graph */
+  var TS = NARROW ? 1.5 : 1;        /* label scale, so 10px text is not 4px */
+  var GROUND = H - (NARROW ? 128 : 148);  /* where a creature's feet sit on screen */
+  var SKY = GROUND - CHART_H;       /* everything above the ground row */
+  /* the readout in the top left corner, kept out of the fit so a creature is
+     not framed on top of its own distance */
+  var RESERVE = NARROW ? 62 : 52;
+  /* the floating fullscreen control lives in the top right corner, and on a
+     narrow canvas it is proportionally much wider, so labels keep clear of it */
+  var CHIP = NARROW ? 64 : 28;
+
+  /* ---------- physics ----------
+     The constants, the ground and the solver live in /assets/js/evolve-sim.js,
+     which this page and its workers both load. What the genome operators
+     below need of the limits they read off C, live, so a harness sweeping a
+     constant sweeps it everywhere at once. */
+  var ES = window.EvolveSim, C = ES.C;
+  var PAD = C.PAD;
+
+  var POP = 30, COLS = NARROW ? 5 : 6, ROWS = NARROW ? 6 : 5;
+  var ELITE = 2;
+  var KEY1 = "sayer:evolve:champ:1";   /* the flat only save this page used to write */
+  var KEY = "sayer:evolve:champ:2";    /* one champion per kind of ground */
+
+  /* ---------- small helpers ----------
+     Evolution has its own generator, and everything cosmetic keeps
+     Math.random. They have to be two streams or the same run would come out
+     differently depending on whether you watched it: the scuff marks under a
+     creature's feet were being drawn out of the same numbers as its children,
+     so fast forwarding past a generation and watching it gave different
+     animals. With the two separated, a seed and a count decide the run and
+     nothing else does. */
+  var seed32 = 1, seedShown = 1;
+  function rand() {
+    var s = seed32;
+    s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0;
+    seed32 = s;
+    return s / 4294967296;
+  }
+  function reseed(v) {
+    v = (v >>> 0) || 1;
+    seedShown = v; seed32 = v;
+  }
+  function rnd(a, b) { return a + rand() * (b - a); }
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  /* Box-Muller. Mutation wants most changes tiny and a few large, which is what
+     a normal distribution gives and a flat random range does not. */
+  function gauss() {
+    var u = 1 - rand(), v = rand();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  /* ---------- the ground ----------
+     Five worlds, each one height function of the distance from the start,
+     used in both directions so a left walker is worth exactly a right one.
+     The functions themselves are in the shared file; the page keeps the
+     names, the blurbs and how wide a camera each one needs. */
+  var WORLDS = ES.WORLDS;
+  var world = WORLDS[0];
+  function useWorld(key) {
+    if (!ES.useWorld(key)) { return false; }
+    world = WORLDS[ES.worldIndex()];
+    return true;
+  }
+  var groundY = ES.groundY;
+
+  /* ---------- genome ----------
+     nodes: x, y, m mass, fr friction.  springs: a, b ends, r rest length,
+     k stiffness, m muscle flag, f frequency, amp amplitude, p phase, and for a
+     muscle three reflex weights: w0 on the load under its own two ends, w1 on
+     which way the body is tipping, w2 on whether the ground ahead is rising.
+     anc is the line of ancestors that were best of their generation. */
+  function nodeDist(g, a, b) {
+    var dx = g.nodes[a].x - g.nodes[b].x, dy = g.nodes[a].y - g.nodes[b].y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+  function linked(g, a, b) {
+    for (var i = 0; i < g.springs.length; i++) {
+      var s = g.springs[i];
+      if ((s.a === a && s.b === b) || (s.a === b && s.b === a)) { return true; }
+    }
+    return false;
+  }
+  function makeSpring(g, a, b) {
+    var d = nodeDist(g, a, b);
+    /* a spring shorter than this is two nodes sitting on top of each other, and
+       the solver divides by that length */
+    if (d < 0.08) { return null; }
+    d = clamp(d, C.RMIN, C.RMAX);
+    /* reflex weights start near zero on purpose. Large ones out of the gate
+       drown the rhythm and the first generation is a fit of twitching; small
+       ones give selection something to grip without changing what a fresh
+       population already does. */
+    return { a: a, b: b, r: d, k: rnd(0.3, C.KMAX), m: rand() < 0.62 ? 1 : 0,
+             f: rnd(C.FMIN, C.FMAX), amp: rnd(0.05, C.AMAX), p: rnd(0, Math.PI * 2),
+             w0: rnd(-0.05, 0.05), w1: rnd(-0.05, 0.05), w2: rnd(-0.05, 0.05) };
+  }
+  function randomGenome() {
+    var n = C.NMIN + Math.floor(rand() * 4), i, s;
+    var g = { nodes: [], springs: [], anc: [], born: gen };
+    for (i = 0; i < n; i++) {
+      g.nodes.push({ x: rnd(-0.55, 0.55), y: rnd(0.05, 0.9), m: rnd(0.6, 1.6), fr: rnd(0.15, 0.9) });
+    }
+    /* every new node hangs off one that already exists, so the first body is
+       always a single connected thing rather than a scatter of loose parts */
+    for (i = 1; i < n; i++) {
+      s = makeSpring(g, i, Math.floor(rand() * i));
+      if (s) { g.springs.push(s); }
+    }
+    var extra = 1 + Math.floor(rand() * n);
+    for (i = 0; i < extra; i++) {
+      var a = Math.floor(rand() * n), b = Math.floor(rand() * n);
+      if (a !== b && !linked(g, a, b)) { s = makeSpring(g, a, b); if (s) { g.springs.push(s); } }
+    }
+    reconnect(g);
+    return g;
+  }
+  function copy(g) {
+    var o = { nodes: [], springs: [], anc: g.anc ? g.anc.slice() : [], born: g.born || 0 }, i, n, s;
+    for (i = 0; i < g.nodes.length; i++) {
+      n = g.nodes[i]; o.nodes.push({ x: n.x, y: n.y, m: n.m, fr: n.fr });
+    }
+    for (i = 0; i < g.springs.length; i++) {
+      s = g.springs[i];
+      o.springs.push({ a: s.a, b: s.b, r: s.r, k: s.k, m: s.m, f: s.f, amp: s.amp, p: s.p,
+                       w0: s.w0, w1: s.w1, w2: s.w2 });
+    }
+    return o;
+  }
+  /* Deleting a node or a spring can cut a body in half, and half a creature
+     falls over and scores nothing, which wastes the slot. Union find the pieces
+     and pin any stragglers back on. */
+  function reconnect(g) {
+    var n = g.nodes.length, i;
+    if (n < 2) { return; }
+    var par = new Array(n);
+    for (i = 0; i < n; i++) { par[i] = i; }
+    function root(x) { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; }
+    for (i = 0; i < g.springs.length; i++) {
+      var ra = root(g.springs[i].a), rb = root(g.springs[i].b);
+      if (ra !== rb) { par[ra] = rb; }
+    }
+    for (i = 1; i < n; i++) {
+      if (root(i) !== root(0)) {
+        if (nodeDist(g, i, 0) < 0.1) { g.nodes[i].y += 0.25; }
+        var s = makeSpring(g, i, 0);
+        if (s) { g.springs.push(s); par[root(i)] = root(0); }
+      }
+    }
+  }
+  /* Mirroring in x is an exact symmetry of gravity, springs and every world
+     here, because every world is built as a function of distance from the
+     start. So a creature that walks left is worth precisely as much as one that
+     walks right. Scoring the absolute distance and flipping the left handed
+     ones keeps half the population from being thrown away for a coin toss, and
+     means every survivor faces the same way on screen.
+
+     The reflexes survive the flip untouched, because both of the senses that
+     have a direction are measured along the way the creature is travelling
+     rather than along the x axis. Nose up is nose up whichever way it faces. */
+  function mirror(g) {
+    for (var i = 0; i < g.nodes.length; i++) { g.nodes[i].x = -g.nodes[i].x; }
+    return g;
+  }
+
+  function mutate(g) {
+    var i, n, s;
+    for (i = 0; i < g.nodes.length; i++) {
+      n = g.nodes[i];
+      if (rand() < 0.55) { n.x += gauss() * 0.10; n.y += gauss() * 0.10; }
+      if (rand() < 0.30) { n.m = clamp(n.m * Math.exp(gauss() * 0.18), C.MMIN, C.MMAX); }
+      if (rand() < 0.35) { n.fr = clamp(n.fr + gauss() * 0.10, C.FRMIN, C.FRMAX); }
+      n.x = clamp(n.x, -C.XCLAMP, C.XCLAMP); n.y = clamp(n.y, C.YLO, C.YHI);
+    }
+    for (i = 0; i < g.springs.length; i++) {
+      s = g.springs[i];
+      if (rand() < 0.45) { s.r = clamp(s.r + gauss() * 0.07, C.RMIN, C.RMAX); }
+      if (rand() < 0.30) { s.k = clamp(s.k + gauss() * 0.14, C.KMIN, C.KMAX); }
+      if (s.m) {
+        if (rand() < 0.45) { s.f = clamp(s.f + gauss() * 0.18, C.FMIN, C.FMAX); }
+        if (rand() < 0.45) { s.amp = clamp(s.amp + gauss() * 0.06, 0, C.AMAX); }
+        if (rand() < 0.45) { s.p = (s.p + gauss() * 0.45) % (Math.PI * 2); }
+        if (rand() < 0.40) { s.w0 = clamp(s.w0 + gauss() * 0.055, -C.WMAX, C.WMAX); }
+        if (rand() < 0.40) { s.w1 = clamp(s.w1 + gauss() * 0.055, -C.WMAX, C.WMAX); }
+        if (rand() < 0.40) { s.w2 = clamp(s.w2 + gauss() * 0.055, -C.WMAX, C.WMAX); }
+      }
+      if (rand() < 0.05) {
+        s.m = s.m ? 0 : 1;
+        if (s.m) { s.f = rnd(C.FMIN, C.FMAX); s.amp = rnd(0.05, C.AMAX); s.p = rnd(0, Math.PI * 2); }
+      }
+    }
+    if (rand() < 0.05 && g.nodes.length < C.NMAX) {
+      var host = g.nodes[Math.floor(rand() * g.nodes.length)];
+      g.nodes.push({ x: clamp(host.x + gauss() * 0.3, -C.XCLAMP, C.XCLAMP),
+                     y: clamp(host.y + gauss() * 0.3, C.YLO, C.YHI),
+                     m: rnd(0.6, 1.6), fr: rnd(0.15, 0.9) });
+      var ni = g.nodes.length - 1, order = [], j;
+      for (j = 0; j < ni; j++) { order.push(j); }
+      /* two springs to the nearest neighbours rather than one, or the new node
+         is a pendulum and every pendulum evolution grows gets deleted again */
+      order.sort(function (a, b) { return nodeDist(g, ni, a) - nodeDist(g, ni, b); });
+      for (j = 0; j < Math.min(2, order.length); j++) {
+        var sp = makeSpring(g, ni, order[j]); if (sp) { g.springs.push(sp); }
+      }
+    }
+    if (rand() < 0.035 && g.nodes.length > C.NMIN) {
+      var k = Math.floor(rand() * g.nodes.length), keep = [];
+      g.nodes.splice(k, 1);
+      for (i = 0; i < g.springs.length; i++) {
+        s = g.springs[i];
+        if (s.a === k || s.b === k) { continue; }
+        if (s.a > k) { s.a--; }
+        if (s.b > k) { s.b--; }
+        keep.push(s);
+      }
+      g.springs = keep;
+    }
+    if (rand() < 0.09 && g.springs.length < 18) {
+      var a2 = Math.floor(rand() * g.nodes.length), b2 = Math.floor(rand() * g.nodes.length);
+      if (a2 !== b2 && !linked(g, a2, b2)) {
+        var s2 = makeSpring(g, a2, b2); if (s2) { g.springs.push(s2); }
+      }
+    }
+    if (rand() < 0.06 && g.springs.length > g.nodes.length) {
+      g.springs.splice(Math.floor(rand() * g.springs.length), 1);
+    }
+    reconnect(g);
+    return g;
+  }
+
+  /* Two graphs of different shape have no genes in common worth swapping, and
+     splicing them produces a corpse. Crossover therefore only happens between
+     relatives, which in practice means siblings out of the same parent, and
+     everything else reproduces by copy and mutate. */
+  function crossover(a, b) {
+    if (a.nodes.length !== b.nodes.length || a.springs.length !== b.springs.length) { return copy(a); }
+    var o = copy(a), i;
+    for (i = 0; i < o.nodes.length; i++) {
+      if (rand() < 0.5) {
+        o.nodes[i].x = b.nodes[i].x; o.nodes[i].y = b.nodes[i].y;
+        o.nodes[i].m = b.nodes[i].m; o.nodes[i].fr = b.nodes[i].fr;
+      }
+    }
+    for (i = 0; i < o.springs.length; i++) {
+      var sb = b.springs[i];
+      if (o.springs[i].a === sb.a && o.springs[i].b === sb.b && rand() < 0.5) {
+        o.springs[i].r = sb.r; o.springs[i].k = sb.k; o.springs[i].m = sb.m;
+        o.springs[i].f = sb.f; o.springs[i].amp = sb.amp; o.springs[i].p = sb.p;
+        o.springs[i].w0 = sb.w0; o.springs[i].w1 = sb.w1; o.springs[i].w2 = sb.w2;
+      }
+    }
+    return o;
+  }
+
+  /* A genome that comes back off disk is not trusted: a spring pointing at a
+     node that is not there would throw on the first frame. */
+  function sane(g) {
+    if (!g || !g.nodes || !g.springs || g.nodes.length < 2) { return false; }
+    for (var i = 0; i < g.nodes.length; i++) {
+      var n = g.nodes[i];
+      if (!isFinite(n.x) || !isFinite(n.y) || !(n.m > 0)) { return false; }
+    }
+    for (i = 0; i < g.springs.length; i++) {
+      var s = g.springs[i];
+      if (!(s.a >= 0 && s.a < g.nodes.length) || !(s.b >= 0 && s.b < g.nodes.length)) { return false; }
+      if (!(s.r > 0) || !isFinite(s.k)) { return false; }
+    }
+    return true;
+  }
+  /* A creature saved before this page had reflexes has no weights on its
+     muscles. Zero is the right value: it walks exactly as it always did, and
+     its descendants can discover the rest. */
+  function heal(g) {
+    for (var i = 0; i < g.springs.length; i++) {
+      var s = g.springs[i];
+      if (!isFinite(s.w0)) { s.w0 = 0; }
+      if (!isFinite(s.w1)) { s.w1 = 0; }
+      if (!isFinite(s.w2)) { s.w2 = 0; }
+    }
+    if (!g.anc) { g.anc = []; }
+    if (!isFinite(g.born)) { g.born = 0; }
+    return g;
+  }
+
+  /* ---------- physics ----------
+     The solver lives in /assets/js/evolve-sim.js, one file that this page and
+     its workers both load, so the creature you watch and the ones scored in
+     the background are stepped by the same code. */
+  var reflex = true;
+  var Sim = ES.Sim;
+
+  /* ---------- scoring a generation ----------
+     A generation is thirty independent trials, so they are shared out across
+     workers, one fewer than the machine has threads and never more than the
+     population, and the page only sees the fitnesses come back. A phone with
+     two threads gets one worker, which is still a whole thread this page did
+     not have. Each creature crosses as its place in one Float64Array that is
+     transferred there and transferred back, so nothing is copied and nothing
+     is allocated once the buffers exist.
+
+     The heaviest bodies are dealt first, largest to the least loaded worker,
+     because a generation is only finished when its slowest worker is: with
+     thirty creatures over twenty three workers seven of them take two, and it
+     had better be the two smallest.
+
+     A job looks the same whether the workers scored it or, in a browser with
+     no workers, the page did it in slices: list, out, fit, finished, and
+     progress(), which is what the rest of the page reads. */
+  var Pool = (function () {
+    var hc = navigator.hardwareConcurrency || 2;
+    var want = hc <= 2 ? 1 : Math.min(hc - 1, POP);
+    /* ?workers= on the address pins the count, which is how a phone's one
+       worker is measured on a machine with twenty four threads */
+    var qw = /[?&]workers=(\d+)/.exec(window.location.search);
+    if (qw) { want = Math.max(1, Math.min(POP, parseInt(qw[1], 10) || 1)); }
+    var workers = [], jobs = {}, nextId = 1, ok = false, inline = [];
+    /* where a generation's time goes, for the harness: wall from send to the
+       last reply, the busiest worker's own solver time, and the sum of all */
+    var tally = { jobs: 0, wall: 0, crit: 0, solve: 0, main: 0 };
+
+    function Job(list, done) {
+      this.id = nextId++;
+      this.list = list;
+      this.out = new Array(list.length);   /* distance, which is what is shown */
+      this.fit = new Array(list.length);   /* distance through the gate, which is what wins */
+      this.parts = 0; this.got = 0;
+      this.finished = list.length === 0;
+      this.onDone = done || null;
+      this.ev = null;                      /* the inline evaluator, when there are no workers */
+      this.t0 = performance.now(); this.crit = 0; this.solve = 0;
+    }
+    Job.prototype.progress = function () {
+      if (this.ev) { return this.ev.progress(); }
+      return this.parts ? this.got / this.parts : (this.finished ? 1 : 0);
+    };
+    function finish(job) {
+      job.finished = true;
+      delete jobs[job.id];
+      if (job.onDone) { job.onDone(job); }
+    }
+
+    function onMsg(e) {
+      var m = e.data, w = this;
+      w.buf = m.buf; w.out = m.out;
+      var job = jobs[m.id];
+      if (!job) { return; }                /* a generation nobody wants any more */
+      var idx = job.slots[m.slot], o = m.out, k;
+      for (k = 0; k < idx.length; k++) {
+        job.out[idx[k]] = o[k * 2];
+        job.fit[idx[k]] = o[k * 2 + 1];
+      }
+      job.got++;
+      job.solve += m.ms; if (m.ms > job.crit) { job.crit = m.ms; }
+      if (job.got >= job.parts) {
+        tally.jobs++; tally.wall += performance.now() - job.t0; tally.crit += job.crit; tally.solve += job.solve;
+        finish(job);
+      }
+    }
+    /* a worker that cannot start, or dies, takes the pool with it: whatever
+       was in flight is scored here instead, and so is everything after */
+    function fail() {
+      if (!ok) { return; }
+      ok = false;
+      for (var i = 0; i < workers.length; i++) { try { workers[i].terminate(); } catch (e) {} }
+      workers = [];
+      for (var id in jobs) {
+        var j = jobs[id]; delete jobs[id];
+        j.ev = new Evaluator(j.list); inline.push(j);
+      }
+    }
+    function start() {
+      if (!window.Worker) { return; }
+      var url;
+      try {
+        url = URL.createObjectURL(new Blob(['importScripts("' + location.origin + '/assets/js/evolve-sim.js");'],
+                                           { type: "text/javascript" }));
+        for (var i = 0; i < want; i++) {
+          var w = new Worker(url);
+          w.onmessage = onMsg; w.onerror = fail;
+          w.buf = null; w.out = null;
+          workers.push(w);
+        }
+        ok = true;
+      } catch (e) { fail(); }
+    }
+
+    /* how long a trial will take, near enough: the solver's inner loops are
+       over springs and nodes, and every trial is the same number of steps */
+    function cost(g) { return g.nodes.length + g.springs.length; }
+
+    function run(list, done) {
+      var job = new Job(list, done);
+      if (!list.length) { if (done) { done(job); } return job; }
+      if (!ok) {
+        job.ev = new Evaluator(list); inline.push(job);
+        return job;
+      }
+      var n = list.length, k = Math.min(workers.length, n), i, j;
+      var order = new Array(n);
+      for (i = 0; i < n; i++) { order[i] = i; }
+      order.sort(function (a, b) { return cost(list[b]) - cost(list[a]) || a - b; });
+      var load = new Array(k), slots = new Array(k);
+      for (j = 0; j < k; j++) { load[j] = 0; slots[j] = []; }
+      for (i = 0; i < n; i++) {
+        var best = 0;
+        for (j = 1; j < k; j++) { if (load[j] < load[best]) { best = j; } }
+        slots[best].push(order[i]); load[best] += cost(list[order[i]]);
+      }
+      job.slots = slots; job.parts = k;
+      jobs[job.id] = job;
+      for (j = 0; j < k; j++) {
+        var w = workers[j], idx = slots[j], need = 0;
+        for (i = 0; i < idx.length; i++) { need += ES.packSize(list[idx[i]]); }
+        var buf = w.buf && w.buf.length >= need ? w.buf : new Float64Array(Math.max(need, 512));
+        var out = w.out && w.out.length >= idx.length * 2 ? w.out : new Float64Array(Math.max(idx.length * 2, 8));
+        w.buf = null; w.out = null;
+        var off = 0;
+        for (i = 0; i < idx.length; i++) { off = ES.pack(list[idx[i]], buf, off); }
+        w.postMessage({ id: job.id, slot: j, wi: ES.worldIndex(), reflex: ES.reflex(),
+                        count: idx.length, buf: buf, out: out }, [buf.buffer, out.buffer]);
+      }
+      return job;
+    }
+
+    /* the inline path, a slice at a time off the frame, for the browser
+       that gave us no workers */
+    function tick(budget) {
+      if (!inline.length) { return; }
+      var job = inline[0];
+      if (job.ev.work(budget)) {
+        job.out = job.ev.out; job.fit = job.ev.fit;
+        inline.shift();
+        finish(job);
+      }
+    }
+    function tune(o) {
+      ES.tune(o);
+      for (var i = 0; i < workers.length; i++) { workers[i].postMessage({ tune: o }); }
+    }
+    start();
+    return { run: run, tick: tick, tune: tune, tally: tally,
+             size: function () { return ok ? workers.length : 0; },
+             busy: function () { return inline.length > 0; } };
+  })();
+
+  /* ---------- the inline evaluator ----------
+     The same trial, on this thread, keeping its place inside a single
+     creature's run and handing the thread back the moment its budget is
+     spent. Only a browser without workers ever runs it. */
+  function Evaluator(list) {
+    this.list = list; this.i = 0; this.sim = null;
+    this.out = new Array(list.length);
+    this.fit = new Array(list.length);
+    this.finished = list.length === 0;
+  }
+  Evaluator.prototype.work = function (budget) {
+    var t0 = performance.now();
+    while (this.i < this.list.length) {
+      if (!this.sim) { this.sim = new Sim(this.list[this.i]); }
+      var s = this.sim;
+      while (!s.done()) {
+        s.step();
+        if ((s.steps & 63) === 0 && performance.now() - t0 > budget) { return false; }
+      }
+      var d = s.dead ? 0 : s.travelled();
+      var f = s.dead ? 0 : s.score();
+      this.out[this.i] = isFinite(d) ? d : 0;
+      this.fit[this.i] = isFinite(f) ? f : 0;
+      this.sim = null; this.i++;
+      if (performance.now() - t0 > budget) { break; }
+    }
+    this.finished = this.i >= this.list.length;
+    return this.finished;
+  };
+  Evaluator.prototype.progress = function () { return this.list.length ? this.i / this.list.length : 1; };
+
+
+  /* ---------- the population ---------- */
+  var pop = [], scores = [], gen = 0;
+  var hist = [];                     /* one point per generation, tagged with its ground */
+  var champs = {};                   /* the best ever on each ground, kept on disk */
+  var champ = null, bestEver = 0;    /* the two of those for the ground in play */
+
+  function seed() {
+    pop = []; scores = []; gen = 0; hist = [];
+    for (var i = 0; i < POP; i++) { pop.push(randomGenome()); }
+  }
+  function showSeed() {
+    if (seedOut) { seedOut.textContent = String(seedShown); }
+  }
+
+  /* Rank based tournament over the better half. Rank rather than raw score
+     because early on one lucky creature is ten times the rest, and selecting in
+     proportion to score would make the whole population its clones by
+     generation three, after which nothing new is ever tried. */
+  function breed(parents, elites) {
+    var next = [], i;
+    for (i = 0; i < elites.length && next.length < POP; i++) { next.push(copy(elites[i])); }
+    var m = parents.length;
+    function pick() {
+      var a = Math.floor(rand() * m), b = Math.floor(rand() * m);
+      return parents[Math.min(a, b)];
+    }
+    while (next.length < POP) {
+      var p1 = pick(), p2 = pick();
+      next.push(mutate(rand() < 0.35 ? crossover(p1, p2) : copy(p1)));
+    }
+    for (i = 0; i < next.length; i++) { next[i].born = gen + 1; }
+    return next;
+  }
+
+  /* Fold a finished evaluation back into the population: face everyone the same
+     way, sort, record the graph point, remember the champion and its line. */
+  function settle(list, out, fit) {
+    var order = [], i;
+    for (i = 0; i < list.length; i++) {
+      if (out[i] < 0) { mirror(list[i]); out[i] = -out[i]; }
+      /* Sorted on the gated number, shown as the distance. A creature that
+         moves keeps every unit it covered, so for anything with a gait the
+         two are the same number; what the split is for is the one case where
+         they are not. */
+      order.push({ g: list[i], d: out[i], f: Math.abs(fit ? fit[i] : out[i]) });
+    }
+    order.sort(function (a, b) { return b.f - a.f; });
+    pop = []; scores = [];
+    var sum = 0;
+    for (i = 0; i < order.length; i++) { pop.push(order[i].g); scores.push(order[i].d); sum += order[i].d; }
+    gen++;
+    hist.push({ best: scores[0], mean: sum / order.length, gen: gen, w: world.key });
+
+    /* The line. Every generation has a best, so recording all of them would be
+       a list of every number counted so far and no kind of story. A mark is
+       only kept when this one is a real step past the last one kept, which
+       leaves the generations where something actually changed. */
+    var top = pop[0], anc = top.anc;
+    var lastD = anc.length ? anc[anc.length - 1].d : 0;
+    if (!anc.length || scores[0] > lastD * 1.06 + 0.06) {
+      anc.push({ g: gen, d: scores[0], w: world.key });
+      if (anc.length > 8) { anc.shift(); }
+    }
+
+    if (scores[0] > bestEver) {
+      bestEver = scores[0];
+      champ = { g: copy(top), d: scores[0], gen: gen };
+      champs[world.key] = champ;
+      if (!quiet) { saveChamps(); Sfx.play("coin", { gain: 0.3 }); champBtn.disabled = false; }
+    }
+    /* While the fast forward is running the numbers are written once at the
+       end rather than two thousand times on the way. Nothing is skipped, it
+       is only that a readout nobody can read at forty generations a second is
+       work paid for and thrown away. */
+    if (quiet) { return; }
+    setGen(gen);
+    setBest(scores[0].toFixed(1));
+    setAll(bestEver.toFixed(1));
+    renderLine();
+  }
+  var quiet = false;
+
+  /* ---------- persistence ----------
+     Version one held a single creature under its own key, from when there was
+     only ever flat ground. It is read back as the flat champion and left where
+     it is, so an old visitor's animal is still here and an old build would
+     still find it. */
+  function loadChamps() {
+    var raw, o, k;
+    try {
+      raw = localStorage.getItem(KEY);
+      if (raw) {
+        o = JSON.parse(raw);
+        if (o && o.w) {
+          for (k in o.w) {
+            if (o.w[k] && sane(o.w[k].g)) {
+              champs[k] = { g: heal(o.w[k].g), d: +o.w[k].d || 0, gen: +o.w[k].gen || 0 };
+            }
+          }
+        }
+      }
+    } catch (e) { champs = {}; }
+    if (!champs.flat) {
+      try {
+        raw = localStorage.getItem(KEY1);
+        if (raw) {
+          o = JSON.parse(raw);
+          if (o && sane(o.g)) { champs.flat = { g: heal(o.g), d: +o.d || 0, gen: +o.gen || 0 }; }
+        }
+      } catch (e2) {}
+    }
+  }
+  function saveChamps() {
+    try { localStorage.setItem(KEY, JSON.stringify({ v: 2, w: champs })); } catch (e) {}
+  }
+
+  /* ---------- canvas ---------- */
+  var el = document.getElementById("c");
+  var view = Shell.canvas(el, W, H);
+  var ctx = view.ctx;
+  Shell.fullscreen(document.getElementById("stage"));
+  Sfx.use();
+  var statHost = document.getElementById("stats");
+  var setGen = Shell.stat(statHost, "Generation");
+  var setBest = Shell.stat(statHost, "Best distance");
+  var setAll = Shell.stat(statHost, "Best here");
+  /* the fourth readout exists only while a run ahead is going: it is made
+     once and kept off the page between runs, because the shell reads every
+     stat in this row into a window's title bar and an empty one is a gap */
+  var setAhead = Shell.stat(statHost, "Running ahead");
+  var aheadEl = statHost.lastElementChild;
+  statHost.removeChild(aheadEl);
+
+  /* Creatures evolve their own size, and a fixed zoom means the small ones are
+     specks and the tall ones walk out of frame. The view therefore fits itself
+     to whatever is on screen, easing slowly so a creature bobbing as it walks
+     does not make the whole world breathe with it. Width matters as much as
+     height: most winning gaits are flat things lying along the ground, and
+     fitting those on height alone zoomed them until they ran off both edges. */
+  /* The rates were 0.12 out and 0.02 in, on the reasoning that a creature
+     throwing a limb should never be half off the canvas. What that actually
+     bought was a pump: the fit was read off the body this frame, so every
+     stride threw the limb, snapped the view out, and let it crawl back. Take
+     the once a stride part of camera scale on its own and on flat it was 9.5
+     pixels per unit, a ten per cent breath once a second, and on gaps 5.9. The
+     fit now reads an envelope that already holds the widest the body got, so
+     there is nothing left to react to and both directions can be slow and
+     equal: 0.8 and 0.3 on the same grounds, and what movement is left is one
+     settling drift rather than a cycle. */
+  function easeScale(cur, want) {
+    return cur + (want - cur) * 0.03;
+  }
+  /* top and wide are what to frame, not the sim, because the big view feeds
+     this smoothed values and the grid feeds it what it has this instant. */
+  function fitScale(top, wide, availH, availW, fracH, fracW, lo, hi) {
+    var byH = availH * fracH / Math.max(0.22, top);
+    var byW = availW * fracW / Math.max(0.35, wide);
+    return clamp(Math.min(byH, byW), lo, hi);
+  }
+
+  /* Where the ground is, as one number, averaged across the width of the frame
+     rather than sampled under the creature. A single sample is the wrong signal
+     twice over: on gaps it falls two units the moment the camera crosses a
+     trench, and on steps it arrives as a staircase. The mean over what is on
+     screen has neither, and on flat ground it is exactly zero for ever, which
+     is the only way the vertical camera can be provably still there. */
+  function groundMean(cx, half) {
+    var s = 0, n = 8, i;
+    for (i = 0; i <= n; i++) { s += groundY(cx - half + 2 * half * i / n); }
+    return s / (n + 1);
+  }
+
+  function line(x1, y1, x2, y2, w, a) {
+    ctx.globalAlpha = a; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+
+  /* Ground is drawn as its own profile plus ticks, because a plain line under a
+     creature that is moving right looks identical to a creature standing still.
+     The ticks are what tell you it is going anywhere, and the profile is what
+     tells you what it is up against. Screen coordinates are clamped rather than
+     left to run to a million: a trench two units deep at a scale of four
+     hundred is off the bottom of the world, and some canvases think about that
+     for a while before deciding not to draw it. */
+  function drawGround(cam, camY, scale, gy0, x0, x1, yTop, yBot, big) {
+    var mid = (x0 + x1) / 2;
+    function toX(wx) { return mid + (wx - cam) * scale; }
+    function toY(wy) {
+      var v = gy0 - (wy - camY) * scale;
+      return v < yTop - 400 ? yTop - 400 : (v > yBot + 400 ? yBot + 400 : v);
+    }
+    var sx, wx;
+    ctx.strokeStyle = "#f5f5f7";
+    ctx.globalAlpha = 0.5; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (sx = x0; sx <= x1; sx += 3) {
+      wx = cam + (sx - mid) / scale;
+      var sy = toY(groundY(wx));
+      if (sx === x0) { ctx.moveTo(sx, sy); } else { ctx.lineTo(sx, sy); }
+    }
+    ctx.stroke();
+    ctx.lineTo(x1, yBot + 400); ctx.lineTo(x0, yBot + 400); ctx.closePath();
+    ctx.globalAlpha = 0.045; ctx.fillStyle = "#f5f5f7"; ctx.fill();
+    ctx.globalAlpha = 1;
+
+    var left = cam - (x1 - x0) / 2 / scale;
+    var right = cam + (x1 - x0) / 2 / scale;
+    /* ticks are the only cue that anything is moving, so their spacing is held
+       in a readable band on screen rather than fixed in world units */
+    var step = 1;
+    while (step * scale > 110) { step /= 2; }
+    while (step * scale < 34) { step *= 2; }
+    var i0 = Math.floor(left / step) - 1, i1 = Math.ceil(right / step) + 1;
+    ctx.font = (10 * TS) + "px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    for (var i = i0; i <= i1; i++) {
+      wx = i * step;
+      sx = toX(wx);
+      if (sx < x0 - 2 || sx > x1 + 2) { continue; }
+      var gsy = toY(groundY(wx));
+      var five = i % 5 === 0;
+      line(sx, gsy, sx, gsy + (five ? 9 : 4), 1, five ? 0.42 : 0.16);
+      if (big && five && i !== 0) {
+        ctx.globalAlpha = 0.34; ctx.fillStyle = "#f5f5f7";
+        ctx.fillText(String(+wx.toFixed(2)), sx, gsy + 13 + 9 * TS);
+      }
+      if (i === 0) {
+        /* the start line, so the distance number has something to mean */
+        line(sx, gsy - (big ? 40 : 16), sx, gsy, 1, 0.3);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* Muscles are dashed and breathe with their contraction, bones are thin and
+     solid. No colour anywhere: the only thing separating a muscle from a bone is
+     how it is drawn and whether it is changing. Node fill reads friction, so a
+     white foot grips and a hollow one slides. The thickness comes off what the
+     muscle is actually being asked to do rather than off its rhythm alone, so a
+     reflex pulling hard is something you can see. */
+  function drawCreature(sim, cam, camY, scale, cx, gy, lw) {
+    var g = sim.g, i, s;
+    var sx = function (wx) { return cx + (wx - cam) * scale; };
+    var sy = function (wy) { return gy - (wy - camY) * scale; };
+    ctx.strokeStyle = "#f5f5f7"; ctx.lineCap = "round";
+
+    for (i = 0; i < g.springs.length; i++) {
+      s = g.springs[i];
+      var ax = sx(sim.x[s.a]), ay = sy(sim.y[s.a]);
+      var bx = sx(sim.x[s.b]), by = sy(sim.y[s.b]);
+      if (s.m) {
+        /* a contracting muscle thickens, a stretched one thins, which is the
+           only cue on a monochrome page that says which way it is pulling */
+        var e = sim.live ? sim.rest[i] / s.r - 1 : 0;
+        ctx.setLineDash([4 * lw, 3 * lw]);
+        line(ax, ay, bx, by, clamp(lw * (1.9 - e * 5), lw * 0.8, lw * 3.6), 0.95);
+        ctx.setLineDash([]);
+      } else {
+        line(ax, ay, bx, by, lw * 1.1, 0.5);
+      }
+    }
+    for (i = 0; i < g.nodes.length; i++) {
+      var n = g.nodes[i];
+      var r = lw * (2.0 + 1.9 * Math.sqrt(n.m));
+      var px = sx(sim.x[i]), py = sy(sim.y[i]);
+      ctx.globalAlpha = 0.10 + 0.72 * n.fr;
+      ctx.fillStyle = "#f5f5f7";
+      ctx.beginPath(); ctx.arc(px, py, r, 0, 6.283185307); ctx.fill();
+      ctx.globalAlpha = 0.92; ctx.lineWidth = lw * 0.9;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, 6.283185307); ctx.stroke();
+      if (sim.hit[i]) {
+        /* a scuff where a foot is loaded, which is what makes a gait readable */
+        var fy = sy(groundY(sim.x[i]));
+        line(px - r * 1.6, fy - 1, px + r * 1.6, fy - 1, lw * 1.2, 0.75);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* What the creature is being told by its own body, drawn where it happens:
+     the reach of the forward sense out to the ground it is reading, and the
+     line front to back that the tilt is measured along. */
+  function drawSenses(sim, cam, camY, scale, cx, gy, lw) {
+    if (!sim.live || !sim.dir) { return; }
+    var sx = function (wx) { return cx + (wx - cam) * scale; };
+    var sy = function (wy) { return gy - (wy - camY) * scale; };
+    var c = sim.centre(), ahead = c + sim.dir * 0.9;
+    var mid = sim.low() + sim.top() * 0.55;
+    ctx.strokeStyle = "#f5f5f7";
+    ctx.setLineDash([2 * lw, 4 * lw]);
+    line(sx(c), sy(mid), sx(ahead), sy(mid), lw * 0.8, 0.35);
+    line(sx(ahead), sy(mid), sx(ahead), sy(groundY(ahead)), lw * 0.8, 0.35);
+    ctx.setLineDash([]);
+    line(sx(ahead) - 6, sy(groundY(ahead)), sx(ahead) + 6, sy(groundY(ahead)), lw * 1.4, 0.6);
+
+    var n = sim.n, lo = 1e9, hi = -1e9, iL = 0, iH = 0, i;
+    for (i = 0; i < n; i++) {
+      var xx = sim.x[i] * sim.dir;
+      if (xx < lo) { lo = xx; iL = i; }
+      if (xx > hi) { hi = xx; iH = i; }
+    }
+    ctx.setLineDash([lw, 3 * lw]);
+    line(sx(sim.x[iL]), sy(sim.y[iL]), sx(sim.x[iH]), sy(sim.y[iH]), lw * 0.8, 0.42);
+    ctx.setLineDash([]);
+    /* the filtered numbers, because those are the ones a muscle reads. The raw
+       tilt and the raw probe are what the world is doing; these are what the
+       animal knows about it, and after the low pass they are not the same
+       thing for the better part of a tenth of a second. */
+    label(sim.tf >= 0 ? "nose up " + sim.tf.toFixed(2) : "nose down " + (-sim.tf).toFixed(2),
+          sx(sim.x[iH]) + 8, sy(sim.y[iH]) - 6, 9, 0.4);
+    label(sim.pf > 0.02 ? "rising ahead" : (sim.pf < -0.02 ? "dropping ahead" : "level ahead"),
+          sx(ahead), sy(groundY(ahead)) + 12 + 7 * TS, 9, 0.4, "center");
+  }
+
+  /* The graph is the whole argument of the page: it is the only thing that shows
+     the creatures are getting better rather than just moving. Best is the solid
+     line, population mean the faint one under it. It holds one ground at a
+     time, because a run that reaches twenty five on the flat and four on a
+     staircase drawn on one axis is a flat line and a cliff, and neither number
+     can be read. Coming back to a ground picks its curve up where it was left,
+     with a mark at the join. */
+  function drawChart() {
+    ctx.fillStyle = "#f5f5f7";
+    ctx.globalAlpha = 0.34;
+    ctx.font = (9 * TS) + "px -apple-system, system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("BEST DISTANCE ON " + world.name.toUpperCase(), 12, 8 + 7 * TS);
+    ctx.globalAlpha = 1;
+
+    var x0 = 12, x1 = W - 12, y0 = 14 + 8 * TS, y1 = CHART_H - 8;
+    ctx.strokeStyle = "#f5f5f7";
+    line(x0, y1 + 0.5, x1, y1 + 0.5, 1, 0.14);
+
+    var pts = [], i;
+    for (i = 0; i < hist.length; i++) { if (hist[i].w === world.key) { pts.push(hist[i]); } }
+    if (!pts.length) {
+      ctx.globalAlpha = 0.28; ctx.textAlign = "right";
+      ctx.font = (9 * TS) + "px -apple-system, system-ui, sans-serif";
+      /* clear of the floating fullscreen control, which lives in that corner */
+      ctx.fillText("no generations here yet", x1 - CHIP, 8 + 7 * TS);
+      ctx.globalAlpha = 1; ctx.textAlign = "left";
+      return;
+    }
+    var SHOW = 140;
+    var from = Math.max(0, pts.length - SHOW);
+    var top = 0;
+    for (i = from; i < pts.length; i++) { if (pts[i].best > top) { top = pts[i].best; } }
+    if (top <= 0) { top = 1; }
+    var n = pts.length - from;
+    function px(i) { return n < 2 ? x1 : x0 + (i - from) / (n - 1) * (x1 - x0); }
+    function py(v) { return y1 - (v / top) * (y1 - y0); }
+
+    /* where the visitor went away to another ground and came back */
+    ctx.globalAlpha = 0.22; ctx.strokeStyle = "#f5f5f7";
+    ctx.setLineDash([2, 3]);
+    for (i = Math.max(from, 1); i < pts.length; i++) {
+      if (pts[i].gen !== pts[i - 1].gen + 1) {
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(px(i) - 0.5, y0); ctx.lineTo(px(i) - 0.5, y1); ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+
+    ctx.globalAlpha = 0.20; ctx.lineWidth = 1; ctx.strokeStyle = "#f5f5f7";
+    ctx.beginPath();
+    for (i = from; i < pts.length; i++) {
+      var mx = px(i), my = py(pts[i].mean);
+      if (i === from) { ctx.moveTo(mx, my); } else { ctx.lineTo(mx, my); }
+    }
+    ctx.stroke();
+
+    ctx.beginPath();
+    for (i = from; i < pts.length; i++) {
+      var bx = px(i), by = py(pts[i].best);
+      if (i === from) { ctx.moveTo(bx, by); } else { ctx.lineTo(bx, by); }
+    }
+    ctx.globalAlpha = 0.9; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.lineTo(px(pts.length - 1), y1); ctx.lineTo(px(from), y1); ctx.closePath();
+    ctx.globalAlpha = 0.07; ctx.fillStyle = "#f5f5f7"; ctx.fill();
+
+    ctx.globalAlpha = 0.75; ctx.textAlign = "right"; ctx.fillStyle = "#f5f5f7";
+    ctx.font = (10 * TS) + "px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText(top.toFixed(1), x1 - CHIP, 8 + 7 * TS);
+    ctx.globalAlpha = 1; ctx.textAlign = "left";
+    if (n > 1) {
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath(); ctx.arc(px(pts.length - 1), py(pts[pts.length - 1].best), 2.2, 0, 6.283185307);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function label(text, x, y, size, alpha, align) {
+    ctx.font = (size * TS) + "px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = align || "left";
+    ctx.globalAlpha = alpha; ctx.fillStyle = "#f5f5f7";
+    ctx.fillText(text, x, y);
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------- modes ----------
+     auto   evolve on its own, watching the best of each generation
+     breed  the whole population runs at once in a grid and the player picks
+     champ  the best creature ever recorded here, replayed at full size */
+  var mode = "auto";
+  var evaluator = null;              /* headless work in flight */
+  var pending = null;                /* the generation being scored behind the playback */
+  var show = null;                   /* the Sim currently on screen in auto or champ mode */
+  var showScore = 0, showGen = 0, showG = null;
+  var cam = 0, camY = 0, camScale = 120, camReady = false;
+  /* what the camera carries between frames: the drift it is riding, and slow
+     readings of the body it is framing. All four are reset with camReady. */
+  var camVX = 0;        /* world units per frame, the rail the view runs on */
+  var camTop = 0;       /* body height, averaged, so one rear does not zoom out */
+  var camWide = 0;      /* body width, held at its widest and released slowly */
+  var camSwing = 0;     /* how far the body strays from the rail in a stride */
+  var cells = [];                    /* Sims for the grid */
+  var chosen = [];
+  /* the fast forward: how many generations are left, how many were asked
+     for, and whether the last slice found anything to do */
+  var TURBO_MAX = 2000;
+  var TURBO_KEY = "sayer:evolve:ahead";
+  var turboLeft = 0, turboTotal = 0, turboT0 = 0, turboMs = 0, turboWant = 0;
+  var footprints = [];
+  var senses = false;
+  var lastHit = [], lastStep = 0;
+
+  var autoBtn = document.getElementById("autoBtn");
+  var breedBtn = document.getElementById("breedBtn");
+  var turboBtn = document.getElementById("turboBtn");
+  var turboN = document.getElementById("turboN");
+  var seedOut = document.getElementById("seedOut");
+  var champBtn = document.getElementById("champBtn");
+  var resetBtn = document.getElementById("resetBtn");
+  var reflexBtn = document.getElementById("reflexBtn");
+  var senseBtn = document.getElementById("senseBtn");
+  var forgetBtn = document.getElementById("forgetBtn");
+  var hint = document.getElementById("hint");
+  var lineHost = document.getElementById("lineage");
+  var worldHost = document.getElementById("worlds");
+
+  var HINTS = {
+    auto: "Every generation the thirty creatures are scored on how far they get, the better half breed, and the best of the new lot is what you are watching.",
+    breed: "All thirty run at once. Click the ones you like, then breed. Only the ones you picked have children, so whatever you find interesting is what the population becomes.",
+    champ: "The furthest creature this browser has produced on this ground, replayed at full size. Each ground keeps its own, and they are kept between visits."
+  };
+  function setHint() { hint.textContent = world.blurb + " " + HINTS[mode]; }
+
+  /* ---------- the line ----------
+     A list of numbers is a readout. The same numbers with the generations they
+     came from is a run that happened to somebody. It sits in the page rather
+     than on the canvas because on a phone the canvas is four hundred pixels
+     wide and this is the part worth reading. */
+  function renderLine() {
+    var g = null, head = "";
+    if (mode === "champ" && champ) {
+      g = champ.g;
+      head = "Furthest ever on " + world.name + ", <b>" + champ.d.toFixed(2) +
+             "</b>, first seen in generation <b>" + champ.gen + "</b>.";
+    } else if (mode === "breed") {
+      lineHost.innerHTML = "Whatever you keep is what the next thirty come from. " +
+                           "Generation <b>" + gen + "</b>.";
+      return;
+    } else if (showG) {
+      g = showG;
+      head = "Best of generation <b>" + showGen + "</b> at <b>" + showScore.toFixed(2) +
+             "</b>, out of a body " + (g.born ? "first put together in generation <b>" +
+             g.born + "</b>" : "from the first random batch") + ".";
+    } else {
+      lineHost.innerHTML = "";
+      return;
+    }
+    var anc = (g && g.anc) || [], parts = [], i;
+    var from = Math.max(0, anc.length - 5);
+    for (i = from; i < anc.length; i++) {
+      /* a mark set on other ground says so, because a run of two on a staircase
+         standing next to a run of twenty on the flat needs the difference */
+      var on = anc[i].w && anc[i].w !== world.key ? " on " + worldName(anc[i].w) : "";
+      parts.push("gen " + anc[i].g + on + " <b>" + anc[i].d.toFixed(1) + "</b>");
+    }
+    if (!parts.length) {
+      lineHost.innerHTML = head + " Nothing before it yet.";
+      return;
+    }
+    lineHost.innerHTML = head + " It comes down from " +
+                         parts.join("<i>&rarr;</i>") + ".";
+  }
+  function worldName(key) {
+    for (var i = 0; i < WORLDS.length; i++) {
+      if (WORLDS[i].key === key) { return WORLDS[i].name; }
+    }
+    return key;
+  }
+
+  function setMode(m) {
+    mode = m;
+    autoBtn.classList.toggle("btn-primary", m === "auto");
+    breedBtn.classList.toggle("btn-primary", m === "breed");
+    champBtn.classList.toggle("btn-primary", m === "champ");
+    breedBtn.textContent = m === "breed" ? "Breed from selected" : "Selective breeding";
+    turboBtn.disabled = m !== "auto";
+    turboN.disabled = m !== "auto";
+    champBtn.disabled = !champ;
+    setHint();
+    footprints = [];
+    camReady = false;
+    if (m === "auto") {
+      cells = [];
+      if (!evaluator && !show) { evaluator = Pool.run(pop, onScored); }
+    } else if (m === "breed") {
+      evaluator = null; pending = null; show = null; showG = null;
+      startGrid();
+    } else if (m === "champ") {
+      evaluator = null; pending = null; cells = [];
+      show = new Sim(copy(champ.g));
+      showG = champ.g; showScore = champ.d; showGen = champ.gen;
+    }
+    renderLine();
+  }
+
+  /* Changing the ground keeps the population on purpose. A body that solved one
+     kind of ground meeting another is the thing worth watching here: the graph
+     for the new ground starts where that body actually gets to, which is
+     usually nowhere, and then it climbs again out of the same gene pool. */
+  function setWorld(key) {
+    if (world.key === key) { return; }
+    useWorld(key);
+    champ = champs[key] || null;
+    bestEver = champ ? champ.d : 0;
+    evaluator = Pool.run(pop, onScored);
+    pending = null; show = null; showG = null; cells = []; stopTurbo();
+    scores = [];
+    syncWorlds();
+    setBest("0.0"); setAll(bestEver.toFixed(1));
+    setMode(mode === "champ" && !champ ? "auto" : mode);
+  }
+  function syncWorlds() {
+    for (var i = 0; i < WORLDS.length; i++) {
+      worldBtns[i].setAttribute("aria-pressed", WORLDS[i].key === world.key ? "true" : "false");
+    }
+  }
+
+  var worldBtns = [];
+  (function () {
+    for (var i = 0; i < WORLDS.length; i++) {
+      (function (w) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "evo-w"; b.textContent = w.name;
+        b.setAttribute("aria-pressed", "false");
+        b.title = w.blurb;
+        b.addEventListener("click", function () { Sfx.play("select"); setWorld(w.key); });
+        worldHost.appendChild(b);
+        worldBtns.push(b);
+      })(WORLDS[i]);
+    }
+  })();
+
+  function startGrid() {
+    cells = []; chosen = [];
+    for (var i = 0; i < pop.length; i++) {
+      cells.push({ sim: new Sim(pop[i]), score: 0, dist: 0, done: false, camY: 0, ready: false });
+      chosen.push(false);
+    }
+  }
+
+  /* ---------- update ---------- */
+  function stepAuto() {
+    if (show) {
+      if (!show.done()) {
+        show.step();
+        if (show.live) {
+          for (var i = 0; i < show.n; i++) {
+            if (show.hit[i] && Math.random() < 0.25) {
+              footprints.push({ x: show.x[i], y: groundY(show.x[i]), life: 1 });
+            }
+            /* A foot landing makes a noise, which is what turns a gait you can
+               see into one you can hear: a bounder ticks in twos, a tumbler in
+               a slow even roll, and the buzzing this page used to do would have
+               been an unbroken rattle. Rate limited, and pitched off the mass
+               on the end of the leg. */
+            if (show.hit[i] && !lastHit[i] && performance.now() - lastStep > 55) {
+              lastStep = performance.now();
+              Sfx.play("step", { gain: 0.16, rate: 1.5 - 0.5 * Math.min(1, show.g.nodes[i].m / 2) });
+            }
+            lastHit[i] = show.hit[i];
+          }
+        }
+      } else if (pending && pending.finished) {
+        settle(pending.list, pending.out, pending.fit);
+        pending = null;
+        startShow();
+      } else if (!pending) {
+        startShow();
+      }
+    }
+    for (var j = footprints.length - 1; j >= 0; j--) {
+      footprints[j].life -= 0.004;
+      if (footprints[j].life <= 0) { footprints.splice(j, 1); }
+    }
+  }
+
+  function startShow() {
+    show = new Sim(pop[0]);
+    showG = pop[0];
+    showScore = scores[0]; showGen = gen;
+    camReady = false; footprints = []; lastHit = [];
+    renderLine();
+    var parents = pop.slice(0, Math.max(2, POP / 2));
+    var elites = pop.slice(0, ELITE);
+    var next = breed(parents, elites);
+    pending = Pool.run(next, null);
+  }
+
+  function stepGrid() {
+    var allDone = true, i;
+    for (i = 0; i < cells.length; i++) {
+      var c = cells[i];
+      if (!c.sim.done()) { c.sim.step(); allDone = false; }
+      else if (!c.done) { c.done = true; c.dist = c.sim.travelled(); c.score = c.sim.score(); }
+    }
+    if (allDone) {
+      /* Looping keeps the grid alive while the player decides. The score stays
+         latched at whatever the first complete run measured, because a number
+         that resets to zero every eight seconds is no use to somebody halfway
+         through choosing who breeds. */
+      for (i = 0; i < cells.length; i++) { cells[i].sim.reset(); cells[i].ready = false; }
+    }
+  }
+
+  /* A generation comes back from the workers as a message, so there is no
+     work to do off the frame unless the browser gave us no workers, in which
+     case the page scores in slices: six milliseconds behind playback, twenty
+     two while running ahead, so the tab keeps painting and answers the stop
+     button either way. */
+  function background() {
+    Pool.tick(turboLeft > 0 ? 22 : 6);
+  }
+  /* the population as it stands, scored: on load, after start over, and on
+     every change of ground */
+  function onScored(job) {
+    if (job !== evaluator) { return; }
+    settle(job.list, job.out, job.fit);
+    evaluator = null;
+    if (mode === "auto") { startShow(); }
+    else if (mode === "breed") { startGrid(); }
+    if (turboWant) { var wn = turboWant; turboWant = 0; startTurbo(wn); }
+  }
+
+  function step() {
+    if (turboLeft > 0) { return; }
+    if (mode === "breed") { stepGrid(); return; }
+    if (mode === "champ") {
+      if (show) {
+        /* the champion loops, and the camera has to be told, or it spends the
+           first second of the replay flying back twenty units with the drift of
+           the run that just ended still in it */
+        if (show.done()) { show.reset(); footprints = []; camReady = false; }
+        else { show.step(); }
+      }
+      return;
+    }
+    stepAuto();
+  }
+
+  /* ---------- draw ---------- */
+  function draw() {
+    background();
+    /* The clear is opaque only if the alpha is, and every helper in this file
+       leaves the alpha wherever it last needed it. Miss this and the frame
+       before shows through at nine per cent, which does not look like a bug,
+       it looks like a long exposure of thirty creatures at once. */
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    drawChart();
+    ctx.strokeStyle = "#f5f5f7";
+    line(0, CHART_H + 0.5, W, CHART_H + 0.5, 1, 0.09);
+
+    if (turboLeft > 0) { drawTurbo(); turboStats(); return; }
+    /* everything below the rule is clipped to below the rule, so a tall
+       creature on a staircase cannot draw itself over the graph */
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, CHART_H + 1, W, H - CHART_H - 1); ctx.clip();
+    if (mode === "breed") { drawGrid(); } else { drawBig(); }
+    ctx.restore();
+  }
+
+  function drawTurbo() {
+    var done = turboTotal - turboLeft;
+    label("RUNNING AHEAD, NOTHING DRAWN", W / 2, H / 2 - 22, 11, 0.85, "center");
+    label(done + " of " + turboTotal + " generations", W / 2, H / 2 + 4 + 8 * TS, 14, 0.9, "center");
+    var bw = Math.min(240, W - 80), bx = (W - bw) / 2, by = H / 2 + 20 + 12 * TS;
+    ctx.strokeStyle = "#f5f5f7";
+    ctx.globalAlpha = 0.2; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, by + 0.5, bw, 4);
+    ctx.globalAlpha = 0.8; ctx.fillStyle = "#f5f5f7";
+    ctx.fillRect(bx + 1, by + 1, (bw - 1) * (turboTotal ? done / turboTotal : 0), 3);
+    ctx.globalAlpha = 1;
+    var rate = turboRate();
+    if (rate > 0) {
+      var eta = Math.ceil(turboLeft / rate);
+      label("best " + (scores.length ? scores[0].toFixed(2) : "0.00") +
+            "   " + Math.round(rate) + " generations a second" +
+            (eta > 1 ? "   about " + eta + " seconds left" : ""),
+            W / 2, by + 20 + 8 * TS, 10, 0.4, "center");
+    }
+    label("Stop keeps every generation already run", W / 2, H - 16, 10, 0.85, "center");
+  }
+
+  function drawBig() {
+    if (!show) {
+      label("SCORING GENERATION " + (gen + 1), W / 2, H / 2, 11, 0.85, "center");
+      if (evaluator) {
+        var p = evaluator.progress();
+        var bw = Math.min(220, W - 80), bx = (W - bw) / 2, by = H / 2 + 14;
+        ctx.strokeStyle = "#f5f5f7";
+        ctx.globalAlpha = 0.2; ctx.strokeRect(bx + 0.5, by + 0.5, bw, 4);
+        ctx.globalAlpha = 0.8; ctx.fillStyle = "#f5f5f7";
+        ctx.fillRect(bx + 1, by + 1, (bw - 1) * p, 3);
+        ctx.globalAlpha = 1;
+      }
+      return;
+    }
+    var target = show.centre();
+
+    /* What the fit is given is three slow readings of the body rather than the
+       body this instant, because the body this instant is a thing that lunges
+       once a stride and every one of those lunges used to reach the camera.
+       Height is a plain average, since a rear up should overflow into empty sky
+       rather than pull the whole world smaller. Width is held at its widest and
+       released slowly, which is the safety the fast zoom out used to provide,
+       without the pumping. Swing is how far the body strays from the rail: a
+       creature that surges half a unit a stride gets framed half a unit wider
+       at each end, so it can surge inside the frame and the camera never has to
+       go after it. That last one is what took the horizontal jitter down. */
+    var mid = show.mid();
+    if (!camReady) { camTop = show.top(); camWide = show.width(); camSwing = 0; }
+    else {
+      var wnow = show.width(), snow = Math.abs(mid - cam);
+      camTop += (show.top() - camTop) * 0.02;
+      camWide = wnow > camWide ? wnow : camWide + (wnow - camWide) * 0.015;
+      camSwing = snow > camSwing ? snow : camSwing + (snow - camSwing) * 0.004;
+    }
+    /* The upper bound on zoom is what keeps the world in the picture. Fitted to
+       the creature alone, a small one filled the frame at four hundred pixels
+       per unit and the camera showed two and a half units of ground, which on a
+       staircase is one tread and no riser: the world was invisible on exactly
+       the worlds that are about the world. Each one says how wide a view it
+       needs, and flat, which has nothing to show but the animal, keeps the
+       close framing this page always had. */
+    var want = fitScale(camTop, camWide + camSwing, SKY - RESERVE, W, 0.85, 0.66,
+                        90, Math.min(420, W / world.zoom));
+    if (!camReady) {
+      /* the ground reading has to be taken where the camera is about to be,
+         not where the last creature left it: what follows lags by four seconds
+         and would carry that mistake most of the way through the run */
+      cam = target; camScale = want; camVX = 0; camReady = true;
+      camY = groundMean(cam, W / 2 / camScale);
+    } else {
+      var gm = groundMean(cam, W / 2 / camScale);
+      /* Horizontally the camera rides a rail: it carries the drift it has
+         already measured and only corrects what is left over, which is the
+         stride. A plain follow at 0.14 could not do both. Fast enough to keep
+         up with a creature covering two units a second, it was also fast enough
+         to copy the surge inside each of those seconds, so the animal sat
+         pinned in the frame and the entire ground slid back and forth under it
+         once a stride. Carrying the drift separately means the correction can
+         be slow: the ground now runs past at an even speed and the animal is
+         the thing that moves. Per stride wobble in the view fell from 17 pixels
+         to 3 on flat and from 15 to 4 on gaps, and the speed the ground runs
+         past at settled down with it: total change in camera velocity over four
+         seconds went from 136 pixels to 14.
+
+         The gains are an alpha beta tracker, damped just under critical. Faster
+         and the stride comes back; slower and the rail takes most of a second
+         to pick up a creature that has just changed its mind. */
+      var pred = cam + camVX, err = target - pred;
+      cam = pred + err * 0.03;
+      camVX += err * 0.00023;
+      /* and a backstop, because a rail is only worth having if the animal is
+         still on screen. It bites when the body would cross the frame edge,
+         which on the gaits measured here is almost never. */
+      var edge = (W / 2 - (NARROW ? 14 : 24)) / camScale - camWide / 2;
+      var off = mid - cam;
+      if (edge > 0) {
+        if (off > edge) { cam += (off - edge) * 0.09; }
+        else if (off < -edge) { cam += (off + edge) * 0.09; }
+      }
+      /* The camera holds height loosely and only drifts after the ground, which
+         is what makes a climb read as a climb: the creature rises up the frame
+         in proportion to how fast it is climbing, and on the flat, where the
+         ground never moves, neither does the view.
+
+         What was here was a dead band on the creature's own lowest node, eased
+         at 0.08. The reasoning was right and the signal was wrong. A gait that
+         leaves the ground takes its lowest node with it, so that number swings
+         by the height of every hop, and each hop that crossed the edge of the
+         band kicked the view and left it a little higher than it found it. The
+         ground under the camera does not hop. Following it at 0.003 is a lag of
+         about four seconds, which on the climb leaves the creature half a body
+         up the frame and on the flat leaves the view at exactly zero, for ever,
+         because the mean of flat ground is zero. Vertical wander over a four
+         second run went from 63 pixels on gaps to 11, and is now zero on flat
+         by construction rather than by luck. */
+      camY += (gm - camY) * 0.003;
+      /* the lag is deliberate, but a creature climbing all run would ride it
+         off the top, so the ground row is never more than this far from where
+         the ground actually is */
+      var lim = (NARROW ? 70 : 110) / camScale;
+      camY = clamp(camY, gm - lim, gm + lim);
+      camScale = easeScale(camScale, want);
+    }
+    var lw = clamp(camScale / 80, 1.2, 3.0);
+
+    /* Camera readout, so whether the view is still is a number and not an
+       opinion. Sampling this every frame is how the sloshing below was found
+       and how the constants in it were chosen. Nothing on the site reads it. */
+    window.__evolveDebug = { cam: cam, camY: camY, camScale: camScale,
+                             x: show.centre(), low: show.low(),
+                             top: show.top(), width: show.width(),
+                             world: world.key, live: show.live };
+
+    drawGround(cam, camY, camScale, GROUND, 0, W, CHART_H, H, true);
+
+    var i;
+    for (i = 0; i < footprints.length; i++) {
+      var fx = W / 2 + (footprints[i].x - cam) * camScale;
+      if (fx < -10 || fx > W + 10) { continue; }
+      var fy = GROUND - (footprints[i].y - camY) * camScale;
+      ctx.strokeStyle = "#f5f5f7";
+      line(fx - lw * 3.4, fy - 1.5, fx + lw * 3.4, fy - 1.5, lw, 0.22 * footprints[i].life);
+    }
+    drawCreature(show, cam, camY, camScale, W / 2, GROUND, lw);
+    if (senses) { drawSenses(show, cam, camY, camScale, W / 2, GROUND, lw); }
+
+    var d = show.travelled();
+    var r1 = CHART_H + 24 * TS, r2 = CHART_H + 50 * TS, r3 = CHART_H + 66 * TS;
+    label(mode === "champ" ? "CHAMPION" : "GENERATION " + showGen, 14, r1, 10, 0.85);
+    label(Math.abs(d).toFixed(2), 14, r2, 22, 0.95);
+    label("distance so far", 14, r3, 10, 0.85);
+    label(showScore.toFixed(2) + " on the tape", W - 14, r1, 10, 0.85, "right");
+    if (mode === "champ" && showGen) {
+      label("first seen at generation " + showGen, W - 14, CHART_H + 40 * TS, 10, 0.85, "right");
+    }
+    if (pending && !pending.finished) {
+      label("breeding generation " + (gen + 1) + "  " + Math.round(pending.progress() * 100) + "%",
+            W - 14, H - 14, 10, 0.3, "right");
+    }
+  }
+
+  function cellBox(i) {
+    var top = CHART_H + 1;
+    var cw = W / COLS, ch = (H - top) / ROWS;
+    var cx = (i % COLS) * cw, cy = top + Math.floor(i / COLS) * ch;
+    return { x: cx, y: cy, w: cw, h: ch };
+  }
+
+  function drawGrid() {
+    for (var i = 0; i < cells.length; i++) {
+      var b = cellBox(i), c = cells[i];
+      var gy = b.y + b.h - 18;
+      var want = fitScale(c.sim.top(), c.sim.width(), gy - b.y - 8, b.w,
+                          0.68, 0.66, 14, Math.min(90, b.w / 2.4));
+      if (!c.scale) { c.scale = want; } else { c.scale = easeScale(c.scale, want); }
+      var scale = c.scale;
+      /* the ground, not the creature's lowest node: thirty cells all ratcheting
+         upward a hop at a time is the same bug as the big view had, thirty
+         times over, and in a cell this size it reads as the row of them
+         quietly sinking */
+      var wantY = groundMean(c.sim.centre(), b.w / 2 / scale);
+      if (!c.ready) { c.camY = wantY; c.ready = true; } else { c.camY += (wantY - c.camY) * 0.02; }
+      ctx.save();
+      ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); ctx.clip();
+
+      if (chosen[i]) {
+        ctx.fillStyle = "#f5f5f7"; ctx.globalAlpha = 0.07;
+        ctx.fillRect(b.x, b.y, b.w, b.h); ctx.globalAlpha = 1;
+      }
+      var camx = c.sim.centre();
+      drawGround(camx, c.camY, scale, gy, b.x + 2, b.x + b.w - 2, b.y, b.y + b.h, false);
+      drawCreature(c.sim, camx, c.camY, scale, b.x + b.w / 2, gy, clamp(scale / 30, 0.6, 1.5));
+
+      label(Math.abs(c.done ? c.dist : c.sim.travelled()).toFixed(1),
+            b.x + 6, b.y + b.h - 5, 10.5, chosen[i] ? 0.95 : 0.5);
+      if (chosen[i]) {
+        ctx.strokeStyle = "#f5f5f7"; ctx.globalAlpha = 0.85; ctx.lineWidth = 1;
+        ctx.strokeRect(b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3);
+        ctx.globalAlpha = 1;
+        label("KEEP", b.x + b.w - 6, b.y + b.h - 5, 8.5, 0.6, "right");
+      }
+      ctx.restore();
+      ctx.strokeStyle = "#f5f5f7";
+      line(b.x + b.w + 0.5, b.y, b.x + b.w + 0.5, b.y + b.h, 1, 0.06);
+      line(b.x, b.y + 0.5, b.x + b.w, b.y + 0.5, 1, 0.06);
+    }
+    var n = 0;
+    for (i = 0; i < chosen.length; i++) { if (chosen[i]) { n++; } }
+    if (!n) {
+      label("CLICK THE ONES YOU WANT TO BREED FROM", W / 2, CHART_H + 18, 10, 0.85, "center");
+    } else {
+      label(n + " chosen", W / 2, CHART_H + 18, 10, 0.85, "center");
+    }
+  }
+
+  /* ---------- input ---------- */
+  el.addEventListener("pointerdown", function (e) {
+    if (mode !== "breed") { return; }
+    var r = el.getBoundingClientRect();
+    var x = (e.clientX - r.left) / r.width * W;
+    var y = (e.clientY - r.top) / r.height * H;
+    if (y < CHART_H) { return; }
+    for (var i = 0; i < cells.length; i++) {
+      var b = cellBox(i);
+      if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) {
+        chosen[i] = !chosen[i];
+        return;
+      }
+    }
+  });
+
+  autoBtn.addEventListener("click", function () { if (mode !== "auto") { setMode("auto"); } });
+
+  breedBtn.addEventListener("click", function () {
+    if (mode !== "breed") { setMode("breed"); return; }
+    var parents = [], i, d;
+    for (i = 0; i < cells.length; i++) {
+      if (chosen[i]) {
+        var g = copy(cells[i].sim.g);
+        /* a creature that walked left is flipped on the way into the gene pool,
+           not on screen, so the grid never looks like it jumped */
+        d = cells[i].done ? cells[i].dist : cells[i].sim.travelled();
+        if (d < 0) { mirror(g); }
+        parents.push(g);
+      }
+    }
+    if (!parents.length) { hint.textContent = "Nothing is selected. Click at least one creature first, then breed."; return; }
+    setHint();
+    /* record what the player just watched as a generation before replacing it */
+    var out = [], fit = [];
+    for (i = 0; i < cells.length; i++) {
+      d = cells[i].done ? cells[i].dist : cells[i].sim.travelled();
+      out.push(Math.abs(d));
+      fit.push(Math.abs(cells[i].done ? cells[i].score : cells[i].sim.score()));
+    }
+    settle(pop.slice(), out, fit);
+    pop = breed(parents, parents);
+    scores = [];
+    for (i = 0; i < pop.length; i++) { scores.push(0); }
+    startGrid();
+    renderLine();
+  });
+
+  /* ---------- running ahead ----------
+     A chain of generations, each one bred the moment the last one's
+     fitnesses arrive, with the frame never in the way: the workers score, the
+     message lands, the page sorts and breeds and sends the next lot, and the
+     only thing that happens at the display rate is the readout. Breeding is
+     exactly the call startShow makes, in the same order, off the same
+     generator, which is what makes watching and running ahead land on the
+     same animal. */
+  var turboDone = 0;
+  function nextGen() {
+    return breed(pop.slice(0, Math.max(2, POP / 2)), pop.slice(0, ELITE));
+  }
+  function turboStep(job) {
+    if (job !== pending || turboLeft <= 0) { return; }
+    var t0 = performance.now();
+    settle(job.list, job.out, job.fit);
+    pending = null;
+    turboLeft--; turboDone++;
+    if (turboLeft <= 0) { finishTurbo(); return; }
+    pending = Pool.run(nextGen(), turboStep);
+    Pool.tally.main += performance.now() - t0;
+  }
+  function startTurbo(n) {
+    turboTotal = n; turboLeft = n; turboDone = 0; turboT0 = performance.now();
+    quiet = true;
+    turboBtn.textContent = "Stop";
+    turboBtn.classList.add("btn-primary");
+    turboN.disabled = true;
+    try { localStorage.setItem(TURBO_KEY, String(n)); } catch (e) {}
+    aheadLast = ""; genLast = -1; bestLast = "";
+    statHost.appendChild(aheadEl);
+    turboStats();
+    /* The generation already bred behind the playback is kept, not thrown
+       away. Throwing it away and breeding another would burn a different set
+       of random numbers than watching would have, and the two paths have to
+       land on the same animal. */
+    if (!pending) { pending = Pool.run(nextGen(), turboStep); }
+    else { pending.onDone = turboStep; if (pending.finished) { turboStep(pending); } }
+  }
+  /* Stop keeps what has been done: the generations already folded in are in
+     the population and on the graph, and only the ones not reached are lost. */
+  function stopTurbo() {
+    if (!turboLeft && !turboTotal) { return; }
+    turboLeft = 0; turboTotal = 0;
+    finishTurbo();
+  }
+  function finishTurbo() {
+    turboMs = performance.now() - turboT0;
+    turboLeft = 0; turboTotal = 0;
+    quiet = false;
+    pending = null;
+    turboBtn.textContent = "Run";
+    turboBtn.classList.remove("btn-primary");
+    turboN.disabled = mode !== "auto";
+    if (aheadEl.parentNode) { statHost.removeChild(aheadEl); }
+    saveChamps();
+    Sfx.play("win", { gain: 0.28 });
+    setGen(gen);
+    if (scores.length) { setBest(scores[0].toFixed(1)); }
+    setAll(bestEver.toFixed(1));
+    champBtn.disabled = !champ;
+    /* not when something else has just replaced the population, which is what
+       changing the ground and starting over both do */
+    if (mode === "auto" && !evaluator) { show = null; startShow(); }
+    renderLine();
+  }
+  /* the readout, once a frame and only when a number changed: generation,
+     best, how many a second and how long is left, in the stat row so a
+     SayerOS window carries it in its title bar */
+  var aheadLast = "", genLast = -1, bestLast = "";
+  function turboRate() {
+    var el = performance.now() - turboT0;
+    return turboDone > 2 && el > 0 ? turboDone / (el / 1000) : 0;
+  }
+  function turboStats() {
+    var rate = turboRate();
+    var s = turboDone + " of " + turboTotal;
+    if (rate > 0) {
+      var left = Math.ceil(turboLeft / rate);
+      s += " \u00b7 " + Math.round(rate) + " a second \u00b7 " +
+           (left >= 60 ? Math.round(left / 60) + " min left" : left + " s left");
+    }
+    if (s !== aheadLast) { aheadLast = s; setAhead(s); }
+    if (gen !== genLast) { genLast = gen; setGen(gen); }
+    var b = scores.length ? scores[0].toFixed(1) : "0.0";
+    if (b !== bestLast) { bestLast = b; setBest(b); setAll(bestEver.toFixed(1)); }
+  }
+  turboBtn.addEventListener("click", function () {
+    if (turboLeft > 0) { stopTurbo(); return; }
+    if (mode !== "auto") { return; }
+    var n = Math.round(+turboN.value);
+    if (!isFinite(n) || n < 1) { n = 1; }
+    if (n > TURBO_MAX) { n = TURBO_MAX; }
+    turboN.value = String(n);
+    Sfx.play("click");
+    /* the first generation is still being scored for about fifty
+       milliseconds after the page opens, so a click that early waits for it
+       rather than doing nothing */
+    if (evaluator) { turboWant = n; return; }
+    startTurbo(n);
+  });
+  turboN.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); turboBtn.click(); }
+  });
+
+  champBtn.addEventListener("click", function () {
+    if (!champ) { return; }
+    setMode("champ");
+  });
+
+  resetBtn.addEventListener("click", function () {
+    stopTurbo();
+    turboWant = 0;
+    reseed((Date.now() ^ (Math.random() * 4294967296)) >>> 0);
+    showSeed();
+    seed();
+    evaluator = Pool.run(pop, onScored); pending = null; show = null; showG = null; cells = [];
+    setGen(0); setBest("0.0");
+    setMode("auto");
+  });
+
+  reflexBtn.addEventListener("click", function () {
+    reflex = !reflex;
+    ES.setReflex(reflex);
+    reflexBtn.textContent = reflex ? "Reflexes on" : "Reflexes off";
+    reflexBtn.classList.toggle("btn-primary", !reflex);
+  });
+
+  senseBtn.addEventListener("click", function () {
+    senses = !senses;
+    senseBtn.textContent = senses ? "Hide what they feel" : "Show what they feel";
+    senseBtn.classList.toggle("btn-primary", senses);
+  });
+
+  forgetBtn.addEventListener("click", function () {
+    delete champs[world.key];
+    champ = null; bestEver = 0;
+    saveChamps();
+    /* the flat champion can also be sitting in the old single creature key, and
+       forgetting it without clearing that is forgetting it until the next
+       reload, which is not forgetting it */
+    if (world.key === "flat") { try { localStorage.removeItem(KEY1); } catch (e) {} }
+    setAll("0.0");
+    champBtn.disabled = true;
+    if (mode === "champ") { setMode("auto"); } else { renderLine(); }
+  });
+
+  /* ---------- go ----------
+     The seed comes off the address if it is there, so a run can be handed to
+     somebody else exactly as it happened, and otherwise off the clock. */
+  (function () {
+    var q = 0;
+    try {
+      var m = /[?&]seed=(\d+)/.exec(window.location.search);
+      if (m) { q = parseInt(m[1], 10) >>> 0; }
+    } catch (e) {}
+    reseed(q || ((Date.now() ^ (Math.random() * 4294967296)) >>> 0));
+  })();
+  loadChamps();
+  champ = champs.flat || null;
+  bestEver = champ ? champ.d : 0;
+  seed();
+  syncWorlds();
+  showSeed();
+  (function () {
+    var v = 0;
+    try { v = parseInt(localStorage.getItem(TURBO_KEY) || "", 10); } catch (e) {}
+    if (v >= 1 && v <= TURBO_MAX) { turboN.value = String(v); }
+  })();
+  setGen(0); setBest("0.0"); setAll(bestEver.toFixed(1));
+  evaluator = Pool.run(pop, onScored);
+  setMode("auto");
+  Shell.loop(step, draw);
+
+  /* The harness that checks evolution still converges drives this file rather
+     than a copy of it, so the numbers it prints are the page's own. Nothing on
+     the site ever sets the hook. */
+  if (window.__evolveProbe) {
+    window.__evolveProbe({ Sim: Sim, randomGenome: randomGenome, breed: breed,
+                           mirror: mirror, useWorld: useWorld, worlds: WORLDS,
+                           groundY: groundY, groundSlope: ES.groundSlope, POP: POP, ELITE: ELITE,
+                           setReflex: function (v) { reflex = !!v; ES.setReflex(reflex); },
+                           /* the constants, settable, so the harness can sweep them without a
+                              rebuild between every run; the workers get the same sweep */
+                           tune: Pool.tune, pool: Pool, core: ES,
+                           state: function () { return { gen: gen, pop: pop, scores: scores, best: bestEver, seed: seedShown }; } });
+  }
+})();
+</script>

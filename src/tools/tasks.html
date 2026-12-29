@@ -1,0 +1,221 @@
+<!--
+title: Task Manager · sayer
+desc: Running windows, what they cost, and a way to close them.
+keys: none
+scripts: <link rel="stylesheet" href="/assets/css/os-apps.css" /><script src="/assets/js/os-fs.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Task Manager</h1>
+      </div>
+    </header>
+
+<!-- the desktop's own mark is the fallback for a window whose page has no
+     drawing of its own: href="#pi-sayer" -->
+    <div class="ap ap-stage" id="app" style="grid-template-rows:auto minmax(0,1fr) auto">
+      <div class="ap-bar">
+        <b style="font-weight:500" id="head">Windows</b>
+        <span class="ap-sp"></span>
+        <button class="ap-b" id="hold" type="button" aria-pressed="false">Freeze</button>
+        <button class="ap-b" id="shut" type="button" disabled>Close</button>
+      </div>
+
+      <div class="ap-scroll">
+        <div class="ap-task head" aria-hidden="true">
+          <span></span><span>Window</span><span>Frames</span><span>Memory</span><span>State</span><span></span>
+        </div>
+        <div id="list" role="listbox" aria-label="Open windows"></div>
+      </div>
+
+      <div class="ap-note">
+        <span id="state">waiting for the shell</span>
+        <span class="ap-sp"></span>
+        <span id="totals"></span>
+      </div>
+    </div>
+
+<script>
+/* The task manager.
+
+   Everything on this page is the shell's to know: how many windows are open,
+   which of them is stopped, how many frames each is being given and how much
+   of the browser's memory the whole desktop is holding. A frame cannot see any
+   of that, so the shell is asked once a second and answers with a list.
+
+   The contract, written out in full in docs/SAYEROS-APPS.md:
+
+     up    { os: "tasks" }                       give me the list now
+     up    { os: "close", id }                   close that window
+     up    { os: "raise", id }                   bring it to the front
+     down  { os: "tasks", list: [ { id, app, title, fps, memoryMB,
+                                    minimised, loaded, path } ] }
+
+   The shell may also push the list without being asked; both arrive the same
+   way. Freeze stops the asking, so a row can be read without it moving under
+   the pointer.
+
+   While the shell has no answer for the message this page says so, which is
+   the honest state and not a spinner. */
+(function () {
+  "use strict";
+
+  var app = document.getElementById("app");
+  var listEl = document.getElementById("list");
+  var stateEl = document.getElementById("state");
+  var totalsEl = document.getElementById("totals");
+  var headEl = document.getElementById("head");
+
+  var TICK = 1000;
+  var tasks = [];
+  var sel = null;
+  var frozen = false, timer = 0, heard = false, asked = 0;
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function inFrame() { try { return window.top !== window; } catch (e) { return true; } }
+  function up(m) {
+    if (!inFrame()) { return false; }
+    try { parent.postMessage(m, location.origin); return true; } catch (e) { return false; }
+  }
+  /* a number the shell did not send is said in words, because a dash in a
+     column of figures reads as a value */
+  function num(v, unit) {
+    if (v === null || v === undefined || v !== v) { return "unknown"; }
+    return (Math.round(v * 10) / 10) + (unit || "");
+  }
+  /* Every app has a drawing of its own in /assets/img/pages.svg, and which
+     ones this page needs is only known once the shell has said what is open.
+     So the whole set is fetched once, the way the shell fetches it, rather
+     than the build guessing. A window whose page has no drawing falls back to
+     the desktop's own mark. */
+  var syms = {};
+  function loadSyms() {
+    return fetch("/assets/img/pages.svg").then(function (r) { return r.text(); }).then(function (svg) {
+      var host = document.createElement("div");
+      host.style.display = "none";
+      host.setAttribute("aria-hidden", "true");
+      host.innerHTML = svg;
+      document.body.appendChild(host);
+      var all = host.querySelectorAll("symbol");
+      for (var i = 0; i < all.length; i++) { syms[all[i].id.replace(/^pi-/, "")] = 1; }
+      paint();
+    }, function () {});
+  }
+  function slugOf(t) {
+    var u = String(t.path || t.app || "");
+    return u.replace(/^\/|\/$/g, "").replace(/[^a-z0-9-]/gi, "") || "";
+  }
+
+  function paint() {
+    if (!tasks.length) {
+      listEl.innerHTML = '<div class="ap-empty"><b>' +
+        (heard ? "No windows open" : "The shell has not answered") + "</b>" +
+        (heard ? "Open something from the Apps menu and it appears here."
+               : "Its half of the tasks message is not written yet. Nothing on this page is guessed.") +
+        "</div>";
+      document.getElementById("shut").disabled = true;
+      totalsEl.textContent = "";
+      headEl.textContent = "Windows";
+      return;
+    }
+    listEl.innerHTML = tasks.map(function (t, i) {
+      var slug = slugOf(t);
+      return '<button class="ap-task' + (t.id === sel ? " on" : "") + '" type="button" role="option"' +
+        ' aria-selected="' + (t.id === sel ? "true" : "false") + '" tabindex="' + (i === 0 ? "0" : "-1") +
+        '" data-id="' + esc(t.id) + '">' +
+        '<svg class="pi" aria-hidden="true" focusable="false"><use href="#pi-' +
+          esc(syms[slug] ? slug : "sayer") + '"></use></svg>' +
+        "<b>" + esc(t.title || t.app || "Untitled") +
+        (t.path ? "<i>" + esc(t.path) + "</i>" : "") + "</b>" +
+        "<span>" + (t.minimised ? "none" : num(t.fps)) + "</span>" +
+        "<span>" + num(t.memoryMB, " MB") + "</span>" +
+        "<span>" + (t.loaded === false ? "unloaded" : t.minimised ? "stopped" : "running") + "</span>" +
+        '<span aria-hidden="true"></span></button>';
+    }).join("");
+    document.getElementById("shut").disabled = !sel || !tasks.some(function (t) { return t.id === sel; });
+    var mem = 0, seen = 0;
+    tasks.forEach(function (t) { if (typeof t.memoryMB === "number") { mem += t.memoryMB; seen++; } });
+    var run = tasks.filter(function (t) { return !t.minimised; }).length;
+    headEl.textContent = tasks.length + (tasks.length === 1 ? " window" : " windows");
+    totalsEl.textContent = run + " running, " + (tasks.length - run) + " stopped" +
+      (seen ? ", " + num(mem, " MB") + " between them" : "");
+  }
+
+  function ask() {
+    if (frozen) { return; }
+    asked++;
+    if (!up({ os: "tasks" })) {
+      stateEl.textContent = "no shell here: open this inside SayerOS";
+      return;
+    }
+    if (!heard && asked > 4) {
+      stateEl.textContent = "the shell has not answered in " + asked + " tries";
+    }
+  }
+
+  window.addEventListener("message", function (e) {
+    if (e.origin !== location.origin) { return; }
+    var d = e.data;
+    if (!d || typeof d !== "object" || d.os !== "tasks" || !d.list) { return; }
+    heard = true;
+    tasks = d.list.slice();
+    if (sel && !tasks.some(function (t) { return t.id === sel; })) { sel = null; }
+    stateEl.textContent = "updated " + new Date().toLocaleTimeString();
+    paint();
+  });
+
+  listEl.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-id]");
+    if (!b) { return; }
+    sel = b.getAttribute("data-id");
+    paint();
+  });
+  listEl.addEventListener("dblclick", function (e) {
+    var b = e.target.closest("[data-id]");
+    if (b) { up({ os: "raise", id: b.getAttribute("data-id") }); }
+  });
+  listEl.addEventListener("keydown", function (e) {
+    var ids = tasks.map(function (t) { return t.id; });
+    var i = ids.indexOf(sel);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      i = Math.max(0, Math.min(ids.length - 1, (i < 0 ? 0 : i) + (e.key === "ArrowDown" ? 1 : -1)));
+      sel = ids[i];
+      paint();
+      var el = listEl.querySelector('[data-id="' + sel + '"]');
+      if (el) { el.focus(); el.scrollIntoView({ block: "nearest" }); }
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (sel) { up({ os: "raise", id: sel }); }
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      if (sel) { up({ os: "close", id: sel }); }
+    }
+  });
+
+  document.getElementById("shut").addEventListener("click", function () {
+    if (sel) { up({ os: "close", id: sel }); }
+  });
+  document.getElementById("hold").addEventListener("click", function () {
+    frozen = !frozen;
+    this.classList.toggle("on", frozen);
+    this.setAttribute("aria-pressed", frozen ? "true" : "false");
+    this.textContent = frozen ? "Live" : "Freeze";
+    stateEl.textContent = frozen ? "frozen" : "asking once a second";
+    if (!frozen) { ask(); }
+  });
+
+  loadSyms();
+  paint();
+  if (inFrame()) {
+    ask();
+    timer = setInterval(ask, TICK);
+    stateEl.textContent = "asking once a second";
+  } else {
+    stateEl.textContent = "no shell here: open this inside SayerOS";
+  }
+  window.addEventListener("pagehide", function () { clearInterval(timer); });
+})();
+</script>

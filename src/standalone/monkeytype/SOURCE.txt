@@ -1,0 +1,18 @@
+Typing test on sayer.pages.dev/typing-test/ is Monkeytype, by Miodec and contributors.
+Licence: GNU General Public License v3.0, in LICENSE.txt beside this file.
+
+Source:   https://github.com/monkeytypegame/monkeytype
+Commit:   7e42e641317fd6f964895f76b73ab656c95c8a11
+Changes:  sayer.patch beside this file (git diff against that commit)
+
+What the changes do: serve the frontend from /monkeytype/ with hash routes; no
+server, accounts, Firebase, analytics, Sentry, ads, service worker, version
+checks or third-party requests (wikipedia and poetry funboxes hidden); one fixed
+black "sayer" theme (theme settings, commands and the crt / space_balls funboxes
+removed); system font for the interface; logo, account buttons, footer links and
+scrollbars hidden.
+
+Build: pnpm install --frozen-lockfile --ignore-scripts --filter "@monkeytype/frontend..."
+       apply sayer.patch, copy frontend/src/ts/constants/firebase-config-example.ts to
+       firebase-config.ts and firebase-config-live.ts, then in frontend/:
+       RECAPTCHA_SITE_KEY=none BACKEND_URL=/no-server vite build

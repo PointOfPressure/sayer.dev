@@ -1,0 +1,94 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>llm wire</title>
+<pre id="log" style="font:12px ui-monospace,monospace;white-space:pre-wrap"></pre>
+<script type="module">
+/* The harness tools/llm-wire.mjs drives. It is the loader from
+   src/tools/llm.html with the page taken off it: fetch the parts of every
+   shard, join them, write each finished shard into the Cache API under the url
+   WebLLM will look for, then hand WebLLM the model and let it find everything
+   already there. What the driver measures is the network log around this. */
+const log = document.getElementById("log");
+const say = t => { log.textContent += t + "\n"; };
+window.__ready = true;
+
+window.__load = async function (id) {
+  const manifest = await (await fetch("/llm/manifest.json")).json();
+  const m = manifest.models.find(x => x.id === id);
+  if (!m) { throw new Error("no model " + id); }
+  const dir = "/llm/" + m.dir;
+  const abs = p => new URL(dir + p, location.href).href;
+
+  const t0 = performance.now();
+  const db = await new Promise((res, rej) => {
+    const q = indexedDB.open("webllm/model", 1);
+    q.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains("urls")) { d.createObjectStore("urls", { keyPath: "url" }); }
+    };
+    q.onsuccess = e => res(e.target.result);
+    q.onerror = e => rej(e.target.error);
+  });
+  const have = url => new Promise(res => {
+    const r = db.transaction(["urls"], "readonly").objectStore("urls").getKey(url);
+    r.onsuccess = () => res(r.result !== undefined);
+    r.onerror = () => res(false);
+  });
+  for (let i = 0; i < m.shards.length; i++) {
+    const s = m.shards[i];
+    const url = abs(s.path);
+    if (await have(url)) { continue; }
+    const buf = new Uint8Array(s.bytes);
+    let at = 0;
+    for (let p = 0; p < s.parts; p++) {
+      const res = await fetch(dir + "p/" + i + "-" + p);
+      if (!res.ok) { throw new Error("part " + i + "-" + p + ": " + res.status); }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      buf.set(bytes, at);
+      at += bytes.length;
+    }
+    if (at !== s.bytes) { throw new Error(s.path + ": " + at + " of " + s.bytes); }
+    await new Promise((res, rej) => {
+      const t = db.transaction(["urls"], "readwrite");
+      t.objectStore("urls").put({ url, data: buf.buffer });
+      t.oncomplete = res;
+      t.onerror = e => rej(e.target.error);
+      t.onabort = () => rej(t.error);
+    });
+    say("shard " + (i + 1) + "/" + m.shards.length);
+  }
+  const fetched = Math.round(performance.now() - t0);
+
+  const webllm = await import("/llm/web-llm/web-llm.js");
+  const engine = new webllm.MLCEngine({
+    appConfig: {
+      model_list: [{
+        model: new URL(dir, location.href).href,
+        model_id: m.mlc,
+        model_lib: dir + "lib.wasm",
+        vram_required_MB: m.vram,
+        overrides: m.overrides || {}
+      }],
+      cacheBackend: "indexeddb"
+    },
+    initProgressCallback: r => say(r.text)
+  });
+  await engine.reload(m.mlc);
+  const loaded = Math.round(performance.now() - t0);
+
+  const t1 = performance.now();
+  let out = "", first = 0, tps = 0;
+  const stream = await engine.chat.completions.create({
+    messages: [{ role: "user", content: "Say hello in five words." }],
+    stream: true, stream_options: { include_usage: true },
+    temperature: 0, max_tokens: 60, extra_body: { enable_thinking: false }
+  });
+  for await (const part of stream) {
+    const d = part.choices && part.choices[0] && part.choices[0].delta;
+    if (d && d.content) { if (!first) { first = Math.round(performance.now() - t1); } out += d.content; }
+    if (part.usage && part.usage.extra) { tps = part.usage.extra.decode_tokens_per_s || tps; }
+  }
+  await engine.unload();
+  return { id, fetchedMs: fetched, loadMs: loaded, ttft: first, tps, reply: out.replace(/^\s*<think>[\s\S]*?<\/think>\s*/, "").trim().slice(0, 160) };
+};
+</script>

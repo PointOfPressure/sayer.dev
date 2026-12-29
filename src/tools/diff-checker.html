@@ -1,0 +1,108 @@
+<!--
+title: Diff Checker · sayer
+desc: Paste a before and an after. Changed lines are marked and counted.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Diff Checker</h1>
+        <p>A longest-common-subsequence line diff. It finds the one character that breaks the script.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-grid2">
+        <div class="t-panel">
+          <label class="t-label" for="a">Before</label>
+          <textarea id="a" class="t-field t-mono" style="min-height:200px" spellcheck="false"></textarea>
+        </div>
+        <div class="t-panel">
+          <label class="t-label" for="b">After</label>
+          <textarea id="b" class="t-field t-mono" style="min-height:200px" spellcheck="false"></textarea>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-row" style="justify-content:space-between; margin-bottom:10px">
+          <span class="t-label" style="margin:0" id="summary">0 additions, 0 removals</span>
+        </div>
+        <div id="diff" class="t-mono diff-box"></div>
+        <p class="t-err" id="err" style="display:none"></p>
+      </div>
+    </div>
+
+<style>
+  .diff-box { font-size: 13px; line-height: 1.7; max-height: 480px; overflow: auto; }
+  .diff-row { display: flex; gap: 10px; white-space: pre-wrap; word-break: break-word; padding: 1px 0; }
+  .diff-no { flex: none; width: 34px; text-align: right; color: var(--text-3); user-select: none; }
+  .diff-mk { flex: none; width: 14px; color: var(--text-3); }
+  .diff-add { color: var(--text); background: rgba(255,255,255,.05); border-radius: 4px; }
+  .diff-add .diff-mk { color: var(--text); }
+  .diff-del { color: #ff8880; }
+  .diff-del .diff-mk { color: #ff453a; }
+  .diff-ctx { color: var(--text-3); }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var aEl = document.getElementById("a");
+  var bEl = document.getElementById("b");
+  var diffEl = document.getElementById("diff");
+  var summary = document.getElementById("summary");
+  var err = document.getElementById("err");
+  var esc = function (s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+
+  function diffLines(a, b) {
+    var n = a.length, m = b.length;
+    var dp = new Array(n + 1);
+    for (var i = 0; i <= n; i++) { dp[i] = new Int32Array(m + 1); }
+    for (i = n - 1; i >= 0; i--) {
+      for (var j = m - 1; j >= 0; j--) {
+        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    var ops = [], i2 = 0, j2 = 0;
+    while (i2 < n && j2 < m) {
+      if (a[i2] === b[j2]) { ops.push({ t: "ctx", l: a[i2], oi: i2 + 1, ni: j2 + 1 }); i2++; j2++; }
+      else if (dp[i2 + 1][j2] >= dp[i2][j2 + 1]) { ops.push({ t: "del", l: a[i2], oi: i2 + 1 }); i2++; }
+      else { ops.push({ t: "add", l: b[j2], ni: j2 + 1 }); j2++; }
+    }
+    while (i2 < n) { ops.push({ t: "del", l: a[i2], oi: ++i2 }); }
+    while (j2 < m) { ops.push({ t: "add", l: b[j2], ni: ++j2 }); }
+    return ops;
+  }
+
+  function run() {
+    var la = aEl.value.split("\n"), lb = bEl.value.split("\n");
+    if (la.length * lb.length > 2250000) {
+      err.style.display = "block";
+      err.textContent = "That's too much text to diff in the browser without freezing the tab (" + la.length + " × " + lb.length + " lines). Try smaller inputs.";
+      diffEl.innerHTML = "";
+      summary.textContent = "-";
+      return;
+    }
+    err.style.display = "none";
+    var ops = diffLines(la, lb);
+    var added = 0, removed = 0, html = [];
+    ops.forEach(function (op) {
+      if (op.t === "add") { added++; }
+      if (op.t === "del") { removed++; }
+      var cls = op.t === "add" ? "diff-add" : op.t === "del" ? "diff-del" : "diff-ctx";
+      var mk = op.t === "add" ? "+" : op.t === "del" ? "&minus;" : "&nbsp;";
+      var no = op.t === "add" ? ("&nbsp;/" + op.ni) : op.t === "del" ? (op.oi + "/&nbsp;") : (op.oi + "/" + op.ni);
+      html.push('<div class="diff-row ' + cls + '"><span class="diff-no">' + no + '</span><span class="diff-mk">' + mk + '</span><span>' + (esc(op.l) || "&nbsp;") + "</span></div>");
+    });
+    diffEl.innerHTML = html.join("");
+    summary.textContent = added + " addition" + (added === 1 ? "" : "s") + ", " + removed + " removal" + (removed === 1 ? "" : "s");
+  }
+
+  var debounced = Tool.debounce(run, 150);
+  aEl.addEventListener("input", debounced);
+  bEl.addEventListener("input", debounced);
+
+  aEl.value = "one\ntwo\nthree\nfour";
+  bEl.value = "one\ntwo point five\nthree\nfive";
+  run();
+})();
+</script>

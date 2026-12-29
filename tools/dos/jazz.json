@@ -1,0 +1,24 @@
+{
+ "version": 2,
+ "layers": [{
+  "grid": "square",
+  "title": "default",
+  "controls": [
+   {"row":0,"column":0,"type":"Key","symbol":"Esc","mapTo":[256]},
+   {"row":0,"column":1,"type":"Key","symbol":"enter","mapTo":[257]},
+   {"row":0,"column":9,"type":"Keyboard","symbol":"keyboard"},
+   {"row":5,"column":1,"type":"NippleActivator","symbol":""},
+   {"row":4,"column":1,"type":"Key","symbol":"","mapTo":[265]},
+   {"row":6,"column":1,"type":"Key","symbol":"","mapTo":[264]},
+   {"row":5,"column":0,"type":"Key","symbol":"","mapTo":[263]},
+   {"row":5,"column":2,"type":"Key","symbol":"","mapTo":[262]},
+   {"row":4,"column":0,"type":"Key","symbol":"","mapTo":[265,263]},
+   {"row":4,"column":2,"type":"Key","symbol":"","mapTo":[265,262]},
+   {"row":6,"column":0,"type":"Key","symbol":"","mapTo":[264,263]},
+   {"row":6,"column":2,"type":"Key","symbol":"","mapTo":[264,262]},
+   {"row":5,"column":9,"type":"Key","symbol":"Shoot","mapTo":[32]},
+   {"row":5,"column":8,"type":"Key","symbol":"Jump","mapTo":[342]},
+   {"row":4,"column":9,"type":"Key","symbol":"Weapon","mapTo":[341]}
+  ]
+ }]
+}

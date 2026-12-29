@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#000000" />
+<title>ASMR &middot; sayer</title>
+<meta name="description" content="35 long-form ASMR recordings, 158 hours, kept for sleep. Native 48 kHz Opus, never re-encoded." />
+<meta property="og:title" content="ASMR &middot; sayer" />
+<meta property="og:description" content="35 long-form ASMR recordings, 158 hours, kept for sleep. Native 48 kHz Opus, never re-encoded." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://sayer.dev/asmr" />
+<meta name="twitter:card" content="summary" />
+<!-- reachable by anyone with the link, but not indexed -->
+<meta name="robots" content="noindex, nofollow" />
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml" />
+<link rel="stylesheet" href="/assets/css/site.css" />
+<link rel="manifest" href="/asmr/manifest.webmanifest" />
+<link rel="apple-touch-icon" href="/asmr/icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="ASMR" />
+<noscript><style>.page{opacity:1}#load{display:none}</style></noscript>
+<style>
+      .a-hero { padding-top: clamp(26px, 5vw, 54px); }
+      main.shell { padding-bottom: 190px; }
+      /* one plain row: the search, then the creators, which scroll sideways */
+      .a-tools { display: flex; gap: 10px; align-items: center; margin: 22px 0 4px; }
+      .a-chips { display: flex; align-items: center; gap: 8px; overflow-x: auto;
+                 scrollbar-width: none; -webkit-overflow-scrolling: touch;
+                 flex: 3 1 320px; min-height: 0; }
+      .a-chips::-webkit-scrollbar { display: none; }
+      .a-chip { flex: none; }
+      .a-find { flex: 1 1 220px; min-width: 0; display: flex; align-items: center; gap: 9px;
+                padding: 10px 14px; border-radius: var(--r-pill); background: var(--mat);
+                border: 1px solid var(--mat-edge); }
+      .a-find input { flex: 1; min-width: 0; background: none; border: none; outline: none;
+                      color: var(--text); font: inherit; font-size: 14px; }
+      .a-find input::placeholder { color: var(--text-2); }
+      .a-chip { padding: 9px 16px; border-radius: var(--r-pill); font-size: 14px; font-weight: 500;
+                background: var(--mat); border: 1px solid var(--mat-edge); color: var(--text-2);
+                cursor: pointer; transition: color .25s var(--ease), background-color .25s var(--ease); }
+      .a-chip:hover { color: var(--text); background: var(--mat-hover); }
+      .a-chip[aria-pressed="true"] { color: #000; background: #f5f5f7;
+                                     border-color: #f5f5f7; font-weight: 600; }
+
+      /* margin only: site.css pads every section by default, which put a
+         screen's worth of black between the filters and the first row */
+      .a-sec { margin-top: clamp(30px, 4vw, 44px); padding: 0; }
+      .a-hero { padding-bottom: 0; }
+      .a-sec h2 { font-size: 22px; letter-spacing: -0.025em; margin: 0 0 14px; font-weight: 600; }
+
+      .a-grid { display: grid; gap: 16px;
+                grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+      .a-card { text-align: left; padding: 0; cursor: pointer; overflow: hidden;
+                background: var(--mat); border: 1px solid var(--mat-edge);
+                border-radius: var(--r-lg); color: var(--text); font: inherit;
+                transition: background-color .2s var(--ease), border-color .2s var(--ease); }
+      .a-card:hover { background: var(--mat-hover); border-color: var(--mat-edge-hi); }
+      @supports (corner-shape: squircle) { .a-card { corner-shape: squircle; border-radius: 30px; } }
+      .a-card.hide { display: none; }
+      .a-cover { position: relative; display: block; aspect-ratio: 16/9; overflow: hidden;
+                 background: #0b0b0d; }
+      .a-cover img { width: 100%; height: 100%; object-fit: cover; display: block;
+                     transition: transform .5s var(--ease), opacity .3s var(--ease);
+                     opacity: .92; }
+      .a-card:hover .a-cover img { transform: scale(1.04); opacity: 1; }
+      .a-play { position: absolute; inset: 0; margin: auto; width: 52px; height: 52px;
+                border-radius: 50%; display: grid; place-items: center; color: #fff;
+                background: rgba(0,0,0,.66); border: 1px solid rgba(255,255,255,.22);
+                opacity: 0; transition: opacity .3s var(--ease); }
+      .a-card:hover .a-play { opacity: 1; }
+      .a-len { position: absolute; right: 9px; bottom: 9px; padding: 3px 8px;
+               border-radius: var(--r-sm); font-size: 12px; color: #fff;
+               background: rgba(0,0,0,.72); font-variant-numeric: tabular-nums; }
+      .a-meta { display: flex; align-items: flex-start; gap: 11px; padding: 14px 15px 15px; }
+      .a-n { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums;
+             padding-top: 2px; }
+      .a-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+      .a-title { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.3; }
+      .a-creator { font-size: 13px; color: var(--text-2); }
+      .a-fav { flex: none; font-size: 10.5px; }
+      .a-card.fav { border-color: rgba(255,255,255,.22); }
+
+      .a-none { color: var(--text-2); font-size: 14px; padding: 26px 2px; display: none; }
+      .a-live { position: absolute; left: 9px; bottom: 9px; padding: 3px 8px;
+                border-radius: var(--r-sm); font-size: 10.5px; letter-spacing: .08em;
+                text-transform: uppercase; color: var(--black); background: var(--text); }
+
+      /* the player is a plain <audio> element, never Web Audio - that is what
+         keeps it running with the screen off */
+      .a-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+               transform: translateY(110%); transition: transform .45s var(--ease);
+               background: #050506;
+               border-top: 1px solid var(--mat-edge); padding: 12px 16px
+               calc(12px + env(safe-area-inset-bottom)); }
+      .a-bar.on { transform: none; }
+      .a-bar-in { display: flex; align-items: center; gap: 14px;
+                  width: min(100% - 8px, 1440px); margin: 0 auto; }
+      .a-bar img { width: 62px; height: 35px; object-fit: cover; border-radius: 8px;
+                   flex: none; }
+      .a-now { min-width: 0; flex: 1 1 160px; }
+      .a-now b { display: block; font-weight: 530; font-size: 14px; letter-spacing: -.01em;
+                 white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .a-now span { font-size: 12.5px; color: var(--text-2); }
+      .a-btn { width: 42px; height: 42px; flex: none; border-radius: var(--r-pill);
+               display: grid; place-items: center; cursor: pointer; color: var(--text);
+               background: var(--mat); border: 1px solid var(--mat-edge); }
+      .a-btn:hover { background: var(--mat-hover); }
+      .a-btn.big { width: 50px; height: 50px; }
+      .a-seek { flex: 2 1 220px; display: flex; align-items: center; gap: 10px;
+                font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text-2); }
+      .a-track { position: relative; flex: 1; height: 20px; cursor: pointer;
+                 display: flex; align-items: center; touch-action: none; }
+      .a-rail { height: 4px; width: 100%; border-radius: 3px;
+                background: rgba(255,255,255,.16); overflow: hidden; }
+      .a-buf { position: absolute; left: 0; height: 4px; background: rgba(255,255,255,.22); }
+      .a-fill { height: 100%; width: 0; background: var(--text); }
+      .a-ctrls { display: flex; align-items: center; gap: 6px; flex: none; }
+      .a-btn.sm { width: 36px; height: 36px; }
+      .a-btn[aria-pressed="true"] { color: var(--black); background: var(--text);
+                                    border-color: var(--text); }
+      .a-vol { display: flex; align-items: center; gap: 8px; flex: none; }
+      input[type=range].a-vol-sl { -webkit-appearance: none; appearance: none;
+        background: none; width: 92px; height: 16px; cursor: pointer; }
+      input[type=range].a-vol-sl::-webkit-slider-runnable-track {
+        height: 4px; border-radius: 3px; background: rgba(255,255,255,.18); }
+      input[type=range].a-vol-sl::-moz-range-track {
+        height: 4px; border-radius: 3px; background: rgba(255,255,255,.18); }
+      input[type=range].a-vol-sl::-webkit-slider-thumb { -webkit-appearance: none;
+        width: 12px; height: 12px; margin-top: -4px; border-radius: 50%;
+        background: var(--text); border: none; }
+      input[type=range].a-vol-sl::-moz-range-thumb { width: 12px; height: 12px;
+        border-radius: 50%; background: var(--text); border: none; }
+      .a-sleep { display: flex; gap: 6px; align-items: center; }
+      .a-sleep button { padding: 6px 10px; font-size: 12px; border-radius: var(--r-pill);
+                        background: var(--mat); border: 1px solid var(--mat-edge);
+                        color: var(--text-2); cursor: pointer; font: inherit; }
+      .a-sleep button[aria-pressed="true"] { color: var(--black); background: var(--text); }
+      @media (max-width: 780px) {
+        .a-seek { flex-basis: 100%; order: 5; }
+        .a-sleep { order: 6; }
+        .a-bar-in { flex-wrap: wrap; }
+      }
+
+
+      @media (max-width: 700px) {
+        /* on a phone the toolbar was taking nearly half the screen and then
+           staying there: one line of scrollable chips, and it scrolls away */
+        .a-tools { flex-direction: column; align-items: stretch; gap: 10px; margin: 16px 0 4px; }
+        /* the creators run off the screen's edge, so they read as more to swipe to */
+        .a-chips { margin-inline: -10px; padding-inline: 10px; }
+        .a-find { flex: none; }
+        .a-chips { flex: none; padding-bottom: 2px; }
+        .a-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        .a-title { font-size: 13.5px; }
+        .a-creator { font-size: 12px; }
+        .a-sec { margin-top: 30px; }
+        .a-hero h1 { font-size: clamp(2.4rem, 13vw, 3.4rem); }
+        main.shell { padding-bottom: 230px; }
+        .a-bar { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+        .a-bar-in { gap: 10px; row-gap: 8px; }
+        .a-bar img { width: 52px; height: 30px; }
+        .a-btn.big { width: 46px; height: 46px; }
+        .a-sleep button { padding: 7px 12px; }
+        .a-meta { padding: 10px 11px 12px; }
+      }
+</style>
+<meta name="mobile-web-app-capable" content="yes" />
+</head>
+<body class="lib">
+
+<!-- site.js bails out if #load is missing, and .page then never gets .ready,
+     so the whole page sits at opacity 0. It has to be here. -->
+<div id="load" aria-hidden="true">
+  <div class="load-in">
+    <span class="load-mark" id="loadMark">sayer</span>
+  </div>
+</div>
+
+<div class="page">
+  <div class="nav-wrap">
+    <nav class="nav glass">
+      <a class="brand" href="/">sayer</a>
+      <div class="nav-links">
+        <a href="/apps/">Apps</a>
+        <a href="/projects/">Projects</a>
+        <a href="/about/">About</a>
+      </div>
+      <button class="nav-search" type="button" data-palette aria-label="Search the site">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+             stroke-width="1.5" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.6"></circle><path d="M10.4 10.4 14 14"></path></svg>
+        <kbd>ctrl K</kbd>
+      </button>
+    </nav>
+  </div>
+
+  <main class="shell">
+    <section class="hero a-hero">
+      <div class="hero-copy">
+        <div class="h-row">
+          <h1>ASMR</h1>
+          <button class="info-btn" type="button" data-info="asmrInfo" aria-expanded="false"
+                  aria-controls="asmrInfo" aria-label="About this library">i</button>
+        </div>
+        <div class="info-pop" id="asmrInfo" hidden>
+          <p>35 recordings, 158 hours, 15 creators. Native 48&nbsp;kHz Opus, never re-encoded.</p>
+          <p>Everything plays from this site. No YouTube, no account, no app. Each
+        recording is stored in 8&nbsp;MiB pieces and reassembled on the way to you, so
+        what you hear is the original 48&nbsp;kHz Opus.</p>
+      <p><b>Add it to your home screen</b> and it keeps playing when you switch apps.
+        A link opened inside Discord gives you an in-app browser, which Android closes
+        when you leave it.</p>
+      <p>It keeps playing with the screen off, with lock-screen controls.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="a-tools">
+      <label class="a-find">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+             stroke-width="1.5" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.6"></circle><path d="M10.4 10.4 14 14"></path></svg>
+        <input id="afind" type="search" placeholder="Search" aria-label="Search recordings" />
+      </label>
+      <div class="a-chips">
+        <button class="a-chip" type="button" data-who="3d sound studio" aria-pressed="false">3D Sound Studio</button>
+        <button class="a-chip" type="button" data-who="asmr bakery" aria-pressed="false">ASMR Bakery</button>
+        <button class="a-chip" type="button" data-who="asmr glow" aria-pressed="false">ASMR Glow</button>
+        <button class="a-chip" type="button" data-who="asmr love by t" aria-pressed="false">ASMR Love by T</button>
+        <button class="a-chip" type="button" data-who="asmr zeitgeist" aria-pressed="false">ASMR Zeitgeist</button>
+        <button class="a-chip" type="button" data-who="ana aster" aria-pressed="false">Ana Aster</button>
+        <button class="a-chip" type="button" data-who="corey asmr" aria-pressed="false">Corey ASMR</button>
+        <button class="a-chip" type="button" data-who="dalton does asmr" aria-pressed="false">Dalton Does ASMR</button>
+        <button class="a-chip" type="button" data-who="dr. t asmr" aria-pressed="false">Dr. T ASMR</button>
+        <button class="a-chip" type="button" data-who="gentle whispering" aria-pressed="false">Gentle Whispering</button>
+        <button class="a-chip" type="button" data-who="gibi" aria-pressed="false">Gibi</button>
+        <button class="a-chip" type="button" data-who="gibi rest stop" aria-pressed="false">Gibi Rest Stop</button>
+        <button class="a-chip" type="button" data-who="raffytaphy" aria-pressed="false">RaffyTaphy</button>
+        <button class="a-chip" type="button" data-who="the asmr ryan" aria-pressed="false">The ASMR Ryan</button>
+        <button class="a-chip" type="button" data-who="tingting" aria-pressed="false">Tingting</button>
+      </div>
+    </div>
+
+    <p class="a-none" id="anone">Nothing matches that.</p>
+
+    <section class="a-sec">
+      <h2>The core nine</h2>
+      <div class="a-grid">
+      <button class="a-card fav" type="button" data-yt="gsjkhSRAio4"
+              data-stream="main-01-gibi-6-hours-of-top-triggers"
+              data-title="6 Hours of Top Triggers"
+              data-creator="Gibi"
+              data-cover="/asmr/covers/main-01-gibi-6-hours-of-top-triggers.jpg" data-dur="20609"
+              data-q="gibi 6 hours of top triggers">
+        <span class="a-cover">
+          <img src="/asmr/covers/main-01-gibi-6-hours-of-top-triggers.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">5h 43m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">6 Hours of Top Triggers</span>
+            <span class="a-creator">Gibi</span>
+          </span>
+        </span>
+      </button>
+      <button class="a-card fav" type="button" data-yt="wUVY0DFK-uw"
+              data-stream="main-02-asmr-bakery-4hr-best-triggers"
+              data-title="4hr Best Triggers"
+              data-creator="ASMR Bakery"
+              data-cover="/asmr/covers/main-02-asmr-bakery-4hr-best-triggers.jpg" data-dur="14776"
+              data-q="asmr bakery 4hr best triggers">
+        <span class="a-cover">
+          <img src="/asmr/covers/main-02-asmr-bakery-4hr-best-triggers.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">4h 06m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">4hr Best Triggers</span>
+            <span class="a-creator">ASMR Bakery</span>
+          </span>
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="byJvoXhOWwo"
+              data-stream="main-03-asmr-zeitgeist-4hr-rare-triggers"
+              data-title="4hr Rare Triggers"
+              data-creator="ASMR Zeitgeist"
+              data-cover="/asmr/covers/main-03-asmr-zeitgeist-4hr-rare-triggers.jpg" data-dur="15439"
+              data-q="asmr zeitgeist 4hr rare triggers">
+        <span class="a-cover">
+          <img src="/asmr/covers/main-03-asmr-zeitgeist-4hr-rare-triggers.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">4h 17m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">4hr Rare Triggers</span>
+            <span class="a-creator">ASMR Zeitgeist</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="MIBdEp-8FP0"
+              data-stream="main-04-tingting-12hr-hair-treatments"
+              data-title="12hr Hair Treatments"
+              data-creator="Tingting"
+              data-cover="/asmr/covers/main-04-tingting-12hr-hair-treatments.jpg" data-dur="43621"
+              data-q="tingting 12hr hair treatments">
+        <span class="a-cover">
+          <img src="/asmr/covers/main-04-tingting-12hr-hair-treatments.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">12h 07m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">12hr Hair Treatments</span>
+            <span class="a-creator">Tingting</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="rgim32Pkp5w"
+              data-stream="main-05-raffytaphy-3hr-tapping"
+              data-title="3hr Tapping"
+              data-creator="RaffyTaphy"
+              data-cover="/asmr/covers/main-05-raffytaphy-3hr-tapping.jpg" data-dur="10817"
+              data-q="raffytaphy 3hr tapping">
+        <span class="a-cover">
+          <img src="/asmr/covers/main-05-raffytaphy-3hr-tapping.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">3h 00m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">3hr Tapping</span>
+            <span class="a-creator">RaffyTaphy</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="tyqgC7g7ZmE"
+              data-stream="main-06-raffytaphy-3hr-assortment"
+              data-title="3hr Assortment"
+              data-creator="RaffyTaphy"
+              data-cover="/asmr/covers/main-06-raffytaphy-3hr-assortment.jpg" data-dur="12923"
+              data-q="raffytaphy 3hr assortment">
+        <span class="a-cover">
+          <img src="/asmr/covers/main-06-raffytaphy-3hr-assortment.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">3h 35m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">3hr Assortment</span>
+            <span class="a-creator">RaffyTaphy</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card fav" type="button" data-yt="2_ak83Cybac"
+              data-stream="main-07-gibi-6-hours-of-face-attention"
+              data-title="6 Hours of Face Attention"
+              data-creator="Gibi"
+              data-cover="/asmr/covers/main-07-gibi-6-hours-of-face-attention.jpg" data-dur="21956"
+              data-q="gibi 6 hours of face attention">
+        <span class="a-cover">
+          <img src="/asmr/covers/main-07-gibi-6-hours-of-face-attention.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">6h 06m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">6 Hours of Face Attention</span>
+            <span class="a-creator">Gibi</span>
+          </span>
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="MUgbipftcgs"
+              data-stream="main-08-gentle-whispering-3-5hr-spa-whispers"
+              data-title="3.5hr Spa Whispers"
+              data-creator="Gentle Whispering"
+              data-cover="/asmr/covers/main-08-gentle-whispering-3-5hr-spa-whispers.jpg" data-dur="12811"
+              data-q="gentle whispering 3.5hr spa whispers">
+        <span class="a-cover">
+          <img src="/asmr/covers/main-08-gentle-whispering-3-5hr-spa-whispers.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">3h 34m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">3.5hr Spa Whispers</span>
+            <span class="a-creator">Gentle Whispering</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="Tt7Tk0FUyBw"
+              data-stream="main-09-asmr-glow-50-triggers-2hr"
+              data-title="50 Triggers 2hr"
+              data-creator="ASMR Glow"
+              data-cover="/asmr/covers/main-09-asmr-glow-50-triggers-2hr.jpg" data-dur="6571"
+              data-q="asmr glow 50 triggers 2hr">
+        <span class="a-cover">
+          <img src="/asmr/covers/main-09-asmr-glow-50-triggers-2hr.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">1h 50m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">50 Triggers 2hr</span>
+            <span class="a-creator">ASMR Glow</span>
+          </span>
+          
+        </span>
+      </button>
+      </div>
+    </section>
+
+    <section class="a-sec">
+      <h2>Extra</h2>
+      <div class="a-grid">
+      <button class="a-card" type="button" data-yt="ndoYUBHFI-k"
+              data-stream="extra-01-gibi-rest-stop-8hr-calming-sleepy-triggers"
+              data-title="8hr Calming Sleepy Triggers"
+              data-creator="Gibi Rest Stop"
+              data-cover="/asmr/covers/extra-01-gibi-rest-stop-8hr-calming-sleepy-triggers.jpg" data-dur="28224"
+              data-q="gibi rest stop 8hr calming sleepy triggers">
+        <span class="a-cover">
+          <img src="/asmr/covers/extra-01-gibi-rest-stop-8hr-calming-sleepy-triggers.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">7h 50m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">8hr Calming Sleepy Triggers</span>
+            <span class="a-creator">Gibi Rest Stop</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="wBPJ0M4Pesw"
+              data-stream="extra-02-gibi-rest-stop-10hr-whispered-personal-attention"
+              data-title="10hr Whispered Personal Attention"
+              data-creator="Gibi Rest Stop"
+              data-cover="/asmr/covers/extra-02-gibi-rest-stop-10hr-whispered-personal-attention.jpg" data-dur="36212"
+              data-q="gibi rest stop 10hr whispered personal attention">
+        <span class="a-cover">
+          <img src="/asmr/covers/extra-02-gibi-rest-stop-10hr-whispered-personal-attention.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">10h 04m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">10hr Whispered Personal Attention</span>
+            <span class="a-creator">Gibi Rest Stop</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="g-00ow2bnuI"
+              data-stream="extra-03-gibi-10-hour-long-asmr-video"
+              data-title="10 Hour Long ASMR Video"
+              data-creator="Gibi"
+              data-cover="/asmr/covers/extra-03-gibi-10-hour-long-asmr-video.jpg" data-dur="36525"
+              data-q="gibi 10 hour long asmr video">
+        <span class="a-cover">
+          <img src="/asmr/covers/extra-03-gibi-10-hour-long-asmr-video.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">10h 09m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">10 Hour Long ASMR Video</span>
+            <span class="a-creator">Gibi</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="F9SYvItmzTI"
+              data-stream="extra-04-gibi-rest-stop-top-10-gibi-videos-of-2025"
+              data-title="Top 10 Gibi Videos of 2025"
+              data-creator="Gibi Rest Stop"
+              data-cover="/asmr/covers/extra-04-gibi-rest-stop-top-10-gibi-videos-of-2025.jpg" data-dur="18913"
+              data-q="gibi rest stop top 10 gibi videos of 2025">
+        <span class="a-cover">
+          <img src="/asmr/covers/extra-04-gibi-rest-stop-top-10-gibi-videos-of-2025.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">5h 15m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">Top 10 Gibi Videos of 2025</span>
+            <span class="a-creator">Gibi Rest Stop</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="EtKDd84PMoE"
+              data-stream="extra-05-asmr-bakery-4hr-best-triggers-of-2021"
+              data-title="4hr+ Best Triggers of 2021"
+              data-creator="ASMR Bakery"
+              data-cover="/asmr/covers/extra-05-asmr-bakery-4hr-best-triggers-of-2021.jpg" data-dur="17326"
+              data-q="asmr bakery 4hr+ best triggers of 2021">
+        <span class="a-cover">
+          <img src="/asmr/covers/extra-05-asmr-bakery-4hr-best-triggers-of-2021.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">4h 49m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">4hr+ Best Triggers of 2021</span>
+            <span class="a-creator">ASMR Bakery</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="bszq1G3a0RE"
+              data-stream="extra-06-asmr-bakery-3-5hr-triggers-voted-by-you"
+              data-title="3.5hr Triggers Voted By You"
+              data-creator="ASMR Bakery"
+              data-cover="/asmr/covers/extra-06-asmr-bakery-3-5hr-triggers-voted-by-you.jpg" data-dur="13064"
+              data-q="asmr bakery 3.5hr triggers voted by you">
+        <span class="a-cover">
+          <img src="/asmr/covers/extra-06-asmr-bakery-3-5hr-triggers-voted-by-you.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">3h 38m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">3.5hr Triggers Voted By You</span>
+            <span class="a-creator">ASMR Bakery</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="odbzyblEsPA"
+              data-stream="extra-07-asmr-zeitgeist-5000-triggers"
+              data-title="5000 Triggers"
+              data-creator="ASMR Zeitgeist"
+              data-cover="/asmr/covers/extra-07-asmr-zeitgeist-5000-triggers.jpg" data-dur="11221"
+              data-q="asmr zeitgeist 5000 triggers">
+        <span class="a-cover">
+          <img src="/asmr/covers/extra-07-asmr-zeitgeist-5000-triggers.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">3h 07m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">5000 Triggers</span>
+            <span class="a-creator">ASMR Zeitgeist</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="52fBBWfPiBc"
+              data-stream="extra-08-asmr-zeitgeist-try-to-stay-awake"
+              data-title="Try to Stay Awake"
+              data-creator="ASMR Zeitgeist"
+              data-cover="/asmr/covers/extra-08-asmr-zeitgeist-try-to-stay-awake.jpg" data-dur="11193"
+              data-q="asmr zeitgeist try to stay awake">
+        <span class="a-cover">
+          <img src="/asmr/covers/extra-08-asmr-zeitgeist-try-to-stay-awake.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">3h 07m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">Try to Stay Awake</span>
+            <span class="a-creator">ASMR Zeitgeist</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="yNhLYQd9VSM"
+              data-stream="extra-09-asmr-love-by-t-12hr-deep-brain-massage"
+              data-title="12hr Deep Brain Massage"
+              data-creator="ASMR Love by T"
+              data-cover="/asmr/covers/extra-09-asmr-love-by-t-12hr-deep-brain-massage.jpg" data-dur="43200"
+              data-q="asmr love by t 12hr deep brain massage">
+        <span class="a-cover">
+          <img src="/asmr/covers/extra-09-asmr-love-by-t-12hr-deep-brain-massage.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">12h 00m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">12hr Deep Brain Massage</span>
+            <span class="a-creator">ASMR Love by T</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="jCadss9-0Ws"
+              data-stream="extra-10-ana-aster-1000-triggers-for-sleep"
+              data-title="1000 Triggers for Sleep"
+              data-creator="Ana Aster"
+              data-cover="/asmr/covers/extra-10-ana-aster-1000-triggers-for-sleep.jpg" data-dur="11711"
+              data-q="ana aster 1000 triggers for sleep">
+        <span class="a-cover">
+          <img src="/asmr/covers/extra-10-ana-aster-1000-triggers-for-sleep.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">3h 15m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">1000 Triggers for Sleep</span>
+            <span class="a-creator">Ana Aster</span>
+          </span>
+          
+        </span>
+      </button>
+      </div>
+    </section>
+
+    <section class="a-sec">
+      <h2>Dr. T ASMR</h2>
+      <div class="a-grid">
+      <button class="a-card" type="button" data-yt="gG6joZvKPSE"
+              data-stream="drt-01-dr-t-asmr-3hr-most-amazing-asmr-ever-made"
+              data-title="3hr Most Amazing ASMR Ever Made"
+              data-creator="Dr. T ASMR"
+              data-cover="/asmr/covers/drt-01-dr-t-asmr-3hr-most-amazing-asmr-ever-made.jpg" data-dur="11094"
+              data-q="dr. t asmr 3hr most amazing asmr ever made">
+        <span class="a-cover">
+          <img src="/asmr/covers/drt-01-dr-t-asmr-3hr-most-amazing-asmr-ever-made.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">3h 05m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">3hr Most Amazing ASMR Ever Made</span>
+            <span class="a-creator">Dr. T ASMR</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="SvX9Mge6KIs"
+              data-stream="drt-02-dr-t-asmr-2hr-ultimate-relaxation-restoration"
+              data-title="2hr Ultimate Relaxation Restoration"
+              data-creator="Dr. T ASMR"
+              data-cover="/asmr/covers/drt-02-dr-t-asmr-2hr-ultimate-relaxation-restoration.jpg" data-dur="7224"
+              data-q="dr. t asmr 2hr ultimate relaxation restoration">
+        <span class="a-cover">
+          <img src="/asmr/covers/drt-02-dr-t-asmr-2hr-ultimate-relaxation-restoration.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">2h 00m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">2hr Ultimate Relaxation Restoration</span>
+            <span class="a-creator">Dr. T ASMR</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="LMLpZlYFZQk"
+              data-stream="drt-03-dr-t-asmr-2hr-brain-and-spine-melting-sleep"
+              data-title="2hr Brain and Spine Melting Sleep"
+              data-creator="Dr. T ASMR"
+              data-cover="/asmr/covers/drt-03-dr-t-asmr-2hr-brain-and-spine-melting-sleep.jpg" data-dur="7197"
+              data-q="dr. t asmr 2hr brain and spine melting sleep">
+        <span class="a-cover">
+          <img src="/asmr/covers/drt-03-dr-t-asmr-2hr-brain-and-spine-melting-sleep.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">2h 00m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">2hr Brain and Spine Melting Sleep</span>
+            <span class="a-creator">Dr. T ASMR</span>
+          </span>
+          
+        </span>
+      </button>
+      </div>
+    </section>
+
+    <section class="a-sec">
+      <h2>Corey ASMR</h2>
+      <div class="a-grid">
+      <button class="a-card" type="button" data-yt="sOaXuaV9WIE"
+              data-stream="corey-01-corey-asmr-10hr-1000-fast-and-aggressive-triggers"
+              data-title="10hr 1000+ Fast and Aggressive Triggers"
+              data-creator="Corey ASMR"
+              data-cover="/asmr/covers/corey-01-corey-asmr-10hr-1000-fast-and-aggressive-triggers.jpg" data-dur="37129"
+              data-q="corey asmr 10hr 1000+ fast and aggressive triggers">
+        <span class="a-cover">
+          <img src="/asmr/covers/corey-01-corey-asmr-10hr-1000-fast-and-aggressive-triggers.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">10h 19m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">10hr 1000+ Fast and Aggressive Triggers</span>
+            <span class="a-creator">Corey ASMR</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="k4Zr_snRxds"
+              data-stream="corey-02-corey-asmr-10hr-fast-adhd-asmr"
+              data-title="10hr Fast ADHD ASMR"
+              data-creator="Corey ASMR"
+              data-cover="/asmr/covers/corey-02-corey-asmr-10hr-fast-adhd-asmr.jpg" data-dur="36878"
+              data-q="corey asmr 10hr fast adhd asmr">
+        <span class="a-cover">
+          <img src="/asmr/covers/corey-02-corey-asmr-10hr-fast-adhd-asmr.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">10h 15m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">10hr Fast ADHD ASMR</span>
+            <span class="a-creator">Corey ASMR</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="HYQbroqbZrY"
+              data-stream="corey-03-corey-asmr-10-hour-asmr"
+              data-title="10 Hour ASMR"
+              data-creator="Corey ASMR"
+              data-cover="/asmr/covers/corey-03-corey-asmr-10-hour-asmr.jpg" data-dur="36162"
+              data-q="corey asmr 10 hour asmr">
+        <span class="a-cover">
+          <img src="/asmr/covers/corey-03-corey-asmr-10-hour-asmr.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">10h 03m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">10 Hour ASMR</span>
+            <span class="a-creator">Corey ASMR</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="EuGV9B3Rpe8"
+              data-stream="corey-04-corey-asmr-2hr-five-below-triggers"
+              data-title="2hr Five Below Triggers"
+              data-creator="Corey ASMR"
+              data-cover="/asmr/covers/corey-04-corey-asmr-2hr-five-below-triggers.jpg" data-dur="7800"
+              data-q="corey asmr 2hr five below triggers">
+        <span class="a-cover">
+          <img src="/asmr/covers/corey-04-corey-asmr-2hr-five-below-triggers.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">2h 10m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">2hr Five Below Triggers</span>
+            <span class="a-creator">Corey ASMR</span>
+          </span>
+          
+        </span>
+      </button>
+      </div>
+    </section>
+
+    <section class="a-sec">
+      <h2>3D Sound Studio</h2>
+      <div class="a-grid">
+      <button class="a-card" type="button" data-yt="QXBZjLQEqBI"
+              data-stream="sound3d-02-3d-sound-studio-3d-triggers-for-sleep"
+              data-title="3D Triggers for Sleep"
+              data-creator="3D Sound Studio"
+              data-cover="/asmr/covers/sound3d-02-3d-sound-studio-3d-triggers-for-sleep.jpg" data-dur="4719"
+              data-q="3d sound studio 3d triggers for sleep">
+        <span class="a-cover">
+          <img src="/asmr/covers/sound3d-02-3d-sound-studio-3d-triggers-for-sleep.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">1h 19m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">3D Triggers for Sleep</span>
+            <span class="a-creator">3D Sound Studio</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="ZvsXW7H13dg"
+              data-stream="sound3d-03-3d-sound-studio-3d-whispers-for-sleep"
+              data-title="3D Whispers for Sleep"
+              data-creator="3D Sound Studio"
+              data-cover="/asmr/covers/sound3d-03-3d-sound-studio-3d-whispers-for-sleep.jpg" data-dur="2551"
+              data-q="3d sound studio 3d whispers for sleep">
+        <span class="a-cover">
+          <img src="/asmr/covers/sound3d-03-3d-sound-studio-3d-whispers-for-sleep.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">43m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">3D Whispers for Sleep</span>
+            <span class="a-creator">3D Sound Studio</span>
+          </span>
+          
+        </span>
+      </button>
+      </div>
+    </section>
+
+    <section class="a-sec">
+      <h2>The ASMR Ryan</h2>
+      <div class="a-grid">
+      <button class="a-card" type="button" data-yt="qugW8AReWAA"
+              data-stream="ryan-01-the-asmr-ryan-asmr"
+              data-title="ASMR"
+              data-creator="The ASMR Ryan"
+              data-cover="/asmr/covers/ryan-01-the-asmr-ryan-asmr.jpg" data-dur="3766"
+              data-q="the asmr ryan asmr">
+        <span class="a-cover">
+          <img src="/asmr/covers/ryan-01-the-asmr-ryan-asmr.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">1h 03m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">ASMR</span>
+            <span class="a-creator">The ASMR Ryan</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="YSinZ5AOQIs"
+              data-stream="ryan-02-the-asmr-ryan-luxury-suit-tailor-experience"
+              data-title="Luxury Suit Tailor Experience"
+              data-creator="The ASMR Ryan"
+              data-cover="/asmr/covers/ryan-02-the-asmr-ryan-luxury-suit-tailor-experience.jpg" data-dur="3864"
+              data-q="the asmr ryan luxury suit tailor experience">
+        <span class="a-cover">
+          <img src="/asmr/covers/ryan-02-the-asmr-ryan-luxury-suit-tailor-experience.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">1h 04m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">Luxury Suit Tailor Experience</span>
+            <span class="a-creator">The ASMR Ryan</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="Wk4sVhCHGys"
+              data-stream="ryan-03-the-asmr-ryan-modern-game-store-roleplay"
+              data-title="Modern Game Store Roleplay"
+              data-creator="The ASMR Ryan"
+              data-cover="/asmr/covers/ryan-03-the-asmr-ryan-modern-game-store-roleplay.jpg" data-dur="3990"
+              data-q="the asmr ryan modern game store roleplay">
+        <span class="a-cover">
+          <img src="/asmr/covers/ryan-03-the-asmr-ryan-modern-game-store-roleplay.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">1h 06m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">Modern Game Store Roleplay</span>
+            <span class="a-creator">The ASMR Ryan</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="sMzrI1T6Mvk"
+              data-stream="ryan-04-the-asmr-ryan-best-cranial-nerve-exam-yet"
+              data-title="Best Cranial Nerve Exam Yet"
+              data-creator="The ASMR Ryan"
+              data-cover="/asmr/covers/ryan-04-the-asmr-ryan-best-cranial-nerve-exam-yet.jpg" data-dur="3818"
+              data-q="the asmr ryan best cranial nerve exam yet">
+        <span class="a-cover">
+          <img src="/asmr/covers/ryan-04-the-asmr-ryan-best-cranial-nerve-exam-yet.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">1h 04m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">Best Cranial Nerve Exam Yet</span>
+            <span class="a-creator">The ASMR Ryan</span>
+          </span>
+          
+        </span>
+      </button>
+      </div>
+    </section>
+
+    <section class="a-sec">
+      <h2>Dalton Does ASMR</h2>
+      <div class="a-grid">
+      <button class="a-card" type="button" data-yt="w1zjnI5Y7Xc"
+              data-stream="dalton-02-dalton-does-asmr-feels-like-someone-is-really-there"
+              data-title="Feels Like Someone Is Really There"
+              data-creator="Dalton Does ASMR"
+              data-cover="/asmr/covers/dalton-02-dalton-does-asmr-feels-like-someone-is-really-there.jpg" data-dur="4968"
+              data-q="dalton does asmr feels like someone is really there">
+        <span class="a-cover">
+          <img src="/asmr/covers/dalton-02-dalton-does-asmr-feels-like-someone-is-really-there.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">1h 23m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">Feels Like Someone Is Really There</span>
+            <span class="a-creator">Dalton Does ASMR</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="WdHjjOprfJ8"
+              data-stream="dalton-03-dalton-does-asmr-your-tingliest-spots"
+              data-title="Your Tingliest Spots"
+              data-creator="Dalton Does ASMR"
+              data-cover="/asmr/covers/dalton-03-dalton-does-asmr-your-tingliest-spots.jpg" data-dur="4408"
+              data-q="dalton does asmr your tingliest spots">
+        <span class="a-cover">
+          <img src="/asmr/covers/dalton-03-dalton-does-asmr-your-tingliest-spots.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">1h 13m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">Your Tingliest Spots</span>
+            <span class="a-creator">Dalton Does ASMR</span>
+          </span>
+          
+        </span>
+      </button>
+      <button class="a-card" type="button" data-yt="7t2ifEUnX8s"
+              data-stream="dalton-04-dalton-does-asmr-deepest-ear-cleaning"
+              data-title="Deepest Ear Cleaning"
+              data-creator="Dalton Does ASMR"
+              data-cover="/asmr/covers/dalton-04-dalton-does-asmr-deepest-ear-cleaning.jpg" data-dur="6962"
+              data-q="dalton does asmr deepest ear cleaning">
+        <span class="a-cover">
+          <img src="/asmr/covers/dalton-04-dalton-does-asmr-deepest-ear-cleaning.jpg" alt="" loading="lazy" width="520" height="292" />
+          <span class="a-play" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 2.6v10.8L13 8z"/></svg>
+          </span>
+          <span class="a-len">1h 56m</span>
+        </span>
+        <span class="a-meta">
+          <span class="a-txt">
+            <span class="a-title">Deepest Ear Cleaning</span>
+            <span class="a-creator">Dalton Does ASMR</span>
+          </span>
+          
+        </span>
+      </button>
+      </div>
+    </section>
+
+  </main>
+
+</div>
+
+<audio id="aud" preload="none" playsinline></audio>
+
+<div class="a-bar" id="abar">
+  <div class="a-bar-in">
+    <img id="abimg" alt="" width="62" height="35" />
+    <div class="a-ctrls">
+      <button class="a-btn sm" id="abprev" type="button" aria-label="Previous">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+          <rect x="3" y="3" width="2.4" height="10"/><path d="M13.5 3v10L6.4 8z"/></svg>
+      </button>
+      <button class="a-btn sm" id="abback" type="button" aria-label="Back 30 seconds">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+             stroke-width="1.6"><path d="M8 3.2a4.8 4.8 0 1 1-4.6 6.1"/><path d="M8 1.3 5.6 3.2 8 5.1"/></svg>
+      </button>
+      <button class="a-btn big" id="abpp" type="button" aria-label="Play or pause">
+        <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.6v10.8L13 8z"/></svg>
+      </button>
+      <button class="a-btn sm" id="abfwd" type="button" aria-label="Forward 30 seconds">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+             stroke-width="1.6"><path d="M8 3.2a4.8 4.8 0 1 0 4.6 6.1"/><path d="M8 1.3l2.4 1.9L8 5.1"/></svg>
+      </button>
+      <button class="a-btn sm" id="abnext" type="button" aria-label="Next">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M2.5 3v10L9.6 8z"/><rect x="10.6" y="3" width="2.4" height="10"/></svg>
+      </button>
+    </div>
+    <div class="a-now"><b id="abt"></b><span id="abc"></span></div>
+    <button class="a-btn sm" id="abloop" type="button" aria-pressed="false" aria-label="Repeat one">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+           stroke-width="1.6"><path d="M3.5 6.5V5.2A1.7 1.7 0 0 1 5.2 3.5h5.6"/>
+        <path d="M9.2 1.9l1.8 1.6-1.8 1.6"/><path d="M12.5 9.5v1.3a1.7 1.7 0 0 1-1.7 1.7H5.2"/>
+        <path d="M6.8 14.1L5 12.5l1.8-1.6"/></svg>
+    </button>
+    <div class="a-vol">
+      <button class="a-btn sm" id="abmute" type="button" aria-label="Mute"></button>
+      <input id="abvol" class="a-vol-sl" type="range" min="0" max="1" step="0.01" value="1"
+             aria-label="Volume" />
+    </div>
+    <div class="a-seek">
+      <span id="abnow">0:00</span>
+      <div class="a-track" id="abtrack">
+        <div class="a-rail"><div class="a-fill" id="abfill"></div></div>
+        <div class="a-buf" id="abbuf"></div>
+      </div>
+      <span id="abdur">0:00</span>
+    </div>
+    <div class="a-sleep">
+      <span style="font-size:12px;color:var(--text-3)">sleep</span>
+      <button type="button" data-min="15" aria-pressed="false">15</button>
+      <button type="button" data-min="30" aria-pressed="false">30</button>
+      <button type="button" data-min="60" aria-pressed="false">60</button>
+    </div>
+  </div>
+</div>
+
+<script src="/assets/js/ui3d.js"></script>
+<script src="/assets/js/picker.js"></script>
+<script src="/assets/js/site.js"></script>
+<script src="/assets/js/palette.js" defer></script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/asmr/sw.js', { scope: '/asmr/' }).catch(function () {});
+}
+(function () {
+  var cards = [].slice.call(document.querySelectorAll('.a-card'));
+  var find = document.getElementById('afind');
+  var none = document.getElementById('anone');
+  var chips = [].slice.call(document.querySelectorAll('.a-chip'));
+  var who = '';
+
+  function open(id) {
+    // Embeds fail with "Error 153" on some of these videos, so anything that is
+    // not hosted here just opens on YouTube instead of half-working in a modal.
+    window.open('https://www.youtube.com/watch?v=' + id, '_blank', 'noopener');
+  }
+  /* ---- native player. A plain <audio> element and nothing else: no Web Audio
+     graph, because an AudioContext gets suspended when a phone locks and the
+     sound stops. This keeps playing with the screen off, and Media Session puts
+     real controls on the lock screen. */
+  var audio = document.getElementById('aud');
+  var bar = document.getElementById('abar');
+  var cur = null;
+  var els = {
+    img: document.getElementById('abimg'), t: document.getElementById('abt'),
+    c: document.getElementById('abc'), pp: document.getElementById('abpp'),
+    now: document.getElementById('abnow'), dur: document.getElementById('abdur'),
+    fill: document.getElementById('abfill'), buf: document.getElementById('abbuf'),
+    track: document.getElementById('abtrack'),
+  };
+  var ICON_PLAY = '<svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.6v10.8L13 8z"/></svg>';
+  var ICON_PAUSE = '<svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor"><rect x="3.5" y="3" width="3" height="10"/><rect x="9.5" y="3" width="3" height="10"/></svg>';
+
+  function clock(s) {
+    if (!isFinite(s)) return '0:00';
+    s = Math.max(0, Math.round(s));
+    var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+    var p = function (n) { return n < 10 ? '0' + n : String(n); };
+    return h ? h + ':' + p(m) + ':' + p(x) : m + ':' + p(x);
+  }
+  function key(slug) { return 'asmr:pos:' + slug; }
+
+  function media(c) {
+    if (!('mediaSession' in navigator)) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: c.dataset.title, artist: c.dataset.creator, album: 'ASMR / sayer',
+      artwork: [{ src: c.dataset.cover, sizes: '520x292', type: 'image/jpeg' }],
+    });
+    navigator.mediaSession.setActionHandler('play', function () { audio.play(); });
+    navigator.mediaSession.setActionHandler('pause', function () { audio.pause(); });
+    navigator.mediaSession.setActionHandler('seekbackward', function () {
+      audio.currentTime = Math.max(0, audio.currentTime - 30); });
+    navigator.mediaSession.setActionHandler('seekforward', function () {
+      audio.currentTime = audio.currentTime + 30; });
+    navigator.mediaSession.setActionHandler('seekto', function (d) {
+      if (d.fastSeek && audio.fastSeek) audio.fastSeek(d.seekTime);
+      else audio.currentTime = d.seekTime; });
+    navigator.mediaSession.setActionHandler('previoustrack', function () { step(-1); });
+    navigator.mediaSession.setActionHandler('nexttrack', function () { step(1); });
+  }
+
+  function play(c) {
+    var slug = c.dataset.stream;
+    if (cur === c) { audio.paused ? audio.play() : audio.pause(); return; }
+    cur = c;
+    audio.src = '/asmr/stream/' + slug;
+    var at = parseFloat(localStorage.getItem(key(slug)) || '0');
+    // six hours is a long way to scrub back to, so pick up where you stopped
+    if (at > 20 && at < parseFloat(c.dataset.dur) - 20) {
+      audio.currentTime = at;
+      audio.addEventListener('loadedmetadata', function once() {
+        audio.currentTime = at; audio.removeEventListener('loadedmetadata', once);
+      });
+    }
+    els.img.src = c.dataset.cover;
+    els.t.textContent = c.dataset.title;
+    els.c.textContent = c.dataset.creator;
+    els.dur.textContent = clock(parseFloat(c.dataset.dur));
+    bar.classList.add('on');
+    audio.play().catch(function () {});
+    media(c);
+  }
+
+  audio.addEventListener('play', function () { els.pp.innerHTML = ICON_PAUSE; });
+  audio.addEventListener('pause', function () { els.pp.innerHTML = ICON_PLAY; });
+  audio.addEventListener('timeupdate', function () {
+    var d = audio.duration || parseFloat(cur && cur.dataset.dur) || 0;
+    els.now.textContent = clock(audio.currentTime);
+    els.fill.style.width = (d ? (audio.currentTime / d) * 100 : 0) + '%';
+    if (audio.buffered.length) {
+      els.buf.style.width = (d ? (audio.buffered.end(audio.buffered.length - 1) / d) * 100 : 0) + '%';
+    }
+    if (cur && Math.floor(audio.currentTime) % 5 === 0) {
+      localStorage.setItem(key(cur.dataset.stream), String(audio.currentTime));
+    }
+  });
+  els.pp.addEventListener('click', function () {
+    audio.paused ? audio.play() : audio.pause();
+  });
+
+  /* ---- transport. prev/next walk the cards that are actually on screen, so
+     filtering by creator also filters what "next" means. */
+  function visible() {
+    return cards.filter(function (c) { return !c.classList.contains('hide'); });
+  }
+  function step(d) {
+    var v = visible();
+    if (!v.length) return;
+    var i = cur ? v.indexOf(cur) : -1;
+    play(v[(i + d + v.length) % v.length] || v[0]);
+  }
+  document.getElementById('abprev').addEventListener('click', function () {
+    // first press restarts the track, as every music player does
+    if (cur && audio.currentTime > 5) { audio.currentTime = 0; } else { step(-1); }
+  });
+  document.getElementById('abnext').addEventListener('click', function () { step(1); });
+  document.getElementById('abback').addEventListener('click', function () {
+    audio.currentTime = Math.max(0, audio.currentTime - 30);
+  });
+  document.getElementById('abfwd').addEventListener('click', function () {
+    audio.currentTime = Math.min(audio.duration || 1e9, audio.currentTime + 30);
+  });
+  audio.addEventListener('ended', function () {
+    if (cur) localStorage.removeItem(key(cur.dataset.stream));
+    step(1);
+  });
+
+  /* ---- repeat one. Worth having on a page meant for falling asleep. */
+  var loopBtn = document.getElementById('abloop');
+  audio.loop = localStorage.getItem('asmr:loop') === '1';
+  loopBtn.setAttribute('aria-pressed', String(audio.loop));
+  loopBtn.addEventListener('click', function () {
+    audio.loop = !audio.loop;
+    loopBtn.setAttribute('aria-pressed', String(audio.loop));
+    localStorage.setItem('asmr:loop', audio.loop ? '1' : '0');
+  });
+
+  /* ---- volume */
+  var vol = document.getElementById('abvol'), muteBtn = document.getElementById('abmute');
+  var SPK = '<path d="M3 6h2.6L9 3v10L5.6 10H3z"/>';
+  var W1 = '<path d="M10.6 6.2a2.6 2.6 0 0 1 0 3.6" fill="none" stroke="currentColor" stroke-width="1.4"/>';
+  var W2 = '<path d="M12.4 4.4a5.1 5.1 0 0 1 0 7.2" fill="none" stroke="currentColor" stroke-width="1.4"/>';
+  var XX = '<path d="M11 6l3.4 4M14.4 6L11 10" fill="none" stroke="currentColor" stroke-width="1.5"/>';
+  function volIcon() {
+    var v = audio.muted ? 0 : audio.volume;
+    muteBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">' +
+      SPK + (v === 0 ? XX : (v > 0.05 ? W1 : '') + (v > 0.55 ? W2 : '')) + '</svg>';
+  }
+  function setVol(v, fromUser) {
+    audio.volume = Math.max(0, Math.min(1, v));
+    if (fromUser) { audio.muted = false; localStorage.setItem('asmr:vol', String(audio.volume)); }
+    vol.value = String(audio.volume);
+    volIcon();
+  }
+  setVol(parseFloat(localStorage.getItem('asmr:vol') || '1'), false);
+  vol.addEventListener('input', function () { setVol(parseFloat(vol.value), true); });
+  muteBtn.addEventListener('click', function () {
+    if (audio.muted || audio.volume === 0) {
+      audio.muted = false;
+      if (audio.volume === 0) setVol(0.7, true);
+    } else { audio.muted = true; }
+    volIcon();
+  });
+  function seekTo(ev) {
+    var r = els.track.getBoundingClientRect();
+    var x = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left) / r.width;
+    var d = audio.duration || parseFloat(cur && cur.dataset.dur) || 0;
+    if (d) audio.currentTime = Math.max(0, Math.min(d, x * d));
+  }
+  els.track.addEventListener('click', seekTo);
+
+  /* sleep timer - the point of the whole page */
+  var sleepAt = 0, sleepBtns = [].slice.call(document.querySelectorAll('.a-sleep button'));
+  sleepBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var mins = parseInt(b.dataset.min, 10);
+      var on = sleepAt === 0 || b.getAttribute('aria-pressed') !== 'true';
+      sleepAt = (on && mins) ? Date.now() + mins * 60000 : 0;
+      sleepBtns.forEach(function (o) {
+        o.setAttribute('aria-pressed', String(o === b && sleepAt !== 0));
+      });
+    });
+  });
+  setInterval(function () {
+    if (!sleepAt || audio.paused) return;
+    var left = sleepAt - Date.now();
+    if (left <= 0) {
+      audio.pause(); audio.volume = 1; sleepAt = 0;
+      sleepBtns.forEach(function (o) { o.setAttribute('aria-pressed', 'false'); });
+    } else if (left < 30000) {
+      audio.volume = Math.max(0, left / 30000);   // fade the last 30 seconds
+    }
+  }, 1000);
+
+  cards.forEach(function (c) {
+    c.addEventListener('click', function () {
+      if (c.dataset.stream) play(c); else open(c.dataset.yt);
+    });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (document.activeElement === find) {
+      if (e.key === 'Escape') find.blur();
+      return;
+    }
+    var k = e.key;
+    if (k === ' ') { e.preventDefault(); audio.paused ? audio.play() : audio.pause(); }
+    else if (k === '/') { e.preventDefault(); find.focus(); }
+    else if (k === 'ArrowRight') { e.preventDefault(); audio.currentTime += 30; }
+    else if (k === 'ArrowLeft') { e.preventDefault(); audio.currentTime = Math.max(0, audio.currentTime - 30); }
+    else if (k === 'ArrowUp') { e.preventDefault(); setVol(audio.volume + 0.05, true); }
+    else if (k === 'ArrowDown') { e.preventDefault(); setVol(audio.volume - 0.05, true); }
+    else if (k === 'm' || k === 'M') { muteBtn.click(); }
+    else if (k === 'n' || k === 'N') { step(1); }
+    else if (k === 'p' || k === 'P') { step(-1); }
+    else if (k === 'l' || k === 'L') { loopBtn.click(); }
+  });
+
+  function apply() {
+    var q = find.value.trim().toLowerCase();
+    var shown = 0;
+    cards.forEach(function (c) {
+      var ok = (!q || c.dataset.q.indexOf(q) >= 0) &&
+               (!who || c.dataset.q.indexOf(who) === 0);
+      c.classList.toggle('hide', !ok);
+      if (ok) shown++;
+    });
+    none.style.display = shown ? 'none' : 'block';
+    document.querySelectorAll('.a-sec').forEach(function (s) {
+      var any = s.querySelector('.a-card:not(.hide)');
+      s.style.display = any ? '' : 'none';
+    });
+  }
+  find.addEventListener('input', apply);
+  chips.forEach(function (ch) {
+    ch.addEventListener('click', function () {
+      var v = ch.dataset.who || '';
+      who = (who === v) ? '' : v;
+      chips.forEach(function (o) {
+        o.setAttribute('aria-pressed', String((o.dataset.who || '') === who && who !== ''));
+      });
+      apply();
+    });
+  });
+})();
+</script>
+</body>
+</html>

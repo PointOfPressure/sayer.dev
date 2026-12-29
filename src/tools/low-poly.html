@@ -1,0 +1,266 @@
+<!--
+title: Low Poly · sayer
+desc: Turn a photo into low-poly triangles or Voronoi cells coloured from the picture, saved as SVG or PNG.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Low Poly</h1>
+        <p>Open, drop or paste a photo, or use the one already here. Points are scattered over it, some at random and some on its edges, then joined into triangles or split into the cells closest to each point, and each shape takes the photo&rsquo;s colour underneath. More edge detail puts more of the points on outlines, so shapes follow them. Press and hold the picture to see the photo. New points scatters them again.</p>
+        <p>Engines: <a href="https://github.com/mapbox/delaunator" target="_blank" rel="noopener">Delaunator</a> by Vladimir Agafonkin and Mapbox, for the triangles, and <a href="https://github.com/d3/d3-delaunay" target="_blank" rel="noopener">d3-delaunay</a> by Mike Bostock and Observable, for the cells, both ISC licence. Example photo: a scarlet macaw by <a href="https://commons.wikimedia.org/wiki/File:Parrot.red.macaw.1.arp.750pix.jpg" target="_blank" rel="noopener">Adrian Pingstone</a>, public domain.</p>
+      </div>
+    </header>
+
+    <style>
+      .lp-stage { position: relative; display: flex; justify-content: center; border-radius: 14px; overflow: hidden; }
+      .lp-stage.over { outline: 2px solid #f5f5f7; outline-offset: -2px; }
+      .lp-stage canvas { display: block; max-width: 100%; max-height: min(72vh, 760px); width: auto; height: auto; border-radius: 12px;
+                         touch-action: pan-y pinch-zoom; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+      .lp-tag { position: absolute; top: 10px; left: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.72);
+                color: #fff; font-size: 12px; pointer-events: none; }
+      .lp-meta { font-size: 13.5px; margin: 12px 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .lp-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .lp-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .lp-seg > button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .lp-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .lp-opts { display: grid; gap: 18px 22px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: start; }
+      .lp-opts > div { min-width: 0; }
+      .lp-sl label { display: flex; justify-content: space-between; gap: 10px; }
+      .lp-sl output { font-variant-numeric: tabular-nums; font-size: 13px; }
+      .lp-sl input { display: block; width: 100%; height: 34px; margin: 0; }
+      .btn[aria-pressed="true"] { color: #000; background-color: #f5f5f7; }
+      .t-wrap [hidden] { display: none !important; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="lp-stage" id="stage">
+          <canvas id="view" aria-label="The low-poly picture; press and hold to see the photo"></canvas>
+          <span class="lp-tag" id="tag" hidden>Photo</span>
+        </div>
+        <p class="lp-meta" id="meta"></p>
+        <div class="lp-acts">
+          <button class="btn" type="button" id="open">Open a photo</button>
+          <button class="btn" type="button" id="reseed">New points</button>
+        </div>
+        <input type="file" id="file" accept="image/*" hidden>
+        <p class="t-err" id="err" hidden style="margin:12px 0 0"></p>
+      </div>
+
+      <div class="t-panel">
+        <div class="lp-opts">
+          <div>
+            <span class="t-label">Shapes</span>
+            <div class="lp-seg" role="group" aria-label="Shapes">
+              <button type="button" data-mode="tri" aria-pressed="true">Triangles</button>
+              <button type="button" data-mode="cell" aria-pressed="false">Cells</button>
+            </div>
+          </div>
+          <div class="lp-sl">
+            <label for="n"><span class="t-label" style="margin:0">Points</span><output id="nOut">1,500</output></label>
+            <input type="range" id="n" min="50" max="8000" step="50" value="1500">
+          </div>
+          <div class="lp-sl">
+            <label for="edge"><span class="t-label" style="margin:0">Edge detail</span><output id="edgeOut">60%</output></label>
+            <input type="range" id="edge" min="0" max="100" step="1" value="60">
+          </div>
+          <div>
+            <span class="t-label">Edges</span>
+            <button class="btn" type="button" id="lines" aria-pressed="false">Show edges</button>
+          </div>
+        </div>
+        <div class="lp-acts" style="margin-top:18px">
+          <button class="btn btn-primary" type="button" id="savePng">Save PNG</button>
+          <button class="btn" type="button" id="saveSvg">Save SVG</button>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+import Delaunator from "/assets/js/vendor/delaunator/delaunator.min.mjs";
+import { Delaunay } from "/assets/js/vendor/d3-delaunay/d3-delaunay.min.mjs";
+const $ = (id) => document.getElementById(id);
+const WORK = 900;
+let photo = null;   /* { bmp, name, w, h, sw, sh, px (work-size RGBA), edges (Float32), cdf } */
+let mode = "tri", lines = false, seed = 1, shapes = [], holding = false;
+
+function say(msg) { $("err").textContent = msg || ""; $("err").hidden = !msg; }
+/* a small seeded generator, so the same settings give the same picture */
+function rng(s) { return () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+async function load(blob, name) {
+  let bmp;
+  try { bmp = await createImageBitmap(blob); } catch (e) { say("That file is not a picture this browser can open."); return; }
+  say("");
+  if (photo) { photo.bmp.close(); }
+  const k = Math.min(1, WORK / Math.max(bmp.width, bmp.height));
+  const sw = Math.max(2, Math.round(bmp.width * k)), sh = Math.max(2, Math.round(bmp.height * k));
+  const c = document.createElement("canvas"); c.width = sw; c.height = sh;
+  const x = c.getContext("2d", { willReadFrequently: true });
+  x.drawImage(bmp, 0, 0, sw, sh);
+  const px = x.getImageData(0, 0, sw, sh).data;
+  photo = { bmp, name: (name || "photo").replace(/\.[^.]+$/, ""), w: bmp.width, h: bmp.height, sw, sh, px, label: name };
+  edges();
+  build();
+}
+
+/* ---------- edges: Sobel on brightness, then a running total to pick from ---------- */
+function edges() {
+  const { sw: w, sh: h, px } = photo;
+  const g = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) { g[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]; }
+  const m = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const gx = -g[i - w - 1] - 2 * g[i - 1] - g[i + w - 1] + g[i - w + 1] + 2 * g[i + 1] + g[i + w + 1];
+      const gy = -g[i - w - 1] - 2 * g[i - w] - g[i - w + 1] + g[i + w - 1] + 2 * g[i + w] + g[i + w + 1];
+      m[i] = Math.hypot(gx, gy);
+    }
+  }
+  /* squaring favours the strong outlines over texture */
+  const cdf = new Float64Array(w * h);
+  let sum = 0;
+  for (let i = 0; i < w * h; i++) { sum += (m[i] / 255) ** 2; cdf[i] = sum; }
+  photo.cdf = cdf;
+}
+function pickEdge(r) {
+  const cdf = photo.cdf, t = r() * cdf[cdf.length - 1];
+  let lo = 0, hi = cdf.length - 1;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (cdf[mid] < t) { lo = mid + 1; } else { hi = mid; } }
+  return lo;
+}
+
+/* ---------- points and shapes, in work-size coordinates ---------- */
+function colourAt(x, y) {
+  const { sw, sh, px } = photo;
+  const xi = Math.min(sw - 1, Math.max(0, Math.round(x))), yi = Math.min(sh - 1, Math.max(0, Math.round(y)));
+  const i = (yi * sw + xi) * 4;
+  return [px[i], px[i + 1], px[i + 2]];
+}
+function mean(samples) {
+  let r = 0, g = 0, b = 0;
+  for (const [x, y] of samples) { const c = colourAt(x, y); r += c[0]; g += c[1]; b += c[2]; }
+  const n = samples.length;
+  return "#" + [r / n, g / n, b / n].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+}
+function build() {
+  if (!photo) { return; }
+  const { sw: w, sh: h } = photo, r = rng(seed * 7919 + 13);
+  const n = Number($("n").value), share = Number($("edge").value) / 100;
+  const pts = [];
+  /* the border, so the shapes reach every edge of the frame */
+  const per = Math.max(2, Math.round(Math.sqrt(n) / 2));
+  for (let i = 0; i <= per; i++) {
+    const t = i / per;
+    pts.push([t * w, 0], [t * w, h]);
+    if (i > 0 && i < per) { pts.push([0, t * h], [w, t * h]); }
+  }
+  const hasEdges = photo.cdf[photo.cdf.length - 1] > 0;
+  for (let i = 0; i < n; i++) {
+    if (hasEdges && r() < share) { const k = pickEdge(r); pts.push([k % w + r() - 0.5, Math.floor(k / w) + r() - 0.5]); }
+    else { pts.push([r() * w, r() * h]); }
+  }
+  shapes = [];
+  if (mode === "tri") {
+    const d = Delaunator.from(pts), t = d.triangles;
+    for (let i = 0; i < t.length; i += 3) {
+      const a = pts[t[i]], b = pts[t[i + 1]], c = pts[t[i + 2]];
+      const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3;
+      /* the colour: the centre and three points halfway to the corners */
+      const fill = mean([[cx, cy], [(cx + a[0]) / 2, (cy + a[1]) / 2], [(cx + b[0]) / 2, (cy + b[1]) / 2], [(cx + c[0]) / 2, (cy + c[1]) / 2]]);
+      shapes.push({ p: [a, b, c], fill });
+    }
+  } else {
+    const v = Delaunay.from(pts).voronoi([0, 0, w, h]);
+    for (let i = 0; i < pts.length; i++) {
+      const poly = v.cellPolygon(i);
+      if (!poly || poly.length < 4) { continue; }
+      const ring = poly.slice(0, -1);
+      let cx = 0, cy = 0;
+      for (const q of ring) { cx += q[0]; cy += q[1]; }
+      cx /= ring.length; cy /= ring.length;
+      const fill = mean([[cx, cy], ...ring.map((q) => [(cx + q[0]) / 2, (cy + q[1]) / 2])]);
+      shapes.push({ p: ring, fill });
+    }
+  }
+  $("meta").textContent = `${photo.label || "Pasted photo"}, ${photo.w} × ${photo.h}, ${shapes.length.toLocaleString("en-GB")} ${mode === "tri" ? "triangles" : "cells"}`;
+  draw();
+}
+
+/* ---------- drawing ---------- */
+function paint(x, k, lw) {
+  x.lineJoin = "round";
+  for (const s of shapes) {
+    x.beginPath();
+    s.p.forEach((q, i) => (i ? x.lineTo(q[0] * k, q[1] * k) : x.moveTo(q[0] * k, q[1] * k)));
+    x.closePath();
+    x.fillStyle = s.fill; x.fill();
+    /* without edges, each shape is stroked in its own colour to close the hairline gaps */
+    x.strokeStyle = lines ? "rgba(255,255,255,.42)" : s.fill; x.lineWidth = lines ? lw : Math.max(0.6, lw * 0.6);
+    x.stroke();
+  }
+}
+function draw() {
+  const v = $("view");
+  const k = Math.min(1600, Math.max(photo.w, photo.h)) / Math.max(photo.sw, photo.sh);
+  v.width = Math.round(photo.sw * k); v.height = Math.round(photo.sh * k);
+  const x = v.getContext("2d");
+  if (holding) { x.drawImage(photo.bmp, 0, 0, v.width, v.height); }
+  else { paint(x, k, Math.max(0.75, v.width / 1200)); }
+  $("tag").hidden = !holding;
+}
+$("view").addEventListener("pointerdown", (e) => { if (e.button === 0 && photo) { holding = true; draw(); } });
+["pointerup", "pointercancel", "pointerleave"].forEach((t) => $("view").addEventListener(t, () => { if (holding) { holding = false; draw(); } }));
+$("view").addEventListener("contextmenu", (e) => e.preventDefault());
+
+/* ---------- controls ---------- */
+const rebuild = Tool.debounce(build, 60);
+$("n").addEventListener("input", () => { $("nOut").textContent = Number($("n").value).toLocaleString("en-GB"); rebuild(); });
+$("edge").addEventListener("input", () => { $("edgeOut").textContent = $("edge").value + "%"; rebuild(); });
+document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll("[data-mode]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  build();
+}));
+$("lines").addEventListener("click", () => { lines = !lines; $("lines").setAttribute("aria-pressed", String(lines)); if (photo) { draw(); } });
+$("reseed").addEventListener("click", () => { seed++; build(); });
+
+/* ---------- saving ---------- */
+$("savePng").addEventListener("click", () => {
+  if (!photo) { return; }
+  const k = Math.min(4096, Math.max(photo.w, photo.h)) / Math.max(photo.sw, photo.sh);
+  const c = document.createElement("canvas"); c.width = Math.round(photo.sw * k); c.height = Math.round(photo.sh * k);
+  paint(c.getContext("2d"), k, Math.max(0.75, c.width / 1200));
+  c.toBlob((b) => { if (b) { OSFS.saveFile(b, `${photo.name}-${mode === "tri" ? "triangles" : "cells"}.png`, "/Pictures"); } }, "image/png");
+});
+$("saveSvg").addEventListener("click", () => {
+  if (!photo) { return; }
+  const k = photo.w / photo.sw, f = (v) => +(v * k).toFixed(1);
+  const lw = Math.max(0.75, photo.w / 1200);
+  const body = shapes.map((s) => `<polygon points="${s.p.map((q) => f(q[0]) + "," + f(q[1])).join(" ")}" fill="${s.fill}"` +
+    (lines ? "" : ` stroke="${s.fill}"`) + "/>").join("\n");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${photo.w}" height="${photo.h}" viewBox="0 0 ${photo.w} ${photo.h}">\n` +
+    `<g stroke-linejoin="round" stroke-width="${lines ? lw.toFixed(2) : (Math.max(0.6, lw * 0.6)).toFixed(2)}"${lines ? ' stroke="rgba(255,255,255,.42)"' : ""}>\n${body}\n</g>\n</svg>\n`;
+  OSFS.saveFile(new Blob([svg], { type: "image/svg+xml" }), `${photo.name}-${mode === "tri" ? "triangles" : "cells"}.svg`, "/Pictures");
+});
+
+/* ---------- input ---------- */
+$("file").addEventListener("change", () => { const f = $("file").files[0]; if (f) { load(f, f.name); } $("file").value = ""; });
+$("open").addEventListener("click", () => $("file").click());
+$("stage").addEventListener("dragover", (e) => { e.preventDefault(); $("stage").classList.add("over"); });
+$("stage").addEventListener("dragleave", () => $("stage").classList.remove("over"));
+$("stage").addEventListener("drop", (e) => {
+  e.preventDefault(); $("stage").classList.remove("over");
+  const f = [...e.dataTransfer.files].find((x) => x.type.startsWith("image/"));
+  if (f) { load(f, f.name); }
+});
+document.addEventListener("paste", (e) => {
+  if (e.target.closest && e.target.closest("input, textarea, [contenteditable]")) { return; }
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((x) => x.type.startsWith("image/"));
+  if (item) { e.preventDefault(); load(item.getAsFile(), "Pasted photo"); }
+});
+fetch("/assets/img/samples/macaw.jpg").then((r) => r.blob()).then((b) => { if (!photo) { load(b, "macaw.jpg"); } });
+</script>

@@ -1,0 +1,161 @@
+<!--
+title: Stats · sayer
+desc: What people open and what they stay for.
+scripts: <meta name="robots" content="noindex, nofollow" />
+-->
+    <style>
+      /* Deliberately plain. This page is a readout, not a dashboard: the only
+         thing it has to do is make a number easy to find. */
+      .st-head { display: flex; align-items: baseline; justify-content: space-between;
+                 gap: 20px; flex-wrap: wrap; margin-bottom: 28px; }
+      .st-head h1 { margin: 0; }
+      .st-range { display: flex; gap: 6px; }
+      .st-range button { font: inherit; font-size: 13px; color: var(--text-2);
+                         background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12);
+                         border-radius: 999px; padding: 6px 15px; cursor: pointer; }
+      .st-range button.on { color: var(--text-1); background: rgba(255,255,255,.13); }
+
+      .st-tot { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+                gap: 12px; margin-bottom: 28px; }
+      .st-tot div { padding: 18px 20px; border-radius: 14px;
+                    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09); }
+      .st-tot b { display: block; font-size: 34px; font-weight: 600; letter-spacing: -.03em; }
+      .st-tot span { font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+                     color: var(--text-3); }
+
+      .st-spark { display: flex; align-items: flex-end; gap: 3px; height: 90px;
+                  margin-bottom: 30px; }
+      .st-spark i { flex: 1; background: rgba(255,255,255,.16); border-radius: 2px 2px 0 0;
+                    min-height: 2px; position: relative; }
+      .st-spark i.hot { background: #30d158; }
+
+      /* min-width:0 or the table pushes the page sideways on a phone */
+      .st-wrap { overflow-x: auto; min-width: 0; }
+      table.st { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+      table.st th { text-align: left; font-weight: 500; color: var(--text-3);
+                    font-size: 11.5px; letter-spacing: .13em; text-transform: uppercase;
+                    padding: 0 14px 10px 0; white-space: nowrap; }
+      table.st td { padding: 9px 14px 9px 0; border-top: 1px solid rgba(255,255,255,.07);
+                    white-space: nowrap; }
+      table.st td.p { width: 99%; white-space: normal; }
+      table.st td.n { text-align: right; font-variant-numeric: tabular-nums; }
+      table.st a { color: var(--text-1); }
+      .st-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.18);
+                margin-top: 5px; }
+      .st-note { color: var(--text-3); font-size: 13px; line-height: 1.6; margin-top: 32px;
+                 max-width: 62ch; }
+      .st-empty { color: var(--text-3); padding: 40px 0; }
+    </style>
+
+    <div class="st-head">
+      <h1>Stats</h1>
+      <div class="st-range" id="range">
+        <button type="button" data-d="7">7 days</button>
+        <button type="button" data-d="30" class="on">30 days</button>
+        <button type="button" data-d="365">a year</button>
+      </div>
+    </div>
+
+    <div class="st-tot" id="tot"></div>
+    <div class="st-spark" id="spark" aria-hidden="true"></div>
+    <div class="st-wrap"><table class="st" id="tbl"></table></div>
+    <div class="st-empty" id="empty" hidden>Nothing counted yet.</div>
+
+    <p class="st-note">
+      View: a page opened. Stay: still open and used 30 seconds later.
+      Nothing identifying is stored.
+    </p>
+
+    <script>
+      (function () {
+        "use strict";
+        var tot = document.getElementById("tot"),
+            spark = document.getElementById("spark"),
+            tbl = document.getElementById("tbl"),
+            empty = document.getElementById("empty"),
+            range = document.getElementById("range");
+
+        function n(v) { return v.toLocaleString("en-GB"); }
+
+        /* The key arrives once in the address bar and is kept locally after
+           that. It is stripped from the URL immediately so it does not sit in
+           history, get shared with a screenshot, or leak through a referrer. */
+        var KEY = "sayer:stats-key";
+        var q = new URLSearchParams(location.search).get("k");
+        if (q) {
+          try { localStorage.setItem(KEY, q); } catch (e) { /* private mode */ }
+          history.replaceState(null, "", location.pathname);
+        }
+        function token() {
+          try { return localStorage.getItem(KEY) || ""; } catch (e) { return ""; }
+        }
+
+        function ask() {
+          empty.hidden = false;
+          empty.innerHTML = "";
+          var p = document.createElement("p");
+          p.textContent = "This page needs its key.";
+          var i = document.createElement("input");
+          i.type = "password"; i.placeholder = "key"; i.autocomplete = "off";
+          i.style.cssText = "font:inherit;margin-top:12px;padding:9px 14px;border-radius:10px;" +
+            "background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);color:inherit";
+          i.addEventListener("keydown", function (e) {
+            if (e.key !== "Enter" || !i.value) { return; }
+            try { localStorage.setItem(KEY, i.value.trim()); } catch (err) { /* fine */ }
+            empty.hidden = true;
+            load(30);
+          });
+          empty.appendChild(p); empty.appendChild(i);
+          i.focus();
+        }
+
+        function load(days) {
+          fetch("/api/stats?days=" + days + "&k=" + encodeURIComponent(token()))
+            .then(function (r) {
+              if (r.status === 401) { ask(); return null; }
+              return r.json();
+            })
+            .then(function (d) { if (d) { render(d); } })
+            .catch(function () { empty.hidden = false; empty.textContent = "Could not read the counters."; });
+        }
+
+        function render(d) {
+          if (!d.ok) { empty.hidden = false; return; }
+          var pct = d.totals.views ? Math.round(d.totals.stays / d.totals.views * 100) : 0;
+          tot.innerHTML =
+            '<div><b>' + n(d.totals.views) + '</b><span>views</span></div>' +
+            '<div><b>' + n(d.totals.stays) + '</b><span>stays</span></div>' +
+            '<div><b>' + pct + '%</b><span>stayed</span></div>' +
+            '<div><b>' + n(d.totals.pages) + '</b><span>pages opened</span></div>';
+
+          var peak = d.daily.reduce(function (m, r) { return Math.max(m, r.views); }, 1);
+          spark.innerHTML = d.daily.map(function (r) {
+            var h = Math.max(2, Math.round(r.views / peak * 88));
+            return '<i style="height:' + h + 'px" title="' + r.day + ': ' + r.views +
+              '"' + (r.views === peak ? ' class="hot"' : '') + '></i>';
+          }).join("");
+
+          if (!d.pages.length) { empty.hidden = false; tbl.innerHTML = ""; return; }
+          empty.hidden = true;
+          var top = d.pages[0].views || 1;
+          tbl.innerHTML =
+            "<tr><th>Page</th><th>Views</th><th>Stays</th><th>Stayed</th></tr>" +
+            d.pages.map(function (r) {
+              var s = r.views ? Math.round(r.stays / r.views * 100) + "%" : "-";
+              return "<tr><td class=p><a href='" + r.path + "'>" + r.path + "</a>" +
+                "<div class=st-bar style='width:" + (r.views / top * 100) + "%'></div></td>" +
+                "<td class=n>" + n(r.views) + "</td><td class=n>" + n(r.stays) +
+                "</td><td class=n>" + s + "</td></tr>";
+            }).join("");
+        }
+
+        range.addEventListener("click", function (e) {
+          var b = e.target.closest("button");
+          if (!b) { return; }
+          range.querySelectorAll("button").forEach(function (x) { x.classList.remove("on"); });
+          b.classList.add("on");
+          load(b.dataset.d);
+        });
+        load(30);
+      })();
+    </script>

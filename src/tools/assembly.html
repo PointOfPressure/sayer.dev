@@ -1,0 +1,558 @@
+<!--
+title: Assembly Stepper · sayer
+desc: Assemble x86-64 to machine code, disassemble hex, and step a small program through its registers and flags one instruction at a time.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Assembly Stepper</h1>
+        <p>Write assembly on the left: each line becomes the bytes the processor actually reads, starting at address 0x1000. Step runs one instruction and lights up whatever it changed.</p>
+        <p>Registers are the processor’s own small, fast stores: rax to r15 hold 64-bit numbers, rsp points at the top of the stack, and rip holds the address of the next instruction. Flags are single bits set by the last arithmetic or compare: ZF when the result was zero, SF when it was negative, CF when an unsigned result carried or borrowed out of the top, OF when a signed result overflowed. Conditional jumps such as jne or jl read the flags.</p>
+        <p>The stepper is a small emulator written for this page, not a real processor. It runs mov, movabs, lea, add, sub, inc, dec, neg, imul, cmp, test, and, or, xor, not, shl, sal, shr, sar, jmp, the conditional jumps except jp and jnp, push, pop, call, ret, nop and hlt, on 64 KB of memory with the stack at the top. It does not model the parity or auxiliary flags. A ret with nothing on the stack ends the program. Anything else stops it with a message.</p>
+        <p>Engines: <a href="https://github.com/AlexAltea/keystone.js" target="_blank" rel="noopener">keystone.js</a>, Alexandro Sanchez Bach’s build of the <a href="https://github.com/keystone-engine/keystone" target="_blank" rel="noopener">Keystone</a> assembler by Nguyen Anh Quynh and contributors, GPL-2.0, source at both links; <a href="https://github.com/AlexAltea/capstone.js" target="_blank" rel="noopener">capstone.js</a>, his build of the <a href="https://github.com/capstone-engine/capstone" target="_blank" rel="noopener">Capstone</a> disassembler, BSD 3-clause licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .as-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+      .as-grid > * { min-width: 0; }
+      .as-col { display: grid; gap: 14px; min-width: 0; }
+      .as-head { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; margin-bottom: 14px; }
+      .as-head > div { min-width: 0; flex: 1 1 140px; }
+      .as-head .t-field { width: 100%; }
+      textarea.as-src { width: 100%; min-height: 330px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+                        font-size: 14px; line-height: 1.6; tab-size: 8; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+      textarea.as-hex { width: 100%; min-height: 90px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important; font-size: 14px; }
+      .as-list { margin-top: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; line-height: 1.55;
+                 border-radius: 12px; background: rgba(255,255,255,.04); padding: 10px 0; overflow-x: auto; }
+      .as-list:empty { display: none; }
+      .as-row { display: grid; grid-template-columns: 5.2em minmax(9em, auto) 1fr; gap: 14px; padding: 1px 14px; white-space: pre; }
+      .as-row.lab { display: block; font-weight: 700; }
+      .as-row.now { background: #f5f5f7; color: #000; }
+      .as-row .b { letter-spacing: .02em; }
+      .as-msg { font-size: 14px; margin: 12px 0 0; min-height: 1.4em; overflow-wrap: anywhere; }
+      .as-msg.bad { color: #ff6b60; }
+      .as-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+      .as-regs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; margin-top: 14px;
+                 font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+      .as-reg { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); gap: 8px; padding: 3px 8px; border-radius: 7px; min-width: 0; }
+      .as-reg b { font-weight: 700; }
+      .as-reg span { overflow-wrap: anywhere; }
+      .as-reg i { font-style: normal; }
+      .as-reg.ch { background: #0a84ff; color: #fff; }
+      .as-flags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      .as-flag { min-width: 64px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); text-align: center; font-size: 13px; }
+      .as-flag b { display: block; font: 700 18px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .as-flag.on { background: #f5f5f7; color: #000; border-color: #f5f5f7; }
+      .as-stack { margin-top: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.6; }
+      .as-stack div { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 10px; }
+      .as-steps { font-size: 14px; font-variant-numeric: tabular-nums; margin: 12px 0 0; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 900px) { .as-grid { grid-template-columns: minmax(0, 1fr); } }
+      @media (max-width: 420px) { .as-regs { grid-template-columns: minmax(0, 1fr); } .as-row { grid-template-columns: 4.6em minmax(7em, auto) 1fr; gap: 10px; font-size: 12.5px; } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="as-grid">
+        <div class="as-col">
+          <div class="t-panel">
+            <div class="as-head">
+              <div>
+                <label class="t-label" for="arch">Assemble for</label>
+                <select class="t-field" id="arch"><option value="x64" selected>x86-64</option><option value="arm64">ARM64</option></select>
+              </div>
+              <div>
+                <label class="t-label" for="example">Example</label>
+                <select class="t-field" id="example"></select>
+              </div>
+            </div>
+            <label class="t-label" for="src">Assembly</label>
+            <textarea class="t-field as-src" id="src" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+            <p class="as-msg" id="asmMsg" aria-live="polite">Loading the assembler</p>
+            <div class="as-list" id="listing" aria-label="Machine code"></div>
+          </div>
+        </div>
+
+        <div class="as-col">
+          <div class="t-panel" id="cpu">
+            <span class="t-label">Stepper</span>
+            <div class="as-acts">
+              <button class="btn btn-primary" id="stepBtn" type="button">Step</button>
+              <button class="btn" id="backBtn" type="button">Back</button>
+              <button class="btn" id="runBtn" type="button">Run</button>
+              <button class="btn" id="endBtn" type="button">To the end</button>
+              <button class="btn" id="resetBtn" type="button">Reset</button>
+            </div>
+            <p class="as-steps" id="steps"></p>
+            <p class="as-msg" id="cpuMsg" aria-live="polite"></p>
+            <div class="as-flags" id="flags"></div>
+            <div class="as-regs" id="regs"></div>
+            <span class="t-label" style="margin-top:18px">Stack, from rsp up</span>
+            <div class="as-stack" id="stack"></div>
+          </div>
+
+          <div class="t-panel">
+            <div class="as-head">
+              <div>
+                <label class="t-label" for="disArch">Disassemble as</label>
+                <select class="t-field" id="disArch"><option value="x64" selected>x86-64</option><option value="x86">x86-32</option><option value="arm64">ARM64</option><option value="rv64">RISC-V 64</option></select>
+              </div>
+              <div>
+                <label class="t-label" for="base">Start address</label>
+                <input class="t-field t-mono" id="base" value="0x1000" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <label class="t-label" for="hex">Hex bytes</label>
+            <textarea class="t-field as-hex" id="hex" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="48 c7 c0 05 00 00 00 c3">55 48 89 e5 48 83 ec 10 89 7d fc 8b 45 fc 0f af c0 c9 c3</textarea>
+            <p class="as-msg" id="disMsg"></p>
+            <div class="as-list" id="disList" aria-label="Disassembly"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const BASE = 0x1000, TOP = 0x10000;
+
+const EXAMPLES = {
+  x64: {
+    "Add up 1 to 10": `; rax = 1 + 2 + ... + 10
+    mov rcx, 10
+    xor eax, eax        ; writing eax clears the whole of rax
+again:
+    add rax, rcx
+    dec rcx             ; sets ZF when rcx reaches 0
+    jnz again
+    ret`,
+    "Fibonacci": `; rax = the 12th Fibonacci number
+    mov rcx, 12
+    xor eax, eax        ; F(0)
+    mov ebx, 1          ; F(1)
+next:
+    mov rdx, rax
+    add rdx, rbx
+    mov rax, rbx
+    mov rbx, rdx
+    dec rcx
+    jnz next
+    ret`,
+    "Call and the stack": `; multiply 7 by 6 in a function, by adding
+    mov rdi, 7
+    mov rsi, 6
+    call multiply       ; pushes the return address
+    ret
+multiply:
+    push rbx            ; keep the caller's rbx
+    xor eax, eax
+    mov rbx, rsi
+top:
+    test rbx, rbx
+    jz done
+    add rax, rdi
+    dec rbx
+    jmp top
+done:
+    pop rbx
+    ret                 ; pops the return address`,
+    "Compare and jump": `; keep the larger of two numbers in rax
+    mov rax, 25
+    mov rbx, 40
+    cmp rax, rbx        ; works out rax - rbx, keeps only the flags
+    jge keep            ; signed: jump if rax >= rbx
+    mov rax, rbx
+keep:
+    ret`,
+    "Count the 1 bits": `; rcx = how many bits of rax are 1
+    mov rax, 0xB6       ; 1011 0110
+    xor ecx, ecx
+bit:
+    test rax, rax
+    jz finished
+    mov rdx, rax
+    and rdx, 1
+    add rcx, rdx
+    shr rax, 1          ; the bit shifted out goes into CF
+    jmp bit
+finished:
+    ret`,
+    "Overflow": `; the same addition, read signed and unsigned
+    mov al, 0x7F        ; 127
+    add al, 1           ; signed: 127 + 1 overflows (OF)
+    mov bl, 0xFF        ; 255
+    add bl, 1           ; unsigned: 255 + 1 carries out (CF)
+    ret`
+  },
+  arm64: {
+    "Add up 1 to 10": `// x0 = 1 + 2 + ... + 10 (the stepper runs x86-64 only)
+    mov x1, #10
+    mov x0, #0
+again:
+    add x0, x0, x1
+    subs x1, x1, #1
+    b.ne again
+    ret`
+  }
+};
+
+/* ---------- the engines ---------- */
+function script(src) {
+  return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); });
+}
+let ks = null, cs = null;
+const ready = (async () => {
+  await Promise.all([script("/assets/js/vendor/keystone/keystone.js"), script("/assets/js/vendor/capstone/capstone.js")]);
+  [ks, cs] = await Promise.all([
+    window.MKeystone({ locateFile: f => "/assets/js/vendor/keystone/" + f }),
+    window.MCapstone({ locateFile: f => "/assets/js/vendor/capstone/" + f })
+  ]);
+})();
+
+/* Keystone reads a bare number such as 10 as hexadecimal in Intel syntax, so
+   decimals and 10h-style numbers are rewritten as 0x before it sees them */
+function decimals(line) {
+  return line.replace(/(^|[^\w.$])([0-9][0-9a-f]*)h\b/gi, "$10x$2").replace(/(^|[^\w.$])(\d+)(?![\w.])/g, (m, pre, d) => pre + "0x" + BigInt(d).toString(16));
+}
+const strip = l => l.replace(/(;|\/\/).*$/, "").trimEnd();
+
+function assemble(text, arch) {
+  const lines = text.split("\n");
+  const a = arch === "x64" ? new ks.Keystone(ks.ARCH_X86, ks.MODE_64) : new ks.Keystone(ks.ARCH_ARM64, ks.MODE_LITTLE_ENDIAN);
+  if (arch === "x64") { a.option(ks.OPT_SYNTAX, ks.OPT_SYNTAX_INTEL); }
+  const prep = lines.map(l => { const s = strip(l); return arch === "x64" ? decimals(s) : s; });
+  const r = a.asm(prep.join("\n"), BASE);
+  let err = null;
+  if (r.failed) {
+    /* Keystone does not say which line, so each line is tried alone with every label defined */
+    const labels = prep.map(l => (/^\s*([A-Za-z_.$][\w.$]*)\s*:/.exec(l) || [])[1]).filter(Boolean);
+    const head = labels.map(l => l + ":").join("\n") + "\n";
+    let at = -1;
+    for (let i = 0; i < prep.length && at < 0; i++) {
+      const body = prep[i].replace(/^\s*[A-Za-z_.$][\w.$]*\s*:/, "");
+      if (!body.trim()) { continue; }
+      const t = a.asm(head + body, BASE);
+      if (t.failed) { at = i; }
+    }
+    err = (at >= 0 ? "Line " + (at + 1) + ": " + lines[at].trim() + ". " : "") + ks.strerror(a.errno()).replace(/\s*\(KS_ERR_[A-Z0-9_]+\)/, "") + ".";
+  }
+  a.close();
+  if (err) { return { err }; }
+  return { bytes: r.mc, lines };
+}
+function disassemble(bytes, arch, base) {
+  const map = { x64: [cs.ARCH_X86, cs.MODE_64], x86: [cs.ARCH_X86, cs.MODE_32], arm64: [cs.ARCH_ARM64, cs.MODE_ARM], rv64: [cs.ARCH_RISCV, cs.MODE_RISCV64 | cs.MODE_RISCVC] };
+  const d = new cs.Capstone(map[arch][0], map[arch][1]);
+  /* addresses come back as BigInt; the page works in plain numbers */
+  try { return d.disasm(bytes, base).map(i => ({ address: Number(i.address), size: i.size, bytes: i.bytes, mnemonic: i.mnemonic, op_str: i.op_str })); }
+  finally { d.close(); }
+}
+const hx = (n, w) => "0x" + n.toString(16).padStart(w || 0, "0");
+const byteStr = b => Array.from(b, x => x.toString(16).padStart(2, "0")).join(" ");
+
+/* ---------- the listing ---------- */
+let prog = null;   /* { insns, byAddr, rows } */
+function listing(el, insns, labelsAt) {
+  el.textContent = "";
+  const rows = new Map();
+  for (const ins of insns) {
+    for (const lab of (labelsAt && labelsAt.get(ins.address)) || []) {
+      const r = document.createElement("div"); r.className = "as-row lab"; r.textContent = lab + ":"; el.appendChild(r);
+    }
+    const r = document.createElement("div"); r.className = "as-row";
+    r.innerHTML = "<span></span><span class=\"b\"></span><span></span>";
+    r.children[0].textContent = hx(ins.address, 4);
+    r.children[1].textContent = byteStr(ins.bytes);
+    r.children[2].textContent = ins.mnemonic + (ins.op_str ? " " + ins.op_str : "");
+    el.appendChild(r); rows.set(ins.address, r);
+  }
+  return rows;
+}
+async function build() {
+  await ready;
+  const arch = $("arch").value, text = $("src").value, msg = $("asmMsg");
+  const r = assemble(text, arch);
+  stopRun();
+  if (r.err) { msg.textContent = r.err; msg.classList.add("bad"); $("listing").textContent = ""; prog = null; reset(); return; }
+  const insns = r.bytes.length ? disassemble(r.bytes, arch, BASE) : [];
+  /* each instruction line in the source is one instruction, so labels can be put back */
+  const labelsAt = new Map();
+  let k = 0, pending = [];
+  for (const l of r.lines) {
+    const s = strip(l), m = /^\s*([A-Za-z_.$][\w.$]*)\s*:/.exec(s);
+    if (m) { pending.push(m[1]); }
+    if (s.replace(/^\s*[A-Za-z_.$][\w.$]*\s*:/, "").trim()) {
+      if (insns[k]) { labelsAt.set(insns[k].address, (labelsAt.get(insns[k].address) || []).concat(pending)); }
+      pending = []; k++;
+    }
+  }
+  const rows = listing($("listing"), insns, k === insns.length ? labelsAt : null);
+  msg.classList.remove("bad");
+  msg.textContent = insns.length ? r.bytes.length + " byte" + (r.bytes.length === 1 ? "" : "s") + ", " + insns.length + " instruction" + (insns.length === 1 ? "" : "s") + "." : "Nothing to assemble.";
+  prog = { arch, bytes: r.bytes, insns, rows, byAddr: new Map(insns.map(i => [i.address, i])) };
+  reset();
+}
+
+/* ---------- the emulator: a small subset of x86-64, run from the disassembly ---------- */
+const R64 = ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"];
+const REG = {};
+(() => {
+  const legacy = { rax: ["eax", "ax", "al", "ah"], rbx: ["ebx", "bx", "bl", "bh"], rcx: ["ecx", "cx", "cl", "ch"], rdx: ["edx", "dx", "dl", "dh"],
+                   rsi: ["esi", "si", "sil"], rdi: ["edi", "di", "dil"], rbp: ["ebp", "bp", "bpl"], rsp: ["esp", "sp", "spl"] };
+  R64.forEach(r => {
+    REG[r] = { r, w: 64, sh: 0 };
+    const n = legacy[r] || [r + "d", r + "w", r + "b"];
+    REG[n[0]] = { r, w: 32, sh: 0 }; REG[n[1]] = { r, w: 16, sh: 0 }; REG[n[2]] = { r, w: 8, sh: 0 };
+    if (n[3]) { REG[n[3]] = { r, w: 8, sh: 8 }; }
+  });
+})();
+const M = w => (1n << BigInt(w)) - 1n;
+const msb = (v, w) => (v >> BigInt(w - 1)) & 1n;
+const sx = (v, w) => (msb(v, w) ? v - (1n << BigInt(w)) : v);   /* signed reading */
+class Stop extends Error {}
+
+let st, hist, steps, halted;
+function reset() {
+  st = { reg: Object.fromEntries(R64.map(r => [r, 0n])), rip: BASE, f: { CF: 0, ZF: 0, SF: 0, OF: 0 }, mem: new Uint8Array(TOP), journal: [] };
+  st.reg.rsp = BigInt(TOP);
+  if (prog && prog.bytes) { st.mem.set(prog.bytes, BASE); }
+  hist = []; steps = 0; halted = null; changed = new Set();
+  $("cpuMsg").textContent = !prog ? "" : prog.arch !== "x64" ? "The stepper runs x86-64 only. Switch to x86-64 to step through a program." : "Ready at " + hx(BASE) + ".";
+  $("cpuMsg").classList.remove("bad");
+  paint();
+}
+function getR(name) { const d = REG[name]; return (st.reg[d.r] >> BigInt(d.sh)) & M(d.w); }
+function setR(name, v) {
+  const d = REG[name]; v &= M(d.w);
+  if (d.w === 64) { st.reg[d.r] = v; }
+  else if (d.w === 32) { st.reg[d.r] = v; }   /* a 32-bit write clears the top half */
+  else { const m = M(d.w) << BigInt(d.sh); st.reg[d.r] = (st.reg[d.r] & ~m & M(64)) | (v << BigInt(d.sh)); }
+  changed.add(d.r);
+}
+function addrCheck(a, n) { if (a < 0 || a + n > TOP) { throw new Stop("Address " + hx(a) + " is outside the 64 KB this stepper models."); } }
+function rd(a, n) { addrCheck(a, n); let v = 0n; for (let i = n - 1; i >= 0; i--) { v = (v << 8n) | BigInt(st.mem[a + i]); } return v; }
+function wr(a, n, v) {
+  addrCheck(a, n);
+  for (let i = 0; i < n; i++) { st.journal.push([a + i, st.mem[a + i]]); st.mem[a + i] = Number((v >> BigInt(8 * i)) & 0xFFn); }
+  memTouched = true;
+}
+const WIDTH = { byte: 8, word: 16, dword: 32, qword: 64 };
+function parseImm(s) { const neg = s.startsWith("-"); const t = neg ? s.slice(1) : s; const v = /^0x/i.test(t) ? BigInt(t) : BigInt(t); return neg ? -v : v; }
+function operand(s, ins) {
+  s = s.trim();
+  if (REG[s]) { return { k: "r", name: s, w: REG[s].w }; }
+  const m = /^(?:(byte|word|dword|qword) ptr )?\[(.+)\]$/.exec(s);
+  if (m) {
+    let a = 0n;
+    for (const part of m[2].replace(/\s+/g, "").replace(/-/g, "+-").split("+").filter(Boolean)) {
+      const neg = part.startsWith("-"), p = neg ? part.slice(1) : part;
+      let v;
+      const sc = /^(\w+)\*(\d+)$/.exec(p);
+      if (sc) { v = getR(sc[1]) * BigInt(sc[2]); }
+      else if (p === "rip") { v = BigInt(ins.address + ins.size); }
+      else if (REG[p]) { v = getR(p); }
+      else if (/^(0x[0-9a-f]+|\d+)$/i.test(p)) { v = parseImm(p); }
+      else { throw new Stop("The stepper cannot work out the address " + s + "."); }
+      a += neg ? -v : v;
+    }
+    return { k: "m", a: Number(a & M(64)), w: m[1] ? WIDTH[m[1]] : 0 };
+  }
+  if (/^-?(0x[0-9a-f]+|\d+)$/i.test(s)) { return { k: "i", v: parseImm(s) }; }
+  throw new Stop("The stepper does not understand the operand " + s + ".");
+}
+function get(o, w) { if (o.k === "r") { return getR(o.name); } if (o.k === "m") { return rd(o.a, (o.w || w) / 8); } return o.v & M(w); }
+function put(o, w, v) { if (o.k === "r") { setR(o.name, v); } else if (o.k === "m") { wr(o.a, (o.w || w) / 8, v & M(o.w || w)); } else { throw new Stop("Cannot write to a number."); } }
+function zs(r, w) { st.f.ZF = r === 0n ? 1 : 0; st.f.SF = Number(msb(r, w)); }
+function addF(a, b, w, carryIn) {
+  const raw = a + b + (carryIn || 0n), r = raw & M(w);
+  st.f.CF = raw > M(w) ? 1 : 0; st.f.OF = msb(a, w) === msb(b, w) && msb(r, w) !== msb(a, w) ? 1 : 0; zs(r, w); return r;
+}
+function subF(a, b, w) {
+  const r = (a - b) & M(w);
+  st.f.CF = a < b ? 1 : 0; st.f.OF = msb(a, w) !== msb(b, w) && msb(r, w) !== msb(a, w) ? 1 : 0; zs(r, w); return r;
+}
+function logicF(r, w) { st.f.CF = 0; st.f.OF = 0; zs(r, w); return r; }
+const COND = {
+  jo: f => f.OF, jno: f => !f.OF, jb: f => f.CF, jae: f => !f.CF, je: f => f.ZF, jne: f => !f.ZF, jbe: f => f.CF || f.ZF, ja: f => !f.CF && !f.ZF,
+  js: f => f.SF, jns: f => !f.SF, jl: f => f.SF !== f.OF, jge: f => f.SF === f.OF, jle: f => f.ZF || f.SF !== f.OF, jg: f => !f.ZF && f.SF === f.OF
+};
+function push(v) { const sp = Number(st.reg.rsp) - 8; wr(sp, 8, v); st.reg.rsp = BigInt(sp); changed.add("rsp"); }
+function pop() { const sp = Number(st.reg.rsp); const v = rd(sp, 8); st.reg.rsp = BigInt(sp + 8); changed.add("rsp"); return v; }
+function target(s, ins) { const o = operand(s, ins); return Number(o.k === "i" ? o.v : get(o, 64)); }
+
+let changed = new Set(), memTouched = false;
+function exec() {
+  const ins = prog.byAddr.get(st.rip);
+  if (!ins) { throw new Stop(st.rip >= BASE && st.rip < BASE + prog.bytes.length ? "rip points into the middle of an instruction." : "rip is " + hx(st.rip) + ", outside the program."); }
+  const ops = ins.op_str ? ins.op_str.split(/,\s*/) : [];
+  let mn = ins.mnemonic;
+  const next = ins.address + ins.size;
+  st.rip = next;
+  const two = () => { const d = operand(ops[0], ins), s = operand(ops[1], ins); const w = d.k === "r" ? d.w : d.w || (s.k === "r" ? s.w : 64); return [d, s, w]; };
+  /* an immediate is sign-extended to the operand width */
+  const val = (o, w) => o.k === "i" ? o.v & M(w) : get(o, w);
+  if (mn === "movabs") { mn = "mov"; }
+  switch (mn) {
+    case "nop": break;
+    case "hlt": throw new Stop("hlt: the processor stops here.", { cause: "done" });
+    case "mov": { const [d, s, w] = two(); put(d, w, val(s, w)); break; }
+    case "lea": { const d = operand(ops[0], ins), s = operand(ops[1], ins); if (s.k !== "m") { throw new Stop("lea needs a memory operand."); } put(d, d.w, BigInt(s.a)); break; }
+    case "add": { const [d, s, w] = two(); put(d, w, addF(get(d, w), val(s, w), w)); break; }
+    case "sub": { const [d, s, w] = two(); put(d, w, subF(get(d, w), val(s, w), w)); break; }
+    case "cmp": { const [d, s, w] = two(); subF(get(d, w), val(s, w), w); break; }
+    case "and": { const [d, s, w] = two(); put(d, w, logicF(get(d, w) & val(s, w), w)); break; }
+    case "or": { const [d, s, w] = two(); put(d, w, logicF(get(d, w) | val(s, w), w)); break; }
+    case "xor": { const [d, s, w] = two(); put(d, w, logicF(get(d, w) ^ val(s, w), w)); break; }
+    case "test": { const [d, s, w] = two(); logicF(get(d, w) & val(s, w), w); break; }
+    case "inc": case "dec": {
+      const d = operand(ops[0], ins), w = d.w || 64, cf = st.f.CF;
+      put(d, w, mn === "inc" ? addF(get(d, w), 1n, w) : subF(get(d, w), 1n, w)); st.f.CF = cf; break;
+    }
+    case "neg": { const d = operand(ops[0], ins), w = d.w || 64, a = get(d, w); put(d, w, subF(0n, a, w)); st.f.CF = a === 0n ? 0 : 1; break; }
+    case "not": { const d = operand(ops[0], ins), w = d.w || 64; put(d, w, ~get(d, w) & M(w)); break; }
+    case "imul": {
+      if (ops.length < 2) { throw new Stop("The stepper runs imul with two or three operands, not one."); }
+      const d = operand(ops[0], ins), w = d.w, a = sx(get(operand(ops[1], ins), w), w), b = ops[2] ? sx(operand(ops[2], ins).v & M(w), w) : sx(get(d, w), w);
+      const full = a * b, r = full & M(w);
+      put(d, w, r); st.f.CF = st.f.OF = sx(r, w) === full ? 0 : 1; zs(r, w); break;
+    }
+    case "shl": case "sal": case "shr": case "sar": {
+      const d = operand(ops[0], ins), w = d.w || 64, c = operand(ops[1], ins);
+      const n = Number((c.k === "i" ? c.v : get(c, 8)) & (w === 64 ? 63n : 31n));
+      if (n === 0) { break; }
+      const a = get(d, w); let r;
+      if (mn === "shr") { r = a >> BigInt(n); st.f.CF = Number((a >> BigInt(n - 1)) & 1n); st.f.OF = n === 1 ? Number(msb(a, w)) : st.f.OF; }
+      else if (mn === "sar") { r = (sx(a, w) >> BigInt(n)) & M(w); st.f.CF = Number((sx(a, w) >> BigInt(n - 1)) & 1n); if (n === 1) { st.f.OF = 0; } }
+      else { r = (a << BigInt(n)) & M(w); st.f.CF = n <= w ? Number((a >> BigInt(w - n)) & 1n) : 0; if (n === 1) { st.f.OF = Number(msb(r, w)) ^ st.f.CF; } }
+      zs(r, w); put(d, w, r); break;
+    }
+    case "jmp": st.rip = target(ops[0], ins); break;
+    case "push": { const o = operand(ops[0], ins); push(o.k === "i" ? BigInt.asUintN(64, sx(o.v & M(32), 32)) : get(o, 64)); break; }
+    case "pop": { const o = operand(ops[0], ins); put(o, 64, pop()); break; }
+    case "call": { const t = target(ops[0], ins); push(BigInt(next)); st.rip = t; break; }
+    case "ret": {
+      if (Number(st.reg.rsp) >= TOP) { st.rip = ins.address; throw new Stop("ret with nothing on the stack: the program has finished.", { cause: "done" }); }
+      st.rip = Number(pop()); break;
+    }
+    default:
+      if (COND[mn]) { if (COND[mn](st.f)) { st.rip = target(ops[0], ins); } break; }
+      st.rip = ins.address;
+      throw new Stop("The stepper does not run " + mn + ". See the (i) for what it does run.");
+  }
+}
+function snapshot() { return { reg: { ...st.reg }, rip: st.rip, f: { ...st.f }, j: st.journal.length }; }
+function step(quiet) {
+  if (!prog || prog.arch !== "x64" || halted) { return false; }
+  const snap = snapshot();
+  changed = new Set(); memTouched = false;
+  const flagsBefore = { ...st.f };
+  const was = prog.byAddr.get(st.rip);
+  try {
+    exec(); steps++; hist.push(snap);
+    if (!quiet && was) { $("cpuMsg").textContent = "Ran " + was.mnemonic + (was.op_str ? " " + was.op_str : "") + "."; $("cpuMsg").classList.remove("bad"); }
+  }
+  catch (e) {
+    if (!(e instanceof Stop)) { throw e; }
+    /* a failed instruction leaves no trace */
+    if (e.cause !== "done") { restore(snap); }
+    else { hist.push(snap); steps++; }
+    halted = e.message;
+    $("cpuMsg").textContent = e.message; $("cpuMsg").classList.toggle("bad", e.cause !== "done");
+  }
+  if (st.rip !== snap.rip) { changed.add("rip"); }
+  for (const k in st.f) { if (st.f[k] !== flagsBefore[k]) { changed.add(k); } }
+  if (!quiet) { paint(); }
+  return !halted;
+}
+function restore(s) {
+  while (st.journal.length > s.j) { const [a, v] = st.journal.pop(); st.mem[a] = v; }
+  st.reg = { ...s.reg }; st.rip = s.rip; st.f = { ...s.f };
+}
+function back() {
+  if (!hist.length) { return; }
+  stopRun();
+  const before = { ...st.reg, rip: st.rip, ...st.f };
+  restore(hist.pop()); steps--; halted = null;
+  changed = new Set(Object.keys(before).filter(k => (k in st.reg ? st.reg[k] : k === "rip" ? st.rip : st.f[k]) !== before[k]));
+  $("cpuMsg").textContent = "Back one."; $("cpuMsg").classList.remove("bad");
+  paint();
+}
+
+/* ---------- showing it ---------- */
+function paint() {
+  const regs = $("regs"); regs.textContent = "";
+  for (const r of [...R64, "rip"]) {
+    const v = r === "rip" ? BigInt(st.rip) : st.reg[r];
+    const d = document.createElement("div");
+    d.className = "as-reg" + (changed.has(r) ? " ch" : "");
+    d.innerHTML = "<b></b><span></span>";
+    d.children[0].textContent = r;
+    const s = sx(v, 64);
+    d.children[1].textContent = hx(v, 16) + "  " + s.toString();
+    regs.appendChild(d);
+  }
+  $("flags").innerHTML = ["ZF", "SF", "CF", "OF"].map(k => "<div class=\"as-flag" + (st.f[k] ? " on" : "") + "\" title=\"" + { ZF: "zero", SF: "sign", CF: "carry", OF: "overflow" }[k] + "\"><b>" + st.f[k] + "</b>" + k + "</div>").join("");
+  const sp = Number(st.reg.rsp), out = [];
+  for (let a = sp; a < TOP && out.length < 6; a += 8) { out.push("<div><span>" + hx(a, 4) + "</span><span>" + hx(rd(a, 8), 16) + "</span></div>"); }
+  $("stack").innerHTML = out.length ? out.join("") : "<div><span>empty</span><span></span></div>";
+  $("steps").textContent = steps + " instruction" + (steps === 1 ? "" : "s") + " run.";
+  if (prog && prog.rows) {
+    prog.rows.forEach((row, a) => row.classList.toggle("now", a === st.rip && prog.arch === "x64"));
+  }
+  const x64 = prog && prog.arch === "x64";
+  $("stepBtn").disabled = !x64 || !!halted; $("runBtn").disabled = !x64 || !!halted; $("endBtn").disabled = !x64 || !!halted;
+  $("backBtn").disabled = !hist.length;
+}
+let running = null;
+function stopRun() { if (running !== null) { clearInterval(running); running = null; $("runBtn").textContent = "Run"; } }
+$("stepBtn").addEventListener("click", () => { stopRun(); step(); });
+$("backBtn").addEventListener("click", back);
+$("resetBtn").addEventListener("click", () => { stopRun(); reset(); });
+$("runBtn").addEventListener("click", () => {
+  if (running !== null) { stopRun(); paint(); return; }
+  $("runBtn").textContent = "Pause";
+  running = setInterval(() => { if (!step()) { stopRun(); paint(); } }, 260);
+});
+$("endBtn").addEventListener("click", () => {
+  stopRun();
+  let n = 0;
+  while (n < 100000 && step(true)) { n++; }
+  if (!halted) { halted = null; $("cpuMsg").textContent = "Stopped after 100,000 instructions: it may loop for ever."; $("cpuMsg").classList.add("bad"); }
+  changed = new Set(); paint();
+});
+
+/* ---------- disassembling pasted hex ---------- */
+async function dis() {
+  await ready;
+  const raw = $("hex").value.replace(/0x|\\x|[,\s;]/gi, ""), msg = $("disMsg");
+  $("disList").textContent = "";
+  if (!raw) { msg.textContent = ""; return; }
+  if (!/^[0-9a-f]*$/i.test(raw) || raw.length % 2) { msg.textContent = "That is not whole bytes of hex."; msg.classList.add("bad"); return; }
+  const bytes = new Uint8Array(raw.match(/../g).map(h => parseInt(h, 16)));
+  const base = parseInt($("base").value, $("base").value.trim().toLowerCase().startsWith("0x") ? 16 : 10) || 0;
+  const insns = disassemble(bytes, $("disArch").value, base);
+  listing($("disList"), insns, null);
+  const used = insns.reduce((a, i) => a + i.size, 0);
+  msg.classList.toggle("bad", used < bytes.length);
+  msg.textContent = insns.length + " instruction" + (insns.length === 1 ? "" : "s") + (used < bytes.length ? "; the last " + (bytes.length - used) + " byte" + (bytes.length - used === 1 ? "" : "s") + " do not decode." : ".");
+}
+
+/* ---------- wiring ---------- */
+function fillExamples() {
+  const sel = $("example"); sel.textContent = "";
+  for (const k in EXAMPLES[$("arch").value]) { const o = document.createElement("option"); o.textContent = k; sel.appendChild(o); }
+  sel.dispatchEvent(new Event("change"));
+}
+$("example").addEventListener("change", () => { const ex = EXAMPLES[$("arch").value][$("example").value]; if (ex) { $("src").value = ex; build(); } });
+$("arch").addEventListener("change", fillExamples);
+const later = Tool.debounce(build, 350);
+$("src").addEventListener("input", later);
+$("src").addEventListener("keydown", e => {
+  if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); const t = e.target, s = t.selectionStart; t.setRangeText("    ", s, t.selectionEnd, "end"); later(); }
+});
+["hex", "base"].forEach(id => $(id).addEventListener("input", Tool.debounce(dis, 250)));
+$("disArch").addEventListener("change", dis);
+
+fillExamples();
+ready.then(() => { dis(); }, e => { $("asmMsg").textContent = "The assembler would not load: " + e.message; $("asmMsg").classList.add("bad"); });
+window.__asm = { state: () => ({ reg: Object.fromEntries(Object.entries(st.reg).map(([k, v]) => [k, v.toString()])), rip: st.rip, f: { ...st.f }, steps, halted }), step, back, build, prog: () => prog, assemble: (t, a) => ready.then(() => assemble(t, a || "x64")) };
+</script>

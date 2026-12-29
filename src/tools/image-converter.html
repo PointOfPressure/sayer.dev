@@ -1,0 +1,482 @@
+<!--
+title: Image Converter · sayer
+desc: Convert between PNG, JPEG and WebP, open TIFFs page by page, and render an SVG to PNG at any size or as a favicon set.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Image Converter</h1>
+        <p>Open, drop or paste a PNG, JPEG, WebP, GIF, AVIF, TIFF or SVG and save it as PNG, JPEG or WebP at any size. A TIFF with several pages shows each one. An SVG is drawn fresh at the size you ask for, so it stays sharp. JPEG has no transparency, so see-through parts go white. The favicon set holds an .ico with 16, 32 and 48 inside, PNGs at 16, 32, 48, 180, 192 and 512, and the HTML to link them.</p>
+        <p>Engines: <a href="https://github.com/thx/resvg-js" target="_blank" rel="noopener">resvg-js</a> by the thx team, on <a href="https://github.com/linebender/resvg" target="_blank" rel="noopener">resvg</a> by Yevhenii Reizner and contributors, in WebAssembly, MPL-2.0 licence. <a href="https://github.com/photopea/UTIF.js" target="_blank" rel="noopener">UTIF.js</a> by Photopea, MIT licence, with <a href="https://github.com/nodeca/pako" target="_blank" rel="noopener">pako</a>, MIT licence. JPEG and WebP: <a href="https://github.com/jamsinclair/jSquash" target="_blank" rel="noopener">jSquash</a> by Jamie Sinclair, on the Squoosh codecs by Google, Apache licence 2.0. Zips: <a href="https://github.com/101arrowz/fflate" target="_blank" rel="noopener">fflate</a>, MIT licence. Text in an SVG is set in Inter, EB Garamond or JetBrains Mono, from Fontsource, SIL Open Font Licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .ic-drop { border-radius: 16px; padding: 30px 20px; text-align: center; cursor: pointer;
+                 background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+      .ic-drop:hover, .ic-drop.over { background-color: rgba(255,255,255,.09); }
+      .ic-drop b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 14px; }
+      .ic-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .ic-drop .ic-acts { justify-content: center; }
+      .ic-meta { font-size: 13.5px; margin: 12px 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+      .ic-check { background-color: #2a2a2e;
+                  background-image: linear-gradient(45deg, #3d3d42 25%, transparent 25%, transparent 75%, #3d3d42 75%),
+                                    linear-gradient(45deg, #3d3d42 25%, transparent 25%, transparent 75%, #3d3d42 75%);
+                  background-size: 18px 18px; background-position: 0 0, 9px 9px; }
+      .ic-stage { display: flex; justify-content: center; }
+      .ic-stage canvas { display: block; max-width: 100%; max-height: min(60vh, 600px); width: auto; height: auto; border-radius: 10px; }
+      .ic-pages { display: flex; gap: 10px; overflow-x: auto; padding: 3px 3px 10px; margin-top: 14px; }
+      .ic-page { flex: 0 0 auto; display: grid; gap: 6px; justify-items: center; padding: 8px; border: 0; border-radius: 12px;
+                 background: rgba(255,255,255,.05); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+      .ic-page[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #f5f5f7; }
+      .ic-page canvas { display: block; max-width: 84px; max-height: 84px; border-radius: 6px; }
+      .ic-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .ic-seg > button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .ic-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .ic-opts { display: grid; gap: 18px 22px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; }
+      .ic-opts > div { min-width: 0; }
+      .ic-size { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; }
+      .ic-size .t-field { width: 100%; min-width: 0; }
+      .ic-sl label { display: flex; justify-content: space-between; gap: 10px; }
+      .ic-sl output { font-variant-numeric: tabular-nums; font-size: 13px; }
+      .ic-sl input { display: block; width: 100%; height: 34px; margin: 0; }
+      .ic-status { font-size: 13.5px; margin: 0; font-variant-numeric: tabular-nums; }
+      .ic-icons { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; margin-top: 16px; }
+      .ic-icons figure { margin: 0; display: grid; gap: 6px; justify-items: center; font-size: 12px; }
+      .ic-icons canvas { display: block; border-radius: 4px; }
+      textarea.ic-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; font-variant-ligatures: none;
+                         min-height: 130px; width: 100%; resize: vertical; margin-top: 16px; }
+      .ic-col { display: flex; align-items: center; gap: 10px; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 520px) { .ic-seg { display: grid; width: 100%; } .ic-seg > button { padding: 0 6px; } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="ic-drop" id="drop" tabindex="0" role="button" aria-label="Open an image">
+          <b>Drop, paste or open an image</b>
+          <div class="ic-acts">
+            <button class="btn btn-primary" type="button" id="open">Open an image</button>
+            <button class="btn" type="button" id="exSvg">Try an SVG</button>
+            <button class="btn" type="button" id="exTif">Try a TIFF</button>
+          </div>
+        </div>
+        <input type="file" id="file" accept="image/*,.tif,.tiff,.svg" hidden>
+        <p class="ic-meta" id="meta" hidden></p>
+        <p class="t-err" id="err" hidden style="margin:12px 0 0"></p>
+        <div class="ic-pages" id="pages" role="group" aria-label="Pages" hidden></div>
+      </div>
+
+      <div class="t-panel" id="viewPanel" hidden>
+        <div class="ic-stage"><canvas id="view" class="ic-check"></canvas></div>
+      </div>
+
+      <div class="t-panel" id="convPanel" hidden>
+        <div class="ic-opts">
+          <div>
+            <span class="t-label">Format</span>
+            <div class="ic-seg" role="group" aria-label="Format">
+              <button type="button" data-fmt="png" aria-pressed="true">PNG</button>
+              <button type="button" data-fmt="jpeg" aria-pressed="false">JPEG</button>
+              <button type="button" data-fmt="webp" aria-pressed="false">WebP</button>
+            </div>
+          </div>
+          <div>
+            <span class="t-label">Size in pixels</span>
+            <div class="ic-size">
+              <input class="t-field" type="number" id="w" min="1" max="16384" inputmode="numeric" aria-label="Width">
+              <span>×</span>
+              <input class="t-field" type="number" id="h" min="1" max="16384" inputmode="numeric" aria-label="Height">
+            </div>
+          </div>
+          <div>
+            <span class="t-label">Scale</span>
+            <div class="ic-seg" role="group" aria-label="Scale">
+              <button type="button" data-scale="0.5" aria-pressed="false">½×</button>
+              <button type="button" data-scale="1" aria-pressed="true">1×</button>
+              <button type="button" data-scale="2" aria-pressed="false">2×</button>
+              <button type="button" data-scale="4" aria-pressed="false">4×</button>
+            </div>
+          </div>
+          <div class="ic-sl" id="qWrap" hidden>
+            <label for="q"><span class="t-label" style="margin:0">Quality</span><output id="qOut">80</output></label>
+            <input type="range" id="q" min="1" max="100" step="1" value="80">
+          </div>
+        </div>
+        <div class="ic-acts" style="margin-top:18px">
+          <button class="btn btn-primary" type="button" id="save">Save</button>
+          <button class="btn" type="button" id="saveAll" hidden>Save every page as a zip</button>
+          <p class="ic-status" id="status" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="t-panel" id="favPanel" hidden>
+        <span class="t-label">Favicon set</span>
+        <div class="ic-col">
+          <input type="color" id="appleBg" value="#ffffff" aria-label="Background for the Apple icon">
+          <span>Background for the 180 px Apple icon, which iOS shows on black if it is see-through</span>
+        </div>
+        <div class="ic-acts" style="margin-top:14px">
+          <button class="btn btn-primary" type="button" id="fav">Make the favicon set</button>
+          <p class="ic-status" id="favStatus" aria-live="polite"></p>
+        </div>
+        <div class="ic-icons" id="icons"></div>
+        <textarea class="t-field ic-code" id="snippet" spellcheck="false" readonly hidden></textarea>
+        <div class="ic-acts" id="favActs" style="margin-top:12px" hidden>
+          <button class="btn" type="button" id="copySnippet">Copy the HTML</button>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const V = "/assets/js/vendor/";
+const MIME = { png: "image/png", jpeg: "image/jpeg", webp: "image/webp" }, EXT = { png: "png", jpeg: "jpg", webp: "webp" };
+const FAV = [16, 32, 48, 180, 192, 512];
+
+/* src: { kind: "raster" | "svg", name, w, h, canvas?, svg?, pages? } */
+let src = null, page = 0, fmt = "png";
+
+function say(msg) { $("err").textContent = msg || ""; $("err").hidden = !msg; }
+const kb = (n) => n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(2) + " MB";
+
+/* ---------- engines, loaded the first time they are wanted ---------- */
+let resvgP = null, utifP = null, fontsP = null;
+function resvg() {
+  resvgP = resvgP || import(V + "resvg/resvg.min.mjs").then(async (m) => { await m.initWasm(fetch(V + "resvg/index_bg.wasm")); return m; });
+  resvgP.catch(() => { resvgP = null; });
+  return resvgP;
+}
+function utif() { utifP = utifP || import(V + "utif/utif.min.mjs").then((m) => m.default); return utifP; }
+/* resvg has no system fonts here, so text gets three of the site's own */
+function fonts() {
+  fontsP = fontsP || (async () => {
+    const dec = (await import(V + "woff2/woff2-decompress.mjs")).default;
+    const one = async (f) => new Uint8Array(await dec(new Uint8Array(await (await fetch("/assets/fonts/type-lab/" + f)).arrayBuffer())));
+    return Promise.all(["inter.woff2", "eb-garamond.woff2", "jetbrains-mono.woff2"].map(one));
+  })();
+  fontsP.catch(() => { fontsP = null; });
+  return fontsP;
+}
+async function renderSvg(fit) {
+  const R = await resvg();
+  const opts = { fitTo: fit, background: "rgba(0,0,0,0)", font: { loadSystemFonts: false, defaultFontFamily: "Inter",
+    sansSerifFamily: "Inter", serifFamily: "EB Garamond", monospaceFamily: "JetBrains Mono" } };
+  if (/<text|<tspan/i.test(src.svg)) { opts.font.fontBuffers = await fonts(); }
+  const r = new R.Resvg(src.svg, opts);
+  const img = r.render();
+  const png = img.asPng();
+  img.free(); r.free();
+  const bmp = await createImageBitmap(new Blob([png], { type: "image/png" }));
+  const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+  c.getContext("2d").drawImage(bmp, 0, 0); bmp.close();
+  return c;
+}
+
+/* ---------- loading ---------- */
+async function load(blob, name) {
+  say("");
+  const head = new Uint8Array(await blob.slice(0, 512).arrayBuffer());
+  const tag = String.fromCharCode(head[0], head[1], head[2], head[3]);
+  const text = new TextDecoder().decode(head).trimStart();
+  try {
+    if (tag === "II*\u0000" || tag === "MM\u0000*" || /\.tiff?$/i.test(name)) { await loadTiff(blob, name); }
+    else if (/^(<\?xml|<svg|<!--|<!DOCTYPE svg)/i.test(text) || /\.svg$/i.test(name) || blob.type === "image/svg+xml") { await loadSvg(blob, name); }
+    else {
+      const bmp = await createImageBitmap(blob);
+      const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+      c.getContext("2d").drawImage(bmp, 0, 0); bmp.close();
+      src = { kind: "raster", name, w: c.width, h: c.height, canvas: c, bytes: blob.size, type: (blob.type || "image").replace("image/", "").toUpperCase() };
+    }
+  } catch (e) {
+    say("Could not open that: " + (e && e.message ? e.message : "it is not an image this page can read."));
+    return;
+  }
+  page = 0;
+  ready();
+}
+async function loadTiff(blob, name) {
+  const U = await utif();
+  const buf = await blob.arrayBuffer();
+  const ifds = U.decode(buf).filter((d) => d.t256 && d.t257);
+  if (!ifds.length) { throw new Error("no pages found in that TIFF."); }
+  const pages = ifds.map((d) => {
+    U.decodeImage(buf, d);
+    const rgba = U.toRGBA8(d), w = d.width, h = d.height;
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, w * h * 4), w, h), 0, 0);
+    return c;
+  });
+  src = { kind: "raster", name, w: pages[0].width, h: pages[0].height, canvas: pages[0], pages, bytes: blob.size, type: "TIFF" };
+}
+async function loadSvg(blob, name) {
+  const svg = await blob.text();
+  const R = await resvg();
+  const r = new R.Resvg(svg, { font: { loadSystemFonts: false } });
+  const w = Math.round(r.width), h = Math.round(r.height);
+  r.free();
+  if (!w || !h) { throw new Error("that SVG has no size."); }
+  src = { kind: "svg", name, w, h, svg, bytes: blob.size, type: "SVG" };
+}
+function setPage(i) {
+  page = i;
+  src.canvas = src.pages[i]; src.w = src.canvas.width; src.h = src.canvas.height;
+  $("pages").querySelectorAll("[data-p]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.p) === i)));
+  sizeTo(1);
+  preview();
+  meta();
+}
+function meta() {
+  $("meta").hidden = false;
+  $("meta").textContent = `${src.name}, ${src.type}, ${src.w} × ${src.h}, ${kb(src.bytes)}` +
+    (src.pages && src.pages.length > 1 ? `, page ${page + 1} of ${src.pages.length}` : "");
+}
+function ready() {
+  ["viewPanel", "convPanel", "favPanel"].forEach((id) => { $(id).hidden = false; });
+  const multi = src.pages && src.pages.length > 1;
+  $("pages").hidden = !multi; $("saveAll").hidden = !multi;
+  if (multi) {
+    $("pages").innerHTML = src.pages.map((c, i) => `<button class="ic-page" type="button" data-p="${i}" aria-pressed="${i === 0}"><canvas></canvas><span>Page ${i + 1}</span></button>`).join("");
+    $("pages").querySelectorAll("canvas").forEach((t, i) => {
+      const s = src.pages[i], k = Math.min(1, 168 / Math.max(s.width, s.height));
+      t.width = Math.round(s.width * k); t.height = Math.round(s.height * k);
+      t.getContext("2d").drawImage(s, 0, 0, t.width, t.height);
+    });
+  }
+  $("icons").innerHTML = ""; $("snippet").hidden = true; $("favActs").hidden = true; $("favStatus").textContent = "";
+  $("status").textContent = "";
+  meta();
+  sizeTo(1);
+  preview();
+}
+$("pages").addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (b) { setPage(Number(b.dataset.p)); } });
+
+/* ---------- drawing at a size ---------- */
+/* halving steps before the last resize, as the browser's own scaling only
+   looks at a few pixels and shimmers on a big reduction */
+function scaled(c, w, h) {
+  let cur = c;
+  while (cur.width / 2 >= w && cur.height / 2 >= h) {
+    const n = document.createElement("canvas"); n.width = Math.round(cur.width / 2); n.height = Math.round(cur.height / 2);
+    const x = n.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(cur, 0, 0, n.width, n.height);
+    cur = n;
+  }
+  const out = document.createElement("canvas"); out.width = w; out.height = h;
+  const x = out.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(cur, 0, 0, w, h);
+  return out;
+}
+async function at(w, h) {
+  if (src.kind === "svg") {
+    const c = await renderSvg({ mode: "width", value: w });
+    return c.height === h ? c : scaled(c, w, h);
+  }
+  return w === src.w && h === src.h ? src.canvas : scaled(src.canvas, w, h);
+}
+/* a square icon: the picture fitted inside, centred */
+async function square(n, bg) {
+  const k = n / Math.max(src.w, src.h);
+  const w = Math.max(1, Math.round(src.w * k)), h = Math.max(1, Math.round(src.h * k));
+  let c;
+  if (src.kind === "svg") { c = await renderSvg(src.w >= src.h ? { mode: "width", value: n } : { mode: "height", value: n }); }
+  else { c = scaled(src.canvas, w, h); }
+  const out = document.createElement("canvas"); out.width = n; out.height = n;
+  const x = out.getContext("2d");
+  if (bg) { x.fillStyle = bg; x.fillRect(0, 0, n, n); }
+  x.drawImage(c, Math.round((n - c.width) / 2), Math.round((n - c.height) / 2));
+  return out;
+}
+let previewGen = 0;
+async function preview() {
+  const my = ++previewGen;
+  const v = $("view");
+  /* a small SVG is drawn bigger here, since it scales without loss */
+  const long = Math.max(src.w, src.h);
+  const k = src.kind === "svg" ? Math.min(1600, Math.max(long, 480)) / long : Math.min(1, 1600 / long);
+  const w = Math.max(1, Math.round(src.w * k)), h = Math.max(1, Math.round(src.h * k));
+  const c = src.kind === "svg" ? await renderSvg({ mode: "width", value: w }) : scaled(src.canvas, w, h);
+  if (my !== previewGen) { return; }
+  v.width = c.width; v.height = c.height;
+  v.getContext("2d").drawImage(c, 0, 0);
+}
+
+/* ---------- size inputs ---------- */
+function sizeTo(k) {
+  $("w").value = Math.max(1, Math.round(src.w * k)); $("h").value = Math.max(1, Math.round(src.h * k));
+  document.querySelectorAll("[data-scale]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.scale) === k)));
+  $("status").textContent = "";
+}
+document.querySelectorAll("[data-scale]").forEach((b) => b.addEventListener("click", () => { if (src) { sizeTo(Number(b.dataset.scale)); } }));
+$("w").addEventListener("input", () => {
+  if (!src) { return; }
+  const w = Math.max(1, Math.min(16384, Math.round(Number($("w").value) || 1)));
+  $("h").value = Math.max(1, Math.round(w * src.h / src.w));
+  document.querySelectorAll("[data-scale]").forEach((b) => b.setAttribute("aria-pressed", String(Math.abs(Number(b.dataset.scale) * src.w - w) < 0.5)));
+});
+$("h").addEventListener("input", () => {
+  if (!src) { return; }
+  const h = Math.max(1, Math.min(16384, Math.round(Number($("h").value) || 1)));
+  $("w").value = Math.max(1, Math.round(h * src.w / src.h));
+  document.querySelectorAll("[data-scale]").forEach((b) => b.setAttribute("aria-pressed", String(Math.abs(Number(b.dataset.scale) * src.h - h) < 0.5)));
+});
+document.querySelectorAll("[data-fmt]").forEach((b) => b.addEventListener("click", () => {
+  fmt = b.dataset.fmt;
+  document.querySelectorAll("[data-fmt]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  $("qWrap").hidden = fmt === "png";
+}));
+$("q").addEventListener("input", () => { $("qOut").textContent = $("q").value; });
+
+/* ---------- encoding: PNG by the browser, JPEG and WebP by jSquash in the
+   same worker Image Resizer uses (Safari cannot make WebP itself) ---------- */
+let worker = null, seq = 0;
+const jobs = new Map();
+function encodeWorker(f, data, opts) {
+  if (!worker) {
+    worker = new Worker("/assets/js/image-encode-worker.js", { type: "module" });
+    worker.onmessage = (e) => { const j = jobs.get(e.data.id); if (!j || e.data.stage) { return; } jobs.delete(e.data.id); e.data.ok ? j.ok(e.data.buf) : j.no(new Error(e.data.error)); };
+    worker.onerror = (e) => { jobs.forEach((j) => j.no(new Error(e.message || "The encoder did not start."))); jobs.clear(); worker = null; };
+  }
+  return new Promise((ok, no) => {
+    const id = ++seq; jobs.set(id, { ok, no });
+    worker.postMessage({ id, fmt: f, opts, width: data.width, height: data.height, buf: data.data.buffer }, [data.data.buffer]);
+  });
+}
+const toBlob = (c, type, q) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("The browser could not encode it."))), type, q));
+async function encode(c, f) {
+  if (f === "png") { return toBlob(c, "image/png"); }
+  const q = Number($("q").value);
+  let flat = c;
+  if (f === "jpeg") {
+    flat = document.createElement("canvas"); flat.width = c.width; flat.height = c.height;
+    const x = flat.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(c, 0, 0);
+  }
+  const data = flat.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
+  try {
+    const buf = await encodeWorker(f, data, f === "jpeg" ? { quality: q } : { quality: q });
+    return new Blob([buf], { type: MIME[f] });
+  } catch (err) {
+    const b = await toBlob(flat, MIME[f], q / 100);
+    if (b.type !== MIME[f]) { throw new Error("this browser cannot make " + f.toUpperCase() + " and the encoder did not load."); }
+    return b;
+  }
+}
+const base = () => src.name.replace(/\.[^.]+$/, "") || "image";
+$("save").addEventListener("click", async () => {
+  if (!src) { return; }
+  const w = Math.max(1, Math.min(16384, Math.round(Number($("w").value) || src.w)));
+  const h = Math.max(1, Math.min(16384, Math.round(Number($("h").value) || src.h)));
+  $("save").disabled = true; $("status").textContent = "Converting…";
+  try {
+    const blob = await encode(await at(w, h), fmt);
+    const pg = src.pages && src.pages.length > 1 ? `-page${page + 1}` : "";
+    await OSFS.saveFile(blob, `${base()}${pg}.${EXT[fmt]}`, "/Pictures");
+    $("status").textContent = `${w} × ${h} ${fmt.toUpperCase()}, ${kb(blob.size)}`;
+  } catch (err) { $("status").textContent = "Could not convert it: " + err.message; }
+  $("save").disabled = false;
+});
+$("saveAll").addEventListener("click", async () => {
+  if (!src || !src.pages) { return; }
+  $("saveAll").disabled = true;
+  try {
+    const { zipSync } = await import(V + "fflate/fflate.min.mjs");
+    const files = {};
+    for (let i = 0; i < src.pages.length; i++) {
+      $("status").textContent = `Page ${i + 1} of ${src.pages.length}`;
+      const b = await encode(src.pages[i], fmt);
+      files[`${base()}-page${i + 1}.${EXT[fmt]}`] = [new Uint8Array(await b.arrayBuffer()), { level: 0 }];
+    }
+    const zip = zipSync(files);
+    await OSFS.saveFile(new Blob([zip], { type: "application/zip" }), `${base()}-pages.zip`, "/Downloads");
+    $("status").textContent = `${src.pages.length} pages as ${fmt.toUpperCase()}, ${kb(zip.length)}`;
+  } catch (err) { $("status").textContent = "Could not make the zip: " + err.message; }
+  $("saveAll").disabled = false;
+});
+
+/* ---------- favicons ---------- */
+/* an .ico is a small directory of images; modern ones hold PNGs as they are */
+function ico(pngs) {
+  const n = pngs.length, head = 6 + 16 * n;
+  const total = head + pngs.reduce((a, p) => a + p.bytes.length, 0);
+  const out = new Uint8Array(total), dv = new DataView(out.buffer);
+  dv.setUint16(2, 1, true); dv.setUint16(4, n, true);
+  let off = head;
+  pngs.forEach((p, i) => {
+    const e = 6 + 16 * i;
+    out[e] = p.size >= 256 ? 0 : p.size; out[e + 1] = p.size >= 256 ? 0 : p.size;
+    dv.setUint16(e + 4, 1, true); dv.setUint16(e + 6, 32, true);
+    dv.setUint32(e + 8, p.bytes.length, true); dv.setUint32(e + 12, off, true);
+    out.set(p.bytes, off); off += p.bytes.length;
+  });
+  return out;
+}
+const SNIPPET = `<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">`;
+$("fav").addEventListener("click", async () => {
+  if (!src) { return; }
+  $("fav").disabled = true; $("favStatus").textContent = "Drawing the icons…";
+  try {
+    const { zipSync, strToU8 } = await import(V + "fflate/fflate.min.mjs");
+    const files = {}, icoParts = [];
+    $("icons").innerHTML = "";
+    for (const n of FAV) {
+      const c = await square(n, n === 180 ? $("appleBg").value : null);
+      const bytes = new Uint8Array(await (await toBlob(c, "image/png")).arrayBuffer());
+      const file = n === 180 ? "apple-touch-icon.png" : n >= 192 ? `icon-${n}.png` : `favicon-${n}.png`;
+      files[file] = [bytes, { level: 0 }];
+      if (n <= 48) { icoParts.push({ size: n, bytes }); }
+      const fig = document.createElement("figure");
+      const show = document.createElement("canvas"); show.width = c.width; show.height = c.height;
+      show.getContext("2d").drawImage(c, 0, 0);
+      const disp = Math.min(n, 96);
+      show.style.width = show.style.height = disp + "px";
+      show.className = n === 180 ? "" : "ic-check";
+      fig.append(show); const cap = document.createElement("figcaption"); cap.textContent = n; fig.append(cap);
+      $("icons").append(fig);
+    }
+    files["favicon.ico"] = [ico(icoParts), { level: 6 }];
+    files["site.webmanifest"] = strToU8(JSON.stringify({ icons: [
+      { src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png" }] }, null, 2) + "\n");
+    files["favicon.html"] = strToU8(SNIPPET + "\n");
+    const zip = zipSync(files);
+    await OSFS.saveFile(new Blob([zip], { type: "application/zip" }), `${base()}-favicons.zip`, "/Downloads");
+    $("snippet").value = SNIPPET; $("snippet").hidden = false; $("favActs").hidden = false;
+    $("favStatus").textContent = `${Object.keys(files).length} files, ${kb(zip.length)}`;
+  } catch (err) { $("favStatus").textContent = "Could not make them: " + err.message; }
+  $("fav").disabled = false;
+});
+Tool.copy($("copySnippet"), () => SNIPPET);
+
+/* ---------- input ---------- */
+$("file").addEventListener("change", () => { const f = $("file").files[0]; if (f) { load(f, f.name); } $("file").value = ""; });
+const pick = () => $("file").click();
+$("open").addEventListener("click", (e) => { e.stopPropagation(); pick(); });
+$("drop").addEventListener("click", pick);
+$("drop").addEventListener("keydown", (e) => { if (e.target === $("drop") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(); } });
+$("drop").addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("over"); });
+$("drop").addEventListener("dragleave", () => $("drop").classList.remove("over"));
+$("drop").addEventListener("drop", (e) => {
+  e.preventDefault(); $("drop").classList.remove("over");
+  const f = e.dataTransfer.files[0];
+  if (f) { load(f, f.name); }
+});
+document.addEventListener("paste", (e) => {
+  if (e.target.closest && e.target.closest("input, textarea, [contenteditable]")) { return; }
+  const items = [...(e.clipboardData ? e.clipboardData.items : [])];
+  const item = items.find((x) => x.kind === "file");
+  if (item) { e.preventDefault(); load(item.getAsFile(), "Pasted image"); return; }
+  const text = e.clipboardData && e.clipboardData.getData("text/plain");
+  if (text && /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(text)) { e.preventDefault(); load(new Blob([text], { type: "image/svg+xml" }), "Pasted SVG"); }
+});
+const EXAMPLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff375f"/><stop offset="1" stop-color="#ff9f0a"/></linearGradient></defs>
+  <rect width="128" height="128" rx="28" fill="url(#g)"/>
+  <circle cx="64" cy="54" r="26" fill="#fff"/>
+  <text x="64" y="112" font-family="sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#fff">sayer</text>
+</svg>`;
+$("exSvg").addEventListener("click", (e) => { e.stopPropagation(); load(new Blob([EXAMPLE_SVG], { type: "image/svg+xml" }), "example.svg"); });
+$("exTif").addEventListener("click", async (e) => { e.stopPropagation(); load(await (await fetch("/assets/img/samples/pages.tif")).blob(), "pages.tif"); });
+</script>

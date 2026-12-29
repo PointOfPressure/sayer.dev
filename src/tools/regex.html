@@ -1,0 +1,147 @@
+<!--
+title: Regex · sayer
+desc: Test regular expressions with live match highlighting.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Regex</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label" for="pat">Pattern</label>
+        <div class="t-row" style="align-items:stretch">
+          <span class="t-mono" style="align-self:center; color:var(--text-3)">/</span>
+          <input id="pat" class="t-field t-mono" style="flex:1" spellcheck="false" />
+          <span class="t-mono" style="align-self:center; color:var(--text-3)">/</span>
+        </div>
+        <div class="t-row" style="margin-top:12px" id="flags"></div>
+        <p class="t-err" id="err" style="display:none; margin-top:10px"></p>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label" for="test">Test string</label>
+        <textarea id="test" class="t-field t-mono" style="min-height:140px" spellcheck="false"></textarea>
+      </div>
+
+      <div class="t-grid2">
+        <div class="t-panel">
+          <span class="t-label">Highlighted</span>
+          <div id="hl" class="t-mono hl-box"></div>
+        </div>
+        <div class="t-panel">
+          <span class="t-label" id="matchCount">0 matches</span>
+          <div id="groups" class="t-mono"></div>
+        </div>
+      </div>
+    </div>
+
+<style>
+  .hl-box { white-space: pre-wrap; word-break: break-word; font-size: 13.5px; line-height: 1.7; max-height: 320px; overflow: auto; }
+  .re-mark { background: rgba(232,163,61,.3); border-radius: 3px; padding: 0 1px; color: var(--text); }
+  .re-match { padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.06); border: 1px solid transparent; margin-bottom: 8px; font-size: 12.5px; }
+  .re-match b { color: var(--text-3); font-weight: 400; }
+  .flag-lab { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); cursor: pointer; user-select: none; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var pat = document.getElementById("pat");
+  var test = document.getElementById("test");
+  var err = document.getElementById("err");
+  var hl = document.getElementById("hl");
+  var groups = document.getElementById("groups");
+  var matchCount = document.getElementById("matchCount");
+  var flagsHost = document.getElementById("flags");
+  var esc = function (s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+
+  var flagDefs = [
+    ["g", "global", true], ["i", "ignore case", true], ["m", "multiline", false],
+    ["s", "dot-all", false], ["u", "unicode", false], ["y", "sticky", false]
+  ];
+  var flagBoxes = {};
+  flagDefs.forEach(function (f) {
+    var lab = document.createElement("label");
+    lab.className = "flag-lab";
+    var box = document.createElement("input");
+    box.type = "checkbox"; box.checked = f[2];
+    lab.appendChild(box);
+    lab.appendChild(document.createTextNode(f[0] + " (" + f[1] + ")"));
+    flagsHost.appendChild(lab);
+    flagBoxes[f[0]] = box;
+    box.addEventListener("change", run);
+  });
+
+  function currentFlags() {
+    return flagDefs.map(function (f) { return f[0]; }).filter(function (id) { return flagBoxes[id].checked; }).join("");
+  }
+
+  function run() {
+    var text = test.value;
+    var pattern = pat.value;
+    if (!pattern) {
+      err.style.display = "none";
+      hl.innerHTML = esc(text);
+      matchCount.textContent = "0 matches";
+      groups.innerHTML = "";
+      return;
+    }
+    var re;
+    try {
+      re = new RegExp(pattern, currentFlags());
+      err.style.display = "none";
+    } catch (e) {
+      err.style.display = "block";
+      err.textContent = e.message;
+      hl.innerHTML = esc(text);
+      matchCount.textContent = "0 matches";
+      groups.innerHTML = "";
+      return;
+    }
+
+    var matches = [];
+    if (re.global) {
+      var guard = 0, m;
+      while ((m = re.exec(text)) && guard++ < 5000) {
+        matches.push(m);
+        if (m[0] === "") { re.lastIndex++; }
+      }
+    } else {
+      var m0 = re.exec(text);
+      if (m0) { matches.push(m0); }
+    }
+
+    var out = "", last = 0;
+    matches.forEach(function (m) {
+      out += esc(text.slice(last, m.index)) + '<mark class="re-mark">' + esc(m[0]) + "</mark>";
+      last = m.index + m[0].length;
+    });
+    out += esc(text.slice(last));
+    hl.innerHTML = out || "&nbsp;";
+
+    matchCount.textContent = matches.length + " match" + (matches.length === 1 ? "" : "es");
+    groups.innerHTML = matches.length ? matches.map(function (m, idx) {
+      var rows = '<div><b>match ' + (idx + 1) + ':</b> "' + esc(m[0]) + '" <b>at</b> ' + m.index + "</div>";
+      for (var g = 1; g < m.length; g++) {
+        rows += "<div><b>group " + g + ":</b> " + (m[g] === undefined ? "<i>undefined</i>" : '"' + esc(m[g]) + '"') + "</div>";
+      }
+      if (m.groups) {
+        Object.keys(m.groups).forEach(function (k) {
+          rows += "<div><b>" + esc(k) + ":</b> " + (m.groups[k] === undefined ? "<i>undefined</i>" : '"' + esc(m.groups[k]) + '"') + "</div>";
+        });
+      }
+      return '<div class="re-match">' + rows + "</div>";
+    }).join("") : '<p class="t-note">No matches yet.</p>';
+  }
+
+  pat.addEventListener("input", Tool.debounce(run, 100));
+  test.addEventListener("input", Tool.debounce(run, 100));
+
+  pat.value = "([\\w.+-]+)@([\\w-]+\\.[a-z]{2,})";
+  test.value = "Contact: john@example.com or jane99@test.org. Invalid: not-an-email";
+  run();
+})();
+</script>

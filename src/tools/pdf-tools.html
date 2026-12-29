@@ -1,0 +1,268 @@
+<!--
+title: PDF Tools · sayer
+desc: Merge PDFs, put their pages in a new order, turn or drop pages, split some out, and make a PDF from pictures.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/vendor/pdf-lib/pdf-lib.min.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>PDF Tools</h1>
+        <p>Add PDFs and pictures, and every page lands in one grid. Drag pages into order, click to select, then turn, drop or save them. Saving makes one PDF of the whole grid, or of the selected pages only.</p>
+        <p>Writing: <a href="https://github.com/Hopding/pdf-lib" target="_blank" rel="noopener">pdf-lib</a> by Andrew Dillon, MIT licence. Previews: <a href="https://github.com/mozilla/pdf.js" target="_blank" rel="noopener">PDF.js</a> by Mozilla, Apache licence 2.0.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel pt-bar">
+        <div class="t-row">
+          <button class="btn btn-primary" id="add" type="button">Add PDFs or pictures</button>
+          <input id="file" type="file" accept="application/pdf,.pdf,image/jpeg,image/png" multiple hidden />
+          <span class="pt-grp" id="selTools">
+            <button class="btn" id="rotL" type="button" title="Turn left">Turn left</button>
+            <button class="btn" id="rotR" type="button" title="Turn right">Turn right</button>
+            <button class="btn" id="del" type="button">Drop</button>
+            <button class="btn" id="none" type="button">Select none</button>
+          </span>
+          <span style="flex:1"></span>
+          <button class="btn" id="saveSel" type="button" disabled>Save selected</button>
+          <button class="btn btn-primary" id="save" type="button" disabled>Save PDF</button>
+        </div>
+        <p class="t-note" id="status" style="margin-top:10px"></p>
+      </div>
+
+      <div class="t-panel pt-panel">
+        <div class="pt-drop" id="drop"><p>Drop PDFs or pictures here, or click to choose</p></div>
+        <div class="pt-grid" id="grid"></div>
+      </div>
+    </div>
+
+<style>
+  .pt-grp { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+  .btn:disabled { opacity: .4; pointer-events: none; }
+  .pt-drop { border-radius: 16px; padding: 60px 20px; text-align: center; cursor: pointer;
+             background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+  .pt-drop:hover, .pt-panel.over .pt-drop { background-color: rgba(255,255,255,.09); }
+  .pt-drop p { margin: 0; }
+  .pt-panel.over { box-shadow: inset 0 0 0 2px rgba(255,255,255,.5); }
+  .pt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
+  .pt-grid:not(:empty) { margin-top: 0; }
+  .pt-card { position: relative; display: grid; gap: 7px; justify-items: center; padding: 10px 8px 9px; border-radius: 14px;
+             background: rgba(255,255,255,.04); cursor: grab; user-select: none; touch-action: none; }
+  .pt-card:hover { background: rgba(255,255,255,.08); }
+  .pt-card.sel { background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 2px #f5f5f7; }
+  .pt-card.ghost { opacity: .35; }
+  .pt-card.drag { position: fixed; z-index: 50; pointer-events: none; box-shadow: 0 18px 40px rgba(0,0,0,.6); cursor: grabbing; }
+  .pt-thumb { width: 116px; height: 150px; display: grid; place-items: center; }
+  .pt-thumb > div { background: #fff; border-radius: 3px; overflow: hidden; transition: transform .2s var(--ease); display: grid; }
+  .pt-thumb canvas, .pt-thumb img { display: block; max-width: 116px; max-height: 150px; }
+  .pt-cap { font-size: 12px; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pt-num { position: absolute; top: 6px; left: 8px; font-size: 11.5px; font-weight: 650; }
+  .pt-mark { position: absolute; left: 0; right: 0; height: 0; }
+  .pt-gap { outline: 2px dashed rgba(255,255,255,.5); outline-offset: -2px; background: transparent !important; }
+  .t-wrap [hidden] { display: none !important; }
+</style>
+
+<script type="module">
+import * as pdfjs from "/assets/js/vendor/pdfjs/pdf.min.mjs";
+pdfjs.GlobalWorkerOptions.workerSrc = "/assets/js/vendor/pdfjs/pdf.worker.min.mjs";
+const V = "/assets/js/vendor/pdfjs/";
+const { PDFDocument, degrees } = window.PDFLib;
+
+const $ = id => document.getElementById(id);
+const grid = $("grid"), statusEl = $("status"), panel = document.querySelector(".pt-panel");
+const sources = [];     // { kind: "pdf"|"img", name, bytes, view (pdf.js doc), lib (pdf-lib doc, made on save) }
+let pages = [];         // { src, index, rot, base (page's own rotation), sel, el }
+let lastClick = null;
+
+/* ---------- adding ---------- */
+async function add(files) {
+  const list = [...files].filter(f => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name) || /^image\/(jpeg|png)$/.test(f.type));
+  if (!list.length) { statusEl.textContent = "Only PDFs, JPEGs and PNGs can go in."; return; }
+  for (const f of list) {
+    statusEl.textContent = "Reading " + f.name;
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (/^image\//.test(f.type)) {
+      const src = { kind: "img", name: f.name, bytes, type: f.type, url: URL.createObjectURL(f) };
+      sources.push(src);
+      card({ src, index: 0, rot: 0, base: 0, sel: false });
+      continue;
+    }
+    let view;
+    try {
+      view = await pdfjs.getDocument({ data: bytes.slice(), cMapUrl: V + "cmaps/", cMapPacked: true, standardFontDataUrl: V + "standard_fonts/", wasmUrl: V + "wasm/", isEvalSupported: false }).promise;
+    } catch (e) {
+      statusEl.textContent = f.name + (e && e.name === "PasswordException" ? " has a password, which this cannot open." : " could not be read as a PDF.");
+      continue;
+    }
+    const src = { kind: "pdf", name: f.name, bytes, view };
+    sources.push(src);
+    for (let i = 0; i < view.numPages; i++) {
+      const pg = await view.getPage(i + 1);
+      card({ src, index: i, rot: 0, base: pg.rotate || 0, sel: false, proxy: pg });
+    }
+  }
+  refresh();
+}
+
+/* each page is a card with a small picture of itself */
+const thumbs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { thumbs.unobserve(e.target); drawThumb(e.target.__page); } }), { rootMargin: "300px" });
+function card(p) {
+  const el = document.createElement("div");
+  el.className = "pt-card";
+  el.innerHTML = '<span class="pt-num"></span><div class="pt-thumb"><div></div></div><span class="pt-cap"></span>';
+  el.querySelector(".pt-cap").textContent = p.src.kind === "pdf" ? p.src.name.replace(/\.pdf$/i, "") + ", p. " + (p.index + 1) : p.src.name;
+  el.title = el.querySelector(".pt-cap").textContent;
+  el.__page = p; p.el = el;
+  pages.push(p);
+  grid.appendChild(el);
+  thumbs.observe(el);
+}
+async function drawThumb(p) {
+  const host = p.el.querySelector(".pt-thumb > div");
+  if (p.src.kind === "img") {
+    const img = new Image(); img.src = p.src.url; img.alt = ""; host.replaceChildren(img);
+    return;
+  }
+  const vp1 = p.proxy.getViewport({ scale: 1 });
+  const s = Math.min(116 / vp1.width, 150 / vp1.height) * Math.min(2, window.devicePixelRatio || 1);
+  const vp = p.proxy.getViewport({ scale: s });
+  const c = document.createElement("canvas");
+  c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+  c.style.width = Math.floor(vp.width / Math.min(2, window.devicePixelRatio || 1)) + "px";
+  await p.proxy.render({ canvas: c, viewport: vp }).promise;
+  host.replaceChildren(c);
+}
+
+function refresh() {
+  pages.forEach((p, i) => {
+    p.el.querySelector(".pt-num").textContent = i + 1;
+    p.el.classList.toggle("sel", p.sel);
+    p.el.querySelector(".pt-thumb > div").style.transform = p.rot ? "rotate(" + p.rot + "deg) scale(" + (p.rot % 180 ? 0.78 : 1) + ")" : "";
+  });
+  const n = pages.length, sel = pages.filter(p => p.sel).length;
+  $("drop").hidden = n > 0;
+  $("save").disabled = !n;
+  $("saveSel").disabled = !sel;
+  $("selTools").hidden = !sel;
+  const files = new Set(pages.map(p => p.src)).size;
+  statusEl.textContent = n ? n + (n === 1 ? " page" : " pages") + " from " + files + (files === 1 ? " file" : " files") + (sel ? ", " + sel + " selected" : "") + "." : "";
+}
+
+/* ---------- selecting and dragging ----------
+   A click selects a page, shift selects a run, ctrl or cmd adds one. A press
+   that moves becomes a drag, and the page goes where it is let go. */
+let drag = null;
+grid.addEventListener("pointerdown", e => {
+  const el = e.target.closest(".pt-card");
+  if (!el || e.button !== 0) { return; }
+  drag = { el, p: el.__page, x: e.clientX, y: e.clientY, on: false, id: e.pointerId };
+});
+window.addEventListener("pointermove", e => {
+  if (!drag || e.pointerId !== drag.id) { return; }
+  if (!drag.on) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) { return; }
+    drag.on = true;
+    const r = drag.el.getBoundingClientRect();
+    drag.dx = drag.x - r.left; drag.dy = drag.y - r.top;
+    drag.ghost = drag.el.cloneNode(true);
+    drag.ghost.classList.add("drag"); drag.ghost.style.width = r.width + "px";
+    document.body.appendChild(drag.ghost);
+    drag.el.classList.add("pt-gap");
+  }
+  drag.ghost.style.left = (e.clientX - drag.dx) + "px"; drag.ghost.style.top = (e.clientY - drag.dy) + "px";
+  /* the card under the pointer: go before it, or after it past its middle */
+  const over = document.elementsFromPoint(e.clientX, e.clientY).find(n => n.classList && n.classList.contains("pt-card") && n !== drag.ghost);
+  if (over && over !== drag.el) {
+    const r = over.getBoundingClientRect();
+    const after = e.clientX > r.left + r.width / 2;
+    grid.insertBefore(drag.el, after ? over.nextSibling : over);
+  }
+});
+window.addEventListener("pointerup", e => {
+  if (!drag || e.pointerId !== drag.id) { return; }
+  const d = drag; drag = null;
+  if (d.on) {
+    d.ghost.remove(); d.el.classList.remove("pt-gap");
+    pages = [...grid.children].map(c => c.__page);
+    refresh(); return;
+  }
+  const i = pages.indexOf(d.p);
+  if (e.shiftKey && lastClick !== null) {
+    const [a, b] = [Math.min(i, lastClick), Math.max(i, lastClick)];
+    pages.forEach((p, k) => { if (k >= a && k <= b) { p.sel = true; } });
+  } else if (e.ctrlKey || e.metaKey) { d.p.sel = !d.p.sel; }
+  else { const was = d.p.sel && pages.filter(p => p.sel).length === 1; pages.forEach(p => { p.sel = false; }); d.p.sel = !was; }
+  lastClick = i;
+  refresh();
+});
+window.addEventListener("pointercancel", () => { if (drag && drag.ghost) { drag.ghost.remove(); drag.el.classList.remove("pt-gap"); } drag = null; });
+
+const selected = () => pages.filter(p => p.sel);
+$("rotL").addEventListener("click", () => { selected().forEach(p => { p.rot = (p.rot + 270) % 360; }); refresh(); });
+$("rotR").addEventListener("click", () => { selected().forEach(p => { p.rot = (p.rot + 90) % 360; }); refresh(); });
+$("del").addEventListener("click", () => {
+  selected().forEach(p => p.el.remove());
+  pages = pages.filter(p => !p.sel); lastClick = null; refresh();
+});
+$("none").addEventListener("click", () => { pages.forEach(p => { p.sel = false; }); refresh(); });
+document.addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("input, textarea, select")) { return; }
+  if ((e.key === "Delete" || e.key === "Backspace") && selected().length) { e.preventDefault(); $("del").click(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && pages.length) { e.preventDefault(); pages.forEach(p => { p.sel = true; }); refresh(); }
+  if (e.key === "Escape") { $("none").click(); }
+});
+
+/* ---------- saving ---------- */
+const A4 = [595.28, 841.89];
+async function build(list) {
+  const out = await PDFDocument.create(), embedded = new Map();
+  for (const p of list) {
+    if (p.src.kind === "pdf") {
+      if (!p.src.lib) { p.src.lib = await PDFDocument.load(p.src.bytes, { ignoreEncryption: true }); }
+      const [pg] = await out.copyPages(p.src.lib, [p.index]);
+      pg.setRotation(degrees((p.base + p.rot) % 360));
+      out.addPage(pg);
+    } else {
+      /* a picture is embedded once per saved file, however often it is used */
+      if (!embedded.has(p.src)) { embedded.set(p.src, p.src.type === "image/png" ? await out.embedPng(p.src.bytes) : await out.embedJpg(p.src.bytes)); }
+      /* a picture becomes a page its own shape, no bigger than A4 */
+      const img = embedded.get(p.src), land = img.width > img.height;
+      const box = land ? [A4[1], A4[0]] : A4;
+      const k = Math.min(1, box[0] / img.width, box[1] / img.height);
+      const w = img.width * k, h = img.height * k;
+      const pg = out.addPage([w, h]);
+      pg.drawImage(img, { x: 0, y: 0, width: w, height: h });
+      if (p.rot) { pg.setRotation(degrees(p.rot)); }
+    }
+  }
+  return out.save();
+}
+async function save(list, name) {
+  const btns = [$("save"), $("saveSel")];
+  btns.forEach(b => { b.disabled = true; });
+  statusEl.textContent = "Making the PDF";
+  try {
+    const bytes = await build(list);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+    refresh();
+    statusEl.textContent = "Saved " + name + ", " + list.length + (list.length === 1 ? " page, " : " pages, ") + (bytes.length / 1048576).toFixed(1) + " MB.";
+  } catch (e) {
+    refresh();
+    statusEl.textContent = "Could not make the PDF: " + (e && e.message || e);
+  }
+}
+const base = () => { const names = [...new Set(pages.map(p => p.src.name.replace(/\.[^.]+$/, "")))]; return names.length === 1 ? names[0] : "merged"; };
+$("save").addEventListener("click", () => save(pages, base() + ".pdf"));
+$("saveSel").addEventListener("click", () => save(selected(), base() + " selected.pdf"));
+
+/* ---------- opening ---------- */
+$("add").addEventListener("click", () => $("file").click());
+$("drop").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", () => { add($("file").files); $("file").value = ""; });
+panel.addEventListener("dragover", e => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); panel.classList.add("over"); } });
+panel.addEventListener("dragleave", e => { if (!panel.contains(e.relatedTarget)) { panel.classList.remove("over"); } });
+panel.addEventListener("drop", e => { e.preventDefault(); panel.classList.remove("over"); add(e.dataTransfer.files); });
+refresh();
+</script>

@@ -1,0 +1,178 @@
+<!--
+title: Markdown Editor · sayer
+desc: Markdown editor with a live preview and a British English spelling and grammar check: CommonMark with tables and strikethrough.
+scripts: <link rel="stylesheet" href="/assets/css/md.css" /><script src="/assets/js/tool.js"></script><script src="/assets/js/vendor/markdown-it/markdown-it.min.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Markdown Editor</h1>
+        <p>Raw HTML in the text shows as text, it is never run.</p>
+        <p>Parser: <a href="https://github.com/markdown-it/markdown-it" target="_blank" rel="noopener">markdown-it</a> by Vitaly Puzrin, Alex Kocharin and contributors, MIT licence.</p>
+        <p>Checking: <a href="https://github.com/Automattic/harper" target="_blank" rel="noopener">Harper</a> by Automattic, Apache licence 2.0.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-grid2">
+        <div class="t-panel">
+          <label class="t-label" for="in">Markdown</label>
+          <textarea id="in" class="t-field t-mono" style="min-height:420px" spellcheck="false"></textarea>
+          <div class="t-row hp-row">
+            <label class="hp-flag"><input type="checkbox" id="hpOn"> Check spelling and grammar</label>
+            <span id="hpSum"></span>
+          </div>
+          <div class="hp-list" id="hpList" hidden></div>
+        </div>
+        <div class="t-panel">
+          <div class="t-row" style="justify-content:space-between; margin-bottom:10px">
+            <span class="t-label" style="margin:0">Preview</span>
+            <button class="t-copy" id="copyHtml" type="button">Copy HTML</button>
+          </div>
+          <div id="preview" class="md-preview md-body"></div>
+        </div>
+      </div>
+    </div>
+
+<style>
+  .hp-row { margin-top: 12px; gap: 12px; }
+  .hp-flag { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+  #hpSum { font-size: 14px; }
+  .hp-list { display: grid; gap: 6px; margin-top: 10px; max-height: 260px; overflow: auto; }
+  .hp-item { padding: 9px 12px; border-radius: 12px; background: rgba(255,255,255,.05); cursor: pointer; font-size: 13.5px; line-height: 1.45; }
+  .hp-item:hover { background: rgba(255,255,255,.09); }
+  .hp-item b { font-weight: 650; }
+  .hp-item .hp-line { font-variant-numeric: tabular-nums; margin-right: 8px; font-weight: 600; }
+  .hp-fix { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .hp-fix button { border: 0; font: inherit; font-size: 12.5px; color: #000; background: #f5f5f7; padding: 4px 11px; border-radius: 999px; cursor: pointer; }
+  .t-wrap:is(:fullscreen, .t-max) .hp-list { max-height: 22vh; }
+  /* everything else about a rendered document is in assets/css/md.css,
+     which the repository view under /projects/ loads too */
+  .md-preview { max-height: 460px; overflow: auto; }
+  /* fullscreen: both sides run the height of the screen */
+  .t-wrap:is(:fullscreen, .t-max) { align-content: stretch; }
+  .t-wrap:is(:fullscreen, .t-max) .t-grid2 { height: 100%; }
+  .t-wrap:is(:fullscreen, .t-max) .t-panel { display: flex; flex-direction: column; min-height: 0; }
+  .t-wrap:is(:fullscreen, .t-max) #in { flex: 1; min-height: 0 !important; resize: none; }
+  .t-wrap:is(:fullscreen, .t-max) .md-preview { flex: 1; max-height: none; min-height: 0; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var md = window.markdownit({ html: false, linkify: true, typographer: true });
+  /* links in the preview open beside the editor, never over it */
+  var link = md.renderer.rules.link_open || function (t, i, o, e, self) { return self.renderToken(t, i, o); };
+  md.renderer.rules.link_open = function (tokens, idx, options, env, self) {
+    tokens[idx].attrSet("target", "_blank");
+    tokens[idx].attrSet("rel", "noopener");
+    return link(tokens, idx, options, env, self);
+  };
+
+  var input = document.getElementById("in");
+  var preview = document.getElementById("preview");
+  var html = "";
+  function run() { html = md.render(input.value); preview.innerHTML = html; }
+  input.addEventListener("input", Tool.debounce(run, 80));
+
+  var copyBtn = document.getElementById("copyHtml");
+  copyBtn.addEventListener("click", function () {
+    navigator.clipboard.writeText(html).then(function () {
+      copyBtn.textContent = "Copied";
+      setTimeout(function () { copyBtn.textContent = "Copy HTML"; }, 1200);
+    });
+  });
+
+  input.value = "# Markdown Editor\n\nType on the left, **preview** on the right. _Emphasis_, ~~strikethrough~~, `code` and " +
+    "[links](https://example.com), or a bare one: https://sayer.dev\n\n- one\n- two\n  - two and a half\n- three\n\n" +
+    "| column | what it holds |\n|---|---|\n| left | a value |\n| right | another |\n\n> A quote.\n\n```\nconst x = 1;\n```\n";
+  run();
+})();
+</script>
+
+<script type="module">
+/* The spelling and grammar check, on Harper (assets/js/vendor/harper),
+   British English. It is 16 MB, so it loads only when the box is ticked, and
+   it remembers that it was. Each finding names the line, says what is wrong,
+   selects the words in the text when clicked, and offers its fixes. */
+const input = document.getElementById("in"), on = document.getElementById("hpOn");
+const list = document.getElementById("hpList"), sum = document.getElementById("hpSum");
+let linter = null, loading = null, seq = 0;
+
+async function ready() {
+  if (linter) { return linter; }
+  if (!loading) {
+    loading = (async () => {
+      const H = await import("/assets/js/vendor/harper/index.js");
+      const { binary } = await import("/assets/js/vendor/harper/binary.js");
+      const l = new H.LocalLinter({ binary, dialect: H.Dialect.British });
+      await l.setup();
+      linter = l;
+      return l;
+    })();
+  }
+  return loading;
+}
+
+/* Harper counts characters; a textarea counts UTF-16 units, which differ
+   past the first plane (emoji) */
+function unitIndex(text, chars) {
+  let u = 0, c = 0;
+  for (const ch of text) { if (c === chars) { break; } u += ch.length; c++; }
+  return u;
+}
+const lineOf = (text, at) => text.slice(0, at).split("\n").length;
+
+async function check() {
+  if (!on.checked) { return; }
+  const my = ++seq, text = input.value;
+  if (!linter) { sum.textContent = "Loading the checker"; }
+  let lints;
+  try { lints = await (await ready()).lint(text, { language: "markdown" }); }
+  catch (e) { sum.textContent = "The checker could not load."; return; }
+  if (my !== seq || !on.checked) { return; }
+  list.textContent = "";
+  sum.textContent = lints.length ? lints.length + (lints.length === 1 ? " thing to look at" : " things to look at") : "Nothing found";
+  list.hidden = !lints.length;
+  for (const lint of lints.slice(0, 200)) {
+    const sp = lint.span(), a = unitIndex(text, sp.start), b = unitIndex(text, sp.end);
+    const item = document.createElement("div");
+    item.className = "hp-item";
+    const ln = document.createElement("span"); ln.className = "hp-line"; ln.textContent = "Line " + lineOf(text, a);
+    const word = document.createElement("b"); word.textContent = lint.get_problem_text();
+    item.append(ln, word, document.createTextNode(": " + lint.message()));
+    const fixes = lint.suggestions();
+    if (fixes.length) {
+      const row = document.createElement("div"); row.className = "hp-fix";
+      const shown = new Set();
+      for (const f of fixes.slice(0, 6)) {
+        const k = f.kind(), rep = f.get_replacement_text();
+        if (shown.has(k + rep)) { continue; }
+        shown.add(k + rep);
+        const btn = document.createElement("button"); btn.type = "button";
+        btn.textContent = k === 1 ? "Remove it" : k === 2 ? "Add " + JSON.stringify(rep) : rep || "Remove it";
+        btn.addEventListener("click", async e => {
+          e.stopPropagation();
+          input.value = await linter.applySuggestion(text, lint, f);
+          input.dispatchEvent(new Event("input"));
+        });
+        row.appendChild(btn);
+      }
+      item.appendChild(row);
+    }
+    item.addEventListener("click", () => {
+      input.focus(); input.setSelectionRange(a, b);
+      /* bring the selection into view: put the caret's line near the top */
+      const lh = parseFloat(getComputedStyle(input).lineHeight) || 20;
+      input.scrollTop = Math.max(0, (lineOf(text, a) - 3) * lh);
+    });
+    list.appendChild(item);
+  }
+}
+let t = 0;
+input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(check, 450); });
+on.addEventListener("change", () => {
+  try { localStorage.setItem("sayer:md:check", on.checked ? "1" : ""); } catch (e) {}
+  if (on.checked) { check(); } else { seq++; list.hidden = true; list.textContent = ""; sum.textContent = ""; }
+});
+try { if (localStorage.getItem("sayer:md:check")) { on.checked = true; check(); } } catch (e) {}
+</script>

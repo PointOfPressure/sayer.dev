@@ -1,0 +1,126 @@
+<!--
+title: Base Converter · sayer
+desc: Convert between binary, octal, decimal, hex and any base from 2 to 36.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Base Converter</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="t-grid2">
+          <div>
+            <label class="t-label" for="val">Value</label>
+            <input id="val" class="t-field t-mono" value="255" autocomplete="off" spellcheck="false" />
+          </div>
+          <div>
+            <label class="t-label" for="base">From base</label>
+            <select id="base" class="t-field">
+              <option value="2">2 (binary)</option>
+              <option value="8">8 (octal)</option>
+              <option value="10" selected>10 (decimal)</option>
+              <option value="16">16 (hexadecimal)</option>
+              <option value="36">36</option>
+            </select>
+          </div>
+        </div>
+        <p class="t-err" id="err" style="display:none"></p>
+      </div>
+
+      <div class="t-panel">
+        <div id="std"></div>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-grid2">
+          <div>
+            <label class="t-label" for="custom">Custom base (2-36)</label>
+            <input id="custom" class="t-field" type="number" min="2" max="36" value="7" />
+          </div>
+          <div>
+            <label class="t-label">Result</label>
+            <div id="customOut"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+  function toBigInt(str, base) {
+    str = str.trim().toLowerCase();
+    var neg = false;
+    if (str[0] === "-") { neg = true; str = str.slice(1); }
+    if (!str.length) { throw new Error("empty value"); }
+    var b = BigInt(base);
+    var n = 0n;
+    for (var i = 0; i < str.length; i++) {
+      var d = DIGITS.indexOf(str[i]);
+      if (d < 0 || d >= base) { throw new Error('"' + str[i] + '" is not a valid digit in base ' + base); }
+      n = n * b + BigInt(d);
+    }
+    return neg ? -n : n;
+  }
+
+  function fromBigInt(n, base) {
+    if (n === 0n) { return "0"; }
+    var neg = n < 0n;
+    if (neg) { n = -n; }
+    var b = BigInt(base);
+    var out = "";
+    while (n > 0n) {
+      out = DIGITS[Number(n % b)] + out;
+      n = n / b;
+    }
+    return (neg ? "-" : "") + out;
+  }
+
+  var val = document.getElementById("val");
+  var base = document.getElementById("base");
+  var custom = document.getElementById("custom");
+  var err = document.getElementById("err");
+  var std = document.getElementById("std");
+  var customOut = document.getElementById("customOut");
+
+  var stdBases = [["Binary", 2], ["Octal", 8], ["Decimal", 10], ["Hexadecimal", 16]];
+  var setters = {};
+  stdBases.forEach(function (pair) {
+    var row = document.createElement("div");
+    row.style.marginBottom = "12px";
+    var lab = document.createElement("div");
+    lab.className = "t-label";
+    lab.textContent = pair[0] + " (base " + pair[1] + ")";
+    row.appendChild(lab);
+    std.appendChild(row);
+    setters[pair[1]] = Tool.out(row, pair[0]);
+  });
+  var setCustom = Tool.out(customOut, "Custom");
+
+  function run() {
+    var b = parseInt(base.value, 10);
+    try {
+      var n = toBigInt(val.value, b);
+      err.style.display = "none";
+      stdBases.forEach(function (pair) { setters[pair[1]](fromBigInt(n, pair[1])); });
+      var cb = Math.min(36, Math.max(2, parseInt(custom.value, 10) || 2));
+      setCustom(fromBigInt(n, cb));
+    } catch (e) {
+      err.textContent = e.message;
+      err.style.display = "block";
+      stdBases.forEach(function (pair) { setters[pair[1]]("-"); });
+      setCustom("-");
+    }
+  }
+
+  val.addEventListener("input", Tool.debounce(run, 80));
+  base.addEventListener("change", run);
+  custom.addEventListener("input", Tool.debounce(run, 80));
+  run();
+})();
+</script>

@@ -1,0 +1,263 @@
+<!--
+title: Encode · sayer
+desc: Percent-encoding, HTML entities, base64, hex, binary, octal and decimal at once.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Encode</h1>
+      </div>
+    </header>
+
+    <style>
+      .en-mode { display: flex; gap: 7px; margin-bottom: 14px; }
+      .en-mode button { font: inherit; font-size: 13px; padding: 8px 18px; border-radius: 999px;
+                        cursor: pointer; color: var(--text-2);
+                        background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); }
+      .en-mode button.on { color: #000; background: #f5f5f7; border-color: #f5f5f7; }
+
+      .en-row { display: grid; gap: 8px 14px; grid-template-columns: 1fr; padding: 13px 0;
+                border-top: 1px solid transparent; }
+      @media (min-width: 720px) { .en-row { grid-template-columns: 150px 1fr auto; align-items: start; } }
+      .en-row:first-child { border-top: 0; }
+      .en-name { font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+                 color: var(--text-3); padding-top: 3px; }
+      .en-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+                line-height: 1.6; word-break: break-all; color: var(--text-1); min-width: 0; }
+      .en-val.en-none { color: var(--text-3); font-family: inherit; word-break: normal; }
+      .en-copy { font: inherit; font-size: 11.5px; padding: 5px 12px; border-radius: 8px;
+                 cursor: pointer; color: var(--text-3); white-space: nowrap;
+                 background: rgba(255,255,255,.09); border: 1px solid transparent; }
+      .en-copy:hover { color: var(--text-1); }
+
+      .en-dump { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+                 line-height: 1.65; white-space: pre; overflow-x: auto; color: var(--text-2); }
+      .en-q { display: grid; gap: 7px; }
+      .en-q div { display: flex; gap: 12px; font-size: 13px; flex-wrap: wrap; }
+      .en-q b { color: var(--text-3); font-weight: 500; min-width: 130px;
+                font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .en-q span { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+      .en-ref { display: grid; gap: 5px; max-height: 260px; overflow-y: auto;
+                grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+      .en-ref div { display: flex; gap: 10px; align-items: baseline; font-size: 12.5px;
+                    padding: 5px 9px; border-radius: 7px; background: rgba(255,255,255,.04); }
+      .en-ref b { font-weight: 600; min-width: 18px; }
+      .en-ref code { color: var(--text-3); font-size: 11.5px; }
+      .en-stats { font-size: 12.5px; color: var(--text-3); margin-top: 10px; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="en-mode" id="mode">
+          <button class="on" data-m="encode" type="button">Encode</button>
+          <button data-m="decode" type="button">Decode</button>
+        </div>
+        <label class="t-label" for="in" id="inLabel">Text</label>
+        <textarea class="t-field t-mono" id="in" rows="4">Hello, world! &amp; caf&eacute; ?a=1</textarea>
+        <div class="en-stats" id="stats"></div>
+      </div>
+
+      <div class="t-panel">
+        <div id="out"></div>
+      </div>
+
+      <div class="t-panel" id="qPanel" hidden>
+        <label class="t-label">Query string</label>
+        <div class="en-q" id="query" style="margin-top:10px"></div>
+      </div>
+
+      <div class="t-panel" id="dumpPanel">
+        <label class="t-label">Hex dump</label>
+        <div class="en-dump" id="dump" style="margin-top:10px"></div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label" for="refSearch">HTML entity reference</label>
+        <input class="t-field" id="refSearch" placeholder="filter by name or character" style="margin-bottom:12px">
+        <div class="en-ref" id="ref"></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var inEl = document.getElementById("in");
+  var outEl = document.getElementById("out");
+  var mode = "encode";
+
+  /* the named entities worth having to hand; the numeric form covers the rest */
+  var ENTITIES = [
+    ["&", "amp"], ["<", "lt"], [">", "gt"], ['"', "quot"], ["'", "apos"],
+    /* U+00A0, not a plain space. With a normal space here every space in the
+       input encoded to &nbsp; and came back as a different character. */
+    ["\u00A0", "nbsp"], ["©", "copy"], ["®", "reg"], ["™", "trade"], ["°", "deg"],
+    ["±", "plusmn"], ["×", "times"], ["÷", "divide"], ["·", "middot"],
+    ["…", "hellip"], ["–", "ndash"], ["—", "mdash"], ["'", "lsquo"], ["'", "rsquo"],
+    ["“", "ldquo"], ["”", "rdquo"], ["«", "laquo"], ["»", "raquo"],
+    ["€", "euro"], ["£", "pound"], ["¥", "yen"], ["¢", "cent"], ["§", "sect"],
+    ["¶", "para"], ["†", "dagger"], ["‡", "Dagger"], ["•", "bull"],
+    ["←", "larr"], ["→", "rarr"], ["↑", "uarr"], ["↓", "darr"], ["↔", "harr"],
+    ["≤", "le"], ["≥", "ge"], ["≠", "ne"], ["≈", "asymp"], ["∞", "infin"],
+    ["√", "radic"], ["∑", "sum"], ["∏", "prod"], ["∫", "int"], ["∂", "part"],
+    ["α", "alpha"], ["β", "beta"], ["γ", "gamma"], ["δ", "delta"], ["π", "pi"],
+    ["λ", "lambda"], ["μ", "micro"], ["σ", "sigma"], ["Ω", "Omega"],
+    ["¼", "frac14"], ["½", "frac12"], ["¾", "frac34"], ["¡", "iexcl"], ["¿", "iquest"]
+  ];
+  var BY_CHAR = {};
+  ENTITIES.forEach(function (e) { BY_CHAR[e[0]] = e[1]; });
+
+  var enc = new TextEncoder(), dec = new TextDecoder();
+  function bytes(s) { return Array.from(enc.encode(s)); }
+
+  function htmlEncode(s) {
+    return s.replace(/[\s\S]/gu, function (ch) {
+      if (BY_CHAR[ch]) { return "&" + BY_CHAR[ch] + ";"; }
+      var code = ch.codePointAt(0);
+      return code > 126 ? "&#" + code + ";" : ch;
+    });
+  }
+  function htmlDecode(s) {
+    var d = document.createElement("textarea");
+    d.innerHTML = s;
+    return d.value;
+  }
+  function b64Encode(s) {
+    var bin = "";
+    bytes(s).forEach(function (b) { bin += String.fromCharCode(b); });
+    return btoa(bin);
+  }
+  function b64Decode(s) {
+    var bin = atob(s.replace(/-/g, "+").replace(/_/g, "/").replace(/\s+/g, ""));
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) { arr[i] = bin.charCodeAt(i); }
+    return dec.decode(arr);
+  }
+  function inBase(s, radix, pad) {
+    return bytes(s).map(function (b) { return b.toString(radix).padStart(pad, "0"); }).join(" ");
+  }
+  function fromBase(s, radix) {
+    var parts = s.trim().split(/\s+/).filter(Boolean);
+    var arr = new Uint8Array(parts.length);
+    for (var i = 0; i < parts.length; i++) {
+      var v = parseInt(parts[i], radix);
+      if (!isFinite(v) || v < 0 || v > 255) { throw new Error("not bytes"); }
+      arr[i] = v;
+    }
+    return dec.decode(arr);
+  }
+
+  var FORMS = [
+    ["URL component", function (s) { return encodeURIComponent(s); }, function (s) { return decodeURIComponent(s); }],
+    ["Full URI", function (s) { return encodeURI(s); }, function (s) { return decodeURI(s); }],
+    ["HTML entities", htmlEncode, htmlDecode],
+    ["Base64", b64Encode, b64Decode],
+    ["Base64 URL-safe", function (s) { return b64Encode(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }, b64Decode],
+    ["Hex", function (s) { return inBase(s, 16, 2); }, function (s) { return fromBase(s.replace(/0x/gi, ""), 16); }],
+    ["Binary", function (s) { return inBase(s, 2, 8); }, function (s) { return fromBase(s, 2); }],
+    ["Octal", function (s) { return inBase(s, 8, 3); }, function (s) { return fromBase(s, 8); }],
+    ["Decimal", function (s) { return inBase(s, 10, 0); }, function (s) { return fromBase(s, 10); }]
+  ];
+
+  function row(name, value, ok) {
+    var id = "c" + name.replace(/\W/g, "");
+    return '<div class="en-row"><div class="en-name">' + name + "</div>" +
+      '<div class="en-val' + (ok ? "" : " en-none") + '" id="' + id + '">' +
+        (value === "" ? "nothing" : value.replace(/&/g, "&amp;").replace(/</g, "&lt;")) + "</div>" +
+      (ok ? '<button class="en-copy" data-for="' + id + '" type="button">Copy</button>' : "<span></span>") +
+      "</div>";
+  }
+
+  function hexDump(s) {
+    var bs = bytes(s), lines = [];
+    for (var i = 0; i < bs.length; i += 16) {
+      var chunk = bs.slice(i, i + 16);
+      var hex = chunk.map(function (b) { return b.toString(16).padStart(2, "0"); }).join(" ");
+      var ascii = chunk.map(function (b) { return b >= 32 && b < 127 ? String.fromCharCode(b) : "."; }).join("");
+      lines.push(i.toString(16).padStart(8, "0") + "  " + hex.padEnd(47) + "  " + ascii);
+    }
+    return lines.length ? lines.join("\n") : "empty";
+  }
+
+  function showQuery(s) {
+    var panel = document.getElementById("qPanel");
+    var qs = s.indexOf("?") >= 0 ? s.slice(s.indexOf("?") + 1) : s;
+    if (!/=/.test(qs)) { panel.hidden = true; return; }
+    var sp;
+    try { sp = new URLSearchParams(qs); } catch (e) { panel.hidden = true; return; }
+    var rows = [];
+    sp.forEach(function (v, k) {
+      rows.push("<div><b>" + k.replace(/</g, "&lt;") + "</b><span>" +
+        (v === "" ? "(empty)" : v.replace(/</g, "&lt;")) + "</span></div>");
+    });
+    if (!rows.length) { panel.hidden = true; return; }
+    panel.hidden = false;
+    document.getElementById("query").innerHTML = rows.join("");
+  }
+
+  function update() {
+    var s = inEl.value;
+    var html = "";
+    if (mode === "encode") {
+      FORMS.forEach(function (f) {
+        var v;
+        try { v = f[1](s); } catch (e) { v = null; }
+        html += v === null ? row(f[0], "cannot encode that", false) : row(f[0], v, v !== "");
+      });
+      var bs = bytes(s);
+      document.getElementById("stats").textContent =
+        s.length + " character" + (s.length === 1 ? "" : "s") + ", " +
+        bs.length + " byte" + (bs.length === 1 ? "" : "s") + " as UTF-8";
+    } else {
+      /* every decoder is tried; the ones that change the input and come back
+         as something printable are the ones worth showing */
+      FORMS.forEach(function (f) {
+        var v;
+        try { v = f[2](s); } catch (e) { v = null; }
+        if (v === null || v === s) { html += row(f[0], v === s ? "no change" : "not valid in this form", false); }
+        else { html += row(f[0], v, true); }
+      });
+      document.getElementById("stats").textContent = s.length + " characters in";
+    }
+    outEl.innerHTML = html;
+    document.getElementById("dump").textContent = hexDump(mode === "encode" ? s : s);
+    showQuery(s);
+  }
+
+  outEl.addEventListener("click", function (e) {
+    var btn = e.target.closest(".en-copy");
+    if (!btn) { return; }
+    var v = document.getElementById(btn.dataset.for).textContent;
+    var done = function () {
+      btn.textContent = "Copied";
+      setTimeout(function () { btn.textContent = "Copy"; }, 1100);
+    };
+    if (navigator.clipboard) { navigator.clipboard.writeText(v).then(done, done); } else { done(); }
+  });
+
+  document.getElementById("mode").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) { return; }
+    mode = b.dataset.m;
+    document.querySelectorAll("#mode button").forEach(function (x) { x.classList.toggle("on", x === b); });
+    document.getElementById("inLabel").textContent = mode === "encode" ? "Text" : "Encoded text";
+    update();
+  });
+
+  /* reference table */
+  var refEl = document.getElementById("ref");
+  function drawRef(filter) {
+    var f = (filter || "").toLowerCase();
+    refEl.innerHTML = ENTITIES.filter(function (e) {
+      return !f || e[1].toLowerCase().indexOf(f) >= 0 || e[0] === filter;
+    }).map(function (e) {
+      return "<div><b>" + e[0].replace(/</g, "&lt;").replace(/&/g, "&amp;") +
+        "</b><code>&amp;" + e[1] + ";</code></div>";
+    }).join("") || '<div style="background:none;color:var(--text-3)">nothing matches</div>';
+  }
+  document.getElementById("refSearch").addEventListener("input", function (e) { drawRef(e.target.value); });
+  drawRef("");
+
+  inEl.addEventListener("input", Tool.debounce(update, 110));
+  update();
+})();
+</script>

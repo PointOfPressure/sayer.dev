@@ -1,0 +1,69 @@
+@font-face{font-family:"Sora UI";src:url(/f3/sora.woff2) format("woff2");font-weight:500;font-display:block}
+@font-face{font-family:"Sora UI";src:url(/f3/sora-bold.woff2) format("woff2");font-weight:700;font-display:block}
+#sg{position:fixed;left:0;top:0;width:0;height:0;z-index:2;visibility:hidden;--u:2px;--sans:Inter,system-ui,sans-serif;--accent:#db5000;--accent-hi:#f26a12}
+#sg.on{visibility:visible}
+#sg.on #gui{will-change:transform}
+#gui{position:absolute;left:0;top:0;width:calc(var(--u)*615);height:calc(var(--u)*534);margin:0!important;transform-origin:0 0;pointer-events:none;
+.gp{pointer-events:auto}
+.grim-note{position:absolute;left:0;right:0;top:calc(var(--u)*-22);margin:0;font:600 calc(var(--u)*9.5)/1 var(--sans);letter-spacing:.01em;text-align:center;color:var(--accent-hi)}
+/* The GUI's look, for the hero's panels. */
+& { --gold: #db5000;
+  font: 500 calc(var(--u) * 7.5) / calc(var(--u) * 14) "Sora UI", var(--sans); letter-spacing: 0; text-align: left; color: #e4e4e4; cursor: default;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.gp {
+  position: absolute; z-index: 1; width: calc(var(--u) * 100); background: #0e0e0e; border-radius: calc(var(--u) * 6); overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .13);
+}
+.ghd {
+  display: flex; align-items: center; height: calc(var(--u) * 16); padding: 0 calc(var(--u) * 7) 0 calc(var(--u) * 6);
+  box-shadow: inset 0 -1px rgba(255, 255, 255, .14); cursor: grab; touch-action: none;
+}
+.ghd b { font-weight: 700; color: #fff; }
+.ghd .cnt { margin-left: auto; color: #808080; font-variant-numeric: tabular-nums; }
+.dragging, .dragging .ghd { cursor: grabbing; }
+.gp.folded .ghd { box-shadow: none; }
+.gp.folded .gbody { display: none; }
+/* A body's max height is its panel's collapsed height (gui.js); opened settings scroll inside it, the thumb shows where. */
+.gbody {
+  overflow-y: auto; overscroll-behavior-y: auto; scrollbar-width: none;
+  scroll-snap-type: y mandatory; padding-bottom: calc(var(--u) * 1); scroll-padding: 0;
+}
+.gbody::-webkit-scrollbar { display: none; }
+.thumb { position: absolute; right: calc(var(--u) * 2); width: calc(var(--u) * 2); border-radius: calc(var(--u) * 1); background: rgba(255, 255, 255, .44); pointer-events: none; }
+.thumb[hidden] { display: none; }
+.gr {
+  position: relative; display: flex; align-items: center; height: calc(var(--u) * 14); padding: 0 calc(var(--u) * 7) 0 calc(var(--u) * 6);
+  box-shadow: inset 0 1px rgba(255, 255, 255, .07); scroll-snap-align: start; white-space: nowrap;
+}
+.gr:first-child { box-shadow: none; }
+.gr > .gn { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; padding-top: calc(var(--u) * 1.1); }
+.gr > span:not(.gn), .gr > .sw, .gr > .chev { flex: none; margin-left: calc(var(--u) * 3); }
+.gr > span:not(.gn) { padding-top: calc(var(--u) * 1.1); }
+@media (hover: hover) { .gr:hover { background: rgba(255, 255, 255, .078); } }
+.gm.on { color: var(--gold); }
+.gm.open::before { content: ""; position: absolute; left: calc(var(--u) * 1); top: calc(var(--u) * 3); bottom: calc(var(--u) * 3); width: calc(var(--u) * 2); border-radius: calc(var(--u) * 1); background: #e4e4e4; }
+.gm .tag { color: #707070; }
+.gm .chev { display: none; }
+.gs { padding-left: calc(var(--u) * 10); color: #b4b4b4; }
+.gs .val { color: #e4e4e4; }
+.gs-t .gn { flex: none; max-width: 70%; }
+.gr.gs-t > .val { flex: 1; min-width: 25%; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.gs .box { height: calc(var(--u) * 10); line-height: calc(var(--u) * 10); padding: calc(var(--u) * .6) calc(var(--u) * 4) 0; border-radius: calc(var(--u) * 4); background: #1e1e1e; color: #e4e4e4; max-width: 50%; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
+.gb-bind .box { color: #c8c8c8; }
+.gb-bind .box.wait { color: var(--gold); }
+.sw { position: relative; width: calc(var(--u) * 14); height: calc(var(--u) * 8); border-radius: calc(var(--u) * 4); background: #5a5a5a; }
+.sw.on { background: var(--gold); }
+.sw i { position: absolute; top: calc(var(--u) * 1); left: calc(var(--u) * 1); width: calc(var(--u) * 6); height: calc(var(--u) * 6); border-radius: calc(var(--u) * 3); background: #101010; }
+.sw.on i { left: calc(var(--u) * 7); }
+.gs-n { height: calc(var(--u) * 19); align-items: flex-start; touch-action: pan-y; }
+.gs-n > span { height: calc(var(--u) * 14); line-height: calc(var(--u) * 14); }
+.track { position: absolute; left: calc(var(--u) * 10); right: calc(var(--u) * 7); top: calc(var(--u) * 14); height: calc(var(--u) * 2); border-radius: calc(var(--u) * 1); background: #2a2a2a; }
+.track i { position: absolute; inset: 0 auto 0 0; width: calc(var(--t) * 100%); border-radius: inherit; background: var(--gold); }
+.track b { position: absolute; top: calc(var(--u) * -1.5); left: calc(var(--t) * 100% - var(--u) * 2.5); width: calc(var(--u) * 5); height: calc(var(--u) * 5); border-radius: 50%; background: #e4e4e4; }
+
+}
+.tip{position:fixed;z-index:40;max-width:300px;padding:9px 13px;background:#0a0a0b;border:1px solid #2a2a2d;border-radius:14px;corner-shape:squircle;font-size:13.5px;line-height:1.4;font-weight:500;letter-spacing:0;pointer-events:none}
+.tip[hidden]{display:none}
+.tip b{display:block;font-weight:600;margin-bottom:2px;color:#f26a12}
+.tip.closing{animation:tipout .1s both}
+@keyframes tipout{to{opacity:0}}

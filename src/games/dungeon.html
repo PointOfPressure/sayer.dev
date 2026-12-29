@@ -1,0 +1,373 @@
+<!--
+title: Dungeon · sayer
+desc: Five floors of a generated dungeon to the bottom and out, with one life, a few things that want you dead, and whatever you find on the way.
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/touchpad.js"></script>
+keys: none
+-->
+    <header class="g-head">
+      <div>
+        <h1>Dungeon</h1>
+        <p>Get to the bottom of five floors and out of the door there. Walk into something to hit it. Tonics heal; a better weapon replaces the one you have. There is one life: when it goes, the run is over and a new dungeon is made.</p>
+        <p>Keys: arrows or WASD to move, Y U B N or the numpad for diagonals, Q to drink a tonic, &gt; or Enter to go down, full stop or Space to wait a turn.</p>
+        <p>Maps, sight and paths: <a href="https://github.com/ondras/rot.js" target="_blank" rel="noopener">rot.js</a> by Ondřej Žára, BSD 3-clause licence.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage rl-stage" id="stage">
+      <canvas id="c" aria-label="Dungeon"></canvas>
+    </div>
+    <ol class="rl-log" id="log" aria-live="polite"></ol>
+
+    <div class="g-controls rl-controls">
+      <div class="rl-acts" role="toolbar" aria-label="Actions">
+        <button class="btn" id="drinkBtn" type="button">Drink a tonic</button>
+        <button class="btn" id="downBtn" type="button">Go down</button>
+        <button class="btn" id="waitBtn" type="button">Wait</button>
+        <button class="btn" id="newBtn" type="button">New run</button>
+      </div>
+    </div>
+
+<style>
+  .g-stage.rl-stage { --stage-w: none; height: clamp(360px, calc(100vh - 330px), 760px); display: block; position: relative; background: #000; }
+  .rl-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; }
+  .g-stage.rl-stage.g-full, .g-stage.rl-stage.g-full-css { height: 100%; }
+  .rl-log { list-style: none; margin: 12px 0 0; padding: 0; min-height: calc(4 * 1.55em); font-size: 14.5px; line-height: 1.55; }
+  .rl-log li { overflow-wrap: anywhere; }
+  .rl-log li:last-child { font-weight: 600; }
+  .rl-controls { gap: 8px; }
+  .rl-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  @media (max-width: 620px) { .g-stage.rl-stage { height: min(58vh, 520px); } }
+</style>
+
+<script type="module">
+import { Map as RMap, FOV, RNG, Path } from "/assets/js/vendor/rot/rot.mjs";
+
+const $ = id => document.getElementById(id);
+const canvas = $("c"), ctx = canvas.getContext("2d"), stage = $("stage");
+Shell.fullscreen(stage);
+const ov = Shell.overlay(stage);
+const S = { floor: Shell.stat($("stats"), "Floor"), hp: Shell.stat($("stats"), "Health"), atk: Shell.stat($("stats"), "Hits for"),
+            tonic: Shell.stat($("stats"), "Tonics") };
+if (window.Touchpad) {
+  Touchpad.mount({ target: canvas, stage, dpad: { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" },
+    buttons: [{ label: "Wait", key: "." }, { label: "Drink", key: "q" }, { label: "Down", key: ">" }] });
+}
+
+const W = 56, H = 28, LAST = 5;
+const R = (a, b) => a + Math.floor(RNG.getUniform() * (b - a + 1));
+const pickOne = a => a[Math.floor(RNG.getUniform() * a.length)];
+
+/* ---------- what lives down here ---------- */
+const KINDS = {
+  rat:     { ch: "r", col: "#ffb340", name: "rat", hp: 4, atk: [1, 2], hit: 0.7, from: 1, verb: "bites" },
+  crawler: { ch: "c", col: "#30d158", name: "crawler", hp: 7, atk: [1, 3], hit: 0.7, from: 1, verb: "grabs" },
+  hound:   { ch: "h", col: "#ff6961", name: "hound", hp: 6, atk: [2, 3], hit: 0.75, from: 2, verb: "bites", speed: 2 },
+  lurker:  { ch: "L", col: "#da8fff", name: "lurker", hp: 12, atk: [3, 5], hit: 0.7, from: 3, verb: "lashes", lurk: true },
+  brute:   { ch: "B", col: "#ff375f", name: "brute", hp: 20, atk: [4, 7], hit: 0.65, from: 4, verb: "clubs", slow: true }
+};
+const WEAPONS = [
+  { name: "your fists", atk: [1, 3] },
+  { name: "a kitchen knife", atk: [2, 4] },
+  { name: "a crowbar", atk: [3, 6] },
+  { name: "a fire axe", atk: [4, 8] }
+];
+const INTROS = [
+  "",
+  "Floor 1. It smells of damp and old paper.",
+  "Floor 2. Someone scratched tally marks into the wall here and gave up at forty.",
+  "Floor 3. Caves now. The walls are wet to the touch.",
+  "Floor 4. Quieter than the others. That is not better.",
+  "Floor 5. The bottom. There is a door somewhere down here."
+];
+
+let map, seen, vis, mobs, items, player, depth, stairs, turn, log, run, over;
+
+function newRun() {
+  RNG.setSeed(Date.now() % 2147483647);
+  player = { x: 0, y: 0, hp: 20, max: 20, weapon: 0, tonics: 1, gold: 0 };
+  depth = 0; turn = 0; log = []; over = false;
+  run = { kills: {}, cause: "", tonicsDrunk: 0 };
+  descend();
+}
+
+/* ---------- floors ---------- */
+function descend() {
+  depth++;
+  map = new Uint8Array(W * H); seen = new Uint8Array(W * H); vis = new Uint8Array(W * H);
+  mobs = []; items = [];
+  if (depth === 3) {
+    /* a cave: cellular automaton, then every pocket joined up */
+    const cave = new RMap.Cellular(W, H, { connected: true });
+    cave.randomize(0.48);
+    for (let i = 0; i < 4; i++) { cave.create(); }
+    cave.connect((x, y, v) => { map[y * W + x] = v ? 1 : 0; }, 1);
+    for (let x = 0; x < W; x++) { map[x] = 0; map[(H - 1) * W + x] = 0; }
+    for (let y = 0; y < H; y++) { map[y * W] = 0; map[y * W + W - 1] = 0; }
+  } else {
+    const dig = new RMap.Digger(W, H, { dugPercentage: 0.32, roomWidth: [4, 10], roomHeight: [3, 6] });
+    dig.create((x, y, v) => { map[y * W + x] = v ? 0 : 1; });
+  }
+  const free = [];
+  for (let i = 0; i < W * H; i++) { if (map[i]) { free.push(i); } }
+  const take = () => { for (;;) { const i = pickOne(free); if (!occupied(i % W, Math.floor(i / W)) && i !== stairs) { return [i % W, Math.floor(i / W)]; } } };
+  stairs = -1;
+  const [px, py] = take(); player.x = px; player.y = py;
+  /* the stairs, or the door, as far from the start as a few tries find */
+  let best = null, bd = -1;
+  for (let k = 0; k < 40; k++) { const [x, y] = take(); const d = Math.abs(x - px) + Math.abs(y - py); if (d > bd) { bd = d; best = [x, y]; } }
+  stairs = best[1] * W + best[0];
+  const kinds = Object.values(KINDS).filter(k => k.from <= depth);
+  const n = 3 + depth * 2;
+  for (let i = 0; i < n; i++) {
+    let x, y;
+    do { [x, y] = take(); } while (Math.abs(x - px) + Math.abs(y - py) < 8);
+    const k = pickOne(kinds);
+    mobs.push({ x, y, k, hp: k.hp, aware: 0, tick: 0 });
+  }
+  const tonics = R(1, 2) + (depth >= 4 ? 1 : 0);
+  for (let i = 0; i < tonics; i++) { const [x, y] = take(); items.push({ x, y, t: "tonic" }); }
+  for (let i = 0, g = R(3, 5); i < g; i++) { const [x, y] = take(); items.push({ x, y, t: "gold", n: R(3, 12) + depth * 2 }); }
+  /* one weapon on floors 1, 2 and 4, each better than the last */
+  const w = { 1: 1, 2: 2, 4: 3 }[depth];
+  if (w) { const [x, y] = take(); items.push({ x, y, t: "weapon", w }); }
+  say(INTROS[depth]);
+  sight(); stats(); draw();
+}
+function occupied(x, y) { return (player && player.x === x && player.y === y && depth > 0) || mobs.some(m => m.x === x && m.y === y) || items.some(i => i.x === x && i.y === y); }
+const floorAt = (x, y) => x >= 0 && y >= 0 && x < W && y < H && map[y * W + x] === 1;
+const mobAt = (x, y) => mobs.find(m => m.x === x && m.y === y);
+
+/* ---------- sight ---------- */
+const fov = new FOV.PreciseShadowcasting((x, y) => floorAt(x, y));
+function sight() {
+  vis.fill(0);
+  fov.compute(player.x, player.y, 8, (x, y) => { if (x >= 0 && y >= 0 && x < W && y < H) { vis[y * W + x] = 1; seen[y * W + x] = 1; } });
+}
+
+/* ---------- turns ---------- */
+function say(t) { if (t) { log.push(t); if (log.length > 40) { log.shift(); } } showLog(); }
+function showLog() {
+  const el = $("log"); el.textContent = "";
+  log.slice(-4).forEach(t => { const li = document.createElement("li"); li.textContent = t; el.appendChild(li); });
+}
+const The = m => "The " + m.k.name;
+
+function act(dx, dy) {
+  if (over) { return; }
+  const nx = player.x + dx, ny = player.y + dy;
+  const m = mobAt(nx, ny);
+  if (m) { attack(m); }
+  else if (floorAt(nx, ny)) {
+    player.x = nx; player.y = ny;
+    pickUp();
+    if (stairs === ny * W + nx) { say(depth === LAST ? "The door. Press > to go through it." : "Stairs down. Press > to take them."); }
+  } else { return; }
+  endTurn();
+}
+function attack(m) {
+  const wpn = WEAPONS[player.weapon];
+  if (RNG.getUniform() < 0.85) {
+    const d = R(wpn.atk[0], wpn.atk[1]);
+    m.hp -= d; m.aware = 12;
+    if (m.hp <= 0) {
+      mobs.splice(mobs.indexOf(m), 1);
+      run.kills[m.k.name] = (run.kills[m.k.name] || 0) + 1;
+      say("You kill the " + m.k.name + ".");
+    } else { say("You hit the " + m.k.name + "."); }
+  } else { say("You miss the " + m.k.name + "."); }
+}
+function pickUp() {
+  const it = items.find(i => i.x === player.x && i.y === player.y);
+  if (!it) { return; }
+  items.splice(items.indexOf(it), 1);
+  if (it.t === "tonic") { player.tonics++; say("A tonic. It goes in your pocket."); }
+  else if (it.t === "gold") { player.gold += it.n; say(it.n + " coins. Nobody needs them more than you."); }
+  else if (it.t === "weapon") {
+    if (it.w > player.weapon) { player.weapon = it.w; say("You take " + WEAPONS[it.w].name + ". Better than " + WEAPONS[it.w - 1].name + "."); }
+    else { say("Another weapon, no better than yours. You leave it."); }
+  }
+}
+function drink() {
+  if (over) { return; }
+  if (!player.tonics) { say("No tonics left."); return; }
+  if (player.hp >= player.max) { say("You are not hurt. You keep it for later."); return; }
+  player.tonics--; run.tonicsDrunk++;
+  const h = R(8, 12); player.hp = Math.min(player.max, player.hp + h);
+  say("You drink a tonic. It tastes of pennies. Health back to " + player.hp + ".");
+  endTurn();
+}
+function goDown() {
+  if (over) { return; }
+  if (stairs !== player.y * W + player.x) { say(depth === LAST ? "The door is not here." : "There are no stairs here."); return; }
+  if (depth === LAST) { win(); return; }
+  player.max += 2; player.hp = Math.min(player.max, player.hp + 2);
+  descend();
+}
+function wait() { if (!over) { endTurn(); } }
+
+function endTurn() {
+  turn++;
+  sight();
+  for (const m of mobs.slice()) {
+    if (over) { break; }
+    if (vis[m.y * W + m.x]) { m.aware = 12; } else if (m.aware) { m.aware--; }
+    if (!m.aware) { if (!m.k.lurk && RNG.getUniform() < 0.3) { step(m, R(-1, 1), R(-1, 1)); } continue; }
+    if (m.k.lurk && Math.max(Math.abs(m.x - player.x), Math.abs(m.y - player.y)) > 4) { continue; }
+    m.tick++;
+    if (m.k.slow && m.tick % 2) { continue; }
+    for (let s = 0; s < (m.k.speed || 1) && !over; s++) { chase(m); }
+  }
+  sight(); stats(); draw();
+}
+function step(m, dx, dy) {
+  const nx = m.x + dx, ny = m.y + dy;
+  if (floorAt(nx, ny) && !mobAt(nx, ny) && !(nx === player.x && ny === player.y)) { m.x = nx; m.y = ny; }
+}
+function chase(m) {
+  if (Math.max(Math.abs(m.x - player.x), Math.abs(m.y - player.y)) <= 1) {
+    if (RNG.getUniform() < m.k.hit) {
+      const d = R(m.k.atk[0], m.k.atk[1]);
+      player.hp -= d;
+      say(The(m) + " " + m.k.verb + " you for " + d + ".");
+      if (player.hp <= 0) { die("Killed by a " + m.k.name + " on floor " + depth + "."); }
+    } else { say(The(m) + " misses."); }
+    return;
+  }
+  const path = [];
+  const astar = new Path.AStar(player.x, player.y, (x, y) => floorAt(x, y) && (!mobAt(x, y) || (x === m.x && y === m.y)), { topology: 8 });
+  astar.compute(m.x, m.y, (x, y) => path.push([x, y]));
+  if (path.length > 1 && path.length < 30) { step(m, path[1][0] - m.x, path[1][1] - m.y); }
+}
+
+/* ---------- the end ---------- */
+function summary() {
+  const k = Object.entries(run.kills).map(([n, c]) => c + " " + n + (c > 1 ? "s" : "")).join(", ");
+  return turn + " turns. " + (k ? "Killed " + k + ". " : "Killed nothing. ") + player.gold + " coins. " + run.tonicsDrunk + " tonic" + (run.tonicsDrunk === 1 ? "" : "s") + " drunk. Carrying " + WEAPONS[player.weapon].name.replace(/^a |^your /, m => m === "your " ? "only your " : "a ") + ".";
+}
+function die(cause) {
+  over = true; player.hp = 0; run.cause = cause;
+  say("You die.");
+  stats(); draw();
+  Shell.best("roguelike-deepest", depth);
+  ov.show("You died", cause + " " + summary(), "New run", start, 900);
+}
+function win() {
+  over = true;
+  say("You open the door. It is raining outside. That will do.");
+  stats(); draw();
+  Shell.best("roguelike-deepest", 6);
+  ov.show("You got out", "It is raining outside. That will do. " + summary(), "New run", start, 600);
+}
+
+/* ---------- drawing ---------- */
+let cw = 0, ch = 0, T = 20, DPR = 1;
+function fit() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  cw = canvas.clientWidth; ch = canvas.clientHeight;
+  canvas.width = Math.round(cw * DPR); canvas.height = Math.round(ch * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  /* the whole floor when it fits at a readable size, otherwise a window that follows you */
+  T = Math.floor(Math.min(cw / W, ch / H));
+  if (T < 18) { T = Math.max(18, Math.min(26, Math.floor(cw / 17))); }
+  draw();
+}
+const COL = { wall: "#4a4a54", wallTop: "#62626e", floor: "#1b1b20", dot: "#34343c", wallSeen: "#26262c", floorSeen: "#0f0f12" };
+function draw() {
+  if (!cw || !map) { return; }
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cw, ch);
+  const cols = Math.ceil(cw / T), rows = Math.ceil(ch / T);
+  /* the camera: centred on you, held inside the map */
+  let cx = W * T <= cw ? -Math.floor((cw - W * T) / 2 / T) : Math.max(0, Math.min(W - cols, player.x - Math.floor(cols / 2)));
+  let cy = H * T <= ch ? -Math.floor((ch - H * T) / 2 / T) : Math.max(0, Math.min(H - rows, player.y - Math.floor(rows / 2)));
+  const offX = W * T <= cw ? ((cw - W * T) / 2) % T : 0, offY = H * T <= ch ? ((ch - H * T) / 2) % T : 0;
+  const at = (x, y) => [(x - cx) * T + offX, (y - cy) * T + offY];
+  for (let y = Math.max(0, cy); y < Math.min(H, cy + rows + 1); y++) {
+    for (let x = Math.max(0, cx); x < Math.min(W, cx + cols + 1); x++) {
+      const i = y * W + x;
+      if (!seen[i]) { continue; }
+      const [sx, sy] = at(x, y), v = vis[i];
+      if (map[i]) {
+        ctx.fillStyle = v ? COL.floor : COL.floorSeen; ctx.fillRect(sx, sy, T, T);
+        if (v) { ctx.fillStyle = COL.dot; ctx.fillRect(sx + T / 2 - 1, sy + T / 2 - 1, 2, 2); }
+      } else if (neighbourFloor(x, y)) {
+        ctx.fillStyle = v ? COL.wall : COL.wallSeen; ctx.fillRect(sx, sy, T, T);
+        if (v) { ctx.fillStyle = COL.wallTop; ctx.fillRect(sx, sy, T, Math.max(2, T * 0.18)); }
+      }
+    }
+  }
+  const glyph = (x, y, c, col) => {
+    const [sx, sy] = at(x, y);
+    ctx.fillStyle = col; ctx.fillText(c, sx + T / 2, sy + T / 2 + T * 0.04);
+  };
+  ctx.font = "700 " + Math.round(T * 0.78) + "px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  /* the stairs, or the door, stay marked once found */
+  if (stairs >= 0 && seen[stairs]) {
+    const x = stairs % W, y = Math.floor(stairs / W), [sx, sy] = at(x, y);
+    if (depth === LAST) {
+      ctx.fillStyle = "#ffd60a"; ctx.fillRect(sx + T * 0.2, sy + T * 0.08, T * 0.6, T * 0.84);
+      ctx.fillStyle = "#000"; ctx.fillRect(sx + T * 0.58, sy + T * 0.48, T * 0.1, T * 0.1);
+    } else { glyph(x, y, ">", "#ffffff"); }
+  }
+  for (const it of items) {
+    if (!vis[it.y * W + it.x]) { continue; }
+    if (it.t === "tonic") { glyph(it.x, it.y, "!", "#64d2ff"); }
+    else if (it.t === "gold") { glyph(it.x, it.y, "$", "#ffd60a"); }
+    else { glyph(it.x, it.y, ")", "#ffffff"); }
+  }
+  for (const m of mobs) { if (vis[m.y * W + m.x]) { glyph(m.x, m.y, m.k.ch, m.k.col); } }
+  glyph(player.x, player.y, "@", over && player.hp <= 0 ? "#ff453a" : "#ffffff");
+}
+function neighbourFloor(x, y) {
+  for (let dy = -1; dy <= 1; dy++) { for (let dx = -1; dx <= 1; dx++) { if (floorAt(x + dx, y + dy)) { return true; } } }
+  return false;
+}
+function stats() {
+  S.floor(depth + " of " + LAST); S.hp(Math.max(0, player.hp) + " / " + player.max);
+  const a = WEAPONS[player.weapon].atk; S.atk(a[0] + "–" + a[1]); S.tonic(player.tonics);
+}
+
+/* ---------- input ---------- */
+const MOVES = {
+  ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+  w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], k: [0, -1], j: [0, 1], h: [-1, 0], l: [1, 0],
+  y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1],
+  Home: [-1, -1], PageUp: [1, -1], End: [-1, 1], PageDown: [1, 1],
+  "8": [0, -1], "2": [0, 1], "4": [-1, 0], "6": [1, 0], "7": [-1, -1], "9": [1, -1], "1": [-1, 1], "3": [1, 1]
+};
+let playing = false;
+window.addEventListener("keydown", e => {
+  if (!playing || e.ctrlKey || e.metaKey || e.altKey) { return; }
+  const t = e.target; if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) { return; }
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (MOVES[k]) { e.preventDefault(); act(MOVES[k][0], MOVES[k][1]); }
+  else if (k === "q") { e.preventDefault(); drink(); }
+  else if (k === ">" || k === "Enter") { e.preventDefault(); goDown(); }
+  else if (k === "." || k === " " || k === "5" || k === "Clear") { e.preventDefault(); wait(); }
+});
+/* a tap on the map walks one step towards it */
+canvas.addEventListener("click", e => {
+  if (!playing || over) { return; }
+  const r = canvas.getBoundingClientRect();
+  const cols = Math.ceil(cw / T), rows = Math.ceil(ch / T);
+  const cx = W * T <= cw ? (cw - W * T) / 2 : -Math.max(0, Math.min(W - cols, player.x - Math.floor(cols / 2))) * T;
+  const cy = H * T <= ch ? (ch - H * T) / 2 : -Math.max(0, Math.min(H - rows, player.y - Math.floor(rows / 2))) * T;
+  const tx = Math.floor((e.clientX - r.left - cx) / T), ty = Math.floor((e.clientY - r.top - cy) / T);
+  if (tx === player.x && ty === player.y) { wait(); return; }
+  act(Math.sign(tx - player.x), Math.sign(ty - player.y));
+});
+$("drinkBtn").addEventListener("click", () => playing && drink());
+$("downBtn").addEventListener("click", () => playing && goDown());
+$("waitBtn").addEventListener("click", () => playing && wait());
+$("newBtn").addEventListener("click", start);
+
+function start() { ov.hide(); playing = true; newRun(); canvas.focus && canvas.focus(); }
+new ResizeObserver(fit).observe(canvas);
+newRun(); fit();
+const deepest = Shell.best("roguelike-deepest");
+ov.show("Dungeon", "Five floors down, then out through the door at the bottom. One life." + (deepest >= 6 ? " You have got out before." : deepest ? " Deepest so far: floor " + deepest + "." : ""), "Start", start);
+
+window.__rl = { state: () => ({ depth, hp: player.hp, x: player.x, y: player.y, over, mobs: mobs.length, items: items.length, turn, stairs, weapon: player.weapon }), act, goDown, drink,
+  toStairs() { player.x = stairs % W; player.y = Math.floor(stairs / W); mobs.length = 0; sight(); draw(); }, log: () => log.slice(), map: () => map, kill() { if (!over) { player.hp = 1; mobs.length = 0; die("Killed by a test on floor " + depth + "."); } } };
+</script>

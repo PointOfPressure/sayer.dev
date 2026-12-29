@@ -1,0 +1,12 @@
+{
+  "name": "sayer.dev",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://sayer.dev",
+  "dependencies": {
+    "playwright": "^1.62.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

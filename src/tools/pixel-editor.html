@@ -1,0 +1,193 @@
+<!--
+title: Pixel Editor · sayer
+desc: Paint, erase and bucket-fill a small grid, then export a PNG.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Pixel Editor</h1>
+      </div>
+    </header>
+
+    <style>
+      .px-stage { --stage-w: 480px; }
+      .px-stage canvas { cursor: crosshair; }
+      .px-swatch { width: 26px; height: 26px; border-radius: 7px; border: 1px solid transparent; cursor: pointer; padding: 0; }
+      .px-swatch.on { outline: 2px solid #fff; outline-offset: 2px; }
+      @media (hover: none) { .px-swatch { width: 34px; height: 34px; border-radius: 9px; } }
+      .px-toolbtn.on { background-color: #f5f5f7; color: #000; border-color: transparent; }
+      /* icon buttons: round, the icon centred */
+      .px-ic { width: 44px; height: 44px; padding: 0; justify-content: center; }
+      .px-ic .ic { width: 20px; height: 20px; }
+    </style>
+
+    <div class="t-wrap" data-os-stage>
+      <div class="t-panel">
+        <div class="t-row">
+          <select class="t-field" id="gridSize" style="width:auto" aria-label="Canvas size">
+            <option value="16">16 × 16</option>
+            <option value="24" selected>24 × 24</option>
+            <option value="32">32 × 32</option>
+          </select>
+          <button class="btn px-toolbtn px-ic on" id="toolPencil" type="button" data-icon="pencil" aria-label="Pencil" title="Pencil"></button>
+          <button class="btn px-toolbtn px-ic" id="toolEraser" type="button" data-icon="eraser" aria-label="Eraser" title="Eraser"></button>
+          <button class="btn px-toolbtn px-ic" id="toolFill" type="button" data-icon="fill" aria-label="Fill" title="Fill"></button>
+          <button class="btn px-toolbtn px-ic" id="toolPicker" type="button" data-icon="dropper" aria-label="Eyedropper" title="Eyedropper"></button>
+          <span style="flex:1"></span>
+          <button class="btn px-ic" id="undo" type="button" data-icon="undo" aria-label="Undo" title="Undo"></button>
+          <button class="btn px-ic" id="clear" type="button" data-icon="trash" aria-label="Clear" title="Clear"></button>
+          <button class="btn btn-primary" id="exportPng" type="button">Export PNG</button>
+        </div>
+      </div>
+
+      <div class="g-stage px-stage" id="stage">
+        <canvas id="c" aria-label="Pixel canvas"></canvas>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-row">
+          <input type="color" id="colorPicker" aria-label="Pen colour" value="#f5f5f7" style="width:44px;height:36px;border:none;background:none;padding:0;cursor:pointer">
+          <div class="t-row" id="palette" style="gap:6px"></div>
+        </div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var el = document.getElementById("c");
+  var N = 24;
+  var CANVAS_PX = 480;
+  var view = Shell.canvas(el, CANVAS_PX, CANVAS_PX);
+  var ctx = view.ctx;
+  var grid;
+
+  function makeGrid(n) { var g = new Array(n * n).fill(null); return g; }
+  grid = makeGrid(N);
+
+  var undoStack = [];
+  function pushUndo() {
+    undoStack.push(grid.slice());
+    if (undoStack.length > 40) { undoStack.shift(); }
+  }
+
+  var tool = "pencil";
+  var color = "#f5f5f7";
+  var PALETTE = ["#f5f5f7", "#a1a1a6", "#6e6e73", "#000000", "#e8a33d", "#ff453a", "#30d158", "#0a84ff", "#a234f6"];
+
+  function cell() { return CANVAS_PX / N; }
+
+  function draw() {
+    var c = cell();
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, CANVAS_PX, CANVAS_PX);
+    for (var y = 0; y < N; y++) {
+      for (var x = 0; x < N; x++) {
+        var v = grid[y * N + x];
+        if (v) { ctx.fillStyle = v; ctx.fillRect(x * c, y * c, c, c); }
+      }
+    }
+    ctx.strokeStyle = "rgba(255,255,255,.06)"; ctx.lineWidth = 1;
+    for (var i = 0; i <= N; i++) {
+      ctx.beginPath(); ctx.moveTo(i * c + .5, 0); ctx.lineTo(i * c + .5, CANVAS_PX); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i * c + .5); ctx.lineTo(CANVAS_PX, i * c + .5); ctx.stroke();
+    }
+  }
+
+  function toCell(e) {
+    var r = el.getBoundingClientRect();
+    var c = cell();
+    var x = Math.floor((e.clientX - r.left) * (CANVAS_PX / r.width) / c);
+    var y = Math.floor((e.clientY - r.top) * (CANVAS_PX / r.height) / c);
+    return { x: Math.max(0, Math.min(N - 1, x)), y: Math.max(0, Math.min(N - 1, y)) };
+  }
+
+  function floodFill(x0, y0, target, replacement) {
+    if (target === replacement) { return; }
+    var stack = [[x0, y0]];
+    while (stack.length) {
+      var p = stack.pop();
+      var x = p[0], y = p[1];
+      if (x < 0 || y < 0 || x >= N || y >= N) { continue; }
+      if (grid[y * N + x] !== target) { continue; }
+      grid[y * N + x] = replacement;
+      stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+  }
+
+  var painting = false;
+  el.addEventListener("pointerdown", function (e) {
+    var p = toCell(e);
+    pushUndo();
+    if (tool === "pencil") { grid[p.y * N + p.x] = color; painting = true; }
+    else if (tool === "eraser") { grid[p.y * N + p.x] = null; painting = true; }
+    else if (tool === "fill") { floodFill(p.x, p.y, grid[p.y * N + p.x], color); }
+    else if (tool === "picker") { var v = grid[p.y * N + p.x]; if (v) { color = v; document.getElementById("colorPicker").value = v; } }
+    el.setPointerCapture(e.pointerId);
+    draw();
+  });
+  el.addEventListener("pointermove", function (e) {
+    if (!painting) { return; }
+    var p = toCell(e);
+    grid[p.y * N + p.x] = tool === "eraser" ? null : color;
+    draw();
+  });
+  el.addEventListener("pointerup", function () { painting = false; });
+
+  function setTool(t) {
+    tool = t;
+    ["Pencil", "Eraser", "Fill", "Picker"].forEach(function (name) {
+      document.getElementById("tool" + name).classList.toggle("on", name.toLowerCase() === t);
+    });
+  }
+  document.getElementById("toolPencil").addEventListener("click", function () { setTool("pencil"); });
+  document.getElementById("toolEraser").addEventListener("click", function () { setTool("eraser"); });
+  document.getElementById("toolFill").addEventListener("click", function () { setTool("fill"); });
+  document.getElementById("toolPicker").addEventListener("click", function () { setTool("picker"); });
+
+  document.getElementById("undo").addEventListener("click", function () {
+    if (undoStack.length) { grid = undoStack.pop(); draw(); }
+  });
+  document.getElementById("clear").addEventListener("click", function () {
+    pushUndo(); grid = makeGrid(N); draw();
+  });
+  document.getElementById("gridSize").addEventListener("change", function (e) {
+    N = parseInt(e.target.value, 10);
+    grid = makeGrid(N); undoStack = []; draw();
+  });
+
+  var colorPicker = document.getElementById("colorPicker");
+  colorPicker.addEventListener("input", function () { color = colorPicker.value; });
+  var paletteEl = document.getElementById("palette");
+  PALETTE.forEach(function (c) {
+    var b = document.createElement("button");
+    b.className = "px-swatch"; b.style.background = c;
+    b.type = "button"; b.setAttribute("aria-label", "Colour " + c);
+    b.addEventListener("click", function () { color = c; colorPicker.value = c; });
+    paletteEl.appendChild(b);
+  });
+
+  document.getElementById("exportPng").addEventListener("click", function () {
+    var scale = 16;
+    var out = document.createElement("canvas");
+    out.width = N * scale; out.height = N * scale;
+    var octx = out.getContext("2d");
+    octx.imageSmoothingEnabled = false;
+    for (var y = 0; y < N; y++) {
+      for (var x = 0; x < N; x++) {
+        var v = grid[y * N + x];
+        if (v) { octx.fillStyle = v; octx.fillRect(x * scale, y * scale, scale, scale); }
+      }
+    }
+    /* Inside a SayerOS window this goes into Pictures, where Files and the
+       viewer can reach it; on the plain site it downloads as it always did.
+       One call decides, in assets/js/game.js. */
+    out.toBlob(function (blob) {
+      if (!blob) { return; }
+      window.Shell.saveFile(blob, "pixel-art.png", "/Pictures");
+    }, "image/png");
+  });
+
+  draw();
+  window.addEventListener("resize", draw);
+})();
+</script>

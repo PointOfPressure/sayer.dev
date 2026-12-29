@@ -1,0 +1,393 @@
+<!--
+title: Working Days · sayer
+desc: Count the working days between two dates, or add working days to a date, skipping weekends and bank holidays for any country.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Working Days</h1>
+        <p>Weekends and public holidays are skipped. Pick a country and, where holidays differ, a region: England and Wales share bank holidays, Scotland and Northern Ireland have their own. Add your own days off below, as whole or half days. Adding working days starts counting the day after the start date.</p>
+        <p>Engine: <a href="https://github.com/commenthol/date-holidays" target="_blank" rel="noopener">date-holidays</a> by Christopher Hiller (commenthol), ISC licence; its holiday data is CC BY 3.0.</p>
+      </div>
+    </header>
+
+    <style>
+      .wd-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); max-width: 100%; }
+      .wd-seg > button { height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .wd-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .wd-grid { display: grid; gap: 16px 18px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-top: 18px; }
+      .wd-grid > div { min-width: 0; }
+      .wd-grid .t-field { width: 100%; }
+      .wd-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+      .wd-pills button { min-width: 50px; height: 38px; padding: 0 14px; border: 0; border-radius: 999px; font: inherit; font-size: 14px;
+                         background-color: rgba(255,255,255,.07); color: var(--text); cursor: pointer; }
+      .wd-pills button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .wd-sec { margin-top: 18px; }
+      .wd-big { font-size: clamp(40px, 8vw, 64px); font-weight: 650; letter-spacing: -.03em; line-height: 1; margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+      .wd-sub { font-size: 16px; margin: 10px 0 0; }
+      .wd-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-top: 18px; }
+      .wd-cell { padding: 14px 16px; border-radius: 13px; background: rgba(255,255,255,.06); min-width: 0; }
+      .wd-cell b { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+      .wd-cell span { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; }
+      .wd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+      .wd-list li { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 9px 12px;
+                    border-radius: 10px; background-color: rgba(255,255,255,.04); font-size: 14.5px; font-variant-numeric: tabular-nums; }
+      .wd-list li.off { background-color: transparent; text-decoration: line-through; text-decoration-thickness: 1px; }
+      .wd-list li span:last-child { font-size: 13px; text-align: right; }
+      .wd-empty { margin: 0; font-size: 15px; }
+      .wd-own { display: grid; gap: 8px; }
+      .wd-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .wd-row input[type="date"] { flex: 1 1 150px; min-width: 0; max-width: 220px; }
+      .wd-row .t-field[type="text"] { flex: 2 1 160px; min-width: 0; }
+      .wd-x { width: 38px; height: 38px; border: 0; border-radius: 999px; background: rgba(255,255,255,.07); color: var(--text); font: inherit; font-size: 18px; cursor: pointer; }
+      .wd-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 620px) {
+        .wd-seg { display: grid; width: 100%; }
+        .wd-seg > button { padding: 0 6px; }
+        .wd-pills button { min-width: 0; flex: 1 1 40px; padding: 0 4px; }
+        .wd-list li { grid-template-columns: minmax(0, 1fr) auto; }
+        .wd-list li span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+        .wd-row input[type="date"] { max-width: none; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="wd-seg" role="group" aria-label="What to work out">
+          <button type="button" data-mode="count" aria-pressed="true">Between two dates</button>
+          <button type="button" data-mode="add" aria-pressed="false">Add working days</button>
+        </div>
+        <div class="wd-grid">
+          <div>
+            <label class="t-label" for="from" id="fromLabel">From</label>
+            <input class="t-field" id="from" type="date" />
+          </div>
+          <div id="toBox">
+            <label class="t-label" for="to">To</label>
+            <input class="t-field" id="to" type="date" />
+          </div>
+          <div id="nBox" hidden>
+            <label class="t-label" for="n">Working days to add</label>
+            <input class="t-field" id="n" type="number" step="1" value="10" inputmode="numeric" />
+          </div>
+        </div>
+        <div class="wd-sec" id="endsBox">
+          <span class="t-label">Count</span>
+          <div class="wd-pills" role="toolbar" aria-label="Which ends count">
+            <button type="button" id="incFirst" aria-pressed="true">The first day</button>
+            <button type="button" id="incLast" aria-pressed="true">The last day</button>
+          </div>
+        </div>
+        <div class="wd-acts" id="quick">
+          <button class="btn" type="button" data-q="month">This month</button>
+          <button class="btn" type="button" data-q="rest">Rest of this year</button>
+          <button class="btn" type="button" data-q="year">This year</button>
+          <button class="btn" type="button" data-q="next">Next year</button>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="wd-grid" style="margin-top:0">
+          <div>
+            <label class="t-label" for="country">Country</label>
+            <select class="t-field" id="country"></select>
+          </div>
+          <div id="stateBox">
+            <label class="t-label" for="state">Region</label>
+            <select class="t-field" id="state"></select>
+          </div>
+          <div id="regionBox" hidden>
+            <label class="t-label" for="region">Area</label>
+            <select class="t-field" id="region"></select>
+          </div>
+        </div>
+        <div class="wd-sec">
+          <span class="t-label">Working week</span>
+          <div class="wd-pills" id="week" role="toolbar" aria-label="Working week"></div>
+        </div>
+        <div class="wd-sec" id="optBox" hidden>
+          <span class="t-label">Optional holidays</span>
+          <div class="wd-seg" role="group" aria-label="Optional holidays">
+            <button type="button" data-opt="0" aria-pressed="true">Worked</button>
+            <button type="button" data-opt="1" aria-pressed="false">Days off</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Result</span>
+        <p class="wd-big" id="big">…</p>
+        <p class="wd-sub" id="sub"></p>
+        <p class="t-err" id="err" hidden style="margin:10px 0 0"></p>
+        <div class="wd-stats" id="stats"></div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label" id="hLabel">Holidays in the range</span>
+        <ul class="wd-list" id="hols"></ul>
+        <p class="wd-empty" id="noHols" hidden>None.</p>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Your own days off</span>
+        <div class="wd-own" id="own"></div>
+        <div class="wd-acts"><button class="btn" type="button" id="addOwn">Add a day off</button></div>
+      </div>
+    </div>
+
+<script type="module">
+import Holidays from "/assets/js/vendor/date-holidays/holidays.min.mjs";
+
+const $ = (id) => document.getElementById(id);
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAY_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const pad = (n) => String(n).padStart(2, "0");
+/* days are whole numbers: days since 1970-01-01, so no clock change can bite */
+const toDay = (iso) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(iso || ""); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : null; };
+const toIso = (n) => { const d = new Date(n * 864e5); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; };
+const wd = (n) => (new Date(n * 864e5).getUTCDay() + 6) % 7;
+const fmt = (n) => { const d = new Date(n * 864e5); return `${DAYS[wd(n)]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+const yearOf = (n) => new Date(n * 864e5).getUTCFullYear();
+const today = () => { const t = new Date(); return Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 864e5; };
+const plural = (n, w) => `${String(n).replace(".5", "½").replace(/^0½/, "½")} ${w}${n === 1 ? "" : "s"}`;
+const store = { get(k) { try { return localStorage.getItem("wd-" + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem("wd-" + k, v); } catch { /* fine */ } } };
+
+const S = { mode: "count", week: new Set([0, 1, 2, 3, 4]), optional: false, own: [] };
+
+/* ---------- where ---------- */
+const hd = new Holidays();
+const countries = Object.entries(hd.getCountries("en")).sort((a, b) => a[1].localeCompare(b[1]));
+countries.forEach(([k, v]) => $("country").add(new Option(v, k)));
+function fill(sel, entries, whole) {
+  sel.replaceChildren(new Option(whole, ""));
+  entries.sort((a, b) => a[1].localeCompare(b[1])).forEach(([k, v]) => sel.add(new Option(v, k)));
+}
+function setCountry(c, st, rg) {
+  $("country").value = c;
+  const states = Object.entries(hd.getStates(c, "en") || {});
+  $("stateBox").hidden = !states.length;
+  fill($("state"), states, "The whole country");
+  if (st && states.some(([k]) => k === st)) { $("state").value = st; }
+  setState(rg);
+}
+function setState(rg) {
+  const c = $("country").value, st = $("state").value;
+  const regions = st ? Object.entries(hd.getRegions(c, st, "en") || {}) : [];
+  $("regionBox").hidden = !regions.length;
+  fill($("region"), regions, "All of it");
+  if (rg && regions.some(([k]) => k === rg)) { $("region").value = rg; }
+}
+/* the holiday table for one place, year by year, cached */
+let place = null, cache = new Map();
+function setPlace() {
+  const c = $("country").value, st = $("state").value, rg = $("region").value;
+  place = new Holidays(c, st || undefined, rg || undefined, { languages: ["en"] });
+  cache = new Map();
+  store.set("place", [c, st, rg].join("|"));
+}
+function yearHols(y) {
+  if (!cache.has(y)) {
+    const map = new Map();
+    for (const h of place.getHolidays(y, "en") || []) {
+      if (!["public", "bank", "optional"].includes(h.type)) { continue; }
+      const n = toDay(h.date);
+      /* two holidays on one day: keep the one that is a day off */
+      const had = map.get(n);
+      if (!had || (had.type === "optional" && h.type !== "optional")) { map.set(n, { n, name: h.name, type: h.type, sub: !!h.substitute }); }
+      else if (had.name !== h.name) { had.name += ", " + h.name; }
+    }
+    cache.set(y, map);
+  }
+  return cache.get(y);
+}
+const holOn = (n) => yearHols(yearOf(n)).get(n);
+const isOff = (h) => h && (h.type !== "optional" || S.optional);
+
+/* what a single day is worth: 1 for a working day, ½ for a half day, 0 otherwise */
+function worth(n) {
+  if (!S.week.has(wd(n))) { return 0; }
+  if (isOff(holOn(n))) { return 0; }
+  const o = ownMap.get(n);
+  return o ? (o.half ? 0.5 : 0) : 1;
+}
+let ownMap = new Map();
+
+/* ---------- the sums ---------- */
+function run() {
+  $("err").hidden = true;
+  ownMap = new Map(S.own.filter((o) => toDay(o.date) !== null).map((o) => [toDay(o.date), o]));
+  if (!S.week.size) { return fail("Pick at least one working day in the week."); }
+  const a = toDay($("from").value);
+  if (a === null) { return fail("Pick a start date."); }
+  let lo, hi, result;
+  if (S.mode === "count") {
+    let b = toDay($("to").value);
+    if (b === null) { return fail("Pick an end date."); }
+    const back = b < a;
+    lo = Math.min(a, b); hi = Math.max(a, b);
+    if (hi - lo > 366 * 200) { return fail("Keep it under 200 years."); }
+    const first = $("incFirst").getAttribute("aria-pressed") === "true", last = $("incLast").getAttribute("aria-pressed") === "true";
+    const from = back ? (last ? lo : lo + 1) : (first ? lo : lo + 1);
+    const to = back ? (first ? hi : hi - 1) : (last ? hi : hi - 1);
+    let work = 0, weekend = 0, hol = 0, own = 0, half = 0;
+    for (let n = from; n <= to; n++) {
+      if (!S.week.has(wd(n))) { weekend++; continue; }
+      if (isOff(holOn(n))) { hol++; continue; }
+      const o = ownMap.get(n);
+      if (o) { if (o.half) { half++; work += 0.5; } else { own++; } continue; }
+      work++;
+    }
+    const cal = Math.max(0, to - from + 1);
+    $("big").textContent = plural(work, "working day");
+    $("sub").textContent = `${back ? "Counting back from" : "From"} ${fmt(a)} to ${fmt(b)}` + (cal ? `, ${plural(cal, "day")} in all.` : ".");
+    stats([["Calendar days", cal], ["Weekend days", weekend], ["Holidays", hol], ["Days off", own], ["Half days", half], ["Weeks", Math.round(work / S.week.size * 10) / 10]]);
+    lo = from; hi = to;
+  } else {
+    const n = Math.trunc(+$("n").value || 0);
+    if (Math.abs(n) > 20000) { return fail("Keep it under 20,000 working days."); }
+    const step = n < 0 ? -1 : 1;
+    let left = Math.abs(n), d = a, guard = 0;
+    while (left > 0 && guard++ < 400000) { d += step; left -= worth(d); }
+    if (guard >= 400000) { return fail("No working days found that way."); }
+    result = d;
+    $("big").textContent = fmt(d);
+    $("sub").textContent = n === 0 ? "No working days added." : `${plural(Math.abs(n), "working day")} ${n < 0 ? "before" : "after"} ${fmt(a)}, ${plural(Math.abs(d - a), "calendar day")} ${n < 0 ? "back" : "on"}.`;
+    lo = Math.min(a, d); hi = Math.max(a, d);
+    let weekend = 0, hol = 0;
+    for (let k = lo + 1; k <= hi; k++) { if (!S.week.has(wd(k))) { weekend++; } else if (isOff(holOn(k))) { hol++; } }
+    stats([["Calendar days", hi - lo], ["Weekend days", weekend], ["Holidays", hol]]);
+    if (n > 0) { lo = a + 1; } else if (n < 0) { hi = a - 1; }
+  }
+  holidays(lo, hi);
+  store.set("week", [...S.week].join(""));
+}
+function fail(m) {
+  $("err").textContent = m; $("err").hidden = false;
+  $("big").textContent = "…"; $("sub").textContent = ""; $("stats").replaceChildren(); $("hols").replaceChildren(); $("noHols").hidden = false;
+}
+function stats(rows) {
+  $("stats").replaceChildren(...rows.map(([k, v]) => {
+    const c = document.createElement("div"); c.className = "wd-cell";
+    const b = document.createElement("b"); b.textContent = String(v).replace(".5", "½").replace(/^0½/, "½");
+    const s = document.createElement("span"); s.textContent = k;
+    c.append(b, s); return c;
+  }));
+}
+function holidays(lo, hi) {
+  const out = [];
+  let anyOptional = false;
+  if (hi >= lo && hi - lo < 366 * 60) {
+    for (let y = yearOf(lo); y <= yearOf(hi); y++) {
+      for (const h of yearHols(y).values()) { if (h.n >= lo && h.n <= hi) { out.push(h); } }
+    }
+  }
+  /* the optional switch only shows when the place has any */
+  for (let y = yearOf(lo); y <= Math.min(yearOf(hi), yearOf(lo) + 3); y++) { for (const h of yearHols(y).values()) { if (h.type === "optional") { anyOptional = true; } } }
+  $("optBox").hidden = !anyOptional;
+  out.sort((a, b) => a.n - b.n);
+  const own = [...ownMap.values()].map((o) => ({ n: toDay(o.date), o })).filter((x) => x.n >= lo && x.n <= hi);
+  const rows = [...out.map((h) => ({ n: h.n, h })), ...own].sort((a, b) => a.n - b.n);
+  $("hols").replaceChildren(...rows.slice(0, 400).map(({ n, h, o }) => {
+    const li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("span"), c = document.createElement("span");
+    a.textContent = fmt(n);
+    if (h) {
+      b.textContent = h.name;
+      const weekend = !S.week.has(wd(n));
+      c.textContent = weekend ? `on a ${DAY_LONG[wd(n)]}, no effect` : h.type === "optional" ? (S.optional ? "optional, off" : "optional, worked") : h.sub ? "substitute day" : "day off";
+      li.classList.toggle("off", weekend || !isOff(h));
+    } else {
+      b.textContent = o.note || "Your own day off";
+      c.textContent = !S.week.has(wd(n)) ? "not a working day anyway" : isOff(holOn(n)) ? "already a holiday" : o.half ? "half day" : "day off";
+    }
+    li.append(a, b, c); return li;
+  }));
+  $("noHols").hidden = rows.length > 0;
+  const span = hi >= lo ? `${fmt(lo)} to ${fmt(hi)}` : "";
+  $("hLabel").textContent = rows.length > 400 ? "Holidays in the range, the first 400" : "Holidays in the range";
+  $("hLabel").title = span;
+}
+
+/* ---------- your own days off ---------- */
+function renderOwn() {
+  $("own").replaceChildren(...S.own.map((o, i) => {
+    const row = document.createElement("div"); row.className = "wd-row";
+    const d = document.createElement("input"); d.type = "date"; d.className = "t-field"; d.value = o.date; d.setAttribute("aria-label", "Date");
+    d.addEventListener("change", () => { o.date = d.value; saveOwn(); run(); });
+    const seg = document.createElement("div"); seg.className = "wd-seg"; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Whole or half day");
+    for (const [label, half] of [["Whole", false], ["Half", true]]) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("aria-pressed", String(o.half === half));
+      b.addEventListener("click", () => { o.half = half; saveOwn(); renderOwn(); run(); });
+      seg.append(b);
+    }
+    const note = document.createElement("input"); note.type = "text"; note.className = "t-field"; note.placeholder = "What for"; note.value = o.note || ""; note.setAttribute("aria-label", "What for");
+    note.addEventListener("input", Tool.debounce(() => { o.note = note.value; saveOwn(); run(); }, 300));
+    const x = document.createElement("button"); x.type = "button"; x.className = "wd-x"; x.textContent = "×"; x.setAttribute("aria-label", "Remove");
+    x.addEventListener("click", () => { S.own.splice(i, 1); saveOwn(); renderOwn(); run(); });
+    row.append(d, seg, note, x); return row;
+  }));
+}
+function saveOwn() { store.set("own", JSON.stringify(S.own)); }
+$("addOwn").addEventListener("click", () => {
+  const last = S.own.length ? toDay(S.own[S.own.length - 1].date) : null;
+  const start = toDay($("from").value) ?? today();
+  let n = last !== null ? last + 1 : start;
+  while (!S.week.has(wd(n))) { n++; }
+  S.own.push({ date: toIso(n), half: false, note: "" });
+  saveOwn(); renderOwn(); run();
+});
+
+/* ---------- wiring ---------- */
+DAYS.forEach((d, i) => {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = d; b.setAttribute("aria-label", DAY_LONG[i]);
+  b.addEventListener("click", () => { S.week.has(i) ? S.week.delete(i) : S.week.add(i); paintWeek(); run(); });
+  $("week").append(b);
+});
+function paintWeek() { [...$("week").children].forEach((b, i) => b.setAttribute("aria-pressed", String(S.week.has(i)))); }
+document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+  S.mode = b.dataset.mode;
+  document.querySelectorAll("[data-mode]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  const add = S.mode === "add";
+  $("toBox").hidden = add; $("endsBox").hidden = add; $("quick").hidden = add; $("nBox").hidden = !add;
+  $("fromLabel").textContent = add ? "Start" : "From";
+  run();
+}));
+document.querySelectorAll("[data-opt]").forEach((b) => b.addEventListener("click", () => {
+  S.optional = b.dataset.opt === "1";
+  document.querySelectorAll("[data-opt]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  run();
+}));
+for (const id of ["incFirst", "incLast"]) {
+  $(id).addEventListener("click", () => { $(id).setAttribute("aria-pressed", String($(id).getAttribute("aria-pressed") !== "true")); run(); });
+}
+document.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => {
+  const t = new Date(today() * 864e5), y = t.getUTCFullYear(), m = t.getUTCMonth();
+  const r = { month: [Date.UTC(y, m, 1), Date.UTC(y, m + 1, 0)], rest: [today() * 864e5, Date.UTC(y, 11, 31)], year: [Date.UTC(y, 0, 1), Date.UTC(y, 11, 31)], next: [Date.UTC(y + 1, 0, 1), Date.UTC(y + 1, 11, 31)] }[b.dataset.q];
+  $("from").value = toIso(r[0] / 864e5); $("to").value = toIso(r[1] / 864e5);
+  $("incFirst").setAttribute("aria-pressed", "true"); $("incLast").setAttribute("aria-pressed", "true");
+  run();
+}));
+["from", "to"].forEach((id) => $(id).addEventListener("change", run));
+$("n").addEventListener("input", Tool.debounce(run, 150));
+$("n").addEventListener("change", run);
+$("country").addEventListener("change", () => { setCountry($("country").value); setPlace(); run(); });
+$("state").addEventListener("change", () => { setState(); setPlace(); run(); });
+$("region").addEventListener("change", () => { setPlace(); run(); });
+
+/* ---------- start: GB, England, unless this browser picked somewhere else ---------- */
+const [c0, s0, r0] = (store.get("place") || "GB|ENG|").split("|");
+setCountry(countries.some(([k]) => k === c0) ? c0 : "GB", s0, r0);
+setPlace();
+const w0 = store.get("week");
+if (w0 && /^[0-6]{1,7}$/.test(w0)) { S.week = new Set([...w0].map(Number)); }
+paintWeek();
+try { const o = JSON.parse(store.get("own") || "[]"); if (Array.isArray(o)) { S.own = o.filter((x) => x && typeof x.date === "string").slice(0, 200); } } catch { /* fine */ }
+renderOwn();
+const t0 = today();
+$("from").value = toIso(t0);
+$("to").value = toIso(Date.UTC(yearOf(t0), 11, 31) / 864e5);
+run();
+</script>

@@ -1,0 +1,259 @@
+<!--
+title: Video Trimmer · sayer
+desc: Cut a video to the part you want and save it as MP4 or WebM, smaller if you like, or keep just the sound.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Video Trimmer</h1>
+        <p>Where nothing about the video has to change it is copied as it is, which is quick and loses nothing. A new size, a different format or a cut away from a keyframe means encoding it again, which takes about as long as the clip.</p>
+        <p>Engine: <a href="https://github.com/Vanilagy/mediabunny" target="_blank" rel="noopener">Mediabunny</a> by Vanilagy, Mozilla Public Licence 2.0.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="vt-drop" id="drop"><p>Drop a video here, or click to choose one</p></div>
+        <div id="editor" hidden>
+          <video id="video" class="vt-video" playsinline controls preload="metadata"></video>
+          <div class="vt-bar" id="bar">
+            <div class="vt-sel" id="sel"></div>
+            <div class="vt-head" id="head"></div>
+            <button class="vt-h" id="hIn" type="button" aria-label="Start of the cut"></button>
+            <button class="vt-h" id="hOut" type="button" aria-label="End of the cut"></button>
+          </div>
+          <div class="t-row vt-times">
+            <button class="btn" id="setIn" type="button" title="I">Start here</button>
+            <input class="t-field t-mono vt-t" id="tIn" aria-label="Start time" autocomplete="off" />
+            <span>to</span>
+            <input class="t-field t-mono vt-t" id="tOut" aria-label="End time" autocomplete="off" />
+            <button class="btn" id="setOut" type="button" title="O">End here</button>
+            <button class="btn" id="playSel" type="button">Play the cut</button>
+            <span id="len"></span>
+            <span style="flex:1"></span>
+            <button class="btn" id="another" type="button">Open another</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel" id="opts" hidden>
+        <div class="t-row">
+          <label class="t-row" style="gap:8px"><span>Save as</span>
+            <select class="t-field" id="fmt" style="width:auto">
+              <option value="mp4">MP4</option>
+              <option value="webm">WebM</option>
+              <option value="audio">Sound only</option>
+            </select>
+          </label>
+          <label class="t-row" style="gap:8px" id="sizeWrap"><span>Size</span>
+            <select class="t-field" id="size" style="width:auto">
+              <option value="0">As it is</option>
+              <option value="1080">1080p</option>
+              <option value="720">720p</option>
+              <option value="480">480p</option>
+            </select>
+          </label>
+          <label class="t-row" style="gap:8px" id="qualWrap"><span>Quality</span>
+            <select class="t-field" id="qual" style="width:auto">
+              <option value="high">High</option>
+              <option value="medium" selected>Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </label>
+          <label class="flag-lab" id="muteWrap"><input type="checkbox" id="mute"> no sound</label>
+          <span style="flex:1"></span>
+          <button class="btn btn-primary" id="go" type="button">Save the cut</button>
+        </div>
+        <div class="vt-prog" id="prog" hidden><div id="progBar"></div></div>
+        <p class="t-note" id="status" style="margin-top:12px"></p>
+        <p class="t-note" id="info" style="margin-top:6px"></p>
+      </div>
+    </div>
+
+<style>
+  .vt-drop { border-radius: 16px; padding: 70px 20px; text-align: center; cursor: pointer;
+             background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+  .vt-drop:hover, .vt-drop.over { background-color: rgba(255,255,255,.09); }
+  .vt-drop p { margin: 0; }
+  .vt-video { display: block; width: 100%; max-height: 60vh; border-radius: 14px; background: #000; }
+  .vt-bar { position: relative; height: 34px; margin: 16px 8px 4px; border-radius: 8px; background: rgba(255,255,255,.08);
+            touch-action: none; cursor: pointer; }
+  .vt-sel { position: absolute; top: 0; bottom: 0; background: rgba(255,255,255,.22); border-radius: 6px; }
+  .vt-head { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #f5f5f7; pointer-events: none; }
+  .vt-h { position: absolute; top: -3px; bottom: -3px; width: 14px; margin-left: -7px; padding: 0; border: 0; border-radius: 5px;
+          background: #f5f5f7; cursor: ew-resize; touch-action: none; }
+  .vt-times { margin-top: 12px; gap: 8px; }
+  .vt-t { width: 110px; text-align: center; }
+  .flag-lab { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+  .vt-prog { height: 6px; margin-top: 14px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .vt-prog div { height: 100%; width: 0; background: #f5f5f7; transition: width .2s linear; }
+  #len { font-variant-numeric: tabular-nums; }
+  .t-wrap [hidden] { display: none !important; }
+</style>
+
+<script type="module">
+import * as MB from "/assets/js/vendor/mediabunny/mediabunny.min.mjs";
+
+const $ = id => document.getElementById(id);
+const video = $("video"), bar = $("bar"), fmtEl = $("fmt"), statusEl = $("status"), infoEl = $("info");
+let file = null, input = null, dur = 0, a = 0, b = 0, conv = null, src = null;
+
+/* m:ss.s, or h:mm:ss.s past an hour */
+function fmtT(t) {
+  t = Math.max(0, t);
+  const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = (t % 60).toFixed(1).padStart(4, "0");
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + s;
+}
+function parseT(s) {
+  const p = String(s).trim().split(":").map(Number);
+  if (!p.length || p.some(isNaN)) { return NaN; }
+  return p.reduce((acc, v) => acc * 60 + v, 0);
+}
+
+async function load(f) {
+  file = f;
+  if (src) { URL.revokeObjectURL(src); }
+  src = URL.createObjectURL(f);
+  video.src = src;
+  $("drop").hidden = true; $("editor").hidden = false; $("opts").hidden = false;
+  statusEl.textContent = ""; infoEl.textContent = "";
+  try {
+    input = new MB.Input({ source: new MB.BlobSource(f), formats: MB.ALL_FORMATS });
+    dur = await input.computeDuration();
+    const v = await input.getPrimaryVideoTrack(), au = await input.getPrimaryAudioTrack();
+    const bits = [f.name, (f.size / 1048576).toFixed(1) + " MB", fmtT(dur)];
+    if (v) { bits.push(v.displayWidth + " × " + v.displayHeight, (v.codec || "video").toUpperCase()); }
+    if (au) { bits.push((au.codec || "audio").toUpperCase() + " sound"); }
+    infoEl.textContent = bits.join(", ");
+    fmtEl.querySelector('[value="audio"]').disabled = !au;
+  } catch (e) {
+    input = null; dur = 0;
+    statusEl.textContent = "That file is not a video this can read.";
+  }
+  if (!dur) { await new Promise(r => video.addEventListener("loadedmetadata", r, { once: true })); dur = video.duration || 0; }
+  a = 0; b = dur; paint();
+}
+
+/* ---------- the cut ---------- */
+function paint() {
+  if (!dur) { return; }
+  const pa = a / dur * 100, pb = b / dur * 100;
+  $("sel").style.left = pa + "%"; $("sel").style.width = (pb - pa) + "%";
+  $("hIn").style.left = pa + "%"; $("hOut").style.left = pb + "%";
+  $("head").style.left = (video.currentTime / dur * 100) + "%";
+  if (document.activeElement !== $("tIn")) { $("tIn").value = fmtT(a); }
+  if (document.activeElement !== $("tOut")) { $("tOut").value = fmtT(b); }
+  $("len").textContent = fmtT(b - a) + " long";
+}
+function setA(t) { a = Math.max(0, Math.min(t, b - 0.1)); paint(); }
+function setB(t) { b = Math.min(dur, Math.max(t, a + 0.1)); paint(); }
+video.addEventListener("timeupdate", () => {
+  paint();
+  if (playingCut && video.currentTime >= b) { video.pause(); playingCut = false; }
+});
+let playingCut = false;
+$("playSel").addEventListener("click", () => { video.currentTime = a; playingCut = true; video.play(); });
+$("setIn").addEventListener("click", () => setA(video.currentTime));
+$("setOut").addEventListener("click", () => setB(video.currentTime));
+$("tIn").addEventListener("change", e => { const t = parseT(e.target.value); if (!isNaN(t)) { setA(t); } paint(); });
+$("tOut").addEventListener("change", e => { const t = parseT(e.target.value); if (!isNaN(t)) { setB(t); } paint(); });
+document.addEventListener("keydown", e => {
+  if (!file || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest("input, select, textarea"))) { return; }
+  if (e.key === "i" || e.key === "I") { setA(video.currentTime); }
+  if (e.key === "o" || e.key === "O") { setB(video.currentTime); }
+});
+
+/* dragging a handle moves that end; a press on the bar elsewhere seeks */
+let drag = null;
+const timeAt = x => { const r = bar.getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * dur; };
+bar.addEventListener("pointerdown", e => {
+  if (!dur) { return; }
+  drag = e.target.id === "hIn" ? "a" : e.target.id === "hOut" ? "b" : "seek";
+  bar.setPointerCapture(e.pointerId);
+  move(e);
+});
+bar.addEventListener("pointermove", e => { if (drag) { move(e); } });
+bar.addEventListener("pointerup", () => { drag = null; });
+bar.addEventListener("pointercancel", () => { drag = null; });
+function move(e) {
+  const t = timeAt(e.clientX);
+  if (drag === "a") { setA(t); video.currentTime = a; }
+  else if (drag === "b") { setB(t); video.currentTime = b; }
+  else { video.currentTime = t; paint(); }
+}
+
+/* ---------- options ---------- */
+function syncOpts() {
+  const audio = fmtEl.value === "audio";
+  $("sizeWrap").hidden = audio; $("muteWrap").hidden = audio;
+}
+fmtEl.addEventListener("change", syncOpts);
+
+/* ---------- saving ---------- */
+const QUAL = { high: MB.QUALITY_HIGH, medium: MB.QUALITY_MEDIUM, low: MB.QUALITY_LOW };
+$("go").addEventListener("click", async () => {
+  if (conv) { await conv.cancel(); return; }
+  if (!input) { return; }
+  const kind = fmtEl.value, size = +$("size").value, q = QUAL[$("qual").value];
+  const format = kind === "webm" ? new MB.WebMOutputFormat() : new MB.Mp4OutputFormat({ fastStart: "in-memory" });
+  const output = new MB.Output({ format, target: new MB.BufferTarget() });
+  const opts = {
+    input, output, showWarnings: false,
+    trim: { start: a, end: b },
+    video: kind === "audio" ? { discard: true } : async track => {
+      const o = {};
+      if (size && track.displayHeight > size) { o.height = size; o.width = Math.round(track.displayWidth * size / track.displayHeight / 2) * 2; o.fit = "contain"; }
+      const can = format.getSupportedVideoCodecs();
+      if (!can.includes(track.codec) || o.height) {
+        o.codec = await MB.getFirstEncodableVideoCodec(can, { width: o.width || track.displayWidth, height: o.height || track.displayHeight });
+        o.quality = q;
+      }
+      return o;
+    },
+    audio: $("mute").checked && kind !== "audio" ? { discard: true } : async track => {
+      const can = format.getSupportedAudioCodecs();
+      if (can.includes(track.codec)) { return {}; }
+      return { codec: await MB.getFirstEncodableAudioCodec(can), quality: q };
+    }
+  };
+  statusEl.textContent = "Getting ready";
+  try {
+    conv = await MB.Conversion.init(opts);
+    if (!conv.isValid) {
+      const why = conv.discardedTracks.map(d => d.track.type + ": " + d.reason).join(", ");
+      throw new Error("this browser cannot write that (" + why + ")");
+    }
+    $("prog").hidden = false; $("progBar").style.width = "0";
+    $("go").textContent = "Stop";
+    const t0 = performance.now();
+    conv.onProgress = p => { $("progBar").style.width = (p * 100).toFixed(1) + "%"; statusEl.textContent = "Saving, " + Math.round(p * 100) + "%"; };
+    await conv.execute();
+    const buf = output.target.buffer;
+    const ext = kind === "webm" ? "webm" : kind === "audio" ? "m4a" : "mp4";
+    const name = file.name.replace(/\.[^.]+$/, "") + " " + fmtT(a).replace(/:/g, ".") + "-" + fmtT(b).replace(/:/g, ".") + "." + ext;
+    const blob = new Blob([buf], { type: kind === "webm" ? "video/webm" : kind === "audio" ? "audio/mp4" : "video/mp4" });
+    const el = document.createElement("a");
+    el.href = URL.createObjectURL(blob); el.download = name;
+    document.body.appendChild(el); el.click(); el.remove();
+    setTimeout(() => URL.revokeObjectURL(el.href), 8000);
+    statusEl.textContent = "Saved " + name + ", " + (blob.size / 1048576).toFixed(1) + " MB, in " + ((performance.now() - t0) / 1000).toFixed(1) + " s.";
+  } catch (e) {
+    statusEl.textContent = conv && e && e.name === "ConversionCanceledError" ? "Stopped." : "Could not save it: " + (e && e.message || e);
+  } finally {
+    conv = null; $("go").textContent = "Save the cut"; $("prog").hidden = true;
+  }
+});
+
+/* ---------- opening ---------- */
+const fileIn = document.createElement("input");
+fileIn.type = "file"; fileIn.accept = "video/*,audio/*,.mkv,.mov";
+fileIn.addEventListener("change", () => { if (fileIn.files[0]) { load(fileIn.files[0]); } fileIn.value = ""; });
+$("drop").addEventListener("click", () => fileIn.click());
+$("another").addEventListener("click", () => fileIn.click());
+for (const t of [$("drop"), document.querySelector(".t-wrap")]) {
+  t.addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+  t.addEventListener("dragleave", () => $("drop").classList.remove("over"));
+  t.addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); if (e.dataTransfer.files[0]) { load(e.dataTransfer.files[0]); } });
+}
+syncOpts();
+</script>

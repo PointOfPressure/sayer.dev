@@ -1,0 +1,35 @@
+<!--
+title: Typing Test · sayer
+desc: Monkeytype: time, words, quote, zen and custom tests, word lists in over 100 languages, quotes, themes, funbox modes and a result chart.
+scripts: <script src="/assets/js/game.js"></script>
+keys: none
+-->
+    <header class="g-head">
+      <div>
+        <h1>Typing Test</h1>
+        <p>Typing test: <a href="https://github.com/monkeytypegame/monkeytype" target="_blank" rel="noopener">monkeytype</a> by Miodec and contributors, GPL-3.0. Built from commit 7e42e64 with small changes for this site: <a href="/monkeytype/SOURCE.txt" target="_blank" rel="noopener">source</a>.</p>
+      </div>
+    </header>
+    <!-- The app is a page of its own at /monkeytype/ (monkeytype's frontend,
+         kept in src/standalone/monkeytype, see SOURCE.txt there);
+         here it is the view window, full width and height. -->
+    <div class="g-stage g-bleed app-stage tt-stage" id="stage">
+      <iframe class="tt-frame" id="frame" src="/monkeytype/" aria-label="Typing test" allow="clipboard-write; fullscreen"></iframe>
+    </div>
+<style>
+  .tt-frame { display: block; width: 100%; height: 100%; border: 0; background: #000; }
+  .g-stage.tt-stage.g-full, .g-stage.tt-stage.g-full-css { height: 100%; }
+  @media (max-width: 640px) { .g-stage.tt-stage { height: max(560px, calc(100svh - 150px)); } }
+</style>
+<script>
+(function () {
+  "use strict";
+  Shell.fullscreen(document.getElementById("stage"), { hotkey: false });
+  /* keys go to the test as soon as the page is up, so typing can start
+     without a click first; a touch screen waits for a tap instead */
+  var frame = document.getElementById("frame");
+  if (!matchMedia("(pointer: coarse)").matches) {
+    frame.addEventListener("load", function () { try { frame.contentWindow.focus(); } catch (e) {} });
+  }
+})();
+</script>

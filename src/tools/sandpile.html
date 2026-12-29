@@ -1,0 +1,1690 @@
+<!--
+title: Sandpile · sayer
+desc: The abelian sandpile: grains topple into a fractal pattern.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Sandpile</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Abelian sandpile grid"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="playBtn" type="button">Pause</button>
+      <button class="btn" id="resetBtn" type="button">Restart</button>
+      <button class="btn" id="pngBtn" type="button">Save image</button>
+
+      <label class="sp-sel">Colour
+        <select id="palette">
+          <option value="0">Classic</option>
+          <option value="1">Ember</option>
+          <option value="2">Ink</option>
+          <option value="3">Chalk</option>
+        </select>
+      </label>
+
+      <label class="sp-sel">Background
+        <select id="bg">
+          <option value="0" selected>Empty board</option>
+          <option value="1">One grain a square</option>
+          <option value="2">Two grains a square</option>
+          <option value="3">Three grains a square</option>
+        </select>
+      </label>
+
+      <div class="sp-row" id="presets"></div>
+      <p class="sp-cap" id="presetCap"></p>
+      <p class="sp-cap" id="bgCap"></p>
+
+      <div class="sp-grid" id="knobs"></div>
+
+      <div class="sp-row">
+        <button class="btn sp-mini sp-on" type="button" data-tool="drop">Drop grains</button>
+        <button class="btn sp-mini" type="button" data-tool="pan">Pan</button>
+        <button class="btn sp-mini" type="button" id="zoomIn">Zoom in</button>
+        <button class="btn sp-mini" type="button" id="zoomOut">Zoom out</button>
+        <button class="btn sp-mini" type="button" id="fitBtn">Whole board</button>
+      </div>
+
+      <div id="readout"></div>
+
+      <details class="sp-more" id="more">
+        <summary>Board, pace and image size<span class="sp-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="sp-more-in">
+          <div class="sp-sec">
+            <span class="sp-h">Board</span>
+            <label class="sp-sel sp-wide">Squares a side
+              <select id="board"></select>
+            </label>
+          </div>
+          <div class="sp-sec">
+            <span class="sp-h">Pace</span>
+            <label class="sp-sel sp-wide">Rounds per frame
+              <select id="pace">
+                <option value="1">One, to watch a single round</option>
+                <option value="8">Eight</option>
+                <option value="64">Sixty four</option>
+                <option value="0" selected>As many as the frame allows</option>
+              </select>
+            </label>
+          </div>
+          <div class="sp-sec">
+            <span class="sp-h">Saved image</span>
+            <label class="sp-sel sp-wide">Size
+              <select id="pngSize">
+                <option value="1" selected>One pixel a square</option>
+                <option value="2">Two pixels a square</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </details>
+
+      <p class="sp-note" id="note" hidden></p>
+    </div>
+    <div class="g-keys">Drag to drop grains &middot; scroll or pinch to zoom, two fingers to pan &middot; <kbd>F</kbd> fullscreen</div>
+
+<style>
+  /* The picture is square and it is the page, so it takes the room a square
+     can have: the width of the column, capped so it never runs past the fold
+     on a laptop. The cap is on the stage, because a square held back inside a
+     column wide frame is a picture with 227px of mat either side of it, and
+     the frame coming in to meet the picture is the whole point of .g-bleed.
+     74vh is that same limit written as a width: the picture is as tall as it
+     is wide, so the height of the window is what decides how wide it can be. */
+  .g-stage { --stage-w: min(880px, 74vh); }
+  .g-stage canvas { aspect-ratio: 1 / 1; image-rendering: pixelated; cursor: crosshair; }
+  .g-stage.sp-pan canvas { cursor: grab; }
+  .g-stage { box-shadow: inset 0 1px 0 var(--mat-lip); }
+
+  .sp-sel { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); }
+  .sp-sel select { padding: 10px 34px 10px 13px; font-size: 13.5px; border-radius: var(--r-sm); }
+  .sp-sel.sp-wide { width: 100%; }
+  .sp-sel.sp-wide select { flex: 1; min-width: 0; }
+  .sp-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; }
+  .sp-grid { width: 100%; display: grid; gap: 12px 24px; min-width: 0;
+             grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .sp-s { display: grid; gap: 1px; min-width: 0; }
+  .sp-l { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+          font-size: 12px; color: var(--text-2); }
+  .sp-v { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .btn.sp-mini { padding: 9px 16px; font-size: 13px; }
+  /* the chosen preset borrows the primary button's solid, so which start is
+     running is readable without a second row of state */
+  .btn.sp-on { background-color: #f5f5f7; color: #000; border-color: transparent; box-shadow: none; }
+  .btn.sp-on:hover { background-color: #ffffff; border-color: transparent; }
+  .sp-note { width: 100%; margin: 4px 0 0; font-size: 13px; color: var(--text-3); line-height: 1.6; }
+  .sp-h { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .sp-cap { width: 100%; margin: 0; font-size: 12.5px; color: var(--text-3); line-height: 1.6; max-width: 66ch; }
+
+  #readout { width: 100%; min-width: 0; }
+  /* The shared readout breaks anywhere, which suits a hash and not a sentence:
+     at 390px it was splitting "toppling" across two lines. */
+  #readout .t-out { font-size: 12.5px; padding: 11px 13px;
+                    word-break: normal; overflow-wrap: break-word; line-height: 1.7; }
+
+  .sp-more { width: 100%; margin-top: 2px; min-width: 0; }
+  .sp-more summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+                     list-style: none; padding: 10px 2px; font-size: 13px; color: var(--text-2);
+                     transition: color .22s var(--ease); }
+  .sp-more summary::-webkit-details-marker { display: none; }
+  .sp-more summary:hover { color: var(--text); }
+  .sp-chev { font-size: 10px; transition: transform .22s var(--ease); }
+  .sp-more[open] .sp-chev { transform: rotate(180deg); }
+  .sp-more-in { display: grid; gap: 20px; padding: 4px 0 6px; min-width: 0; }
+  .sp-sec { display: grid; gap: 9px; min-width: 0; }
+
+  /* [hidden] is one attribute selector and loses to any author rule that sets
+     display, which .btn and .sp-s both do. */
+  .btn[hidden], .sp-sel[hidden], .sp-sec[hidden], .sp-row[hidden], .sp-s[hidden] { display: none; }
+</style>
+
+<script>
+/* The abelian sandpile.
+
+   Every square of the grid holds a whole number of grains. A square holding
+   four or more is unstable: it gives one grain to each of its four
+   neighbours, which costs it four. Grains that fall off the edge of the board
+   are lost. That is the entire rule, and it is short enough to say twice.
+
+   Two facts make it worth a page. The first is that the order of toppling
+   does not matter: start from the same grid, topple in any order you like,
+   and you finish on exactly the same stable grid, having toppled each square
+   exactly the same number of times. That is the abelian property, and it is
+   what makes the parallel version below legal rather than an approximation.
+   The second is what a large pile settles into. Nothing in the rule mentions
+   circles, straight lines, triangles or self similarity, and all four come
+   out of it.
+
+   How it runs. A round topples every unstable square at once: a square with
+   height h gives away four times floor(h / 4) and takes floor(n / 4) from
+   each neighbour n. Every square in a round was already unstable before the
+   round began, and toppling only ever adds grains elsewhere, so a round is a
+   legal serial toppling order performed simultaneously, and the abelian
+   property says the answer is unchanged. That is the whole reason this can go
+   on the graphics card: one texture of counts, one fragment shader, one pass
+   per round.
+
+   The size of the job is worth stating plainly. A million grains needs about
+   two hundred thousand rounds, because the pile spreads diffusively and the
+   settling time goes as the square of the radius. On a million square board
+   that is two hundred billion square updates, so the two things that matter
+   are keeping a round cheap and not paying for the parts of the board that
+   are still empty. Hence the box below. */
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("c");
+  var statsHost = document.getElementById("stats");
+  var noteEl = document.getElementById("note");
+
+  var setGridStat = Shell.stat(statsHost, "Board");
+  var setGrainStat = Shell.stat(statsHost, "Grains");
+  var setRoundStat = Shell.stat(statsHost, "Rounds");
+  var setStateStat = Shell.stat(statsHost, "Settled");
+
+  /* ---------------- palettes ----------------
+     Four flat colours and nothing between them. The whole appeal is that the
+     boundary between a region of twos and a region of threes is exact, so
+     there is no ramp, no shading and no blur anywhere in the presenter. The
+     fifth colour is for a square caught mid topple, which only exists while
+     the wavefront is passing through. */
+  var PALETTES = [
+    /* Classic: the four colours nearly every printed sandpile uses, on paper
+       rather than on the page's black, because the thin single square lines
+       inside the pattern survive on a pale ground and vanish on a dark one. */
+    { name: "Classic", bg: "#0a0a0b",
+      c: ["#f3efe4", "#3f8d78", "#6f4a9c", "#e0a12f", "#d2402f"] },
+    { name: "Ember", bg: "#0a0a0b",
+      c: ["#0c0c10", "#5e1d10", "#cf5c1b", "#f7d68c", "#ffffff"] },
+    { name: "Ink", bg: "#0a0a0b",
+      c: ["#06070e", "#1b3559", "#4d8ab8", "#dcecf4", "#ffcf5c"] },
+    { name: "Chalk", bg: "#0a0a0b",
+      c: ["#0a0a0c", "#37373d", "#8d8d97", "#f0f0f4", "#ff5c46"] }
+  ];
+
+  /* ---------------- starting configurations ---------------- */
+  var PRESETS = [
+    { id: "pile", name: "One pile",
+      cap: "Every grain on the middle square. The disc it settles into has straight edges, triangular sectors and the same detail again inside every sector, none of which is in the rule." },
+    { id: "two", name: "Two piles",
+      cap: "Half the grains each, set close enough to run into one another. Where the two fronts meet the outline pinches rather than blurs, and the pattern either side of the join is bent by the other pile rather than blended with it." },
+    { id: "four", name: "Four piles",
+      cap: "A quarter each on the corners of a square. Four fronts, a join wherever two of them arrive at once, and a finished shape carrying the symmetry of the arrangement rather than of the rule." },
+    { id: "line", name: "Line",
+      cap: "The grains spread evenly along a horizontal line. A line source settles into a stadium rather than a disc: flat and nearly plain down the middle with a long cross of seams through it, and a full round of pattern at each end." },
+    { id: "ring", name: "Ring",
+      cap: "The grains spread evenly around a circle. The inside fills first, and where the ring stood stays legible in the finished pattern long after the grains that made it have moved on." },
+    { id: "full", name: "One grain on threes", bg: 3, grains: 1,
+      cap: "Every square starts on three, one short of toppling, and one single grain goes on the middle square. That grain sets off an avalanche that reaches every edge of the board in one round per square and pushes four grains off for every square along the edge, and then the board is nearly all threes again. A background of three is above the density a sandpile can hold, so nothing stays." },
+    { id: "ident", name: "Identity",
+      cap: "The one configuration that changes nothing when you add it to any other and settle. It is found by stabilising a board of sixes, taking that away from six again, and stabilising what is left. Two full relaxations of a dense board, so it runs on a smaller square than the rest." }
+  ];
+
+  /* Boards to choose between. Anything past 1536 is available and slow: the
+     round count grows with the area, so a board twice as wide is roughly
+     eight times the wait for a pile that fills it. */
+  var BOARDS = [256, 384, 512, 768, 1024, 1536, 2048];
+
+  /* The identity needs two relaxations of a board that is dense everywhere,
+     which costs about six tenths of a round per square, so 640 thousand
+     rounds on a 1024 board against 160 thousand on a 512. It gets its own
+     ceiling rather than its own apology. */
+  var IDENT_MAX = 512;
+
+  /* The bulk of a settled pile averages a little over two grains a square, so
+     n grains reach a radius near sqrt(n / (2.125 * pi)). Six and a half is
+     that constant rounded down, which makes the estimate cautious in the
+     direction that matters. */
+  /* How far a pile of n grains reaches, as n over a constant, one per
+     background. What sets the constant is the room the board has left: a
+     settled pile averages a shade over two grains a square, so an empty board
+     can take two more everywhere and a board already holding twos can take
+     almost nothing, and the same pile has to spread very much further to find
+     somewhere to put itself. The shape changes with it, from a disc on an
+     empty board to a square on a background of twos, so these are measured off
+     runs of this page rather than worked out from the density alone. */
+  var SPREAD = [6.68, 3.9, 1.5, 0.045];
+  function radiusFor(n, bg) { return Math.sqrt(Math.max(1, n) / SPREAD[bg || 0]); }
+  function maxGrainsFor(board, bg) {
+    var r = board / 2 - 10;
+    return Math.max(1000, Math.floor(SPREAD[bg || 0] * r * r));
+  }
+
+  /* How far ahead of the toppling front the drawn box runs. Every round the
+     front can advance at most one square, so a box drawn this far out stays
+     correct for exactly this many rounds, and then it is measured again. */
+  var GUARD = 64;
+
+  var P = { grains: 250000, drop: 1000 };
+  var KNOBS = [
+    { key: "grains", label: "Grains in the start", min: 3, max: 6.4, step: 0.02, log: true },
+    { key: "drop", label: "Grains a square when you drop", min: 0, max: 5, step: 0.02, log: true }
+  ];
+
+  /* ---------------- context ---------------- */
+  var gl = null;
+  try {
+    gl = cv.getContext("webgl2", { alpha: false, antialias: false, depth: false,
+                                   stencil: false, preserveDrawingBuffer: false,
+                                   powerPreference: "high-performance" });
+  } catch (e) { gl = null; }
+
+  var dbgExt = gl && gl.getExtension("WEBGL_debug_renderer_info");
+  var rendName = String((gl && dbgExt && gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL)) ||
+                        (gl && gl.getParameter(gl.RENDERER)) || "");
+  var softGl = /swiftshader|llvmpipe|softpipe|software|basic render|angle \(google/i.test(rendName);
+
+  /* ---------------- shaders ----------------
+     Counts live in a one channel unsigned integer texture. Nothing here is a
+     float: a grain is a grain, the arithmetic has to be exact, and a half
+     float texture would start rounding the moment a square held more than two
+     thousand of them. */
+  var VS_QUAD =
+"#version 300 es\n" +
+"void main() {\n" +
+"  /* one oversized triangle, clipped to the viewport, so there is no vertex\n" +
+"     buffer to own and no attribute state to set every pass */\n" +
+"  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n" +
+"  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n" +
+"}";
+
+  var UHEAD =
+"#version 300 es\n" +
+"precision highp float;\n" +
+"precision highp int;\n" +
+"precision highp usampler2D;\n" +
+"uniform usampler2D uS;\n" +
+"uniform ivec2 uB;\n";
+
+  /* One round. h mod 4 is what a square keeps, h / 4 is how many times it
+     topples, and it topples every time it can rather than once, which is
+     still a legal order and saves an enormous number of rounds at the middle
+     of a large pile. Off the board reads as zero, so grains that leave are
+     gone and never come back. */
+  var FS_STEP = UHEAD +
+"out uvec4 o;\n" +
+"uint t(ivec2 p) {\n" +
+"  if (p.x < 0 || p.y < 0 || p.x >= uB.x || p.y >= uB.y) { return 0u; }\n" +
+"  return texelFetch(uS, p, 0).r >> 2u;\n" +
+"}\n" +
+"void main() {\n" +
+"  ivec2 p = ivec2(gl_FragCoord.xy);\n" +
+"  uint c = texelFetch(uS, p, 0).r;\n" +
+"  o = uvec4((c & 3u) + t(p + ivec2(1, 0)) + t(p - ivec2(1, 0)) +\n" +
+"            t(p + ivec2(0, 1)) + t(p - ivec2(0, 1)), 0u, 0u, 0u);\n" +
+"}";
+
+  var FS_COPY = UHEAD +
+"out uvec4 o;\n" +
+"void main() { o = uvec4(texelFetch(uS, ivec2(gl_FragCoord.xy), 0).r, 0u, 0u, 0u); }";
+
+  /* Six minus the stabilised board of sixes, which is the middle step of the
+     identity. Every square is at most three by then, so this cannot go under
+     zero. */
+  var FS_SUB6 = UHEAD +
+"out uvec4 o;\n" +
+"void main() { o = uvec4(6u - texelFetch(uS, ivec2(gl_FragCoord.xy), 0).r, 0u, 0u, 0u); }";
+
+  /* Grains from the pointer. A drag hands over a run of squares at once
+     rather than one pass a square, and the pass is scissored to the run's own
+     box, so painting a long line across the board costs one small draw. */
+  var FS_ADD = UHEAD +
+"uniform ivec2 uPts[32];\n" +
+"uniform int uN;\n" +
+"uniform uint uAmt;\n" +
+"out uvec4 o;\n" +
+"void main() {\n" +
+"  ivec2 p = ivec2(gl_FragCoord.xy);\n" +
+"  uint add = 0u;\n" +
+"  for (int i = 0; i < 32; i++) {\n" +
+"    if (i >= uN) { break; }\n" +
+"    if (uPts[i] == p) { add += uAmt; }\n" +
+"  }\n" +
+"  o = uvec4(texelFetch(uS, p, 0).r + add, 0u, 0u, 0u);\n" +
+"}";
+
+  /* First rung of the reduction: the box of squares that are still unstable,
+     eight by eight squares at a time. An empty block answers with a minimum
+     of every bit set and a maximum of zero, which is the identity for the
+     rungs above it and also the test for a settled board. */
+  var FS_RED0 = UHEAD +
+"uniform ivec2 uOrg;\n" +
+"uniform ivec2 uEnd;\n" +
+"out uvec4 o;\n" +
+"void main() {\n" +
+"  ivec2 b = uOrg + ivec2(gl_FragCoord.xy) * 8;\n" +
+"  uvec4 a = uvec4(0xffffffffu, 0xffffffffu, 0u, 0u);\n" +
+"  for (int j = 0; j < 8; j++) {\n" +
+"    for (int i = 0; i < 8; i++) {\n" +
+"      ivec2 p = b + ivec2(i, j);\n" +
+"      if (p.x >= uEnd.x || p.y >= uEnd.y) { continue; }\n" +
+"      if (texelFetch(uS, p, 0).r < 4u) { continue; }\n" +
+"      uvec2 q = uvec2(p);\n" +
+"      a.x = min(a.x, q.x); a.y = min(a.y, q.y);\n" +
+"      a.z = max(a.z, q.x); a.w = max(a.w, q.y);\n" +
+"    }\n" +
+"  }\n" +
+"  o = a;\n" +
+"}";
+
+  var FS_REDN =
+"#version 300 es\n" +
+"precision highp float;\n" +
+"precision highp int;\n" +
+"precision highp usampler2D;\n" +
+"uniform usampler2D uR;\n" +
+"uniform ivec2 uSize;\n" +
+"out uvec4 o;\n" +
+"void main() {\n" +
+"  ivec2 b = ivec2(gl_FragCoord.xy) * 8;\n" +
+"  uvec4 a = uvec4(0xffffffffu, 0xffffffffu, 0u, 0u);\n" +
+"  for (int j = 0; j < 8; j++) {\n" +
+"    for (int i = 0; i < 8; i++) {\n" +
+"      ivec2 p = b + ivec2(i, j);\n" +
+"      if (p.x >= uSize.x || p.y >= uSize.y) { continue; }\n" +
+"      uvec4 v = texelFetch(uR, p, 0);\n" +
+"      a.x = min(a.x, v.x); a.y = min(a.y, v.y);\n" +
+"      a.z = max(a.z, v.z); a.w = max(a.w, v.w);\n" +
+"    }\n" +
+"  }\n" +
+"  o = a;\n" +
+"}";
+
+  /* The picture. Nearest sampling, always: a square is a square and its edge
+     is where the colour changes. The one exception is a board shown smaller
+     than one screen pixel a square, where nearest sampling is not crisp, it
+     is a lottery over which square each pixel happens to land on, and the
+     result crawls whenever anything moves. There the block underneath the
+     pixel is averaged, which is what a photograph of the same picture at that
+     size would do. */
+  var FS_PRESENT = UHEAD +
+"uniform vec2 uOrigin;\n" +
+"uniform float uScale;\n" +
+"uniform int uAvg;\n" +
+"uniform vec3 uPal[5];\n" +
+"uniform vec3 uVoid;\n" +
+"out vec4 o;\n" +
+"vec3 colAt(ivec2 p) {\n" +
+"  if (p.x < 0 || p.y < 0 || p.x >= uB.x || p.y >= uB.y) { return uVoid; }\n" +
+"  uint v = texelFetch(uS, p, 0).r;\n" +
+"  if (v >= 4u) { return uPal[4]; }\n" +
+"  return uPal[int(v)];\n" +
+"}\n" +
+"void main() {\n" +
+"  vec2 g = uOrigin + gl_FragCoord.xy / uScale;\n" +
+"  ivec2 base = ivec2(floor(g));\n" +
+"  if (uAvg <= 1) { o = vec4(colAt(base), 1.0); return; }\n" +
+"  vec3 acc = vec3(0.0);\n" +
+"  float n = 0.0;\n" +
+"  for (int j = 0; j < 4; j++) {\n" +
+"    if (j >= uAvg) { break; }\n" +
+"    for (int i = 0; i < 4; i++) {\n" +
+"      if (i >= uAvg) { break; }\n" +
+"      acc += colAt(base + ivec2(i, j));\n" +
+"      n += 1.0;\n" +
+"    }\n" +
+"  }\n" +
+"  o = vec4(acc / n, 1.0);\n" +
+"}";
+
+  /* ---------------- gl plumbing ---------------- */
+  var progs = null, ready = false;
+  var tex = [null, null], snap = null, fb = [null, null], fbSnap = null;
+  var pyr = [];                 /* the reduction rungs, texture and framebuffer */
+  var board = 0, cur = 0;
+  var outW = 0, outH = 0;
+
+  function shader(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s));
+      return null;
+    }
+    return s;
+  }
+  function program(vsrc, fsrc) {
+    var v = shader(gl.VERTEX_SHADER, vsrc), f = shader(gl.FRAGMENT_SHADER, fsrc);
+    if (!v || !f) { return null; }
+    var p = gl.createProgram();
+    gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(p));
+      return null;
+    }
+    var u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (var i = 0; i < n; i++) {
+      var nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
+      u[nm] = gl.getUniformLocation(p, nm);
+    }
+    return { p: p, u: u };
+  }
+
+  function uintTex(w, h) {
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32UI, w, h, 0, gl.RED_INTEGER, gl.UNSIGNED_INT, null);
+    /* an integer texture takes nearest filtering and nothing else, and asking
+       for linear leaves it incomplete and reading back as zero */
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  function quadTex(w, h) {
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, w, h, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  function fboFor(t) {
+    var f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    return f;
+  }
+
+  function freeBoard() {
+    var i;
+    for (i = 0; i < 2; i++) {
+      if (tex[i]) { gl.deleteTexture(tex[i]); tex[i] = null; }
+      if (fb[i]) { gl.deleteFramebuffer(fb[i]); fb[i] = null; }
+    }
+    if (snap) { gl.deleteTexture(snap); snap = null; }
+    if (fbSnap) { gl.deleteFramebuffer(fbSnap); fbSnap = null; }
+    for (i = 0; i < pyr.length; i++) {
+      gl.deleteTexture(pyr[i].t); gl.deleteFramebuffer(pyr[i].f);
+    }
+    pyr = [];
+  }
+
+  /* A grid of counts, a spare to write into, a snapshot for winding the last
+     chunk of rounds back, and the reduction rungs on top. */
+  function allocBoard(n) {
+    freeBoard();
+    board = n;
+    for (var i = 0; i < 2; i++) { tex[i] = uintTex(n, n); fb[i] = fboFor(tex[i]); }
+    snap = uintTex(n, n); fbSnap = fboFor(snap);
+    var s = Math.ceil(n / 8);
+    for (;;) {
+      var t = quadTex(s, s);
+      pyr.push({ t: t, f: fboFor(t), size: s });
+      if (s <= 1) { break; }
+      s = Math.ceil(s / 8);
+    }
+    cur = 0;
+    setGridStat(n + " x " + n);
+  }
+
+  /* ---------------- building a start ----------------
+     Every start is written into one plain array and uploaded to both copies
+     of the grid. Both, because the ping pong only ever writes the drawn box:
+     everything outside it has to already be right in whichever copy is next
+     to be written, or an old value would come back the moment the box
+     reached it. */
+  var seedBuf = null, seedBox = null, seedGrains = 0, seedPile = 0, seedBg = 0;
+
+  function seedInit(n) {
+    if (!seedBuf || seedBuf.length !== n * n) { seedBuf = new Uint32Array(n * n); }
+    else { seedBuf.fill(0); }
+    seedBox = { x0: n >> 1, y0: n >> 1, x1: n >> 1, y1: n >> 1 };
+    seedGrains = 0; seedPile = 0;
+  }
+  function seedPut(n, x, y, amount) {
+    if (x < 0 || y < 0 || x >= n || y >= n || amount <= 0) { return; }
+    seedBuf[y * n + x] += amount;
+    seedGrains += amount;
+    seedPile += amount;
+    if (x < seedBox.x0) { seedBox.x0 = x; }
+    if (x > seedBox.x1) { seedBox.x1 = x; }
+    if (y < seedBox.y0) { seedBox.y0 = y; }
+    if (y > seedBox.y1) { seedBox.y1 = y; }
+  }
+
+  /* Sizes are in squares rather than in fractions of the board, because the
+     pattern has a size of its own and a board twice as wide should show more
+     of the same picture rather than the same picture drawn larger. The one
+     exception is the separation of the piles, which is set from the radius
+     each pile will reach so that they always collide, whatever the board. */
+  function buildSeed(id, n, grains, bg) {
+    seedInit(n);
+    var mid = n >> 1, i, x, y;
+    if (id === "ident") {
+      seedBuf.fill(6);
+      seedGrains = 6 * n * n;
+      seedBox = { x0: 0, y0: 0, x1: n - 1, y1: n - 1 };
+      return seedBuf;
+    }
+    seedBg = bg;
+    if (bg > 0) {
+      seedBuf.fill(bg);
+      seedGrains = bg * n * n;
+      seedBox = { x0: 0, y0: 0, x1: n - 1, y1: n - 1 };
+    }
+    if (id === "two") {
+      var d2 = Math.max(2, Math.round(radiusFor(grains / 2, bg) * 0.72));
+      var h2 = Math.floor(grains / 2);
+      seedPut(n, mid - d2, mid, h2);
+      seedPut(n, mid + d2, mid, grains - h2);
+    } else if (id === "four") {
+      var d4 = Math.max(2, Math.round(radiusFor(grains / 4, bg) * 0.78));
+      var q = Math.floor(grains / 4);
+      seedPut(n, mid - d4, mid - d4, q);
+      seedPut(n, mid + d4, mid - d4, q);
+      seedPut(n, mid - d4, mid + d4, q);
+      seedPut(n, mid + d4, mid + d4, grains - 3 * q);
+    } else if (id === "line") {
+      var len = Math.max(3, Math.min(n - 20, Math.round(3.0 * radiusFor(grains, bg))));
+      var per = Math.floor(grains / len), left = grains - per * len;
+      for (i = 0; i < len; i++) {
+        seedPut(n, mid - (len >> 1) + i, mid, per + (i === (len >> 1) ? left : 0));
+      }
+    } else if (id === "ring") {
+      var rad = Math.max(3, Math.min(mid - 12, Math.round(0.62 * radiusFor(grains, bg))));
+      var steps = Math.max(8, Math.round(2 * Math.PI * rad));
+      /* one square per step, and duplicates land on top of each other rather
+         than being skipped, so the total handed out is exactly the total
+         asked for */
+      var cells = [];
+      var seen = {};
+      for (i = 0; i < steps; i++) {
+        x = mid + Math.round(Math.cos(i / steps * Math.PI * 2) * rad);
+        y = mid + Math.round(Math.sin(i / steps * Math.PI * 2) * rad);
+        var key = y * n + x;
+        if (seen[key]) { continue; }
+        seen[key] = 1;
+        cells.push([x, y]);
+      }
+      var perR = Math.floor(grains / cells.length), leftR = grains - perR * cells.length;
+      for (i = 0; i < cells.length; i++) {
+        seedPut(n, cells[i][0], cells[i][1], perR + (i === 0 ? leftR : 0));
+      }
+    } else {
+      seedPut(n, mid, mid, grains);
+    }
+    return seedBuf;
+  }
+
+  /* ---------------- the run ---------------- */
+  var box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  var rounds = 0, settled = false, running = true, lost = false;
+  var phase = 0;                /* the identity runs two relaxations, not one */
+  var presetId = "pile", grainsIn = 0;
+  var startedAt = 0, settleMs = 0, counts = null;
+  var palette = 0, tool = "drop", bgLevel = 0;
+  var pngScale = 1, paceRounds = 0;
+
+  function clampBox() {
+    box.x0 = Math.max(0, Math.min(board - 1, box.x0));
+    box.y0 = Math.max(0, Math.min(board - 1, box.y0));
+    box.x1 = Math.max(box.x0, Math.min(board - 1, box.x1));
+    box.y1 = Math.max(box.y0, Math.min(board - 1, box.y1));
+  }
+  /* The box only ever grows. That is not laziness: the proof that the parts
+     of the board outside the box still hold the right numbers in both copies
+     of the grid needs the boxes to be nested, and a box that shrank would
+     leave a ring of squares that were written once and then abandoned while
+     the copies disagreed about them. */
+  function growBox(x0, y0, x1, y1) {
+    box.x0 = Math.min(box.x0, x0); box.y0 = Math.min(box.y0, y0);
+    box.x1 = Math.max(box.x1, x1); box.y1 = Math.max(box.y1, y1);
+    clampBox();
+  }
+
+  function upload(buf) {
+    for (var i = 0; i < 2; i++) {
+      gl.bindTexture(gl.TEXTURE_2D, tex[i]);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, board, board,
+                       gl.RED_INTEGER, gl.UNSIGNED_INT, buf);
+    }
+    cur = 0;
+  }
+
+  function pass(prog, dstFb, x, y, w, h) {
+    gl.useProgram(prog.p);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dstFb);
+    gl.viewport(x, y, w, h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  function bindState(prog, t) {
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.useProgram(prog.p);
+    if (prog.u.uS) { gl.uniform1i(prog.u.uS, 0); }
+    if (prog.u.uB) { gl.uniform2i(prog.u.uB, board, board); }
+  }
+
+  function stepRounds(n) {
+    var bw = box.x1 - box.x0 + 1, bh = box.y1 - box.y0 + 1;
+    gl.useProgram(progs.step.p);
+    gl.uniform1i(progs.step.u.uS, 0);
+    gl.uniform2i(progs.step.u.uB, board, board);
+    gl.activeTexture(gl.TEXTURE0);
+    /* the box holds still for a whole chunk, so the viewport is set once and
+       a round costs three calls rather than four. At two hundred thousand
+       rounds a call saved is a quarter of a second of processor time. */
+    gl.viewport(box.x0, box.y0, bw, bh);
+    for (var i = 0; i < n; i++) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb[1 - cur]);
+      gl.bindTexture(gl.TEXTURE_2D, tex[cur]);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      cur = 1 - cur;
+    }
+  }
+
+  /* Where the unstable squares are, in one number read back off the card.
+     Reading a single pixel does stall the pipeline, but a stall costs about
+     a sixth of a millisecond here and it buys the box, which is worth two and
+     a half times that in saved work on a board this size. */
+  var redBuf = new Uint32Array(4);
+  function measure() {
+    var bw = box.x1 - box.x0 + 1, bh = box.y1 - box.y0 + 1;
+    var w0 = Math.ceil(bw / 8), h0 = Math.ceil(bh / 8);
+    bindState(progs.red0, tex[cur]);
+    gl.uniform2i(progs.red0.u.uOrg, box.x0, box.y0);
+    gl.uniform2i(progs.red0.u.uEnd, box.x1 + 1, box.y1 + 1);
+    pass(progs.red0, pyr[0].f, 0, 0, w0, h0);
+
+    var w = w0, h = h0;
+    for (var i = 1; i < pyr.length && (w > 1 || h > 1); i++) {
+      gl.useProgram(progs.redn.p);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, pyr[i - 1].t);
+      gl.uniform1i(progs.redn.u.uR, 0);
+      gl.uniform2i(progs.redn.u.uSize, w, h);
+      w = Math.ceil(w / 8); h = Math.ceil(h / 8);
+      pass(progs.redn, pyr[i].f, 0, 0, w, h);
+    }
+    gl.readPixels(0, 0, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, redBuf);
+    if (redBuf[0] === 0xffffffff) { return false; }
+    growBox(redBuf[0] - GUARD, redBuf[1] - GUARD, redBuf[2] + GUARD, redBuf[3] + GUARD);
+    return true;
+  }
+
+  function snapshot() {
+    var bw = box.x1 - box.x0 + 1, bh = box.y1 - box.y0 + 1;
+    bindState(progs.copy, tex[cur]);
+    pass(progs.copy, fbSnap, box.x0, box.y0, bw, bh);
+  }
+  function restore() {
+    var bw = box.x1 - box.x0 + 1, bh = box.y1 - box.y0 + 1;
+    for (var i = 0; i < 2; i++) {
+      bindState(progs.copy, snap);
+      pass(progs.copy, fb[i], box.x0, box.y0, bw, bh);
+    }
+    cur = 0;
+  }
+
+  /* The identity's middle step, and the only place the board is rewritten
+     wholesale. Both copies end up holding it, which is what the invariant
+     above asks for. */
+  function sub6() {
+    bindState(progs.sub6, tex[cur]);
+    pass(progs.sub6, fb[1 - cur], 0, 0, board, board);
+    cur = 1 - cur;
+    bindState(progs.copy, tex[cur]);
+    pass(progs.copy, fb[1 - cur], 0, 0, board, board);
+    box = { x0: 0, y0: 0, x1: board - 1, y1: board - 1 };
+  }
+
+  /* One frame's worth of rounds. Chunks are exactly as long as the box's head
+     start, because that is precisely how long the box is guaranteed to hold.
+     A chunk that finds the board settled is wound back and walked one round
+     at a time, so the round count on screen is the round it actually stopped
+     on rather than the next multiple of sixty four. */
+  function runFrame() {
+    if (settled || !running || !ready || lost) { return; }
+    var budget = paceRounds ? 1e9 : 12;
+    var t0 = performance.now(), spent = 0;
+    for (;;) {
+      var chunk = paceRounds ? Math.min(GUARD, paceRounds - spent) : GUARD;
+      if (chunk <= 0) { break; }
+      snapshot();
+      stepRounds(chunk);
+      rounds += chunk;
+      spent += chunk;
+      if (!measure()) {
+        rounds -= chunk;
+        restore();
+        var k = 0;
+        while (k < chunk) {
+          stepRounds(1);
+          rounds++; k++;
+          if (!measure()) { break; }
+        }
+        if (phase === 1) { phase = 2; sub6(); continue; }
+        onSettled();
+        break;
+      }
+      if (paceRounds && spent >= paceRounds) { break; }
+      if (performance.now() - t0 >= budget) { break; }
+    }
+  }
+
+  function onSettled() {
+    settled = true;
+    settleMs = performance.now() - startedAt;
+    counts = null;
+    syncReadout();
+  }
+
+  /* The four totals, counted once the board has stopped. It is a four
+     megabyte read off the card and a pass over a million numbers, which is
+     nothing to do once and far too much to do every frame. */
+  function tally() {
+    if (counts) { return counts; }
+    if (!ready) { return null; }
+    var px = new Uint32Array(board * board);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb[cur]);
+    gl.readPixels(0, 0, board, board, gl.RED_INTEGER, gl.UNSIGNED_INT, px);
+    var c = [0, 0, 0, 0], over = 0;
+    for (var i = 0; i < px.length; i++) {
+      var v = px[i];
+      if (v < 4) { c[v]++; } else { over++; }
+    }
+    counts = { c: c, over: over };
+    return counts;
+  }
+
+  /* ---------------- pointer grains ---------------- */
+  var pending = [], pendAmt = 0;
+  function flushDrops() {
+    if (!pending.length || !ready) { return; }
+    var x0 = board, y0 = board, x1 = 0, y1 = 0, i;
+    var pts = new Int32Array(64);
+    var n = Math.min(32, pending.length);
+    for (i = 0; i < n; i++) {
+      pts[i * 2] = pending[i][0]; pts[i * 2 + 1] = pending[i][1];
+      x0 = Math.min(x0, pending[i][0]); x1 = Math.max(x1, pending[i][0]);
+      y0 = Math.min(y0, pending[i][1]); y1 = Math.max(y1, pending[i][1]);
+    }
+    pending = pending.slice(n);
+    var bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    bindState(progs.add, tex[cur]);
+    gl.uniform2iv(progs.add.u.uPts, pts);
+    gl.uniform1i(progs.add.u.uN, n);
+    gl.uniform1ui(progs.add.u.uAmt, pendAmt);
+    pass(progs.add, fb[1 - cur], x0, y0, bw, bh);
+    /* the freshly added squares go straight back into the copy the run reads
+       from, so both copies agree everywhere outside the box again */
+    bindState(progs.copy, tex[1 - cur]);
+    pass(progs.copy, fb[cur], x0, y0, bw, bh);
+    grainsIn += pendAmt * n;
+    growBox(x0 - GUARD, y0 - GUARD, x1 + GUARD, y1 + GUARD);
+    if (settled) { settled = false; startedAt = performance.now() - settleMs; }
+    counts = null;
+    setGrainStat(fmtBig(grainsIn));
+  }
+
+  /* ---------------- the view ---------------- */
+  var view = { cx: 0, cy: 0, scale: 1 }, viewTouched = false;
+  var dprCap = Math.min(window.devicePixelRatio || 1, 2);
+
+  function fitView() {
+    view.cx = board / 2; view.cy = board / 2;
+    view.scale = Math.min(outW, outH) / board;
+  }
+  function clampView() {
+    var minS = Math.min(outW, outH) / board * 0.4;
+    view.scale = Math.max(minS, Math.min(64, view.scale));
+    var halfW = outW / view.scale / 2, halfH = outH / view.scale / 2;
+    view.cx = Math.max(-halfW * 0.5, Math.min(board + halfW * 0.5, view.cx));
+    view.cy = Math.max(-halfH * 0.5, Math.min(board + halfH * 0.5, view.cy));
+  }
+  function zoomAt(px, py, factor) {
+    viewTouched = true;
+    /* keep the square under the pointer under the pointer */
+    var gx = view.cx + (px - outW / 2) / view.scale;
+    var gy = view.cy + (py - outH / 2) / view.scale;
+    view.scale *= factor;
+    clampView();
+    view.cx = gx - (px - outW / 2) / view.scale;
+    view.cy = gy - (py - outH / 2) / view.scale;
+    clampView();
+  }
+  function cellAt(px, py) {
+    return [Math.floor(view.cx + (px - outW / 2) / view.scale),
+            Math.floor(view.cy + (py - outH / 2) / view.scale)];
+  }
+
+  function fitCanvas() {
+    var r = cv.getBoundingClientRect();
+    var w = Math.max(64, Math.round((r.width || 600) * dprCap));
+    var h = Math.max(64, Math.round((r.height || 600) * dprCap));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    outW = w; outH = h;
+    if (viewTouched) { clampView(); } else { fitView(); }
+  }
+
+  var palBuf = new Float32Array(15);
+  function loadPalette() {
+    var p = PALETTES[palette];
+    for (var i = 0; i < 5; i++) {
+      var h = p.c[i];
+      palBuf[i * 3] = parseInt(h.substr(1, 2), 16) / 255;
+      palBuf[i * 3 + 1] = parseInt(h.substr(3, 2), 16) / 255;
+      palBuf[i * 3 + 2] = parseInt(h.substr(5, 2), 16) / 255;
+    }
+  }
+  function hexToVec(h) {
+    return [parseInt(h.substr(1, 2), 16) / 255, parseInt(h.substr(3, 2), 16) / 255,
+            parseInt(h.substr(5, 2), 16) / 255];
+  }
+
+  function present(dstFb, w, h, origin, scale) {
+    var pr = progs.present;
+    bindState(pr, tex[cur]);
+    gl.uniform2f(pr.u.uOrigin, origin[0], origin[1]);
+    gl.uniform1f(pr.u.uScale, scale);
+    gl.uniform1i(pr.u.uAvg, Math.max(1, Math.min(4, Math.round(1 / scale))));
+    gl.uniform3fv(pr.u.uPal, palBuf);
+    var v = hexToVec(PALETTES[palette].bg);
+    gl.uniform3f(pr.u.uVoid, v[0], v[1], v[2]);
+    pass(pr, dstFb, 0, 0, w, h);
+  }
+  function draw() {
+    present(null, outW, outH,
+            [view.cx - outW / view.scale / 2, view.cy - outH / view.scale / 2], view.scale);
+  }
+
+  /* ---------------- restarting ---------------- */
+  var chosenBoard = 1024;
+  function restart() {
+    if (!ready) { return; }
+    var want = presetId === "ident" ? Math.min(chosenBoard, IDENT_MAX) : chosenBoard;
+    /* The identity runs on a smaller square than the rest, so picking it and
+       then picking something else changes the board under a view that was
+       framed for the old one. A view left alone shows half a picture, so the
+       frame follows the board. */
+    if (want !== board) { allocBoard(want); viewTouched = false; fitView(); }
+    var pr = presetById(presetId);
+    var bg = pr.bg !== undefined ? pr.bg : bgLevel;
+    var g = pr.grains !== undefined ? pr.grains : Math.min(P.grains, maxGrainsFor(board, bg));
+    upload(buildSeed(presetId, board, g, bg));
+    grainsIn = seedGrains;
+    box = { x0: seedBox.x0 - GUARD, y0: seedBox.y0 - GUARD,
+            x1: seedBox.x1 + GUARD, y1: seedBox.y1 + GUARD };
+    clampBox();
+    rounds = 0; settled = false; counts = null;
+    phase = presetId === "ident" ? 1 : 0;
+    startedAt = performance.now(); settleMs = 0;
+    pending = [];
+    setGrainStat(fmtBig(grainsIn));
+    syncReadout();
+  }
+
+  /* ---------------- numbers on screen ---------------- */
+  function fmtInt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function fmtBig(n) {
+    if (n >= 1e6) { return (n / 1e6).toFixed(n >= 1e7 ? 1 : 2) + " M"; }
+    if (n >= 1000) { return Math.round(n / 1000) + "k"; }
+    return String(n);
+  }
+
+  var setReadout = Tool.out(document.getElementById("readout"));
+  var DOT = " \u00b7 ";
+  function syncReadout() {
+    var line = fmtInt(grainsIn) + " grains";
+    if (seedBg > 0 && presetId !== "ident") {
+      line += " (" + fmtInt(seedPile) + " dropped on a background of " + seedBg + ")";
+    }
+    line += DOT + fmtInt(rounds) + " rounds";
+    if (settled) {
+      line += DOT + "settled in " + (settleMs / 1000).toFixed(2) + " s";
+      var t = tally();
+      if (t) {
+        line += DOT + "squares at 0/1/2/3: " + fmtInt(t.c[0]) + " / " + fmtInt(t.c[1]) +
+                " / " + fmtInt(t.c[2]) + " / " + fmtInt(t.c[3]);
+      }
+    } else {
+      line += DOT + "still toppling";
+    }
+    setReadout(line);
+  }
+
+  var lastStatAt = 0;
+  function syncStats(t) {
+    if (t - lastStatAt < 180) { return; }
+    lastStatAt = t;
+    setRoundStat(fmtInt(rounds));
+    setStateStat(settled ? (settleMs / 1000).toFixed(2) + " s" : "no");
+    if (!settled) { syncReadout(); }
+  }
+
+  /* ---------------- the frame ---------------- */
+  var raf = 0, needFit = true;
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    if (document.hidden) { return; }
+    if (needFit) { needFit = false; fitCanvas(); }
+    flushDrops();
+    runFrame();
+    draw();
+    syncStats(t);
+  }
+
+  /* ---------------- pointer ---------------- */
+  var pointers = {}, panFrom = null, pinch = null, lastCell = null;
+
+  function localPt(e) {
+    var r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * outW,
+             y: (1 - (e.clientY - r.top) / r.height) * outH };
+  }
+  function activeList() {
+    var out = [];
+    for (var k in pointers) { out.push(pointers[k]); }
+    return out;
+  }
+
+  function dropAt(p) {
+    var c = cellAt(p.x, p.y);
+    if (c[0] < 0 || c[1] < 0 || c[0] >= board || c[1] >= board) { lastCell = null; return; }
+    var amt = Math.max(1, Math.round(P.drop));
+    pendAmt = amt;
+    if (lastCell) {
+      /* fill in the squares between two pointer events, so a fast drag lays a
+         continuous line rather than a row of dots */
+      var dx = c[0] - lastCell[0], dy = c[1] - lastCell[1];
+      var steps = Math.max(Math.abs(dx), Math.abs(dy));
+      if (steps > 1 && steps < 400) {
+        for (var i = 1; i < steps; i++) {
+          pending.push([lastCell[0] + Math.round(dx * i / steps),
+                        lastCell[1] + Math.round(dy * i / steps)]);
+        }
+      }
+    }
+    pending.push(c);
+    lastCell = c;
+    if (pending.length > 512) { pending = pending.slice(-512); }
+  }
+
+  function bindPointer() {
+    cv.addEventListener("pointerdown", function (e) {
+      var p = localPt(e);
+      pointers[e.pointerId] = p;
+      try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+      var list = activeList();
+      if (list.length >= 2) {
+        pinch = pinchState(list);
+        panFrom = null; lastCell = null;
+        return;
+      }
+      if (tool === "pan") { panFrom = { p: p, cx: view.cx, cy: view.cy }; }
+      else { lastCell = null; dropAt(p); }
+    });
+    cv.addEventListener("pointermove", function (e) {
+      if (!pointers[e.pointerId]) { return; }
+      pointers[e.pointerId] = localPt(e);
+      var list = activeList();
+      if (list.length >= 2) {
+        var now = pinchState(list);
+        if (pinch) {
+          view.scale *= now.d / pinch.d;
+          clampView();
+          view.cx += (pinch.x - now.x) / view.scale;
+          view.cy += (pinch.y - now.y) / view.scale;
+          clampView();
+        }
+        pinch = now;
+        return;
+      }
+      if (panFrom) {
+        var p = pointers[e.pointerId];
+        view.cx = panFrom.cx - (p.x - panFrom.p.x) / view.scale;
+        view.cy = panFrom.cy - (p.y - panFrom.p.y) / view.scale;
+        clampView();
+        return;
+      }
+      if (tool === "drop") { dropAt(pointers[e.pointerId]); }
+    });
+    function up(e) {
+      delete pointers[e.pointerId];
+      if (activeList().length < 2) { pinch = null; }
+      if (!activeList().length) { panFrom = null; lastCell = null; }
+    }
+    cv.addEventListener("pointerup", up);
+    cv.addEventListener("pointercancel", up);
+
+    cv.addEventListener("wheel", function (e) {
+      e.preventDefault();
+      var p = localPt(e);
+      zoomAt(p.x, p.y, Math.pow(0.999, e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY));
+    }, { passive: false });
+  }
+  function pinchState(list) {
+    var dx = list[0].x - list[1].x, dy = list[0].y - list[1].y;
+    return { d: Math.max(1, Math.sqrt(dx * dx + dy * dy)),
+             x: (list[0].x + list[1].x) / 2, y: (list[0].y + list[1].y) / 2 };
+  }
+
+  /* ---------------- keeping one ----------------
+     Drawn again from the grid at one or two pixels a square rather than read
+     off the canvas, so the saved file is the board and not a photograph of
+     however the board happened to be zoomed. */
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function stamp() {
+    var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" +
+           p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function savePng() {
+    if (!ready) { cpuSavePng(); return; }
+    var S = pngScale, W = board * S, H = board * S;
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    var f = fboFor(t);
+    present(f, W, H, [0, 0], S);
+    var px = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.deleteFramebuffer(f); gl.deleteTexture(t);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    var oc = document.createElement("canvas");
+    oc.width = W; oc.height = H;
+    var octx = oc.getContext("2d");
+    var img = octx.createImageData(W, H);
+    /* the grid counts upward and a png counts downward */
+    for (var y = 0; y < H; y++) {
+      img.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+    }
+    octx.putImageData(img, 0, 0);
+    oc.toBlob(function (b) { if (b) { download(b, "sandpile-" + stamp() + ".png"); } });
+  }
+
+  /* ---------------- controls ---------------- */
+  var knobEls = {};
+  (function buildKnobs() {
+    var host = document.getElementById("knobs");
+    for (var i = 0; i < KNOBS.length; i++) {
+      (function (d) {
+        var wrap = document.createElement("div");
+        wrap.className = "sp-s";
+        var lab = document.createElement("label");
+        lab.className = "sp-l";
+        var nm = document.createElement("span"); nm.textContent = d.label;
+        var val = document.createElement("span"); val.className = "sp-v";
+        lab.appendChild(nm); lab.appendChild(val);
+        var inp = document.createElement("input");
+        inp.type = "range";
+        inp.min = d.min; inp.max = d.max; inp.step = d.step;
+        lab.htmlFor = inp.id = "sp-" + d.key;
+        wrap.appendChild(lab); wrap.appendChild(inp);
+        host.appendChild(wrap);
+        knobEls[d.key] = { input: inp, out: val, def: d };
+        inp.addEventListener("input", function () {
+          P[d.key] = Math.round(Math.pow(10, parseFloat(inp.value)));
+          if (d.key === "grains") { P.grains = Math.min(P.grains, maxGrainsFor(chosenBoard, bgLevel)); }
+          showKnob(d.key);
+        });
+      })(KNOBS[i]);
+    }
+  })();
+  function showKnob(key) {
+    var s = knobEls[key];
+    if (!s) { return; }
+    s.out.textContent = fmtInt(P[key]);
+  }
+  function syncKnobs() {
+    /* the ceiling is the board's, not a fixed number: a pile that cannot fit
+       inside the board loses its outside to the edge and stops being the
+       picture the page is about */
+    var top = Math.log(maxGrainsFor(chosenBoard, bgLevel)) / Math.LN10;
+    knobEls.grains.input.max = Math.min(6.6, top).toFixed(3);
+    P.grains = Math.min(P.grains, maxGrainsFor(chosenBoard, bgLevel));
+    for (var k in knobEls) {
+      knobEls[k].input.value = Math.log(P[k]) / Math.LN10;
+      showKnob(k);
+    }
+  }
+
+  function presetById(id) {
+    for (var i = 0; i < PRESETS.length; i++) { if (PRESETS[i].id === id) { return PRESETS[i]; } }
+    return PRESETS[0];
+  }
+
+  var presetBtns = [];
+  var capEl = document.getElementById("presetCap");
+  var bgCapEl = document.getElementById("bgCap");
+  var BG_CAP = [
+    "",
+    "A square that already holds one grain needs three more before it topples rather than four, so the same pile spreads about a third again as far.",
+    "Two is the interesting one. A settled pile averages a shade over two grains a square, so a board already at two has almost no room left: a pile of twenty thousand grains on it spreads as far as a pile of a third of a million on an empty board, and the pattern it leaves is a different one, not the same picture drawn larger.",
+    "Three is past what a pile can hold anywhere, so whatever you drop runs all the way to the edge of the board and falls off it. Watch the wavefront rather than the ending."
+  ];
+  (function buildPresets() {
+    var host = document.getElementById("presets");
+    for (var i = 0; i < PRESETS.length; i++) {
+      (function (pr) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn sp-mini";
+        b.textContent = pr.name;
+        host.appendChild(b);
+        presetBtns.push(b);
+        b.addEventListener("click", function () { choose(pr.id); });
+      })(PRESETS[i]);
+    }
+  })();
+  function choose(id) {
+    presetId = id;
+    var pr = presetById(id);
+    for (var i = 0; i < PRESETS.length; i++) {
+      presetBtns[i].classList.toggle("sp-on", PRESETS[i].id === id);
+    }
+    capEl.textContent = pr.cap;
+    /* the grain count and the background mean nothing for the two starts that
+       set every square themselves, so they go rather than sitting there lying */
+    var fixed = pr.grains !== undefined || id === "ident";
+    knobEls.grains.input.parentNode.hidden = fixed;
+    bgSel.parentNode.hidden = pr.bg !== undefined || id === "ident";
+    bgCapEl.textContent = pr.bg !== undefined || id === "ident" ? "" : BG_CAP[bgLevel];
+    restart();
+  }
+
+  /* Changing what is already on the board changes how much room a pile has by
+     a factor of seventeen between an empty board and one holding twos, so the
+     pile is scaled with it. Otherwise every move of this control either
+     produces a dot or a run that never ends. */
+  var bgSel = document.getElementById("bg");
+  bgSel.addEventListener("change", function () {
+    var was = bgLevel;
+    bgLevel = parseInt(this.value, 10) || 0;
+    P.grains = Math.max(1000, Math.round(P.grains * SPREAD[bgLevel] / SPREAD[was]));
+    syncKnobs();
+    bgCapEl.textContent = BG_CAP[bgLevel];
+    restart();
+  });
+
+  (function buildBoards() {
+    var sel = document.getElementById("board");
+    for (var i = 0; i < BOARDS.length; i++) {
+      var o = document.createElement("option");
+      o.value = BOARDS[i];
+      o.textContent = BOARDS[i] + " by " + BOARDS[i];
+      sel.appendChild(o);
+    }
+    sel.addEventListener("change", function () {
+      chosenBoard = parseInt(this.value, 10);
+      P.grains = Math.min(P.grains, maxGrainsFor(chosenBoard, bgLevel));
+      syncKnobs();
+      restart();
+      fitView();
+    });
+  })();
+
+  document.getElementById("palette").addEventListener("change", function () {
+    palette = parseInt(this.value, 10) || 0;
+    loadPalette();
+  });
+  document.getElementById("pace").addEventListener("change", function () {
+    paceRounds = parseInt(this.value, 10) || 0;
+  });
+  document.getElementById("pngSize").addEventListener("change", function () {
+    pngScale = parseInt(this.value, 10) || 1;
+  });
+  document.getElementById("playBtn").addEventListener("click", function () {
+    running = !running;
+    this.textContent = running ? "Pause" : "Run";
+  });
+  document.getElementById("resetBtn").addEventListener("click", function () { restart(); });
+  document.getElementById("pngBtn").addEventListener("click", savePng);
+  document.getElementById("fitBtn").addEventListener("click", function () { fitView(); });
+  document.getElementById("zoomIn").addEventListener("click", function () {
+    zoomAt(outW / 2, outH / 2, 1.6);
+  });
+  document.getElementById("zoomOut").addEventListener("click", function () {
+    zoomAt(outW / 2, outH / 2, 1 / 1.6);
+  });
+
+  var toolBtns = document.querySelectorAll("[data-tool]");
+  for (var ti = 0; ti < toolBtns.length; ti++) {
+    toolBtns[ti].addEventListener("click", function () {
+      tool = this.dataset.tool;
+      stage.classList.toggle("sp-pan", tool === "pan");
+      for (var i = 0; i < toolBtns.length; i++) {
+        toolBtns[i].classList.toggle("sp-on", toolBtns[i].dataset.tool === tool);
+      }
+    });
+  }
+
+  /* ---------------- the probe ----------------
+     A machine cannot be asked how fast it is, only measured, and the one that
+     would guess highest is the one that can least afford to find out the slow
+     way. So: build the board, run a short burst of rounds with a read back at
+     the end to make the clock honest about work the driver has only queued,
+     and pick the board and the opening pile from what comes back. */
+  function probe(maxTex) {
+    /* Measured on the board it is thinking of using rather than on a small
+       one multiplied up, because the cost of a round is not all area: three
+       driver calls a round is a fixed toll that a small board pays in full
+       and a large one hardly notices, and extrapolating from 512 squares
+       overstated this machine by seventy per cent. */
+    var n = Math.min(maxTex, softGl ? 384 : 1024);
+    allocBoard(n);
+    upload(buildSeed("pile", n, Math.floor(maxGrainsFor(n, 0) / 4), 0));
+    box = { x0: 0, y0: 0, x1: n - 1, y1: n - 1 };
+
+    /* the opening draws are program linking, which ANGLE defers to the first
+       use, so they measure the compiler rather than the card */
+    stepRounds(20); measure();
+    var t0 = performance.now();
+    stepRounds(20); measure();
+    var rough = Math.max(1e-4, (performance.now() - t0) / 20);
+    /* about five milliseconds of timing whatever the machine, so a slow one is
+       not made to sit through four hundred rounds to prove it */
+    var k = Math.max(20, Math.min(400, Math.round(5 / rough)));
+    /* The best of several bursts rather than the average of one. This runs
+       while the page is still loading, so a burst can land on top of a font
+       arriving or the first composite, and the average of that is a report on
+       how busy the machine was rather than on how fast it is. The quickest
+       burst is the only one with nothing else in it. */
+    var per = Infinity;
+    for (var b = 0; b < 5; b++) {
+      t0 = performance.now();
+      stepRounds(k); measure();
+      per = Math.min(per, (performance.now() - t0) / k);
+    }
+    var per1024 = per * (1024 * 1024) / (n * n);
+
+    /* What that buys. A pile of g grains needs about g / 5 rounds, and the
+       box keeps the average round to a little under six tenths of a full
+       board, so a five second settle is five thousand milliseconds divided by
+       0.115 times the cost of one full round. The 0.115 was measured against
+       a run rather than guessed. */
+    var affordable = Math.floor(6000 / Math.max(1e-5, per1024 * 0.115));
+    return { boardProbed: n, perRound: per, per1024: per1024, affordable: affordable };
+  }
+
+  /* ---------------- start ---------------- */
+  if (gl) {
+    progs = {
+      step: program(VS_QUAD, FS_STEP),
+      copy: program(VS_QUAD, FS_COPY),
+      sub6: program(VS_QUAD, FS_SUB6),
+      add: program(VS_QUAD, FS_ADD),
+      red0: program(VS_QUAD, FS_RED0),
+      redn: program(VS_QUAD, FS_REDN),
+      present: program(VS_QUAD, FS_PRESENT)
+    };
+    for (var pk in progs) { if (!progs[pk]) { progs = null; break; } }
+  }
+  if (gl && progs) {
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    var probeTex = uintTex(8, 8);
+    var probeFb = fboFor(probeTex);
+    ready = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.deleteFramebuffer(probeFb); gl.deleteTexture(probeTex);
+  }
+
+  var probeResult = null;
+  if (ready) {
+    loadPalette();
+    fitCanvas();
+    var maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
+    probeResult = probe(maxTex);
+
+    /* The board first. A thousand and twenty four squares a side is the floor
+       on anything that is not visibly a software renderer, because below that
+       a pile large enough to show the sectors does not fit. */
+    var aff = probeResult.affordable;
+    chosenBoard = aff >= 300000 ? 1024 : aff >= 90000 ? 768 :
+                  aff >= 25000 ? 512 : aff >= 8000 ? 384 : 256;
+    if (softGl && chosenBoard > 384) { chosenBoard = 384; }
+    while (chosenBoard > maxTex) { chosenBoard = chosenBoard / 2; }
+    document.getElementById("board").value = String(chosenBoard);
+
+    P.grains = Math.max(20000, Math.min(maxGrainsFor(chosenBoard, 0), aff));
+    /* a round number reads better on the page than 1,043,912 */
+    var mag = Math.pow(10, Math.floor(Math.log(P.grains) / Math.LN10));
+    P.grains = Math.max(20000, Math.floor(P.grains / (mag / 2)) * (mag / 2));
+    syncKnobs();
+
+
+    allocBoard(chosenBoard);
+    choose("pile");
+    fitView();
+    bindPointer();
+    Shell.fullscreen(stage);
+
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () { needFit = true; }).observe(cv);
+    } else {
+      window.addEventListener("resize", function () { needFit = true; });
+    }
+    document.addEventListener("fullscreenchange", function () {
+      needFit = true;
+      requestAnimationFrame(function () { needFit = true; });
+    });
+    cv.addEventListener("webglcontextlost", function (e) {
+      e.preventDefault();
+      /* Every call after this one is a no operation that quietly succeeds, so
+         a loop that trusts the results runs for ever on an empty board. */
+      lost = true;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      noteEl.hidden = false;
+      noteEl.textContent = "The browser took the graphics context back, which usually means another tab wanted it. Reload to start again.";
+    });
+    raf = requestAnimationFrame(frame);
+  }
+
+  /* ---------------- without a graphics card ----------------
+     No WebGL2 means no integer textures, and floats are no use here because a
+     grain is a whole thing. So the same rule runs over a typed array instead,
+     on a smaller board and with fewer grains, and everything on the page
+     except the board sizes still does what it says. */
+  var cpu = null;
+  function cpuSavePng() {
+    if (!cpu) { return; }
+    cpu.savePng();
+  }
+
+  if (!ready) { startCpu(); }
+
+  function startCpu() {
+    var N = softGl || (navigator.hardwareConcurrency || 4) <= 2 ? 192 : 256;
+    if (gl) {
+      /* a canvas hands out one kind of context for ever, so a canvas that has
+         already given up a webgl2 context can never give a 2d one */
+      var fresh = cv.cloneNode(false);
+      cv.parentNode.replaceChild(fresh, cv);
+      cv = fresh;
+    }
+    var ctx = cv.getContext("2d");
+    if (!ctx) {
+      noteEl.hidden = false;
+      noteEl.textContent = "This browser gives neither WebGL2 nor a 2D canvas, so there is nothing to run the rule on.";
+      return;
+    }
+    board = N;
+    chosenBoard = N;
+    setGridStat(N + " x " + N);
+    noteEl.hidden = false;
+    noteEl.textContent = (gl ? "This browser has WebGL2 but would not give an integer render target, "
+                             : "This browser has no WebGL2, ") +
+      "so the rule is running on the processor over a " + N + " by " + N +
+      " board rather than a million squares on the graphics card. Same rule, smaller picture, " +
+      "and the board sizes are fixed here.";
+    document.getElementById("board").parentNode.parentNode.hidden = true;
+
+    var A = new Uint32Array(N * N), B = new Uint32Array(N * N);
+    var oc = document.createElement("canvas");
+    oc.width = N; oc.height = N;
+    var octx = oc.getContext("2d");
+    var img = octx.createImageData(N, N);
+    var rgb = [];
+
+    P.grains = Math.min(25000, maxGrainsFor(N, 0));
+    syncKnobs();
+
+    function loadPal() {
+      rgb = [];
+      for (var i = 0; i < 5; i++) {
+        var h = PALETTES[palette].c[i];
+        rgb.push([parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16),
+                  parseInt(h.substr(5, 2), 16)]);
+      }
+    }
+
+    function seed() {
+      var prc = presetById(presetId);
+      var bgc = prc.bg !== undefined ? prc.bg : bgLevel;
+      var buf = buildSeed(presetId, N, prc.grains !== undefined ? prc.grains
+                          : Math.min(P.grains, maxGrainsFor(N, bgc)), bgc);
+      A.set(buf); B.set(buf);
+      grainsIn = seedGrains;
+      box = { x0: seedBox.x0 - 1, y0: seedBox.y0 - 1, x1: seedBox.x1 + 1, y1: seedBox.y1 + 1 };
+      clampBox();
+      rounds = 0; settled = false; counts = null;
+      phase = presetId === "ident" ? 1 : 0;
+      startedAt = performance.now(); settleMs = 0;
+      setGrainStat(fmtBig(grainsIn));
+      syncReadout();
+    }
+
+    /* One round over the box, with the box grown by one square a side first
+       because that is the furthest the toppling can reach in one round. */
+    function round() {
+      box.x0 = Math.max(0, box.x0 - 1); box.y0 = Math.max(0, box.y0 - 1);
+      box.x1 = Math.min(N - 1, box.x1 + 1); box.y1 = Math.min(N - 1, box.y1 + 1);
+      var any = 0, x, y;
+      for (y = box.y0; y <= box.y1; y++) {
+        var r = y * N;
+        for (x = box.x0; x <= box.x1; x++) {
+          var i = r + x, c = A[i];
+          var v = c & 3;
+          if (x > 0) { v += A[i - 1] >> 2; }
+          if (x < N - 1) { v += A[i + 1] >> 2; }
+          if (y > 0) { v += A[i - N] >> 2; }
+          if (y < N - 1) { v += A[i + N] >> 2; }
+          B[i] = v;
+          if (v >= 4) { any = 1; }
+        }
+      }
+      for (y = box.y0; y <= box.y1; y++) {
+        var r2 = y * N;
+        for (x = box.x0; x <= box.x1; x++) { A[r2 + x] = B[r2 + x]; }
+      }
+      return any;
+    }
+
+    function tallyCpu() {
+      if (counts) { return counts; }
+      var c = [0, 0, 0, 0], over = 0;
+      for (var i = 0; i < N * N; i++) { if (A[i] < 4) { c[A[i]]++; } else { over++; } }
+      counts = { c: c, over: over };
+      return counts;
+    }
+    tally = tallyCpu;
+
+    function drawCpu() {
+      var d = img.data, i, o;
+      for (i = 0; i < N * N; i++) {
+        var v = A[i]; var col = rgb[v >= 4 ? 4 : v];
+        o = i * 4;
+        d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+      }
+      octx.putImageData(img, 0, 0);
+      var r = cv.getBoundingClientRect();
+      var w = Math.max(64, Math.round(r.width * dprCap)), h = Math.max(64, Math.round(r.height * dprCap));
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+      if (outW !== w || outH !== h) {
+        outW = w; outH = h;
+        if (viewTouched) { clampView(); } else { fitView(); }
+      }
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = PALETTES[palette].bg;
+      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      /* the grid counts upward, a canvas counts downward */
+      ctx.translate(w / 2, h / 2);
+      ctx.scale(view.scale, -view.scale);
+      ctx.translate(-view.cx, -view.cy);
+      ctx.drawImage(oc, 0, 0, N, N, 0, 0, N, N);
+      ctx.restore();
+    }
+
+    var palAt = -1;
+    function loop(t) {
+      requestAnimationFrame(loop);
+      if (document.hidden) { return; }
+      flushDrops();
+      if (running && !settled) {
+        var budget = paceRounds ? 1e9 : 11;
+        var t0 = performance.now(), n = 0;
+        for (;;) {
+          var any = round();
+          rounds++; n++;
+          if (!any) {
+            if (phase === 1) {
+              phase = 2;
+              for (var i = 0; i < N * N; i++) { A[i] = 6 - A[i]; B[i] = A[i]; }
+              box = { x0: 0, y0: 0, x1: N - 1, y1: N - 1 };
+            } else {
+              settled = true;
+              settleMs = performance.now() - startedAt;
+              counts = null;
+              syncReadout();
+              break;
+            }
+          }
+          if (paceRounds && n >= paceRounds) { break; }
+          if (!paceRounds && performance.now() - t0 >= budget) { break; }
+        }
+      }
+      if (palAt !== palette) { palAt = palette; loadPal(); }
+      drawCpu();
+      syncStats(t);
+    }
+
+    restart = seed;
+    cpu = {
+      savePng: function () {
+        loadPal();
+        var S = pngScale, W = N * S;
+        var big = document.createElement("canvas");
+        big.width = W; big.height = W;
+        var bx = big.getContext("2d");
+        bx.imageSmoothingEnabled = false;
+        bx.save();
+        bx.translate(0, W);
+        bx.scale(1, -1);
+        bx.drawImage(oc, 0, 0, N, N, 0, 0, W, W);
+        bx.restore();
+        big.toBlob(function (b) { if (b) { download(b, "sandpile-" + stamp() + ".png"); } });
+      },
+      read: function () { return A; }
+    };
+    loadPal();
+    choose("pile");
+    bindPointer();
+    Shell.fullscreen(stage);
+    requestAnimationFrame(loop);
+  }
+
+  /* Grains from the pointer, on the processor. Same entry point as the card's
+     version so the pointer code has nothing to know about which one is
+     running. */
+  var gpuFlush = flushDrops;
+  flushDrops = function () {
+    if (ready) { gpuFlush(); return; }
+    if (!cpu || !pending.length) { return; }
+    var arr = cpu.read();
+    var amt = Math.max(1, Math.round(P.drop));
+    var x0 = board, y0 = board, x1 = 0, y1 = 0;
+    for (var i = 0; i < pending.length; i++) {
+      var c = pending[i];
+      arr[c[1] * board + c[0]] += amt;
+      grainsIn += amt;
+      x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]);
+      y0 = Math.min(y0, c[1]); y1 = Math.max(y1, c[1]);
+    }
+    pending = [];
+    growBox(x0 - 1, y0 - 1, x1 + 1, y1 + 1);
+    if (settled) { settled = false; startedAt = performance.now() - settleMs; }
+    counts = null;
+    setGrainStat(fmtBig(grainsIn));
+  };
+
+  /* ---------------- the hatch ----------------
+     Enough to drive the page from a test and, more to the point, enough to
+     check the one thing about this rule that can be checked: the answer must
+     not depend on the order of toppling. startGrid hands back what went in
+     and readGrid hands back what came out, so a test can stabilise the same
+     start one topple at a time somewhere else and compare square by square. */
+  window.__sandpileDebug = {
+    get grid() { return { w: board, h: board }; },
+    get board() { return board; },
+    get grains() { return grainsIn; },
+    get rounds() { return rounds; },
+    get settled() { return settled; },
+    get settleMs() { return settleMs; },
+    get counts() {
+      var t = tally();
+      return t ? { 0: t.c[0], 1: t.c[1], 2: t.c[2], 3: t.c[3], unstable: t.over } : null;
+    },
+    get gpu() { return ready; },
+    get lost() { return lost; },
+    get renderer() { return rendName; },
+    get preset() { return presetId; },
+    get background() { return bgLevel; },
+    get probe() { return probeResult; },
+    get view() { return { cx: view.cx, cy: view.cy, scale: view.scale }; },
+    presets: PRESETS.map(function (p) { return p.id; }),
+    setPreset: function (id) { choose(id); },
+    setBackground: function (n) {
+      bgSel.value = String(n | 0);
+      bgSel.dispatchEvent(new Event("change"));
+    },
+    setGrains: function (n) {
+      P.grains = Math.max(1, Math.min(maxGrainsFor(chosenBoard, bgLevel), n | 0));
+      syncKnobs();
+      restart();
+    },
+    setBoard: function (n) {
+      chosenBoard = n | 0;
+      var sel = document.getElementById("board");
+      if (sel) { sel.value = String(chosenBoard); }
+      P.grains = Math.min(P.grains, maxGrainsFor(chosenBoard, bgLevel));
+      syncKnobs();
+      restart();
+      fitView();
+    },
+    /* the configuration the current start was built from, before a single
+       square has toppled */
+    startGrid: function () {
+      var pr = presetById(presetId);
+      var bg = pr.bg !== undefined ? pr.bg : bgLevel;
+      var g = pr.grains !== undefined ? pr.grains : Math.min(P.grains, maxGrainsFor(board, bg));
+      return { w: board, h: board,
+               cells: Array.prototype.slice.call(buildSeed(presetId, board, g, bg)) };
+    },
+    readGrid: function () {
+      if (!ready) { return cpu ? { w: board, h: board, cells: Array.prototype.slice.call(cpu.read()) } : null; }
+      var px = new Uint32Array(board * board);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb[cur]);
+      gl.readPixels(0, 0, board, board, gl.RED_INTEGER, gl.UNSIGNED_INT, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return { w: board, h: board, cells: Array.prototype.slice.call(px) };
+    },
+    /* run to a standstill now rather than over the next several seconds of
+       frames, so a test does not have to sit through the show */
+    settleNow: function (maxMs) {
+      var limit = performance.now() + (maxMs || 60000);
+      var wasPace = paceRounds, wasRun = running;
+      paceRounds = 0; running = true;
+      while (!settled && performance.now() < limit) {
+        if (!ready || lost) { break; }
+        runFrame();
+      }
+      paceRounds = wasPace; running = wasRun;
+      return { settled: settled, rounds: rounds, ms: settleMs };
+    }
+  };
+})();
+</script>

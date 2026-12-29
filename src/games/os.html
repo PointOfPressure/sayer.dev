@@ -1,0 +1,1198 @@
+<!--
+title: The machines · sayer
+desc: An x86 PC emulator with 42 operating systems to boot.
+keys: none
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>The machines</h1>
+        <p><span id="count">42</span> systems. Each row shows its download size, plus <span id="sharedBytes">2.5 MB</span> of emulator.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <style>
+      /* The frame is 768 tall and the first screen has to hold it, so the
+         heading gives back what it can: less air above it, and a lede across a
+         wider measure so it is three lines rather than five. */
+      .g-head { padding-top: 26px; padding-bottom: 14px; }
+      .g-head p { max-width: 60ch; }
+
+      /* ---- one frame ----
+         The stage is 1024 by 768 inside its hairline and it is that from the
+         first paint, in CSS, before a machine is known. Nothing in script ever
+         sets its width or its height again. The guest is drawn at an integer
+         multiple of its own pixels, centred, with the frame's black either
+         side of it where the shape does not match.
+
+         It used to be sized to the guest, which meant the frame, the controls
+         and the whole shelf moved every time a machine changed video mode:
+         0.298 of cumulative layout shift over one landing and two switches,
+         and 0.09 of that was KolibriOS going from its 720x400 boot menu to its
+         1024x768 desktop, which everybody sees. 1024x768 is the largest mode
+         anything on the shelf picks, so it is the size the frame is. */
+      .os-stage { --stage-w: 1026px; aspect-ratio: 1026 / 770;
+                  background-color: #000; }
+      .os-stage.g-full { aspect-ratio: auto; max-width: none; }
+      /* The canvas is pinned to the frame's top left and moved into the middle
+         with a transform, never with a layout position. A guest that changes
+         video mode changes the canvas's size, and Chromium does not score a
+         box that grows from a fixed corner; it scores one that moves. Centring
+         it by layout scored 0.05 on the one mode change every visitor sees. */
+      .os-screen { position: absolute; inset: 0; overflow: hidden; }
+      .os-screen > div { display: none; }   /* v86's DOM text mode, unused: see the boot options */
+
+      /* Beats two rules at once, which is why it shouts. v86 writes its own
+         inline width and height on the canvas whenever the guest changes mode,
+         and site.css contains the picture in the frame. Neither lands on an
+         integer multiple, and a CRT era desktop resampled to 0.94 of itself is
+         unreadable in a way a 1x picture in a black band never is. --gw and
+         --gh are worked out in fit(). */
+      .os-screen canvas {
+        position: absolute; left: 0; top: 0;
+        width: var(--gw, 100%) !important; height: var(--gh, 100%) !important;
+        max-width: none !important; max-height: none !important;
+        transform-origin: 0 0;
+        transform: translate(var(--gx, 0px), var(--gy, 0px));
+        image-rendering: pixelated; background: #000; display: block;
+        outline: none;
+      }
+      /* Nearest neighbour is right going up and wrong coming down. Below 1:1
+         the browser's own filter keeps more of the picture than it loses. */
+      .os-stage.os-down canvas { image-rendering: auto !important; }
+
+      /* Who has the keyboard, said on the frame itself as well as on the chip
+         under it. The site's focus blue, inset, so it reads as the frame
+         lighting up and not as a second edge. It is drawn on a layer above the
+         picture, because a guest that fills the frame covers anything painted
+         on the frame's own background, which is what happened to this. */
+      .os-stage::after { content: ""; position: absolute; inset: 0; z-index: 4;
+                         pointer-events: none; border-radius: inherit; }
+      .os-stage.has-keys::after { box-shadow: inset 0 0 0 2px var(--focus, #4c8dff); }
+
+      /* ---- the one thing that covers the picture ----
+         Before a machine boots, while it boots, and again whenever the guest
+         blanks its own screen for a second. One element, so a boot never reads
+         as a dead black box with nothing saying why. In .pass it is narrating
+         a machine that is already running, so it takes no pointer event and
+         the click that grabs the keyboard lands on the screen underneath. */
+      .os-veil { position: absolute; inset: 0; z-index: 3; display: grid;
+                 place-items: center; padding: 22px; text-align: center;
+                 background: rgba(0,0,0,.965); }
+      .os-veil[hidden] { display: none; }
+      .os-veil.pass { pointer-events: none; }
+      .os-veil h2 { margin: 0 0 6px; font-size: clamp(1.3rem, 3vw, 1.8rem); letter-spacing: -.03em; }
+      .os-veil p { margin: 0 auto; max-width: 52ch; color: var(--text-2);
+                   font-size: 13.5px; line-height: 1.6; }
+      .os-veil p:empty { display: none; }
+      .os-choice { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;
+                   margin-top: 16px; }
+      .os-choice[hidden] { display: none; }
+
+      /* A bar says nothing about a machine that is really doing something for
+         four seconds, so this says which file it is on and what the guest is
+         up to, one line at a time. */
+      .os-log { margin: 16px auto 0; max-width: 46ch; text-align: left;
+                font-size: 12.5px; line-height: 1.55; color: var(--text-3);
+                display: flex; flex-direction: column; gap: 5px; }
+      .os-log[hidden] { display: none; }
+      .os-log b { color: var(--text-2); font-weight: 500; }
+      .os-log div { display: flex; gap: 8px; align-items: baseline; }
+      .os-log i { flex: none; width: 5px; height: 5px; border-radius: 50%;
+                  background: var(--text-3); transform: translateY(-3px); }
+      .os-log div:last-child i { background: #f5f5f7; }
+
+      /* Sits over the picture and takes no pointer event, so the click that
+         dismisses it lands on the screen underneath. */
+      .os-say { position: absolute; left: 50%; bottom: 14px; z-index: 2;
+                transform: translateX(-50%); pointer-events: none;
+                width: max-content; max-width: min(62ch, calc(100% - 28px));
+                padding: 8px 14px; border-radius: 14px; font-size: 12.5px;
+                line-height: 1.5; text-align: center;
+                color: var(--text-2); background-color: rgba(0,0,0,.72);
+                border: 1px solid var(--mat-edge);
+                backdrop-filter: var(--mat-blur); -webkit-backdrop-filter: var(--mat-blur); }
+      .os-say[hidden] { display: none; }
+
+      /* .btn sets its own display, which outranks the browser's rule for the
+         hidden attribute, so both buttons this page puts away by hand stayed
+         on screen without this. */
+      .btn[hidden] { display: none; }
+
+      /* ---- the control row ----
+         One row: who has the keyboard on the left, the keys a browser will
+         never pass on in the middle, the cold boot at the far end. The state
+         chip carries the state in its colour, the way the frame does, so
+         neither of them needs a sentence. */
+      .os-hold { display: inline-flex; align-items: center; gap: 7px;
+                 padding: 7px 13px 7px 11px; border-radius: 999px;
+                 font-size: 12.5px; color: var(--text-3); white-space: nowrap;
+                 background-color: var(--mat); border: 1px solid var(--mat-edge); }
+      .os-hold .ic { width: 15px; height: 15px; }
+      .os-hold.on { color: #f5f5f7; border-color: var(--focus, #4c8dff);
+                    background-color: color-mix(in srgb, var(--focus, #4c8dff) 22%, transparent); }
+
+      .os-send { display: inline-flex; align-items: center; gap: 6px; }
+      .os-send > span { font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+                        color: var(--text-3); margin-right: 1px; }
+      .os-send .btn { padding-inline: 12px; font-size: 12.5px; }
+      .os-controls-end { margin-left: auto; }
+      @media (max-width: 720px) { .os-controls-end { margin-left: 0; } }
+
+      /* Exactly one line, always, so the shelf under it never moves when the
+         machine changes. What a machine wants you to do with it is longer than
+         one line on some of them, so that is said inside the frame instead,
+         where it costs the page nothing. */
+      .os-note { margin-top: 14px; font-size: 13px; line-height: 1.7; height: 23px;
+                 color: var(--text-3); white-space: nowrap; overflow: hidden;
+                 text-overflow: ellipsis; }
+      .os-note b { color: var(--text-2); font-weight: 500; }
+
+      .os-keys { margin-top: 10px; font-size: 12.5px; line-height: 1.8;
+                 color: var(--text-3); max-width: 92ch; }
+      .os-keys kbd { font: inherit; font-size: 11px; padding: 2px 7px; border-radius: 7px;
+                     color: var(--text-2); background-color: rgba(255,255,255,.06);
+                     border: 1px solid var(--mat-edge); }
+
+      /* Three numbers you glance at. They were tall enough to push the machine
+         off the first screen, and the Downloaded one changes width every time
+         it moves, which took the whole header with it, so each box is a fixed
+         size and the value is clipped rather than allowed to reflow. */
+      .g-stats .g-stat { width: 162px; padding: 9px 14px; overflow: hidden; }
+      .g-stats .g-stat b { font-size: .98rem; white-space: nowrap; }
+      @media (max-width: 620px) { .g-stats .g-stat { width: auto; padding: 0; } }
+
+      /* ---- the shelf ---- */
+      .os-shelf { margin-top: 30px; }
+      .os-tier { margin-top: 26px; }
+      .os-tier:first-child { margin-top: 0; }
+      .os-tier > h2 { margin: 0; font-size: 1rem; font-weight: 600; letter-spacing: -.02em; }
+      .os-tier > p { margin: 5px 0 12px; font-size: 13px; line-height: 1.6;
+                     color: var(--text-3); max-width: 72ch; }
+      .os-rows { display: flex; flex-direction: column; gap: 8px; }
+
+      .os-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px;
+                align-items: center; width: 100%; text-align: left;
+                padding: 12px 14px; border-radius: var(--r-md); cursor: pointer;
+                font: inherit; color: var(--text);
+                background-color: var(--mat); border: 1px solid var(--mat-edge);
+                box-shadow: inset 0 1px 0 var(--mat-lip);
+                transition: background-color .18s var(--ease), border-color .18s var(--ease); }
+      .os-row:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+      .os-row.on { border-color: var(--mat-edge-hi); background-color: var(--mat-hover); }
+      .os-row-h { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; min-width: 0; }
+      .os-row-h strong { font-size: 14.5px; font-weight: 600; letter-spacing: -.02em; }
+      .os-row-h span { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+      .os-row-b { grid-column: 1; font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
+      .os-row-w { grid-column: 2; grid-row: 1 / span 2; text-align: right; white-space: nowrap; }
+      .os-row-w b { display: block; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .os-row-w span { display: block; margin-top: 2px; font-size: 10px; letter-spacing: .12em;
+                       text-transform: uppercase; color: var(--text-3); }
+      .os-row.on .os-row-w b { color: #f5f5f7; }
+      @media (max-width: 560px) {
+        .os-row { grid-template-columns: 1fr; }
+        .os-row-w { grid-column: 1; grid-row: auto; text-align: left; margin-top: 4px; }
+        .os-row-w b, .os-row-w span { display: inline; }
+        .os-row-w span { margin-left: 6px; }
+      }
+
+      .os-src { margin-top: 30px; font-size: 12.5px; line-height: 1.7; color: var(--text-3); max-width: 74ch; }
+      .os-src a { color: var(--text-2); }
+
+      /* The soft keyboard's target. Off screen rather than hidden, because a
+         phone will not raise its keyboard for an element it cannot focus, and
+         v86 reads keys from anything carrying this class by name. */
+      .phone_keyboard { position: absolute; left: -9999px; top: 0; width: 1px; height: 1px;
+                        opacity: 0; border: 0; padding: 0; }
+    </style>
+
+    <div class="g-stage os-stage" id="stage">
+      <div class="os-screen" id="screen"></div>
+      <input class="phone_keyboard" id="softkeys" type="text" autocomplete="off"
+             autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Type into the machine">
+      <div class="os-veil" id="veil">
+        <div>
+          <h2 id="veilTitle">The machines</h2>
+          <p id="veilText">Reading the shelf.</p>
+          <div class="os-choice" id="choice" hidden>
+            <button class="btn btn-primary" id="go" type="button">Boot</button>
+            <button class="btn" id="goCold" type="button" hidden>Cold boot</button>
+          </div>
+          <div class="os-log" id="log" hidden></div>
+        </div>
+      </div>
+      <div class="os-say" id="say" hidden></div>
+    </div>
+
+    <div class="g-controls" id="controls">
+      <span class="os-hold" id="hold"></span>
+      <span class="os-send">
+        <span>Send</span>
+        <button class="btn" id="sendCad" type="button" disabled>Ctrl Alt Del</button>
+        <button class="btn" id="sendEsc" type="button" disabled>Esc</button>
+        <button class="btn" id="sendTab" type="button" disabled>Tab</button>
+      </span>
+      <button class="btn" id="softBtn" type="button" hidden data-icon="keyboard">Type</button>
+      <button class="btn os-controls-end" id="reboot" type="button" disabled data-icon="restart">Cold boot</button>
+    </div>
+
+    <p class="os-note" id="note"></p>
+
+    <p class="os-keys">
+      Click the screen to send every key to the machine, including <kbd>Tab</kbd>, <kbd>Ctrl</kbd>+<kbd>K</kbd> and function keys. <kbd>Esc</kbd> releases it. <kbd>F</kbd> is fullscreen only while the machine does not have the keyboard.
+    </p>
+
+    <section class="os-shelf" id="shelf" aria-label="Operating systems"></section>
+
+    <p class="os-src">
+      The emulator is <a href="https://github.com/copy/v86" target="_blank" rel="noopener">v86</a>
+      by Fabian Hemmer, BSD 2-Clause licence. Every system here is open source or free to pass on
+      unmodified, and its terms show under the picture while it runs. Windows was never released
+      for that, so ReactOS stands in. For a shell on its own, <a href="/terminal/">the terminal</a>
+      runs one of these as text.
+    </p>
+
+<script>
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var screenEl = document.getElementById("screen");
+  var veil = document.getElementById("veil");
+  var veilTitle = document.getElementById("veilTitle");
+  var veilText = document.getElementById("veilText");
+  var choice = document.getElementById("choice");
+  var goBtn = document.getElementById("go");
+  var coldBtn = document.getElementById("goCold");
+  var logEl = document.getElementById("log");
+  var sayEl = document.getElementById("say");
+  var holdEl = document.getElementById("hold");
+  var noteEl = document.getElementById("note");
+  var shelfEl = document.getElementById("shelf");
+  var soft = document.getElementById("softkeys");
+  var cadBtn = document.getElementById("sendCad");
+  var escBtn = document.getElementById("sendEsc");
+  var tabBtn = document.getElementById("sendTab");
+  var rebootBtn = document.getElementById("reboot");
+
+  var V86_DIR = "/os/v86/";
+  var OS_ROOT = "/os/";
+  /* The emulator and the two BIOS images are the same download for every
+     machine, so they are quoted once above the shelf rather than added to
+     every row's number. Measured off os/v86 after tools/fetch-os.mjs ran. */
+  var SHARED_BYTES = 359484 + 2101621 + 131072 + 36352;
+  /* What each boot reads in, which is not the same figure: libv86.js is read
+     once for the page, while v86 re-reads the wasm and both BIOS images every
+     time a machine is made, out of the browser's cache after the first. */
+  var SHARED_BOOT = 2101621 + 131072 + 36352;
+
+  var coarse = !!(window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
+  var fine = !!(window.matchMedia && window.matchMedia("(pointer: fine)").matches);
+  var saveData = !!(navigator.connection && navigator.connection.saveData);
+
+  var machines = [], byId = {};
+  var current = null;          /* the machine whose row is selected */
+  var emu = null;              /* the live V86, or null */
+  var cpuOn = false;           /* the emulator has everything and is executing */
+  var running = false;         /* the guest has drawn at least one frame */
+  var booting = false;
+  var held = false;            /* the machine has the keyboard */
+  var saidKeys = false;
+  var wantMouse = false;
+
+  /* ---- numbers ----
+     1024 based, because a disk image is: the floppy everybody calls 1.44 MB is
+     1440 KiB and quoting it as 1.47 would be true and useless. */
+  function size(n) {
+    if (n == null) { return ""; }
+    if (n < 1024) { return n + " bytes"; }
+    if (n < 1024 * 1024) { return Math.round(n / 1024) + " KB"; }
+    var mb = n / (1024 * 1024);
+    return (mb < 10 ? mb.toFixed(1) : Math.round(mb)) + " MB";
+  }
+
+  /* ---- the stat row ----
+     Honest by construction: the downloaded figure counts bytes this page has
+     actually seen arrive, against the total the files it asked for report. */
+  var statsHost = document.getElementById("stats");
+  var setGot = Shell.stat(statsHost, "Downloaded");
+  var setSpeed = Shell.stat(statsHost, "Speed");
+  var setScreen = Shell.stat(statsHost, "Screen");
+  setGot("none yet"); setSpeed("off"); setScreen("off");
+
+  function abs(u) { try { return new URL(u, location.href).href; } catch (e) { return u; } }
+
+  var files = {};              /* absolute url -> {loaded, total}, the loader's own files */
+  /* libv86.js is read once for the page rather than once per machine, so its
+     size is counted into the first boot's total and never again: that is when
+     it crossed the wire. */
+  var scriptBytes = 0, countedScript = false;
+  /* Everything v86 fetches after the boot files: the blocks an async disk
+     reads on demand, which are the whole point of splitting an image and are
+     invisible to the loader's own progress events. Resource timing sees them,
+     so a machine that keeps reading its disc keeps moving this figure. */
+  var extra = 0;
+  if (window.PerformanceObserver) {
+    try {
+      new PerformanceObserver(function (list) {
+        var es = list.getEntries();
+        for (var i = 0; i < es.length; i++) {
+          var e = es[i];
+          /* Only the disks. /os/ also holds this page and the manifest, and
+             counting the page's own html as part of the boot was 23 KB of
+             download reported before a machine had been chosen. */
+          if (e.name.indexOf(abs(OS_ROOT + "img/")) !== 0 || files[e.name]) { continue; }
+          extra += e.encodedBodySize || e.transferSize || 0;
+        }
+        showGot();
+      }).observe({ type: "resource", buffered: true });
+    } catch (e) {}
+  }
+
+  function gotBytes() {
+    var got = extra, need = extra;
+    for (var k in files) { got += files[k].loaded; need += files[k].total || files[k].loaded; }
+    return [got, need];
+  }
+  /* What the boot needs, known before it starts: the shared emulator and BIOS
+     plus the machine's own wire figure. The loader only learns a file's size
+     when it starts fetching it, so without this the denominator caught up with
+     the numerator after every file and the row never read as progress. Where a
+     machine reads its disk a block at a time there is no honest total, and the
+     row is the running figure on its own rather than a made up target. */
+  var bootNeed = 0;
+  function showGot() {
+    var g = gotBytes();
+    var need = Math.max(bootNeed, g[1]);
+    setGot(need && g[0] < need ? size(g[0]) + " of " + size(need) : size(g[0]));
+  }
+
+  /* ---- the boot log ----
+     A line at a time, faded in through Shell.tween rather than a CSS
+     transition, because site.css cuts every transition to nothing under
+     prefers-reduced-motion and this owner's browser reports it on every page.
+     Arriving is the whole information: a log that appears complete says the
+     machine was instant, and it was not. */
+  var lastLine = null;
+  function say(html, key) {
+    if (key && lastLine === key) { return null; }
+    lastLine = key || null;
+    var row = document.createElement("div");
+    row.innerHTML = "<i></i><span>" + html + "</span>";
+    row.style.opacity = "0";
+    logEl.hidden = false;
+    logEl.appendChild(row);
+    Shell.tween(220, "out", function (t) {
+      row.style.opacity = String(t);
+      row.style.transform = "translateY(" + ((1 - t) * 4).toFixed(2) + "px)";
+    });
+    while (logEl.childNodes.length > 7) { logEl.removeChild(logEl.firstChild); }
+    return row;
+  }
+
+  /* ---- the picture ----
+     The frame is a fixed 1024 by 768 and the guest is drawn inside it at an
+     integer multiple of its own pixels, counted in device pixels so a 640x480
+     guest on a 2x display is drawn at exactly two device pixels per guest
+     pixel; counting in CSS pixels would call that 1x and throw the resolution
+     away. Where the window is too narrow to hold one guest pixel per device
+     pixel there is no multiple to land on, and the picture is contained
+     instead. Nothing here touches the frame. */
+  function guest() {
+    var c = screenEl.querySelector("canvas");
+    return c && c.width && c.height ? c : null;
+  }
+
+  function fit() {
+    var c = guest();
+    if (!c) { return; }
+    var box = screenEl.getBoundingClientRect();
+    if (!box.width || !box.height) { return; }
+    var dpr = window.devicePixelRatio || 1;
+    var w, h;
+    var k = Math.floor(Math.min(box.width * dpr / c.width, box.height * dpr / c.height));
+    if (k >= 1) { w = k * c.width / dpr; h = k * c.height / dpr; }
+    else {
+      var s = Math.min(box.width / c.width, box.height / c.height);
+      w = c.width * s; h = c.height * s;
+    }
+    stage.style.setProperty("--gw", w.toFixed(2) + "px");
+    stage.style.setProperty("--gh", h.toFixed(2) + "px");
+    stage.style.setProperty("--gx", ((box.width - w) / 2).toFixed(2) + "px");
+    stage.style.setProperty("--gy", ((box.height - h) / 2).toFixed(2) + "px");
+    stage.classList.toggle("os-down", w * dpr < c.width - 0.5);
+    c.style.setProperty("--ar", (c.width / c.height).toFixed(5));
+  }
+
+  /* ---- is anything on the screen? ----
+     A page that says a machine is running while the frame is black is lying,
+     and the gap between the CPU starting and the guest drawing is seconds on
+     the heavier systems. KolibriOS draws its boot menu, then blanks for six
+     seconds while it loads its desktop, and that gap used to be a dead box. */
+  var probe = document.createElement("canvas");
+  probe.width = 32; probe.height = 24;
+  var probeCtx = probe.getContext("2d", { willReadFrequently: true });
+  function painted() {
+    var c = guest();
+    if (!c) { return false; }
+    try {
+      probeCtx.drawImage(c, 0, 0, probe.width, probe.height);
+      var d = probeCtx.getImageData(0, 0, probe.width, probe.height).data;
+      for (var i = 0; i < d.length; i += 4) {
+        if (d[i] > 12 || d[i + 1] > 12 || d[i + 2] > 12) { return true; }
+      }
+    } catch (e) { return true; }   /* a tainted canvas cannot be read; assume it drew */
+    return false;
+  }
+
+  /* ---- what covers the picture ----
+     One element in four states. Off while the guest is drawing; blocking with
+     buttons on it before a boot and after a failure; blocking with the log on
+     it during a boot; and passing clicks through while it narrates a machine
+     that is up but has gone black on its own. */
+  var covered = true, coverPass = false;
+  function setCover(on, pass) {
+    pass = !!pass;
+    if (covered === on && coverPass === pass) { return; }
+    coverPass = pass;
+    veil.classList.toggle("pass", pass);
+    if (on && !covered) {
+      covered = true;
+      veil.hidden = false;
+      veil.style.opacity = "0";
+      Shell.tween(200, "out", function (t) { veil.style.opacity = String(t); });
+    } else if (!on && covered) {
+      covered = false;
+      Shell.tween(200, "out", function (t) {
+        veil.style.opacity = String(1 - t);
+        if (t === 1) { veil.hidden = true; }
+      });
+    }
+  }
+
+  /* ---- who has the keyboard ----
+     One flag, and everything visible follows it. v86's keyboard adapter is on
+     window and swallows every key it understands, which is what the guest
+     needs and exactly what the site must not have done to it, so the adapter
+     is switched off whenever the machine does not hold the keyboard.
+
+     The site's own shortcuts are held off in three different ways because they
+     are written three different ways. Ctrl+K and / check for [data-raw-keys]
+     on the target or on the focused element, which the stage carries and the
+     screen is inside. [ and ] check defaultPrevented, so the gate below marks
+     them before the handlers on document run. F is the shell's own, so
+     Shell.fullscreen is asked not to bind it and it is bound here instead,
+     only while the machine is not holding the keyboard, because a guest wants
+     the letter f. */
+  function setHold(on) {
+    held = !!on;
+    stage.classList.toggle("has-keys", held);
+    /* The one attribute the search palette reads: anything inside
+       [data-raw-keys] keeps every key, ctrl+K included. It goes on with the
+       keyboard and comes off with it, because a stage that claimed every key
+       while nothing was running would leave the site's own search dead here. */
+    if (held) { stage.setAttribute("data-raw-keys", ""); }
+    else { stage.removeAttribute("data-raw-keys"); }
+    var idle = !current ? "No machine"
+      : !running ? "Not running yet"
+      : takesInput(current) ? "Click to type"
+      /* A demonstration sector that prints one line and halts would be offered
+         a control that does nothing, which is worse than saying so. */
+      : "Reads nothing you type";
+    holdEl.innerHTML = Shell.icon(held ? "lock" : "unlock") + "<span>" +
+      (held ? "Esc to leave" : idle) + "</span>";
+    holdEl.classList.toggle("on", held);
+    if (emu) {
+      emu.keyboard_set_enabled(held);
+      if (!held) { emu.mouse_set_enabled(false); }
+    }
+    if (held) {
+      if (chipSticky) { sayEl.hidden = true; chipSticky = false; chipUntil = 0; }
+      if (!saidKeys) {
+        saidKeys = true;
+        try { localStorage.setItem("sayer:os:said-keys", "1"); } catch (e) {}
+        chip("Every key goes to the machine now. Esc takes it back.", 5200);
+      }
+    }
+  }
+
+  /* One chip over the picture. A machine's own note holds it until you take
+     the keyboard, because that is when you have read it. */
+  var chipUntil = 0, chipSticky = false;
+  function chip(text, ms, sticky) {
+    sayEl.textContent = text;
+    sayEl.hidden = false;
+    chipSticky = !!sticky;
+    chipUntil = ms ? performance.now() + ms : 0;
+    if (ms) {
+      setTimeout(function () {
+        if (performance.now() >= chipUntil - 20) {
+          sayEl.hidden = true; chipUntil = 0; chipSticky = false;
+        }
+      }, ms);
+    }
+  }
+  try { saidKeys = localStorage.getItem("sayer:os:said-keys") === "1"; } catch (e) {}
+
+  /* keys and mouse are the manifest's word on whether the guest reads either.
+     Absent means yes: every system on the shelf but the demonstration sectors
+     reads at least the keyboard. */
+  function takesInput(m) {
+    return !m || m.keys !== false || m.mouse === true;
+  }
+
+  function take() {
+    if (!running || held || !takesInput(current)) { return; }
+    try { screenEl.focus({ preventScroll: true }); } catch (e) {}
+    setHold(true);
+  }
+  function release() {
+    if (!held) { return; }
+    setHold(false);
+    /* focus goes back to the page, or the palette would still be reading the
+       screen as the focused element and standing down for it */
+    if (document.activeElement === screenEl) { try { screenEl.blur(); } catch (e) {} }
+    if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) {} }
+  }
+
+  /* The pointer, on the same gesture and with the same visible state. A guest
+     that reads a relative mouse cannot be driven by a cursor that stops at the
+     edge of the window, so it is locked where the browser has locking. */
+  function grabPointer() {
+    if (!wantMouse || !fine || !screenEl.requestPointerLock) { return; }
+    try {
+      var r = screenEl.requestPointerLock();
+      /* Chrome refuses for about a second after the player let the lock go,
+         which is exactly when they are most likely to click again, and an
+         uncaught rejection would only show up in the console */
+      if (r && r.catch) { r.catch(function () {}); }
+    } catch (e) {}
+  }
+  document.addEventListener("pointerlockchange", function () {
+    if (!document.pointerLockElement && held && wantMouse && fine) { release(); }
+  });
+
+  /* Registered now, before any V86 exists, so this runs ahead of the adapter
+     v86 puts on window later: what stops here the guest never sees. */
+  window.addEventListener("keydown", function (e) {
+    if (!held) { return; }
+    if (e.key === "Escape") {
+      /* The first Escape gives the keyboard back. A second one leaves
+         fullscreen, which is the shell's own handler further down the chain.
+         Native fullscreen takes its Escape before the page ever sees it, so
+         there the two happen together and the release below catches up. */
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      release();
+    }
+  });
+  window.addEventListener("keydown", function (e) {
+    if (held) {
+      /* site.js walks the catalogue on [ and ], and stands down on
+         defaultPrevented; nothing else here needs marking, because v86 marks
+         every key it takes and it runs before the browser acts */
+      if (e.key === "[" || e.key === "]") { e.preventDefault(); }
+      return;
+    }
+    if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) { return; }
+      if (fs) { fs.toggle(); }
+    }
+  }, true);
+  window.addEventListener("blur", function () { release(); });
+
+  screenEl.tabIndex = -1;
+  /* A click takes control and is not passed on. Handed to the guest as well,
+     the click that gets you the keyboard also presses whatever the cursor
+     happened to be over, and with the pointer about to be locked that is a
+     button nobody chose. A tap is different: a phone has no second gesture to
+     spare, so a tap takes control and is a tap. */
+  screenEl.addEventListener("mousedown", function (e) {
+    if (held || !running) { return; }
+    e.preventDefault();
+    e.stopPropagation();
+    take();
+    grabPointer();
+    /* on the release, not now: v86 reads mouseup on window after this handler,
+       and a release with no press in front of it confuses a guest */
+    window.addEventListener("mouseup", function () {
+      if (held && emu && wantMouse) { emu.mouse_set_enabled(true); }
+    }, { once: true });
+  }, true);
+  screenEl.addEventListener("touchstart", function () {
+    if (held || !running) { return; }
+    take();
+    /* enabled inside this handler so v86's own touchstart, which runs next on
+       window, records where the finger started from */
+    if (emu && wantMouse) { emu.mouse_set_enabled(true); }
+  }, true);
+  document.addEventListener("mousedown", function (e) {
+    if (held && !stage.contains(e.target)) { release(); }
+  });
+
+  var fs = Shell.fullscreen(stage, {
+    hotkey: false,
+    onChange: function () { fit(); setTimeout(fit, 60); }
+  });
+  window.addEventListener("resize", fit);
+
+  /* ---- the keys a browser will not send ----
+     Ctrl+Alt+Del is caught by every operating system the browser runs on and
+     never arrives as a keydown, and Esc is this page's own release, so both go
+     as scancodes instead. Set 1: make codes down, break codes up, Delete
+     extended with its 0xE0 prefix. */
+  function scan(codes) {
+    if (!emu || !running) { return; }
+    emu.keyboard_send_scancodes(codes);
+    take();
+  }
+  cadBtn.addEventListener("click", function () {
+    scan([0x1d, 0x38, 0xe0, 0x53, 0xe0, 0xd3, 0xb8, 0x9d]);
+  });
+  escBtn.addEventListener("click", function () { scan([0x01, 0x81]); });
+  tabBtn.addEventListener("click", function () { scan([0x0f, 0x8f]); });
+
+  /* A phone cannot hand a machine a keyboard the way a desktop can. What it
+     can do is raise its own, and v86 reads keys from anything carrying the
+     class phone_keyboard by name, so the field is focused and what is typed
+     goes to the guest. */
+  var softBtn = document.getElementById("softBtn");
+  if (coarse) { softBtn.hidden = false; }
+  softBtn.addEventListener("click", function () {
+    if (!running) { return; }
+    take();
+    try { soft.focus(); soft.value = ""; } catch (e) {}
+  });
+
+  rebootBtn.addEventListener("click", function () {
+    if (current) { boot(current, true); }
+  });
+
+  /* ---- booting ---- */
+  function urlFor(u) {
+    return /^([a-z]+:)?\/\//.test(u) || u.charAt(0) === "/" ? u : OS_ROOT + u;
+  }
+  /* Every url inside a machine's boot options is written relative to /os/, so
+     they are rewritten here rather than in the manifest: the manifest is the
+     shape of the machine, not the shape of this site's paths. */
+  function resolveBoot(boot) {
+    var out = {};
+    for (var k in boot) {
+      var v = boot[k];
+      if (v && typeof v === "object" && typeof v.url === "string") {
+        out[k] = Object.assign({}, v, { url: urlFor(v.url) });
+      } else { out[k] = v; }
+    }
+    /* Upstream's profiles name a network card with net_device_type and rely
+       on a relay set elsewhere; on its own that option creates no device, and
+       a machine saved with a card in it will not restore into a machine
+       without one (ReactOS died in set_state on exactly that). The card is
+       created here on the in-browser network, which reaches other tabs of
+       this page and nothing beyond, so nothing a guest does leaves the site. */
+    if (out.net_device_type && !out.net_device) {
+      out.net_device = { type: out.net_device_type, relay_url: "inbrowser" };
+    }
+    delete out.net_device_type;
+    return out;
+  }
+  function stateOf(m) {
+    /* A saved machine that does not fit in one 25 MiB asset ships as parts,
+       and the page joins them before the emulator sees anything: Haiku's is
+       36.5 MB, and a page that ignored the parts would cold boot it for 428. */
+    if (m.stateParts && m.stateParts.length) { return { parts: m.stateParts, bytes: m.stateBytes || 0 }; }
+    if (!m.state) { return null; }
+    return typeof m.state === "string" ? { url: m.state } : m.state;
+  }
+  /* Fetches the parts of a saved machine in order into one buffer, reporting
+     into the same files table the emulator's own loader reports into, so the
+     Downloaded figure and the log read the same for both kinds of state. */
+  function fetchParts(st) {
+    var key = OS_ROOT + "state:" + st.parts[0];
+    var f = files[key] = { loaded: 0, total: st.bytes };
+    var chunks = [];
+    return st.parts.reduce(function (chain, part) {
+      return chain.then(function () {
+        return fetch(urlFor(part)).then(function (r) {
+          if (!r.ok) { throw new Error(part + ": " + r.status); }
+          var reader = r.body.getReader();
+          return (function pump() {
+            return reader.read().then(function (step) {
+              if (step.done) { return; }
+              chunks.push(step.value); f.loaded += step.value.length;
+              showGot();
+              say("The saved machine, <b>" + size(f.total || f.loaded) + "</b>", "get:state");
+              return pump();
+            });
+          })();
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      var n = 0, i; for (i = 0; i < chunks.length; i++) { n += chunks[i].length; }
+      var out = new Uint8Array(n), o = 0;
+      for (i = 0; i < chunks.length; i++) { out.set(chunks[i], o); o += chunks[i].length; }
+      return out.buffer;
+    });
+  }
+  var bootGen = 0;
+  /* Is any disk on this machine read a block at a time? Only then is wire a
+     different number from the image, and only then does a missing wire mean
+     the page genuinely does not know. */
+  function partial(m) {
+    for (var k in m.boot) {
+      var v = m.boot[k];
+      if (v && typeof v === "object" && (v.async || v.use_parts)) { return true; }
+    }
+    return false;
+  }
+  /* One measured number per machine, taken by tools/os-wire.mjs against the
+     way that machine opens by default. So where a state exists, wire is the
+     state boot, and the cold boot has no measured figure at all: it reads
+     whatever of the disk the boot happens to touch, which is a different
+     number and nobody has taken it. Saying nothing is the honest answer there.
+
+     Where wire has not been measured and the whole image is read into memory
+     before the machine starts, the image size is not an estimate, it is the
+     figure, so it stands in. Where blocks are fetched on demand it is not. */
+  function wireOf(m, cold) {
+    var w = m.wire;
+    if (w && typeof w === "object") { return cold ? w.cold : (w.state != null ? w.state : w.cold); }
+    if (stateOf(m)) { return cold ? null : w; }
+    if (w == null && !partial(m)) { return m.bytes; }
+    return w;
+  }
+
+  function tearDown() {
+    release();
+    running = false;
+    booting = false;
+    cpuOn = false;
+    if (emu) {
+      try { emu.destroy(); } catch (e) {}
+      emu = null;
+    }
+    screenEl.innerHTML = "";
+    stage.style.removeProperty("--gw");
+    stage.style.removeProperty("--gh");
+    stage.style.removeProperty("--gx");
+    stage.style.removeProperty("--gy");
+    stage.classList.remove("os-down");
+    setSpeed("off"); setScreen("off");
+    shownMips = 0; mips = 0; lastAt = 0; lastCount = 0;
+    litSince = 0; darkSince = 0; told = 0; cpuSince = 0; look.last = "";
+    bootNeed = 0;
+    sayEl.hidden = true; chipUntil = 0; chipSticky = false;
+    setHold(false);
+    cadBtn.disabled = true;
+    escBtn.disabled = true;
+    tabBtn.disabled = true;
+    rebootBtn.disabled = true;
+  }
+
+  function fail(msg) {
+    booting = false;
+    cpuOn = false;
+    logEl.hidden = true;
+    setCover(true, false);
+    choice.hidden = false;
+    goBtn.hidden = false;
+    coldBtn.hidden = true;
+    veilTitle.textContent = "That did not work";
+    veilText.textContent = msg;
+    goBtn.textContent = "Try again";
+    goBtn.onclick = function () { if (current) { boot(current, !stateOf(current)); } };
+  }
+
+  function boot(m, cold) {
+    tearDown();
+    current = m;
+    booting = true;
+    wantMouse = !!m.mouse;
+    files = {};
+    extra = 0;
+    var first = !countedScript && scriptBytes;
+    if (first) {
+      countedScript = true;
+      files[abs(V86_DIR + "libv86.js")] = { loaded: scriptBytes, total: scriptBytes };
+    }
+    var need = wireOf(m, cold);
+    bootNeed = need == null ? 0 : need + SHARED_BOOT + (first ? scriptBytes : 0);
+    lastLine = null;
+    logEl.innerHTML = "";
+    logEl.hidden = false;
+    setCover(true, false);
+    choice.hidden = true;
+    veilTitle.textContent = m.name;
+    /* What a machine wants you to do with it goes here rather than under the
+       frame: some of these notes are five lines, and five lines under the
+       frame would move the shelf every time the machine changed. */
+    veilText.textContent = m.note || "";
+    setSpeed("starting");
+    showGot();
+    markRow(m.id);
+    if (window.Sfx) { Sfx.play("select"); }
+
+    var st = cold ? null : stateOf(m);
+    var opts = resolveBoot(m.boot);
+    opts.wasm_path = V86_DIR + "v86.wasm";
+    opts.screen_container = screenEl;
+    opts.screen = { container: screenEl, use_graphical_text: true, scale: 1 };
+    opts.autostart = true;
+    var mine = ++bootGen;
+    if (st && st.parts) {
+      say("The saved machine, <b>" + size(st.bytes) + "</b>", "get:state");
+      fetchParts(st).then(function (buffer) {
+        if (mine !== bootGen) { return; }   /* another machine was picked meanwhile */
+        opts.initial_state = { buffer: buffer };
+        start();
+      }, function (e) { if (mine === bootGen) { fail("The saved machine did not download: " + (e.message || e)); } });
+      return;
+    }
+    if (st) { opts.initial_state = { url: urlFor(st.url) }; }
+    start();
+
+    function start() {
+    say(st ? "Fetching the emulator, the saved machine is in hand"
+           : "Fetching the emulator and the disk", "start");
+
+    var v;
+    try { v = new V86(opts); }
+    catch (e) { return fail("The emulator would not start: " + (e.message || e)); }
+    emu = v;
+
+    /* Which file is which, said in words. v86 hands back the url it asked for
+       and nothing else, so the name is matched back to the option it came from
+       rather than shown as a path. */
+    var names = {};
+    names[opts.wasm_path] = "The emulator";
+    for (var k in opts) {
+      var o = opts[k];
+      if (o && typeof o === "object" && typeof o.url === "string") {
+        names[o.url] = k === "bios" ? "The BIOS" : k === "vga_bios" ? "The video BIOS"
+          : k === "fda" || k === "fdb" ? "The floppy" : k === "hda" || k === "hdb" ? "The disk"
+          : k === "cdrom" ? "The disc" : k === "initial_state" ? "The saved machine" : k;
+      }
+    }
+
+    v.add_listener("download-progress", function (e) {
+      if (!e || !e.file_name) { return; }
+      var key = abs(e.file_name);
+      var f = files[key] || (files[key] = { loaded: 0, total: 0 });
+      f.loaded = e.loaded || 0;
+      f.total = e.lengthComputable ? (e.total || 0) : (f.total || e.total || 0);
+      showGot();
+      var what = names[e.file_name] || "A file";
+      say(what + ", <b>" + size(f.total || f.loaded) + "</b>", "get:" + e.file_name);
+    });
+    v.add_listener("download-error", function (e) {
+      fail("A file did not download: " + ((e && e.file_name) || "unknown") + ".");
+    });
+    v.add_listener("emulator-loaded", function () {
+      showGot();
+      cpuOn = true;
+      cpuSince = performance.now();
+      say(st ? "Restored, the CPU is running" : "The CPU is running", "loaded");
+    });
+    }
+  }
+
+  /* ---- what the screen is doing ----
+     One loop, from the moment the CPU starts. It decides three things: whether
+     the guest has drawn, whether it has gone dark again, and what the speed
+     reads. A boot is covered until a pixel arrives, and a machine that blanks
+     its own screen mid boot is covered again rather than left as a dead box,
+     which is what KolibriOS does for six seconds between its boot menu and its
+     desktop. The two holds stop that flickering: 350 ms of picture before the
+     cover lifts, 900 ms of black before it comes back. */
+  var cpuSince = 0, litSince = 0, darkSince = 0, told = 0, lastLook = 0;
+  var lastCount = 0, lastAt = 0, mips = 0, shownMips = 0;
+
+  function firstFrame(c) {
+    running = true;
+    booting = false;
+    told = 0;
+    setCover(false, false);
+    setScreen(c.width + " x " + c.height);
+    say("First frame, " + c.width + " by " + c.height, "frame");
+    setHold(false);
+    cadBtn.disabled = false;
+    escBtn.disabled = false;
+    tabBtn.disabled = false;
+    rebootBtn.disabled = false;
+    noteEl.innerHTML = noteFor(current);
+    if (window.Sfx) { Sfx.play("land"); }
+    var tip = current && current.note;
+    if (coarse) {
+      tip = (tip ? tip + " " : "") +
+        "A phone keyboard has no ctrl, alt or function keys, so the buttons under the frame send them. Drag on the screen to move the pointer.";
+    }
+    if (tip) { chip(tip, 25000, true); }
+  }
+
+  function look(now) {
+    var c = guest();
+    if (!c) { return; }
+    if ((c.width + "x" + c.height) !== look.last) {
+      look.last = c.width + "x" + c.height;
+      fit();
+      if (running) { setScreen(c.width + " x " + c.height); }
+    }
+    var on = painted();
+    if (on) { darkSince = 0; if (!litSince) { litSince = now; } }
+    else { litSince = 0; if (!darkSince) { darkSince = now; } }
+
+    if (!running) {
+      if (on && now - litSince >= 350) { firstFrame(c); return; }
+      var age = now - cpuSince;
+      if (age > 1200 && told < 1) { told = 1; say("SeaBIOS is looking for a boot sector", "post"); }
+      if (age > 6000 && told < 2) { told = 2; say("Still booting, nothing drawn yet", "wait"); }
+      if (age > 25000 && told < 3) {
+        told = 3;
+        say("Twenty five seconds, still black. It may not come up.", "black");
+      }
+      return;
+    }
+    if (!on && !covered && now - darkSince >= 900) {
+      veilTitle.textContent = current ? current.name : "";
+      veilText.textContent = "";
+      setCover(true, true);
+      say(mips > 0 ? "The screen went blank, the CPU is at <b>" + mips.toFixed(0) + " MIPS</b>"
+                   : "The screen went blank, the CPU is still running", "gap");
+    } else if (on && covered && now - litSince >= 350) {
+      setCover(false, false);
+      say("Back, " + c.width + " by " + c.height, "back:" + look.last);
+    }
+  }
+
+  /* Instructions retired per second, sampled over the last second. It is the
+     only speed an emulator honestly has: there is no clock in here to quote a
+     megahertz off, and a figure invented from one would be a decoration. */
+  function meter() {
+    if (emu && cpuOn) {
+      var now = performance.now();
+      if (now - lastLook > 220) { lastLook = now; look(now); }
+      if (now - lastAt > 1000) {
+        var n = 0;
+        try { n = emu.get_instruction_counter(); } catch (e) {}
+        if (lastAt && n >= lastCount) {
+          mips = (n - lastCount) / (now - lastAt) / 1000;
+          /* The JIT compiles in bursts, so a one second sample swings between
+             a fraction of a MIPS and three hundred while a system boots, and a
+             figure that flickers like that reads as a fault. What is shown is
+             settled over about four seconds; the raw sample still drives the
+             blank screen line, which wants the truth of this second. */
+          shownMips = shownMips ? shownMips * 0.7 + mips * 0.3 : mips;
+          /* A guest waiting on a key sits in HLT and retires nothing, and
+             0.0 MIPS reads as a broken emulator rather than as an idle one. */
+          setSpeed(mips < 0.05 ? "halted" : shownMips.toFixed(1) + " MIPS");
+        }
+        lastCount = n; lastAt = now;
+      }
+    }
+    requestAnimationFrame(meter);
+  }
+  requestAnimationFrame(meter);
+
+  /* One line, always, so the shelf below it never moves. */
+  function noteFor(m) {
+    return "<b>" + m.name + "</b>, " + m.year + ", " + size(m.bytes) + " on disk. " + (m.terms || "");
+  }
+
+  /* ---- the shelf ---- */
+  var TIERS = [
+    ["sector", "One boot sector",
+     "512 bytes, two of them the signature the BIOS looks for. Nothing underneath: the BIOS reads the first sector of the disk and jumps into it."],
+    ["floppy", "A floppy disk",
+     "1.44 MB, and it holds a whole system. This is where desktops start."],
+    ["disk", "A hard disk",
+     "Tens of megabytes, and the machine keeps things between boots. The split ones are read a block at a time, so a boot pulls down only what it touches."],
+    ["machine", "A whole machine, and the heavy end",
+     "Hundreds of megabytes each, and heavy going in a browser. All of them stay on the shelf. Every one opens from a saved state, straight onto the desktop; a cold boot takes minutes and is the second button."]
+  ];
+
+  function rowFor(m) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "os-row";
+    b.id = "row-" + m.id;
+    var st = stateOf(m);
+    var w = wireOf(m, !st);
+    b.innerHTML =
+      '<span class="os-row-h"><strong></strong><span></span></span>' +
+      '<span class="os-row-b"></span>' +
+      '<span class="os-row-w"><b>' + (w != null ? size(w) : "not measured") + '</b><span>' +
+      (st ? "to open" : "to boot") + "</span></span>";
+    b.querySelector("strong").textContent = m.name;
+    b.querySelector(".os-row-h span").textContent = m.year + " · " + size(m.bytes) +
+      (st ? " · saved state" : "");
+    b.querySelector(".os-row-b").textContent = m.blurb;
+    b.addEventListener("click", function () { choose(m.id); });
+    return b;
+  }
+
+  function markRow(id) {
+    var on = shelfEl.querySelectorAll(".os-row.on");
+    for (var i = 0; i < on.length; i++) { on[i].classList.remove("on"); }
+    var r = document.getElementById("row-" + id);
+    if (r) { r.classList.add("on"); r.setAttribute("aria-current", "true"); }
+  }
+
+  /* The manifest's order is the shelf's order, and the headings are cut into
+     it wherever the tier changes rather than gathered by filtering on tier.
+     Filtering would have quietly reordered a manifest that ever interleaved
+     two tiers; this way the same manifest comes out in the same order it went
+     in, and an interleaved one shows a repeated heading, which is a thing you
+     can see and go and fix. */
+  function drawShelf() {
+    shelfEl.innerHTML = "";
+    var rows = null, tier = null;
+    for (var i = 0; i < machines.length; i++) {
+      var m = machines[i];
+      if (m.tier !== tier) {
+        tier = m.tier;
+        var t = null;
+        for (var j = 0; j < TIERS.length; j++) { if (TIERS[j][0] === tier) { t = TIERS[j]; } }
+        var sec = document.createElement("div");
+        sec.className = "os-tier";
+        sec.innerHTML = "<h2></h2><p></p>";
+        sec.querySelector("h2").textContent = t ? t[1] : tier;
+        sec.querySelector("p").textContent = t ? t[2] : "";
+        rows = document.createElement("div");
+        rows.className = "os-rows";
+        sec.appendChild(rows);
+        shelfEl.appendChild(sec);
+      }
+      rows.appendChild(rowFor(m));
+    }
+  }
+
+  /* ---- picking one ----
+     The address follows what is running, so a machine can be linked to and a
+     reload comes back to it. replaceState rather than a hash assignment, so
+     walking the shelf does not fill the back button with machines. */
+  function offer(m) {
+    tearDown();
+    current = m;
+    markRow(m.id);
+    var st = stateOf(m);
+    logEl.hidden = true;
+    logEl.innerHTML = "";
+    setCover(true, false);
+    choice.hidden = false;
+    goBtn.hidden = false;
+    veilTitle.textContent = m.name;
+    var w = wireOf(m, !st);
+    veilText.textContent = m.blurb + " " +
+      (w != null ? size(w) : "An unmeasured amount") +
+      (st ? " to open it, the saved machine rather than the disk." : " to boot it.");
+    goBtn.textContent = st ? "Open the desktop" : "Boot";
+    coldBtn.hidden = !st;
+    var coldW = wireOf(m, true);
+    coldBtn.textContent = coldW != null ? "Cold boot, " + size(coldW) : "Cold boot";
+    noteEl.innerHTML = noteFor(m);
+    goBtn.onclick = function () { boot(m, !st); };
+    coldBtn.onclick = function () { boot(m, true); };
+  }
+
+  function choose(id, quiet) {
+    var m = byId[id];
+    if (!m) { return; }
+    if (!quiet) {
+      try { history.replaceState(history.state, "", "#" + id); } catch (e) { location.hash = id; }
+    }
+    /* A machine already up is not rebooted for a click on its own row */
+    if (current && current.id === id && (running || booting)) { return; }
+    /* Straight in on a pointer machine with a wire to spare. On a phone, or
+       where the browser has been told to save data, nothing is fetched until
+       it is asked for: two megabytes is a decision there, not a detail. */
+    if (!coarse && !saveData && fine) { boot(m, !stateOf(m)); }
+    else { offer(m); }
+  }
+
+  function fromHash() {
+    var id = (location.hash || "").replace(/^#/, "");
+    return byId[id] ? id : null;
+  }
+  window.addEventListener("hashchange", function () {
+    var id = fromHash();
+    if (id && (!current || current.id !== id)) { choose(id, true); }
+  });
+
+  /* ---- start ---- */
+  if (window.Sfx) { Sfx.use(); }
+  setHold(false);
+
+  /* v86 0.5.458 draws a text screen a row at a time through an offscreen mask.
+     The x where the current foreground colour run starts is declared per row;
+     the colour it is paired with is not, and survives into the next row. So
+     when a row opens on the colour the row above closed on, the run start is
+     never set, the mask's colour fill is a fillRect(undefined, ...) that does
+     nothing, and the row comes out with its background painted and its glyphs
+     missing. A row whose colour changes part way along draws from that point
+     on, which is the half drawn rows. Measured on the KolibriOS boot menu: 14
+     of 25 rows blank, the box borders in fragments. Resetting the colour at
+     the top of each row draws all 25.
+
+     So the emulator is read rather than linked, the one statement is patched,
+     and what runs is the patch. If a later build does not contain the string,
+     nothing is changed and the screen is as v86 shipped it. */
+  var FIX_FROM = "let Ia,Pa,Qa;for(let ta=0";
+  var FIX_TO = "let Ia,Pa,Qa;L=void 0;for(let ta=0";
+
+  function load(src, ok, bad) {
+    function sized() {
+      /* v86 reports progress for everything it fetches itself, but not for the
+         file that defines it, and a Downloaded figure missing 350 KB of the
+         download is the wrong number. Resource timing has the size; where it
+         does not, nothing is added rather than guessed. */
+      try {
+        var e = performance.getEntriesByName(abs(src))[0];
+        scriptBytes = (e && (e.encodedBodySize || e.transferSize)) || 0;
+      } catch (x) {}
+    }
+    function plain() {
+      var s = document.createElement("script");
+      s.src = src;
+      s.onload = function () { sized(); ok(); };
+      s.onerror = bad;
+      document.body.appendChild(s);
+    }
+    if (!window.fetch) { return plain(); }
+    fetch(src).then(function (r) {
+      if (!r.ok) { throw new Error(r.status); }
+      return r.text();
+    }).then(function (text) {
+      sized();
+      var s = document.createElement("script");
+      s.textContent = text.indexOf(FIX_FROM) >= 0 ? text.replace(FIX_FROM, FIX_TO) : text;
+      document.body.appendChild(s);
+      if (window.V86) { ok(); } else { bad(); }
+    }).catch(function () { plain(); });
+  }
+
+  fetch(OS_ROOT + "manifest.json").then(function (r) {
+    if (!r.ok) { throw new Error(r.status); }
+    return r.json();
+  }).then(function (data) {
+    machines = (data.machines || []).filter(function (m) { return m && m.id && m.boot; });
+    machines.forEach(function (m) { byId[m.id] = m; });
+    if (!machines.length) { throw new Error("empty"); }
+    var shared = (data.v86 && data.v86.shared) || SHARED_BYTES;
+    document.getElementById("sharedBytes").textContent = size(shared);
+    document.getElementById("count").textContent = String(machines.length);
+    drawShelf();
+    load(V86_DIR + "libv86.js", function () {
+      var id = fromHash() || (byId.kolibrios ? "kolibrios" : machines[0].id);
+      choose(id, true);
+    }, function () {
+      fail("The emulator did not download. Nothing here runs without it.");
+    });
+  }).catch(function () {
+    veilTitle.textContent = "The shelf is missing";
+    veilText.textContent = "The images are fetched and pinned by tools/fetch-os.mjs and are not on this server.";
+    choice.hidden = true;
+    shelfEl.innerHTML = "";
+  });
+})();
+</script>

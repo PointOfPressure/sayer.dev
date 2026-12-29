@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "include": [
+    "/",
+    "/breakcore/mix.opus",
+    "/personal/mix.opus",
+    "/asmr/stream/*",
+    "/api/*",
+    "/dl/*"
+  ],
+  "exclude": []
+}

@@ -1,0 +1,508 @@
+<!--
+title: Cron Builder · sayer
+desc: Read a cron expression in plain English or build one, with the next eight runs. Takes L, W, #, @daily and a seconds field.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/vendor/cron/cronstrue.min.js"></script><script src="/assets/js/vendor/cron/cron-parser.min.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Cron Builder</h1>
+        <p>Day of week: 0 is Sunday, 6 is Saturday, and 7 is Sunday too. Times are in your own time zone.</p>
+        <p>Description: <a href="https://github.com/bradymholt/cRonstrue" target="_blank" rel="noopener">cRonstrue</a> by Brady Holt. Run times: <a href="https://github.com/harrisiirak/cron-parser" target="_blank" rel="noopener">cron-parser</a> by Harri Siirak, with <a href="https://github.com/moment/luxon" target="_blank" rel="noopener">Luxon</a>. All MIT licence.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label" for="cronIn">Cron expression</label>
+        <input id="cronIn" class="t-field t-mono" spellcheck="false" autocomplete="off"
+               placeholder="0 9 * * 1-5" />
+        <p class="t-err" id="cronErr" style="display:none; margin-top:10px"></p>
+
+        <div class="t-row" style="margin-top:14px" id="presets"></div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Result</span>
+        <div id="cronOutHost"></div>
+        <p class="cr-desc" id="cronDesc" style="margin-top:14px"></p>
+        <p class="t-note" id="orNote" style="display:none; margin-top:8px">
+          Day-of-month and day-of-week are both set, so a time matching <b>either</b> runs.
+        </p>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Build visually</span>
+        <div id="fieldsGrid" class="cron-fields-grid" style="margin-top:12px"></div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Next runs</span>
+        <p class="t-err" id="runsNote" style="margin-top:6px"></p>
+        <div id="runsList" style="margin-top:8px"></div>
+      </div>
+    </div>
+
+<style>
+  .cr-desc { color: var(--text); font-size: 15.5px; line-height: 1.6; }
+
+  .cron-fields-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+  .cron-field { min-width: 0; padding: 14px 16px; border-radius: var(--r-md);
+                background-color: var(--mat); border: 1px solid transparent;
+                box-shadow: inset 0 1px 0 var(--mat-lip); }
+  .cron-field .t-label { margin-bottom: 8px; }
+  .cf-hint { text-transform: none; letter-spacing: 0; font-size: 10.5px; color: var(--text-3); margin-left: 4px; }
+  .cf-body { margin-top: 10px; }
+  .cf-body:empty { margin-top: 0; }
+
+  .cf-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow-y: auto; overflow-x: hidden; padding: 2px 2px 2px 0; }
+  .cf-chip { position: relative; display: inline-flex; align-items: center; justify-content: center;
+             min-width: 30px; padding: 6px 9px; border-radius: 999px; cursor: pointer; user-select: none;
+             background-color: rgba(255,255,255,.07); border: 1px solid transparent;
+             color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums;
+             transition: background-color .2s var(--ease), color .2s var(--ease), border-color .2s var(--ease); }
+  .cf-chip:hover { border-color: transparent; }
+  .cf-chip.on { background-color: rgba(255,255,255,.16); color: var(--text); border-color: transparent; }
+  .cf-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+
+  .cf-range-row { align-items: flex-end; }
+  .cf-picker { display: flex; flex-direction: column; gap: 6px; flex: 1 1 110px; min-width: 100px; }
+  .cf-picker input, .cf-picker select { max-width: 100%; }
+
+  .cr-run { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 9px 12px; border-radius: 10px; }
+  .cr-run:nth-child(odd) { background-color: rgba(255,255,255,.035); }
+  .cr-run-n { color: var(--text-3); font-size: 11px; min-width: 16px; font-variant-numeric: tabular-nums; }
+  .cr-run-when { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; }
+  .cr-run-rel { color: var(--text-3); font-size: 12px; margin-left: auto; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- field definitions ---------- */
+  var MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var MONTH_FULL = ["January", "February", "March", "April", "May", "June", "July", "August",
+                     "September", "October", "November", "December"];
+  var DOW_ABBR = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var DOW_FULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+  var FIELDS = [
+    { key: "minute", label: "Minute", min: 0, max: 59, names: null, fullNames: null, unit: "minute(s)" },
+    { key: "hour", label: "Hour", min: 0, max: 23, names: null, fullNames: null, unit: "hour(s)" },
+    { key: "dom", label: "Day of month", min: 1, max: 31, names: null, fullNames: null, unit: "day(s)" },
+    { key: "month", label: "Month", min: 1, max: 12, names: MONTH_ABBR, fullNames: MONTH_FULL, unit: "month(s)" },
+    { key: "dow", label: "Day of week", min: 0, max: 6, names: DOW_ABBR, fullNames: DOW_FULL, unit: "day(s) of week" }
+  ];
+  var FIELD_BY_KEY = {};
+  FIELDS.forEach(function (f) { FIELD_BY_KEY[f.key] = f; });
+  var FIELD_KEYS = ["minute", "hour", "dom", "month", "dow"];
+
+  /* Short on purpose: the field heading above each select already says the
+     unit ("Minute (0-59)"), so repeating it here ("Specific minute(s)") just
+     pushed the option text past the select's width and got clipped in the
+     five-column desktop layout. */
+  var MODE_LABEL_TEXT = ["Every", "Every N", "Specific", "Range", "Range with step"];
+  var MODE_LABELS = {
+    minute: MODE_LABEL_TEXT, hour: MODE_LABEL_TEXT, dom: MODE_LABEL_TEXT,
+    month: MODE_LABEL_TEXT, dow: MODE_LABEL_TEXT
+  };
+  var MODE_VALUES = ["every", "step", "specific", "range", "rangestep"];
+
+  var PRESETS = [
+    { label: "Every minute", cron: "* * * * *" },
+    { label: "Every 5 minutes", cron: "*/5 * * * *" },
+    { label: "Hourly", cron: "0 * * * *" },
+    { label: "Daily at midnight", cron: "0 0 * * *" },
+    { label: "Weekdays at 9am", cron: "0 9 * * 1-5" },
+    { label: "Weekly on Sunday", cron: "0 0 * * 0" },
+    { label: "Monthly on the 1st", cron: "0 0 1 * *" }
+  ];
+
+  var RUN_COUNT = 8;
+
+  /* ---------- parsing a single field ---------- */
+  function resolveToken(token, field) {
+    if (/^\d+$/.test(token)) {
+      var n = parseInt(token, 10);
+      if (field.key === "dow" && n === 7) { n = 0; }
+      return n;
+    }
+    if (field.names) {
+      var abbr = token.slice(0, 3).toLowerCase();
+      for (var i = 0; i < field.names.length; i++) {
+        if (field.names[i].toLowerCase() === abbr) { return field.min + i; }
+      }
+    }
+    return null;
+  }
+
+  function parseField(raw, field) {
+    var text = raw.trim();
+    if (!text) { return { error: "Field is empty." }; }
+    var restricted = text !== "*";
+    var values = {};
+    var parts = text.split(",");
+    for (var p = 0; p < parts.length; p++) {
+      var part = parts[p].trim();
+      if (!part) { return { error: "Empty item in a comma-separated list." }; }
+      var m;
+      if (part === "*") {
+        for (var v = field.min; v <= field.max; v++) { values[v] = true; }
+        continue;
+      }
+      if ((m = /^\*\/(\d+)$/.exec(part))) {
+        var step1 = parseInt(m[1], 10);
+        if (step1 <= 0) { return { error: "Step must be a positive number in \"" + part + "\"." }; }
+        for (var v1 = field.min; v1 <= field.max; v1 += step1) { values[v1] = true; }
+        continue;
+      }
+      if ((m = /^([A-Za-z0-9]+)-([A-Za-z0-9]+)\/(\d+)$/.exec(part))) {
+        var a1 = resolveToken(m[1], field), b1 = resolveToken(m[2], field), step2 = parseInt(m[3], 10);
+        if (a1 === null || b1 === null) { return { error: "Can't parse \"" + part + "\" for " + field.label + "." }; }
+        if (step2 <= 0) { return { error: "Step must be a positive number in \"" + part + "\"." }; }
+        if (a1 < field.min || a1 > field.max || b1 < field.min || b1 > field.max) {
+          return { error: "\"" + part + "\" is outside " + field.min + "-" + field.max + " for " + field.label + "." };
+        }
+        if (a1 > b1) { return { error: "Range start must not be after the end in \"" + part + "\" (wraparound ranges aren't supported)." }; }
+        for (var v2 = a1; v2 <= b1; v2 += step2) { values[v2] = true; }
+        continue;
+      }
+      if ((m = /^([A-Za-z0-9]+)-([A-Za-z0-9]+)$/.exec(part))) {
+        var a2 = resolveToken(m[1], field), b2 = resolveToken(m[2], field);
+        if (a2 === null || b2 === null) { return { error: "Can't parse \"" + part + "\" for " + field.label + "." }; }
+        if (a2 < field.min || a2 > field.max || b2 < field.min || b2 > field.max) {
+          return { error: "\"" + part + "\" is outside " + field.min + "-" + field.max + " for " + field.label + "." };
+        }
+        if (a2 > b2) { return { error: "Range start must not be after the end in \"" + part + "\" (wraparound ranges aren't supported)." }; }
+        for (var v3 = a2; v3 <= b2; v3++) { values[v3] = true; }
+        continue;
+      }
+      if ((m = /^([A-Za-z0-9]+)$/.exec(part))) {
+        var a3 = resolveToken(m[1], field);
+        if (a3 === null) { return { error: "\"" + part + "\" isn't a valid " + field.label.toLowerCase() + "." }; }
+        if (a3 < field.min || a3 > field.max) {
+          return { error: "\"" + part + "\" is outside " + field.min + "-" + field.max + " for " + field.label + "." };
+        }
+        values[a3] = true;
+        continue;
+      }
+      return { error: "Can't parse \"" + part + "\" for " + field.label + "." };
+    }
+    var arr = Object.keys(values).map(Number).sort(function (x, y) { return x - y; });
+    return { values: arr, restricted: restricted, raw: text };
+  }
+
+  function parseCronString(str) {
+    var trimmed = (str || "").trim();
+    if (!trimmed) { return { error: "Enter a 5-field cron expression." }; }
+    var parts = trimmed.split(/\s+/);
+    if (parts.length !== 5) {
+      return { error: "Expected 5 space-separated fields (minute hour day-of-month month day-of-week), got " + parts.length + "." };
+    }
+    var pf = {};
+    for (var i = 0; i < 5; i++) {
+      var field = FIELDS[i];
+      var r = parseField(parts[i], field);
+      if (r.error) { return { error: field.label + ": " + r.error }; }
+      pf[FIELD_KEYS[i]] = { field: field, values: r.values, restricted: r.restricted, raw: r.raw };
+    }
+    return { pf: pf };
+  }
+
+  /* ---------- DOM: static bits ---------- */
+  var cronIn = document.getElementById("cronIn");
+  var cronErr = document.getElementById("cronErr");
+  var cronDesc = document.getElementById("cronDesc");
+  var orNote = document.getElementById("orNote");
+  var runsList = document.getElementById("runsList");
+  var runsNote = document.getElementById("runsNote");
+  var setCronOut = Tool.out(document.getElementById("cronOutHost"), "cron");
+
+  var presetsHost = document.getElementById("presets");
+  PRESETS.forEach(function (p) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "btn"; b.textContent = p.label;
+    b.addEventListener("click", function () {
+      cronIn.value = p.cron;
+      applyCronString(p.cron, true);
+    });
+    presetsHost.appendChild(b);
+  });
+
+  function renderRuns(runs) {
+    runsList.innerHTML = "";
+    var rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+    var now = Date.now();
+    runs.forEach(function (d, idx) {
+      var row = document.createElement("div");
+      row.className = "cr-run";
+      var n = document.createElement("span"); n.className = "cr-run-n"; n.textContent = (idx + 1) + ".";
+      var when = document.createElement("span"); when.className = "cr-run-when";
+      when.textContent = d.toLocaleString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      var rel = document.createElement("span"); rel.className = "cr-run-rel";
+      var diffMin = Math.round((d.getTime() - now) / 60000);
+      if (Math.abs(diffMin) >= 1440) { rel.textContent = rtf.format(Math.round(diffMin / 1440), "day"); }
+      else if (Math.abs(diffMin) >= 60) { rel.textContent = rtf.format(Math.round(diffMin / 60), "hour"); }
+      else { rel.textContent = rtf.format(diffMin, "minute"); }
+      row.appendChild(n); row.appendChild(when); row.appendChild(rel);
+      runsList.appendChild(row);
+    });
+    runsNote.textContent = runs.length ? "" : "This expression never runs.";
+  }
+
+  /* ---------- builder: DOM construction ---------- */
+  function makeChip(field, value, checked) {
+    var lab = document.createElement("label");
+    lab.className = "cf-chip" + (checked ? " on" : "");
+    var cb = document.createElement("input");
+    cb.type = "checkbox"; cb.value = String(value); cb.checked = checked;
+    var span = document.createElement("span");
+    span.textContent = field.names ? field.names[value - field.min] : String(value);
+    if (field.fullNames) { lab.title = field.fullNames[value - field.min]; }
+    lab.appendChild(cb); lab.appendChild(span);
+    cb.addEventListener("change", function () {
+      lab.classList.toggle("on", cb.checked);
+      onBuilderChange();
+    });
+    return lab;
+  }
+
+  function makeLabeledPicker(field, labelText, cls, defaultVal) {
+    var wrap = document.createElement("div"); wrap.className = "cf-picker";
+    var lab = document.createElement("div"); lab.className = "t-note"; lab.textContent = labelText;
+    wrap.appendChild(lab);
+    var control;
+    if (field.names) {
+      control = document.createElement("select");
+      control.className = "t-field " + cls;
+      for (var v = field.min; v <= field.max; v++) {
+        var opt = document.createElement("option");
+        opt.value = String(v); opt.textContent = field.names[v - field.min];
+        if (v === defaultVal) { opt.selected = true; }
+        control.appendChild(opt);
+      }
+      control.addEventListener("change", onBuilderChange);
+    } else {
+      control = document.createElement("input");
+      control.type = "number"; control.className = "t-field " + cls;
+      control.min = String(field.min); control.max = String(field.max);
+      control.value = String(defaultVal);
+      control.addEventListener("input", Tool.debounce(onBuilderChange, 150));
+    }
+    wrap.appendChild(control);
+    return wrap;
+  }
+
+  function renderFieldBody(key, mode, extra) {
+    extra = extra || {};
+    var field = FIELD_BY_KEY[key];
+    var root = document.querySelector('.cron-field[data-key="' + key + '"]');
+    var modeSel = root.querySelector(".cf-mode");
+    modeSel.value = mode;
+    var body = root.querySelector(".cf-body");
+    body.innerHTML = "";
+
+    if (mode === "step") {
+      var wrap = document.createElement("div"); wrap.className = "t-row";
+      var lab1 = document.createElement("span"); lab1.className = "t-note"; lab1.textContent = "Every";
+      wrap.appendChild(lab1);
+      var n = document.createElement("input");
+      n.type = "number"; n.className = "t-field cf-n"; n.min = "1";
+      n.max = String(field.max - field.min + 1);
+      n.style.maxWidth = "90px";
+      n.value = extra.n || 2;
+      n.addEventListener("input", Tool.debounce(onBuilderChange, 150));
+      wrap.appendChild(n);
+      var lab2 = document.createElement("span"); lab2.className = "t-note"; lab2.textContent = field.unit;
+      wrap.appendChild(lab2);
+      body.appendChild(wrap);
+    } else if (mode === "specific") {
+      var chips = document.createElement("div"); chips.className = "cf-chips";
+      var selected = {};
+      (extra.values && extra.values.length ? extra.values : [field.min]).forEach(function (v) { selected[v] = true; });
+      for (var v2 = field.min; v2 <= field.max; v2++) { chips.appendChild(makeChip(field, v2, !!selected[v2])); }
+      body.appendChild(chips);
+    } else if (mode === "range" || mode === "rangestep") {
+      var row = document.createElement("div"); row.className = "t-row cf-range-row";
+      row.appendChild(makeLabeledPicker(field, "From", "cf-from", extra.from != null ? extra.from : field.min));
+      row.appendChild(makeLabeledPicker(field, "To", "cf-to", extra.to != null ? extra.to : field.max));
+      if (mode === "rangestep") {
+        var stepWrap = document.createElement("div"); stepWrap.className = "cf-picker";
+        var sl = document.createElement("div"); sl.className = "t-note"; sl.textContent = "Step";
+        stepWrap.appendChild(sl);
+        var si = document.createElement("input");
+        si.type = "number"; si.className = "t-field cf-step"; si.min = "1"; si.style.maxWidth = "90px";
+        si.value = extra.step || 2;
+        si.addEventListener("input", Tool.debounce(onBuilderChange, 150));
+        stepWrap.appendChild(si);
+        row.appendChild(stepWrap);
+      }
+      body.appendChild(row);
+    }
+    /* "every" mode needs nothing in the body */
+  }
+
+  function buildFieldsGrid() {
+    var host = document.getElementById("fieldsGrid");
+    FIELDS.forEach(function (field) {
+      var root = document.createElement("div");
+      root.className = "cron-field";
+      root.setAttribute("data-key", field.key);
+
+      var label = document.createElement("div");
+      label.className = "t-label";
+      label.textContent = field.label;
+      var hint = document.createElement("span");
+      hint.className = "cf-hint";
+      hint.textContent = "(" + field.min + "-" + field.max + ")";
+      label.appendChild(hint);
+      root.appendChild(label);
+
+      var modeSel = document.createElement("select");
+      modeSel.className = "t-field cf-mode";
+      MODE_LABELS[field.key].forEach(function (text, i) {
+        var opt = document.createElement("option");
+        opt.value = MODE_VALUES[i]; opt.textContent = text;
+        modeSel.appendChild(opt);
+      });
+      modeSel.addEventListener("change", function () {
+        renderFieldBody(field.key, modeSel.value, {});
+        onBuilderChange();
+      });
+      root.appendChild(modeSel);
+
+      var body = document.createElement("div");
+      body.className = "cf-body";
+      root.appendChild(body);
+
+      var err = document.createElement("p");
+      err.className = "t-err cf-err";
+      err.style.display = "none";
+      err.style.marginTop = "8px";
+      root.appendChild(err);
+
+      host.appendChild(root);
+      renderFieldBody(field.key, "every", {});
+    });
+  }
+
+  function fieldTextFromBuilder(key) {
+    var root = document.querySelector('.cron-field[data-key="' + key + '"]');
+    var mode = root.querySelector(".cf-mode").value;
+    if (mode === "every") { return { text: "*" }; }
+    if (mode === "step") {
+      var n = parseInt(root.querySelector(".cf-n").value, 10);
+      if (!n || n < 1) { return { error: "Step must be a positive number." }; }
+      return { text: "*/" + n };
+    }
+    if (mode === "specific") {
+      var chosen = Array.prototype.slice.call(root.querySelectorAll(".cf-chips input:checked"))
+        .map(function (c) { return parseInt(c.value, 10); })
+        .sort(function (a, b) { return a - b; });
+      if (!chosen.length) { return { error: "Pick at least one value." }; }
+      return { text: chosen.join(",") };
+    }
+    if (mode === "range" || mode === "rangestep") {
+      var from = parseInt(root.querySelector(".cf-from").value, 10);
+      var to = parseInt(root.querySelector(".cf-to").value, 10);
+      if (isNaN(from) || isNaN(to)) { return { error: "Enter both a start and end value." }; }
+      if (from > to) { return { error: "Range start must not be after the end." }; }
+      var text = from + "-" + to;
+      if (mode === "rangestep") {
+        var step = parseInt(root.querySelector(".cf-step").value, 10);
+        if (!step || step < 1) { return { error: "Step must be a positive number." }; }
+        text += "/" + step;
+      }
+      return { text: text };
+    }
+    return { error: "Unknown mode." };
+  }
+
+  function onBuilderChange() {
+    var parts = [], ok = true;
+    FIELDS.forEach(function (field) {
+      var res = fieldTextFromBuilder(field.key);
+      var errEl = document.querySelector('.cron-field[data-key="' + field.key + '"] .cf-err');
+      if (res.error) { errEl.style.display = "block"; errEl.textContent = res.error; ok = false; }
+      else { errEl.style.display = "none"; parts.push(res.text); }
+    });
+    if (!ok) { return; }
+    var cronStr = parts.join(" ");
+    cronIn.value = cronStr;
+    applyCronString(cronStr, false);
+  }
+
+  function guessMode(pfField, field) {
+    var raw = pfField.raw, m;
+    if (raw === "*") { return { mode: "every" }; }
+    if ((m = /^\*\/(\d+)$/.exec(raw))) { return { mode: "step", n: parseInt(m[1], 10) }; }
+    if ((m = /^([A-Za-z0-9]+)-([A-Za-z0-9]+)\/(\d+)$/.exec(raw))) {
+      var a = resolveToken(m[1], field), b = resolveToken(m[2], field);
+      if (a !== null && b !== null) { return { mode: "rangestep", from: a, to: b, step: parseInt(m[3], 10) }; }
+    }
+    if ((m = /^([A-Za-z0-9]+)-([A-Za-z0-9]+)$/.exec(raw))) {
+      var a2 = resolveToken(m[1], field), b2 = resolveToken(m[2], field);
+      if (a2 !== null && b2 !== null) { return { mode: "range", from: a2, to: b2 }; }
+    }
+    return { mode: "specific", values: pfField.values };
+  }
+
+  function syncBuilderFromParsed(pf) {
+    FIELDS.forEach(function (field) {
+      var guess = guessMode(pf[field.key], field);
+      renderFieldBody(field.key, guess.mode, guess);
+      var errEl = document.querySelector('.cron-field[data-key="' + field.key + '"] .cf-err');
+      errEl.style.display = "none";
+    });
+  }
+
+  /* ---------- top-level: apply a cron string to the whole page ---------- */
+  function applyCronString(str, syncBuilder) {
+    str = str.trim();
+    var expr, desc, runs = [];
+    try {
+      expr = CronExpressionParser.parse(str, { currentDate: new Date() });
+      desc = cronstrue.toString(str, { use24HourTimeFormat: true, throwExceptionOnParseError: true });
+    } catch (e) {
+      cronErr.style.display = "block";
+      cronErr.textContent = String(e && e.message || e).replace(/^Error:\s*/, "");
+      cronDesc.textContent = "";
+      orNote.style.display = "none";
+      setCronOut("-");
+      runsList.innerHTML = "";
+      runsNote.textContent = "";
+      window.__cronBuilderDebug = { cron: str, error: cronErr.textContent };
+      return;
+    }
+    cronErr.style.display = "none";
+    try { while (runs.length < RUN_COUNT && expr.hasNext()) { runs.push(expr.next().toDate()); } } catch (e) {}
+    cronDesc.textContent = desc;
+    setCronOut(str);
+    renderRuns(runs);
+
+    /* the builder only speaks the five plain fields; L, W, # and the rest are
+       read and run above but leave the builder where it was */
+    var parsed = parseCronString(str);
+    orNote.style.display = !parsed.error && parsed.pf.dom.restricted && parsed.pf.dow.restricted ? "block" : "none";
+    if (syncBuilder && !parsed.error) { syncBuilderFromParsed(parsed.pf); }
+
+    window.__cronBuilderDebug = {
+      cron: str,
+      description: desc,
+      nextRuns: runs.map(function (d) { return d.toISOString(); })
+    };
+  }
+
+  /* ---------- wire-up ---------- */
+  cronIn.addEventListener("input", Tool.debounce(function () {
+    applyCronString(cronIn.value, true);
+  }, 150));
+
+  buildFieldsGrid();
+  cronIn.value = "0 9 * * 1-5";
+  applyCronString(cronIn.value, true);
+
+  /* keep "next runs" and relative times honest if the tab is left open */
+  setInterval(function () { applyCronString(cronIn.value, false); }, 30000);
+})();
+</script>

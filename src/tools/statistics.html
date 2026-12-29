@@ -1,0 +1,198 @@
+<!--
+title: Statistics · sayer
+desc: Summary statistics, outliers, box plot and regression for a list of numbers.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/maths/kit.js"></script><link rel="stylesheet" href="/assets/js/vendor/katex/katex.min.css"><script src="/assets/js/vendor/katex/katex.min.js"></script><script src="/assets/js/maths/tex.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Statistics</h1>
+        <p>Quartiles: median of each half, middle value excluded (A-level method).</p>
+        <p>Typesetting: <a href="https://github.com/KaTeX/KaTeX" target="_blank" rel="noopener">KaTeX</a> by Khan Academy and contributors, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .st-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+      .st-cell { padding: 14px 16px; border-radius: 13px;
+                 background: rgba(255,255,255,.06); border: 1px solid transparent; }
+      .st-cell b { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.02em;
+                   font-variant-numeric: tabular-nums; }
+      .st-cell span { font-size: 11px; letter-spacing: .13em; text-transform: uppercase;
+                      color: var(--text-3); }
+      canvas.st-canvas { width: 100%; display: block; border-radius: 14px; }
+      .st-warn { color: #e8a33d; font-size: 13px; margin-top: 10px; }
+      .st-work { font-size: 15px; line-height: 2.2; overflow-x: auto; overflow-y: hidden; }
+      .st-work > div { display: flex; flex-wrap: wrap; column-gap: 40px; }
+      .st-work span { white-space: nowrap; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label" for="data">Data, separated by commas, spaces or new lines</label>
+        <textarea class="t-field t-mono" id="data" rows="4">12, 15, 15, 17, 18, 21, 22, 25, 29, 47</textarea>
+        <p class="t-err" id="err" style="display:none; margin-top:10px"></p>
+      </div>
+
+      <div class="t-panel">
+        <div class="st-grid" id="summary"></div>
+        <div class="st-warn" id="outliers" style="display:none"></div>
+      </div>
+
+      <div class="t-panel" style="padding:0; overflow:hidden">
+        <canvas class="st-canvas" id="box"></canvas>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-label" style="margin-bottom:6px">Working</div>
+        <div class="st-work" id="work"></div>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-label" style="margin-bottom:10px">Regression</div>
+        <label class="t-label" for="ydata">A second list, paired with the first</label>
+        <textarea class="t-field t-mono" id="ydata" rows="3">2, 4, 5, 4, 7, 8, 9, 12, 11, 15</textarea>
+        <div id="reg" style="margin-top:14px"></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var S = MathsKit.Stats, K = MathsKit;
+  var dataEl = document.getElementById("data");
+  var yEl = document.getElementById("ydata");
+  var errEl = document.getElementById("err");
+  var sumEl = document.getElementById("summary");
+  var outEl = document.getElementById("outliers");
+  var regEl = document.getElementById("reg");
+  var workEl = document.getElementById("work");
+  var cv = document.getElementById("box");
+  var ctx = cv.getContext("2d");
+
+  function parse(text) {
+    return text.split(/[\s,;]+/).filter(Boolean).map(Number).filter(function (v) { return isFinite(v); });
+  }
+  function f(v, dp) { return K.tidy(K.round(v, dp === undefined ? 4 : dp)); }
+  function sum(a, g) { return a.reduce(function (t, v, i) { return t + g(v, i); }, 0); }
+  /* one line of working, typeset */
+  /* pairs split on \\qquad sit side by side and wrap on a phone */
+  function w(tex) {
+    return "<div>" + tex.split("\\qquad").map(function (t) {
+      return "<span>" + Tex.html("\\displaystyle " + t) + "</span>";
+    }).join("") + "</div>";
+  }
+  function cell(label, value) {
+    return '<div class="st-cell"><b>' + value + "</b><span>" + label + "</span></div>";
+  }
+
+  function drawBox(xs, s) {
+    var r = cv.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var W = Math.max(320, Math.round(r.width)), H = 150;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+
+    var pad = 42;
+    var lo = Math.min.apply(null, xs), hi = Math.max.apply(null, xs);
+    if (hi === lo) { hi = lo + 1; }
+    var x = function (v) { return pad + (v - lo) / (hi - lo) * (W - pad * 2); };
+    var mid = 66;
+
+    /* whiskers reach the furthest point still inside the fence */
+    var fenceLo = s.q1 - 1.5 * s.iqr, fenceHi = s.q3 + 1.5 * s.iqr;
+    var inside = xs.filter(function (v) { return v >= fenceLo && v <= fenceHi; });
+    var wLo = Math.min.apply(null, inside), wHi = Math.max.apply(null, inside);
+
+    ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(x(wLo), mid); ctx.lineTo(x(s.q1), mid); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x(s.q3), mid); ctx.lineTo(x(wHi), mid); ctx.stroke();
+    [wLo, wHi].forEach(function (v) {
+      ctx.beginPath(); ctx.moveTo(x(v), mid - 11); ctx.lineTo(x(v), mid + 11); ctx.stroke();
+    });
+
+    ctx.fillStyle = "rgba(10,132,255,.20)";
+    ctx.strokeStyle = "#0a84ff"; ctx.lineWidth = 1.6;
+    var bx = x(s.q1), bw = Math.max(2, x(s.q3) - x(s.q1));
+    ctx.fillRect(bx, mid - 24, bw, 48);
+    ctx.strokeRect(bx, mid - 24, bw, 48);
+    ctx.strokeStyle = "#f5f5f7"; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(x(s.median), mid - 24); ctx.lineTo(x(s.median), mid + 24); ctx.stroke();
+
+    s.outliers.forEach(function (v) {
+      ctx.beginPath(); ctx.arc(x(v), mid, 4, 0, Math.PI * 2);
+      ctx.fillStyle = "#ff453a"; ctx.fill();
+    });
+
+    ctx.fillStyle = "#f5f5f7";
+    ctx.font = "11px -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    [[wLo, "min"], [s.q1, "Q1"], [s.median, "median"], [s.q3, "Q3"], [wHi, "max"]].forEach(function (p) {
+      ctx.fillText(f(p[0], 2), x(p[0]), H - 22);
+      ctx.fillText(p[1], x(p[0]), H - 8);
+    });
+    ctx.textAlign = "left";
+  }
+
+  function update() {
+    var xs = parse(dataEl.value);
+    if (xs.length < 2) {
+      errEl.style.display = "block";
+      errEl.textContent = "Two numbers at least, or there is nothing to summarise.";
+      sumEl.innerHTML = ""; outEl.style.display = "none"; regEl.innerHTML = ""; workEl.innerHTML = "";
+      return;
+    }
+    errEl.style.display = "none";
+    var s = S.summary(xs);
+    sumEl.innerHTML =
+      cell("count", s.n) + cell("mean", f(s.mean)) + cell("median", f(s.median)) +
+      cell("mode", S.mode(xs).count > 1 ? S.mode(xs).values.join(", ") : "none") +
+      cell("min", f(s.min)) + cell("max", f(s.max)) + cell("range", f(s.max - s.min)) +
+      cell("lower quartile", f(s.q1)) + cell("upper quartile", f(s.q3)) + cell("iqr", f(s.iqr)) +
+      cell("sd (sample)", f(s.sd)) + cell("sd (population)", f(s.sdPop));
+
+    if (s.outliers.length) {
+      outEl.style.display = "block";
+      outEl.textContent = "Outlier" + (s.outliers.length > 1 ? "s" : "") + " beyond 1.5 IQR: " +
+        s.outliers.map(function (v) { return f(v); }).join(", ");
+    } else { outEl.style.display = "none"; }
+
+    drawBox(xs, s);
+
+    var n = xs.length, sx = sum(xs, function (v) { return v; }), sxx2 = sum(xs, function (v) { return v * v; });
+    var Sxx = sxx2 - sx * sx / n;
+    workEl.innerHTML =
+      w("\\bar{x} = \\frac{\\sum x}{n} = \\frac{" + f(sx) + "}{" + n + "} = " + f(s.mean)) +
+      w("\\sum x^2 = " + f(sxx2) + "\\qquad S_{xx} = \\sum x^2 - \\frac{(\\sum x)^2}{n} = " + f(Sxx)) +
+      w("s = \\sqrt{\\frac{S_{xx}}{n-1}} = " + f(s.sd) + "\\qquad \\sigma = \\sqrt{\\frac{S_{xx}}{n}} = " + f(s.sdPop)) +
+      w("Q_1 - 1.5 \\times \\text{IQR} = " + f(s.q1 - 1.5 * s.iqr) + "\\qquad Q_3 + 1.5 \\times \\text{IQR} = " + f(s.q3 + 1.5 * s.iqr));
+
+    var ys = parse(yEl.value);
+    if (ys.length !== xs.length || xs.length < 3) {
+      regEl.innerHTML = '<p class="t-note" style="margin:0">Give the second list the same number of values as the first to fit a line.</p>';
+      return;
+    }
+    var r = S.regression(xs, ys);
+    var my = sum(ys, function (v) { return v; }) / n, mx = sx / n;
+    var Sxy = sum(xs, function (v, i) { return (v - mx) * (ys[i] - my); });
+    var Syy = sum(ys, function (v) { return (v - my) * (v - my); });
+    regEl.innerHTML =
+      '<div class="st-grid">' +
+        cell("gradient", f(r.gradient)) +
+        cell("intercept", f(r.intercept)) +
+        cell("pmcc r", f(r.r)) +
+        cell("r squared", f(r.r * r.r)) +
+      "</div>" +
+      '<div class="st-work" style="margin-top:14px">' +
+        w("S_{xy} = " + f(Sxy) + "\\qquad S_{yy} = " + f(Syy)) +
+        w("b = \\frac{S_{xy}}{S_{xx}} = " + f(r.gradient) + "\\qquad a = \\bar{y} - b\\bar{x} = " + f(r.intercept)) +
+        w("r = \\frac{S_{xy}}{\\sqrt{S_{xx}S_{yy}}} = " + f(r.r)) +
+        w("\\hat{y} = " + f(r.intercept) + (r.gradient < 0 ? " - " : " + ") + Math.abs(f(r.gradient)) + "x") +
+      "</div>";
+  }
+
+  [dataEl, yEl].forEach(function (el) { el.addEventListener("input", Tool.debounce(update, 140)); });
+  window.addEventListener("resize", Tool.debounce(update, 160));
+  update();
+})();
+</script>

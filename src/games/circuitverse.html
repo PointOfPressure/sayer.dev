@@ -1,0 +1,29 @@
+<!--
+title: Circuit Sandbox · sayer
+desc: Draw logic circuits from gates, plexers, flip-flops and memory, and run them, with a timing diagram and test bench.
+scripts: <script src="/assets/js/game.js"></script>
+keys: none
+-->
+    <header class="g-head">
+      <div>
+        <h1>Circuit Sandbox</h1>
+        <p>Drag parts in from the left, wire them on the board, and the circuit runs as you build it. Project, then Export, saves a copy.</p>
+        <p>Simulator: <a href="https://github.com/CircuitVerse/cv-frontend-vue" target="_blank" rel="noopener">CircuitVerse</a> by Satvik Ramaprasad and contributors, MIT.</p>
+      </div>
+    </header>
+    <!-- The app is a page of its own at /cv-sim/ (tools/cvsim-build.py
+         builds it from its source); here it is the view window, full
+         height, with fullscreen like any other. -->
+    <div class="g-stage g-bleed app-stage cv-stage" id="stage">
+      <iframe class="cv-frame" src="/cv-sim/" aria-label="Circuit Sandbox" allow="clipboard-write"></iframe>
+    </div>
+<style>
+  .cv-frame { display: block; width: 100%; height: 100%; border: 0; background: #000; }
+  .g-stage.cv-stage.g-full, .g-stage.cv-stage.g-full-css { height: 100%; }
+</style>
+<script>
+(function () {
+  "use strict";
+  Shell.fullscreen(document.getElementById("stage"), { hotkey: false });
+})();
+</script>

@@ -1,0 +1,459 @@
+<!--
+title: Ultimate Tic-Tac-Toe · sayer
+desc: Nine tic-tac-toe boards in one; three won boards in a row wins.
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/jukebox.js" defer></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Ultimate Tic-Tac-Toe</h1>
+        <p>Win three small boards in a row. The cell you play sends your opponent to the matching board; if it is decided, they play anywhere.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage" id="stage">
+      <canvas id="c" aria-label="Ultimate Tic-Tac-Toe board"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn" id="newBtn" type="button">New game</button>
+      <div class="diff-row" id="diffRow" role="group" aria-label="Difficulty">
+        <button class="btn" data-level="easy" type="button">Easy</button>
+        <button class="btn" data-level="hard" type="button">Hard</button>
+      </div>
+    </div>
+    <div class="jukebox" data-jukebox="chill"></div>
+
+    <div class="g-keys">Click an empty cell inside the highlighted board &middot; playing a cell sends the computer to the board at that position &middot; if that board is already won or full, it plays anywhere (a free move)</div>
+
+<style>
+  .diff-row { display: flex; gap: 8px; margin-left: auto; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  /* Layout: nine 3x3 boards arranged in a 3x3 meta-grid, with a visible gap
+     between boards so the meta-grid reads as nine distinct things and not
+     one undifferentiated 9x9 sheet. Click handling below has to reject a
+     click that lands in that gap. */
+  var CELL = 64, BOARD = CELL * 3, GAP = 10, SIZE = BOARD * 3 + GAP * 2;
+  var view = Shell.canvas(document.getElementById("c"), SIZE, SIZE);
+  var ctx = view.ctx;
+  var ov = Shell.overlay(document.getElementById("stage"));
+  Shell.fullscreen(document.getElementById("stage"));
+  Sfx.use();
+  var setWins = Shell.stat(document.getElementById("stats"), "Wins");
+  var setLosses = Shell.stat(document.getElementById("stats"), "Losses");
+  var setTurn = Shell.stat(document.getElementById("stats"), "Turn");
+  var setLevel = Shell.stat(document.getElementById("stats"), "Level");
+
+  var HUMAN = 1, AI = 2;
+  var LINES = [
+    [0, 1, 2], [3, 4, 5], [6, 7, 8],
+    [0, 3, 6], [1, 4, 7], [2, 5, 8],
+    [0, 4, 8], [2, 4, 6]
+  ];
+  /* Positional weight of a board's place in the 3x3 meta-grid: the centre
+     board matters most because it sits on four meta-lines, corners on three,
+     edges on only two. The same weights double as the classic opening
+     priorities of ordinary tic-tac-toe, just one level up. */
+  var WEIGHT = [3, 2, 3, 2, 4, 2, 3, 2, 3];
+
+  var wins = Shell.best("uttt-wins"), losses = Shell.best("uttt-losses");
+  setWins(wins); setLosses(losses);
+
+  /* Two levels, same shape as this site's other minimax games: a shallow,
+     blunder-prone Easy and a deeper, exact Hard. */
+  var LEVELS = [
+    { id: "easy", label: "Easy", depth: 2, blunder: 0.3 },
+    { id: "hard", label: "Hard", depth: 4, blunder: 0 }
+  ];
+  var DIFF_KEY = "sayer:diff:ultimate-tictactoe";
+  function loadLevel() {
+    try {
+      var saved = localStorage.getItem(DIFF_KEY);
+      for (var i = 0; i < LEVELS.length; i++) { if (LEVELS[i].id === saved) { return LEVELS[i]; } }
+    } catch (e) {}
+    return LEVELS[0];
+  }
+  var level = loadLevel();
+  function setLevelUI() {
+    var btns = document.querySelectorAll("#diffRow [data-level]");
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute("data-level") === level.id;
+      btns[i].className = on ? "btn btn-primary" : "btn";
+    }
+    setLevel(level.label);
+  }
+  document.querySelectorAll("#diffRow [data-level]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var id = this.getAttribute("data-level");
+      for (var i = 0; i < LEVELS.length; i++) { if (LEVELS[i].id === id) { level = LEVELS[i]; } }
+      try { localStorage.setItem(DIFF_KEY, level.id); } catch (e) {}
+      setLevelUI();
+    });
+  });
+  setLevelUI();
+
+  /* cells is 0 (empty), 1 (X/human) or 2 (O/AI) throughout, so one function
+     finds a three-in-a-row winner whether it's fed a small board's 9 cells or
+     the meta-board's 9 board-results: a board-result of 3 (drawn/full) never
+     equals 1 or 2, so a row of three dead boards is correctly never a "win". */
+  function lineWinner(cells) {
+    for (var i = 0; i < LINES.length; i++) {
+      var a = LINES[i][0], b = LINES[i][1], c = LINES[i][2];
+      var v = cells[a];
+      if ((v === 1 || v === 2) && v === cells[b] && v === cells[c]) { return v; }
+    }
+    return 0;
+  }
+
+  /* A small board's result: won (1/2), still open (0), or full with no
+     winner (3, "drawn" -- dead ground that can never be claimed by either
+     side, which also makes it a dead slot for any meta-line running through
+     it). */
+  function boardResult(cells) {
+    var w = lineWinner(cells);
+    if (w) { return w; }
+    for (var i = 0; i < 9; i++) { if (cells[i] === 0) { return 0; } }
+    return 3;
+  }
+
+  function getLegalMoves(boards, boardWinner, activeBoard) {
+    var out = [];
+    var candidates = activeBoard === -1 ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [activeBoard];
+    for (var i = 0; i < candidates.length; i++) {
+      var bi = candidates[i];
+      if (boardWinner[bi] !== 0) { continue; }
+      for (var ci = 0; ci < 9; ci++) { if (boards[bi][ci] === 0) { out.push({ big: bi, cell: ci }); } }
+    }
+    return out;
+  }
+
+  /* Score for one 3-cell line, used both on a small board's own cells and on
+     the meta-board's nine board-results. A drawn board (3) is neither "mine"
+     nor "theirs" nor empty, so a line through it never satisfies the
+     two-plus-one-empty threat shape below and quietly scores 0 -- a drawn
+     board kills a meta-line exactly the way it should, with no extra code. */
+  function lineScore(v1, v2, v3, me, opp) {
+    var mine = 0, theirs = 0, empty = 0, vals = [v1, v2, v3];
+    for (var i = 0; i < 3; i++) {
+      if (vals[i] === me) { mine++; } else if (vals[i] === opp) { theirs++; } else if (vals[i] === 0) { empty++; }
+    }
+    if (mine && theirs) { return 0; }
+    if (mine === 2 && empty === 1) { return 6; }
+    if (theirs === 2 && empty === 1) { return -7; }
+    if (mine === 1 && empty === 2) { return 1; }
+    if (theirs === 1 && empty === 2) { return -1; }
+    return 0;
+  }
+  function threatScore(cells, me, opp) {
+    var s = 0;
+    for (var i = 0; i < LINES.length; i++) {
+      var L = LINES[i];
+      s += lineScore(cells[L[0]], cells[L[1]], cells[L[2]], me, opp);
+    }
+    return s;
+  }
+
+  var WIN_SCORE = 100000;
+  /* Weights for the static evaluation: board ownership (scaled by a board's
+     meta-grid position), unfinished threats inside still-open boards (also
+     scaled by position, so a near-win in the centre board outweighs one in a
+     corner), threats on the meta-board itself, and who a free move (an
+     undecided target) actually benefits. */
+  var POS_W = 6, BOARD_THREAT_W = 2, META_THREAT_W = 12, FREE_W = 6;
+
+  /* Always returns a score from the AI's point of view; the negamax wrapper
+     below flips its sign for whichever side is actually to move. `nextPlayer`
+     is who moves next from this position, which is what the free-move term
+     needs: being sent to a decided board and set loose on the whole meta-grid
+     is an advantage for whoever receives it, not for whoever gave it. */
+  function evaluate(boards, boardWinner, activeBoard, nextPlayer) {
+    var score = 0;
+    for (var i = 0; i < 9; i++) {
+      var w = boardWinner[i];
+      if (w === AI) { score += WEIGHT[i] * POS_W; }
+      else if (w === HUMAN) { score -= WEIGHT[i] * POS_W; }
+      else if (w === 0) { score += BOARD_THREAT_W * WEIGHT[i] * threatScore(boards[i], AI, HUMAN); }
+    }
+    score += META_THREAT_W * threatScore(boardWinner, AI, HUMAN);
+    if (activeBoard === -1) { score += nextPlayer === AI ? FREE_W : -FREE_W; }
+    return score;
+  }
+
+  /* Cheap move ordering ahead of alpha-beta: favour central cells and central
+     boards, favour a move that wins its small board outright, and mildly
+     distrust a move that would hand the opponent a free move by landing on a
+     board that's already decided. */
+  function orderScore(move, boards, boardWinner, player) {
+    var s = WEIGHT[move.cell] + WEIGHT[move.big] * 2;
+    var test = boards[move.big].slice();
+    test[move.cell] = player;
+    if (lineWinner(test) === player) { s += 500; }
+    if (boardWinner[move.cell] !== 0) { s -= 40; }
+    return s;
+  }
+
+  var NODE_LIMIT = 120000, nodeCount = 0;
+
+  /* The full game tree is far too big to solve, so depth is capped and, past
+     the cap, positions are scored by evaluate() instead of searched further
+     (see the nodeCount/depth check below) -- the same escape valve this
+     site's other minimax games use. Branching swings wildly here: a forced
+     move into one small board is at most 9 options, but a free move across
+     several open boards can be 30+, so depth adapts to how constrained the
+     position actually is rather than staying fixed. */
+  function searchDepth(lvl, branch) {
+    if (branch <= 9) { return lvl.depth + (lvl.id === "hard" ? 1 : 0); }
+    if (branch <= 20) { return lvl.depth; }
+    return Math.max(2, lvl.depth - 1);
+  }
+
+  function negamax(boards, boardWinner, activeBoard, player, depth, alpha, beta) {
+    nodeCount++;
+    var w = lineWinner(boardWinner);
+    if (w) {
+      var terminal = w === AI ? WIN_SCORE + depth : -(WIN_SCORE + depth);
+      return { score: player === AI ? terminal : -terminal };
+    }
+    var decided = true;
+    for (var i = 0; i < 9; i++) { if (boardWinner[i] === 0) { decided = false; break; } }
+    if (decided) { return { score: 0 }; }
+    var moves = getLegalMoves(boards, boardWinner, activeBoard);
+    if (!moves.length) { return { score: 0 }; }
+    if (depth <= 0 || nodeCount > NODE_LIMIT) {
+      var ev = evaluate(boards, boardWinner, activeBoard, player);
+      return { score: player === AI ? ev : -ev };
+    }
+    moves.sort(function (a, b) { return orderScore(b, boards, boardWinner, player) - orderScore(a, boards, boardWinner, player); });
+    var best = -Infinity, bestMove = null;
+    var opp = player === AI ? HUMAN : AI;
+    for (var m = 0; m < moves.length; m++) {
+      var mv = moves[m];
+      var nb = boards.map(function (row) { return row.slice(); });
+      var nw = boardWinner.slice();
+      nb[mv.big][mv.cell] = player;
+      nw[mv.big] = boardResult(nb[mv.big]);
+      var nextActive = nw[mv.cell] === 0 ? mv.cell : -1;
+      var res = negamax(nb, nw, nextActive, opp, depth - 1, -beta, -alpha);
+      var sc = -res.score;
+      if (sc > best) { best = sc; bestMove = mv; }
+      if (best > alpha) { alpha = best; }
+      if (alpha >= beta) { break; }
+    }
+    return { score: best, move: bestMove };
+  }
+
+  var boards, boardWinner, activeBoard, state, thinking;
+  /* The last exchange stays marked until the next one: the cell you played
+     (which is what sent the computer where it went) and the cell it answered
+     with. A mark also grows into its cell rather than appearing, so a reply
+     can be followed even when it lands somewhere you were not looking. */
+  var lastHuman = null, lastAI = null, grow = null;
+
+  function reset() {
+    boards = [];
+    for (var i = 0; i < 9; i++) { boards.push(new Array(9).fill(0)); }
+    boardWinner = new Array(9).fill(0);
+    activeBoard = -1;
+    state = "human"; thinking = false;
+    lastHuman = null; lastAI = null; grow = null;
+    setTurn("You");
+    ov.hide();
+    draw();
+  }
+
+  function place(move, player) {
+    boards[move.big][move.cell] = player;
+    boardWinner[move.big] = boardResult(boards[move.big]);
+    activeBoard = boardWinner[move.cell] === 0 ? move.cell : -1;
+    if (player === HUMAN) { lastHuman = move; } else { lastAI = move; }
+    grow = { big: move.big, cell: move.cell, t: 0 };
+    Sfx.play(player === HUMAN ? "tick" : "tock");
+    return Shell.tween(220, "back", function (k) { grow.t = k; draw(); }).then(function () {
+      grow = null; draw();
+      if (boardWinner[move.big] === player) { Sfx.play("capture"); }
+    });
+  }
+
+  /* Called right after `mover` has just placed a mark and the board arrays
+     are already updated. Returns true (and ends the game) on a meta-line win
+     or a fully-decided board with no line -- a draw. */
+  function afterMove(mover) {
+    var w = lineWinner(boardWinner);
+    if (w) { endGame(w); return true; }
+    var allDecided = true;
+    for (var i = 0; i < 9; i++) { if (boardWinner[i] === 0) { allDecided = false; break; } }
+    if (allDecided) { endGame(0); return true; }
+    return false;
+  }
+
+  function endGame(winner) {
+    state = "over"; activeBoard = -1;
+    setTurn("-");
+    if (winner === HUMAN) {
+      wins = Shell.best("uttt-wins", wins + 1); setWins(wins);
+      Sfx.play("win");
+      ov.show("You win", "Three claimed boards in a row.", "New game", reset, 600);
+    } else if (winner === AI) {
+      losses = Shell.best("uttt-losses", losses + 1); setLosses(losses);
+      Sfx.play("lose");
+      ov.show("Computer wins", "The computer lined up three boards.", "New game", reset, 800);
+    } else {
+      ov.show("Draw", "Every board is decided with no line of three.", "New game", reset, 800);
+    }
+    draw();
+  }
+
+  function cellClick(big, cell) {
+    if (state !== "human" || thinking || grow) { return; }
+    if (big < 0 || big > 8 || cell < 0 || cell > 8) { return; }
+    if (boardWinner[big] !== 0 || (activeBoard !== -1 && activeBoard !== big) || boards[big][cell] !== 0) {
+      Sfx.play("error", { gain: 0.5 });
+      return;
+    }
+    state = "ai"; thinking = true; setTurn("Computer");
+    place({ big: big, cell: cell }, HUMAN).then(function () {
+      if (afterMove(HUMAN)) { return; }
+      /* the reply waits a beat behind a visible Thinking state, and the
+         search itself runs inside that beat */
+      return Shell.think(chooseMove, { min: 550, max: 1100 }).then(function (move) {
+        return place(move, AI).then(function () {
+          thinking = false;
+          if (afterMove(AI)) { return; }
+          state = "human"; setTurn("You");
+          draw();
+        });
+      });
+    });
+  }
+
+  function chooseMove() {
+    var moves = getLegalMoves(boards, boardWinner, activeBoard);
+    if (moves.length && Math.random() < level.blunder) {
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+    nodeCount = 0;
+    var depth = searchDepth(level, moves.length);
+    var res = negamax(boards, boardWinner, activeBoard, AI, depth, -Infinity, Infinity);
+    return res.move || moves[0];
+  }
+
+  function drawMark(cx, cy, r, player, opacity, bold) {
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    ctx.lineCap = "round";
+    ctx.lineWidth = bold ? r * 0.22 : r * 0.18;
+    if (player === HUMAN) {
+      ctx.strokeStyle = "#f5f5f7";
+      ctx.beginPath();
+      ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r);
+      ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = "#a1a1a6";
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* The single most important thing on screen: which board(s) may legally
+     be played right now. A forced move lights up exactly one board; a free
+     move (activeBoard === -1) lights up every board that isn't decided yet.
+     This has to stay a plain, static fill/stroke rather than anything
+     animated -- this browser always reports prefers-reduced-motion, and this
+     is the one piece of feedback a new player cannot afford to miss. */
+  function draw() {
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, SIZE, SIZE);
+    var legalBigs = [];
+    if (state === "human") {
+      if (activeBoard === -1) {
+        for (var i = 0; i < 9; i++) { if (boardWinner[i] === 0) { legalBigs.push(i); } }
+      } else { legalBigs.push(activeBoard); }
+    }
+    for (var big = 0; big < 9; big++) {
+      var bx = big % 3, by = Math.floor(big / 3);
+      var ox = bx * (BOARD + GAP), oy = by * (BOARD + GAP);
+      var w = boardWinner[big];
+      var isLegal = legalBigs.indexOf(big) !== -1;
+      ctx.beginPath();
+      ctx.roundRect(ox, oy, BOARD, BOARD, 12);
+      ctx.fillStyle = w === 3 ? "rgba(255,255,255,0.018)" : (isLegal ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.045)");
+      ctx.fill();
+      if (isLegal) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(255,255,255,0.7)";
+        ctx.stroke();
+      }
+      var dim = w !== 0;
+      for (var cell = 0; cell < 9; cell++) {
+        var cx = cell % 3, cy = Math.floor(cell / 3);
+        var px = ox + cx * CELL, py = oy + cy * CELL;
+        if (w === 0) {
+          ctx.strokeStyle = "rgba(255,255,255,0.09)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 0.5, py + 0.5, CELL - 1, CELL - 1);
+        }
+        var v = boards[big][cell];
+        var isLast = (lastHuman && lastHuman.big === big && lastHuman.cell === cell) ||
+                     (lastAI && lastAI.big === big && lastAI.cell === cell);
+        if (isLast && w === 0) {
+          ctx.fillStyle = "rgba(255,255,255,0.1)";
+          ctx.beginPath(); ctx.roundRect(px + 3, py + 3, CELL - 6, CELL - 6, 8); ctx.fill();
+        }
+        if (v) {
+          var k = (grow && grow.big === big && grow.cell === cell) ? Math.max(0.05, grow.t) : 1;
+          drawMark(px + CELL / 2, py + CELL / 2, CELL * 0.32 * k, v, dim ? 0.22 : 1, false);
+        }
+      }
+      if (w === 1 || w === 2) { drawMark(ox + BOARD / 2, oy + BOARD / 2, BOARD * 0.4, w, 1, true); }
+    }
+    syncDebug();
+  }
+
+  function syncDebug() {
+    var legal = [];
+    if (state === "human") {
+      if (activeBoard === -1) {
+        for (var i = 0; i < 9; i++) { if (boardWinner[i] === 0) { legal.push(i); } }
+      } else { legal.push(activeBoard); }
+    }
+    window.__ultimateTTTDebug = {
+      boards: boards.map(function (b) { return b.slice(); }),
+      boardWinner: boardWinner.slice(),
+      activeBoard: activeBoard,
+      legalBoards: legal,
+      turn: state === "human" ? "human" : (state === "ai" ? "ai" : state),
+      thinking: thinking,
+      /* Lets a test (or a console) drive a human move without doing pixel
+         math on the canvas: __ultimateTTTDebug.move(big, cell). */
+      move: function (big, cell) { cellClick(big, cell); }
+    };
+  }
+
+  var el = document.getElementById("c");
+  el.addEventListener("click", function (e) {
+    var rect = el.getBoundingClientRect();
+    var x = (e.clientX - rect.left) / rect.width * SIZE;
+    var y = (e.clientY - rect.top) / rect.height * SIZE;
+    var stride = BOARD + GAP;
+    var bx = Math.floor(x / stride), by = Math.floor(y / stride);
+    if (bx < 0 || bx > 2 || by < 0 || by > 2) { return; }
+    var lx = x - bx * stride, ly = y - by * stride;
+    if (lx > BOARD || ly > BOARD) { return; } /* clicked in the gap between boards */
+    var cx = Math.floor(lx / CELL), cy = Math.floor(ly / CELL);
+    if (cx < 0 || cx > 2 || cy < 0 || cy > 2) { return; }
+    cellClick(by * 3 + bx, cy * 3 + cx);
+  });
+
+  document.getElementById("newBtn").addEventListener("click", reset);
+
+  reset();
+  ov.show("Ultimate Tic-Tac-Toe", "You play X and move first. The cell you pick sends the computer into the matching small board, or anywhere at all if that board is already decided.", "Play", reset);
+})();
+</script>

@@ -1,0 +1,221 @@
+<!--
+title: Night Sky · sayer
+desc: A live planetarium: the sky from anywhere on Earth at any date, with stars, planets, deep sky objects and constellations.
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/vendor/stellarium/stellarium-web-engine.js"></script>
+keys: none
+-->
+    <header class="g-head">
+      <div>
+        <h1>Night Sky</h1>
+        <p>Drag to look around, scroll or pinch to zoom, click anything to see what it is.</p>
+        <p class="sk-credits">The sky is drawn by <a href="https://github.com/Stellarium/stellarium-web-engine" target="_blank" rel="noopener">Stellarium Web Engine</a> by Stellarium Labs, under the GNU AGPL v3. This page's own script is under the same licence and is its source as served; the engine's source is at that link.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed sk-stage" id="stage">
+      <canvas id="skyCanvas" aria-label="Sky view"></canvas>
+      <div class="sk-card" id="card" hidden>
+        <b id="cardName"></b>
+        <dl id="cardFacts"></dl>
+      </div>
+    </div>
+
+    <div class="g-controls sk-controls">
+      <div class="sk-row">
+        <input class="t-field sk-search" id="search" placeholder="Find: Mars, Sirius, M31, Orion" autocomplete="off" spellcheck="false">
+        <button class="btn" type="button" id="nowBtn">Now</button>
+        <select class="t-field sk-sel" id="speed" aria-label="Time speed">
+          <option value="0">Paused</option>
+          <option value="1" selected>Real time</option>
+          <option value="60">1 minute a second</option>
+          <option value="3600">1 hour a second</option>
+          <option value="86400">1 day a second</option>
+        </select>
+        <input class="t-field sk-date" id="when" type="datetime-local" aria-label="Date and time">
+        <select class="t-field sk-sel" id="place" aria-label="Location">
+          <option value="50.72,-3.53" selected>Exeter</option>
+          <option value="51.51,-0.13">London</option>
+          <option value="40.71,-74.01">New York</option>
+          <option value="35.68,139.69">Tokyo</option>
+          <option value="-33.87,151.21">Sydney</option>
+          <option value="-24.63,-70.40">Atacama</option>
+          <option value="64.15,-21.94">Reykjavik</option>
+          <option value="here">Where I am</option>
+        </select>
+      </div>
+      <div class="sk-row" id="layers"></div>
+    </div>
+
+<style>
+  .g-stage.sk-stage { --stage-w: none; height: clamp(460px, calc(100vh - 300px), 980px); display: block; position: relative; }
+  .sk-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .g-stage.sk-stage.g-full, .g-stage.sk-stage.g-full-css { height: 100%; }
+  .sk-card { position: absolute; left: 14px; top: 14px; z-index: 3; min-width: 220px; max-width: min(360px, calc(100% - 28px));
+             padding: 14px 16px; border-radius: 16px; background: rgba(14,14,16,.9); }
+  .sk-card b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+  .sk-card dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; }
+  .sk-card dt { font-weight: 600; }
+  .sk-card dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .sk-controls { display: grid; gap: 10px; }
+  .sk-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .sk-search { flex: 1 1 220px; width: auto; }
+  .sk-sel, .sk-date { width: auto; }
+  .sk-layer.on { background-color: #f5f5f7; color: #000; }
+</style>
+
+<script>
+/* Night Sky. This script is free software: you can redistribute it and/or
+   modify it under the terms of the GNU Affero General Public License v3, as
+   the Stellarium Web Engine it drives is. It is served unminified, so this
+   page is its own source. */
+(function () {
+  "use strict";
+  var stage = document.getElementById("stage");
+  Shell.fullscreen(stage, { hotkey: false });
+  var statsEl = document.getElementById("stats");
+  var setTime = Shell.stat(statsEl, "Time"), setFov = Shell.stat(statsEl, "Field");
+  var D2R = Math.PI / 180;
+  var SKY = "/assets/sky/";
+  var stel = null;
+
+  var LAYERS = [
+    ["Constellations", function (c) { return c.constellations; }, "lines_visible"],
+    ["Names", function (c) { return c.constellations; }, "labels_visible"],
+    ["Atmosphere", function (c) { return c.atmosphere; }, "visible"],
+    ["Ground", function (c) { return c.landscapes; }, "visible"],
+    ["Deep sky", function (c) { return c.dsos; }, "visible"],
+    ["Alt-az grid", function (c) { return c.lines.azimuthal; }, "visible"],
+    ["Equatorial grid", function (c) { return c.lines.equatorial; }, "visible"]
+  ];
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function localInput(d) {
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function mjdNow() { return stel.date2MJD(Date.now()); }
+
+  function setPlace(lat, lon) {
+    stel.core.observer.latitude = lat * D2R;
+    stel.core.observer.longitude = lon * D2R;
+  }
+
+  function nameOf(obj) {
+    var d = obj.designations ? obj.designations() : [];
+    return d.length ? d[0].replace(/^NAME /, "") : "Unnamed";
+  }
+  function fmtAngle(rad, hours) {
+    var v = hours ? stel.a2tf(rad, 1) : stel.a2af(rad, 1);
+    return hours ? pad(v.hours) + "h " + pad(v.minutes) + "m " + pad(v.seconds) + "s"
+                 : v.sign + pad(v.degrees) + "° " + pad(v.arcminutes) + "′ " + pad(v.arcseconds) + "″";
+  }
+  var cardEl = document.getElementById("card");
+  function showCard(obj) {
+    if (!obj) { cardEl.hidden = true; return; }
+    var obs = stel.core.observer, rows = [];
+    var cirs = stel.convertFrame(obs, "ICRF", "CIRS", obj.getInfo("radec"));
+    var radec = stel.c2s(cirs);
+    var azalt = stel.c2s(stel.convertFrame(obs, "CIRS", "OBSERVED", cirs));
+    var vmag = obj.getInfo("vmag"), dist = obj.getInfo("distance");
+    var kind = obj.type ? stel.otypeToStr(obj.type) : "";
+    if (kind) { rows.push(["Type", kind]); }
+    rows.push(["Magnitude", vmag === undefined || vmag === null ? "-" : vmag.toFixed(2)]);
+    if (dist) { rows.push(["Distance", dist < 0.1 ? (dist * 149597870.7).toFixed(0) + " km" : dist < 1000 ? dist.toFixed(3) + " AU" : (dist / 63241.1).toFixed(1) + " light years"]); }
+    rows.push(["RA / Dec", fmtAngle(stel.anp(radec[0]), true) + "  " + fmtAngle(stel.anpm(radec[1]))]);
+    rows.push(["Az / Alt", fmtAngle(stel.anp(azalt[0])) + "  " + fmtAngle(stel.anpm(azalt[1]))]);
+    document.getElementById("cardName").textContent = nameOf(obj);
+    document.getElementById("cardFacts").innerHTML = rows.map(function (r) {
+      return "<dt>" + r[0] + "</dt><dd>" + String(r[1]).replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</dd>";
+    }).join("");
+    cardEl.hidden = false;
+  }
+
+  function find(q) {
+    q = q.trim(); if (!q) { return; }
+    var tries = ["NAME " + q, q, q.toUpperCase(), "NAME " + q.charAt(0).toUpperCase() + q.slice(1).toLowerCase()];
+    for (var i = 0; i < tries.length; i++) {
+      var o = stel.getObj(tries[i]);
+      if (o) { stel.core.selection = o; stel.pointAndLock(o, 1.0); return; }
+    }
+    Shell.toast && Shell.toast("Nothing called " + q);
+  }
+
+  var layersEl = document.getElementById("layers");
+  function drawLayers() {
+    layersEl.innerHTML = "";
+    LAYERS.forEach(function (l) {
+      var o = l[1](stel.core), b = document.createElement("button");
+      b.type = "button"; b.className = "btn sk-layer" + (o[l[2]] ? " on" : ""); b.textContent = l[0];
+      b.addEventListener("click", function () { o[l[2]] = !o[l[2]]; b.classList.toggle("on", !!o[l[2]]); });
+      layersEl.appendChild(b);
+    });
+  }
+
+  StelWebEngine({
+    wasmFile: "/assets/js/vendor/stellarium/stellarium-web-engine.wasm",
+    canvas: document.getElementById("skyCanvas"),
+    translateFn: function (domain, str) { return str; },
+    onReady: function (s) {
+      stel = s;
+      var c = s.core;
+      c.stars.addDataSource({ url: SKY + "stars" });
+      c.skycultures.addDataSource({ url: SKY + "skycultures/western", key: "western" });
+      c.dsos.addDataSource({ url: SKY + "dso" });
+      c.landscapes.addDataSource({ url: SKY + "landscapes/guereins", key: "guereins" });
+      c.milkyway.addDataSource({ url: SKY + "surveys/milkyway" });
+      c.minor_planets.addDataSource({ url: SKY + "mpcorb.dat", key: "mpc_asteroids" });
+      c.planets.addDataSource({ url: SKY + "surveys/sso/moon", key: "moon" });
+      c.planets.addDataSource({ url: SKY + "surveys/sso/sun", key: "sun" });
+      c.planets.addDataSource({ url: SKY + "surveys/sso/moon", key: "default" });
+      c.comets.addDataSource({ url: SKY + "CometEls.txt", key: "mpc_comets" });
+      s.setFont("regular", "/assets/js/vendor/stellarium/Roboto-Regular.ttf", 1.38);
+      s.setFont("bold", "/assets/js/vendor/stellarium/Roboto-Bold.ttf", 1.38);
+      c.constellations.lines_visible = true;
+      c.constellations.labels_visible = true;
+      c.atmosphere.visible = true;
+      c.landscapes.visible = true;
+      setPlace(50.72, -3.53);
+      c.observer.utc = mjdNow();
+      c.time_speed = 1;
+      drawLayers();
+      s.change(function (obj, attr) { if (attr === "selection") { showCard(s.core.selection); } });
+      tick();
+    }
+  });
+
+  /* the clock and the field of view in the stats, the card kept current */
+  function tick() {
+    if (!stel) { return; }
+    var d = new Date(stel.MJD2date(stel.core.observer.utc));
+    setTime(d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }));
+    setFov((stel.core.fov / D2R).toFixed(1) + "°");
+    if (stel.core.selection && !cardEl.hidden) { showCard(stel.core.selection); }
+    setTimeout(tick, 500);
+  }
+
+  document.getElementById("search").addEventListener("keydown", function (e) { if (e.key === "Enter") { find(this.value); } });
+  document.getElementById("nowBtn").addEventListener("click", function () {
+    if (!stel) { return; }
+    stel.core.observer.utc = mjdNow();
+    document.getElementById("speed").value = "1"; stel.core.time_speed = 1;
+  });
+  document.getElementById("speed").addEventListener("change", function () { if (stel) { stel.core.time_speed = +this.value; } });
+  var whenEl = document.getElementById("when");
+  whenEl.value = localInput(new Date());
+  whenEl.addEventListener("change", function () {
+    if (!stel || !this.value) { return; }
+    stel.core.observer.utc = stel.date2MJD(new Date(this.value).getTime());
+  });
+  document.getElementById("place").addEventListener("change", function () {
+    if (!stel) { return; }
+    if (this.value === "here") {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(function (p) { setPlace(p.coords.latitude, p.coords.longitude); });
+      }
+      return;
+    }
+    var ll = this.value.split(",");
+    setPlace(+ll[0], +ll[1]);
+  });
+})();
+</script>

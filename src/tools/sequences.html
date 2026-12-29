@@ -1,0 +1,141 @@
+<!--
+title: Sequences · sayer
+desc: Arithmetic and geometric sequences, sums, and binomial expansions.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/maths/kit.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Sequences</h1>
+      </div>
+    </header>
+
+    <style>
+      .sq-tabs { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 16px; }
+      .sq-tab { font: inherit; font-size: 13px; padding: 8px 16px; border-radius: 999px;
+                cursor: pointer; color: var(--text-2);
+                background: rgba(255,255,255,.07); border: 1px solid transparent; }
+      .sq-tab.on { color: #000; background: #f5f5f7; border-color: transparent; }
+      .sq-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); }
+      .sq-line { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap;
+                 font-size: 13.5px; line-height: 1.75; }
+      .sq-line b { flex: none; min-width: 132px; color: var(--text-3); font-weight: 500;
+                   font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+      .sq-line code { font-variant-numeric: tabular-nums; word-break: break-word; }
+      .sq-terms { margin-top: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                  font-size: 13px; color: var(--text-2); line-height: 1.8; word-break: break-word; }
+      .sq-expand { margin-top: 14px; font-size: 14px; line-height: 1.9; word-break: break-word;
+                   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="sq-tabs" id="tabs">
+          <button class="sq-tab on" data-m="ap" type="button">Arithmetic</button>
+          <button class="sq-tab" data-m="gp" type="button">Geometric</button>
+          <button class="sq-tab" data-m="bin" type="button">Binomial expansion</button>
+        </div>
+        <div class="sq-fields" id="fields"></div>
+      </div>
+
+      <div class="t-panel">
+        <div id="out"></div>
+        <div class="sq-terms" id="terms"></div>
+        <div class="sq-expand" id="expand"></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var Q = MathsKit.Seq, K = MathsKit, D = MathsKit.Dist;
+  var mode = "ap";
+  var fieldsEl = document.getElementById("fields");
+  var out = document.getElementById("out");
+  var termsEl = document.getElementById("terms");
+  var expandEl = document.getElementById("expand");
+
+  var SHAPES = {
+    ap: [["a", "First term a", "3"], ["d", "Common difference d", "4"], ["n", "Number of terms n", "10"]],
+    gp: [["a", "First term a", "2"], ["r", "Common ratio r", "0.5"], ["n", "Number of terms n", "8"]],
+    bin: [["n", "Power n", "5"], ["ca", "a in (a + bx)", "1"], ["cb", "b in (a + bx)", "2"]]
+  };
+
+  function build() {
+    fieldsEl.innerHTML = SHAPES[mode].map(function (f) {
+      return '<div><label class="t-label" for="' + f[0] + '">' + f[1] + "</label>" +
+        '<input class="t-field t-mono" id="' + f[0] + '" value="' + f[2] + '"></div>';
+    }).join("");
+    fieldsEl.querySelectorAll("input").forEach(function (i) {
+      i.addEventListener("input", Tool.debounce(update, 110));
+    });
+  }
+  function num(id, fb) { var v = parseFloat((document.getElementById(id) || {}).value); return isFinite(v) ? v : fb; }
+  function f(v) { return K.tidy(K.round(v, 8)); }
+  function line(label, body) { return '<div class="sq-line"><b>' + label + "</b><code>" + body + "</code></div>"; }
+
+  function update() {
+    termsEl.textContent = ""; expandEl.innerHTML = "";
+    if (mode === "ap") {
+      var a = num("a", 0), d = num("d", 0), n = Math.max(1, Math.round(num("n", 10)));
+      var r = Q.arithmetic(a, d, n);
+      out.innerHTML =
+        line("nth term", "u" + n + " = " + f(r.nth)) +
+        line("rule", "u_n = " + f(a) + (d < 0 ? " - " : " + ") + Math.abs(f(d)) + "(n - 1)") +
+        line("sum of n terms", "S" + n + " = " + f(r.sum)) +
+        line("mean term", f(r.sum / n));
+      var list = [];
+      for (var i = 1; i <= Math.min(n, 24); i++) { list.push(f(a + (i - 1) * d)); }
+      termsEl.textContent = list.join(",  ") + (n > 24 ? ",  ..." : "");
+      return;
+    }
+    if (mode === "gp") {
+      var a2 = num("a", 0), rr = num("r", 0), n2 = Math.max(1, Math.round(num("n", 8)));
+      var g = Q.geometric(a2, rr, n2);
+      var html =
+        line("nth term", "u" + n2 + " = " + f(g.nth)) +
+        line("rule", "u_n = " + f(a2) + " x " + f(rr) + "^(n - 1)") +
+        line("sum of n terms", "S" + n2 + " = " + f(g.sum));
+      html += g.sumToInfinity !== null
+        ? line("sum to infinity", f(g.sumToInfinity))
+        : line("sum to infinity", '<span style="color:var(--text-3)">none: |r| is ' +
+            f(Math.abs(rr)) + ", and the terms do not shrink</span>");
+      out.innerHTML = html;
+      var list2 = [];
+      for (var j = 1; j <= Math.min(n2, 20); j++) { list2.push(f(a2 * Math.pow(rr, j - 1))); }
+      termsEl.textContent = list2.join(",  ") + (n2 > 20 ? ",  ..." : "");
+      return;
+    }
+
+    var p = Math.max(0, Math.round(num("n", 5)));
+    var ca = num("ca", 1), cb = num("cb", 1);
+    if (p > 30) { p = 30; }
+    var terms = Q.binomial(p, ca, cb);
+    out.innerHTML =
+      line("expanding", "(" + f(ca) + (cb < 0 ? " - " : " + ") + Math.abs(f(cb)) + "x)^" + p) +
+      line("terms", (p + 1)) +
+      line("coefficients", terms.map(function (t) { return f(t.coefficient); }).join(",  ")) +
+      line("sum of coefficients", f(terms.reduce(function (s, t) { return s + t.coefficient; }, 0)) +
+        " &nbsp;(the value at x = 1)");
+
+    expandEl.innerHTML = terms.map(function (t, i) {
+      var c = f(t.coefficient);
+      var sign = i === 0 ? (t.coefficient < 0 ? "-" : "") : (t.coefficient < 0 ? " - " : " + ");
+      var mag = Math.abs(c);
+      var xpart = t.power === 0 ? "" : t.power === 1 ? "x" : "x^" + t.power;
+      var shown = (mag === 1 && xpart) ? "" : String(mag);
+      return sign + shown + xpart;
+    }).join("");
+
+    termsEl.textContent = "nCr row: " + terms.map(function (t) { return D.nCr(p, t.k); }).join(",  ");
+  }
+
+  document.getElementById("tabs").addEventListener("click", function (e) {
+    var b = e.target.closest(".sq-tab");
+    if (!b) { return; }
+    mode = b.dataset.m;
+    document.querySelectorAll(".sq-tab").forEach(function (t) { t.classList.toggle("on", t === b); });
+    build(); update();
+  });
+  build(); update();
+})();
+</script>

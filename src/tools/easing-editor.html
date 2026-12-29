@@ -1,0 +1,335 @@
+<!--
+title: Easing Editor · sayer
+desc: Cubic-bezier easing editor with a live preview and CSS output.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Easing Editor</h1>
+      </div>
+    </header>
+
+    <style>
+      .ee-graph-wrap { width: 100%; max-width: 420px; margin: 0 auto; aspect-ratio: 1 / 1; }
+      .ee-graph { display: block; width: 100%; height: 100%; touch-action: none; overflow: visible; }
+      .ee-square { fill: rgba(255,255,255,.03); stroke: var(--mat-edge-hi); stroke-width: 1; pointer-events: none; }
+      .ee-diag { stroke: rgba(255,255,255,.12); stroke-width: 1; stroke-dasharray: 2 5; pointer-events: none; }
+      .ee-curve { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
+      .ee-ctrl-line { stroke: rgba(255,255,255,.35); stroke-width: 1.5; stroke-dasharray: 3 4; pointer-events: none; }
+      .ee-anchor { fill: rgba(255,255,255,.5); pointer-events: none; }
+      .ee-handle { fill: var(--text); pointer-events: none; }
+      .ee-plabel { font: 600 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--text-3); pointer-events: none; }
+      .ee-hit { fill: transparent; pointer-events: all; cursor: grab; touch-action: none; }
+      .ee-hit.dragging { cursor: grabbing; }
+      .ee-hit.dragging + .ee-handle, .ee-hit:hover + .ee-handle { r: 9; }
+      .ee-hit:focus-visible { outline: none; }
+      .ee-hit:focus-visible + .ee-handle { stroke: #fff; stroke-width: 2px; filter: drop-shadow(0 0 3px rgba(255,255,255,.75)); }
+
+      .ee-fields { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; }
+      @media (max-width: 480px) { .ee-fields { grid-template-columns: repeat(2, 1fr); } }
+      .ee-field label { display: block; font-size: 11px; color: var(--text-3); margin-bottom: 6px; text-align: center; }
+      .ee-field input { text-align: center; }
+
+      .ee-track { position: relative; height: 64px; border-radius: var(--r-md);
+                  background-color: rgba(255,255,255,.04); border: 1px solid transparent; overflow: hidden; }
+      .ee-dot { position: absolute; top: 50%; left: 0; width: 28px; height: 28px; margin-top: -14px;
+                border-radius: 50%; background-color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.5);
+                transform: translateX(0); }
+      .ee-dot.ee-run { transform: translateX(var(--ee-dx, 0px)); }
+
+      .ee-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-top: 10px; }
+      .ee-preset { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 8px 9px;
+                   border-radius: var(--r-sm); background-color: rgba(255,255,255,.07); border: 1px solid transparent;
+                   color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer;
+                   transition: background-color .25s var(--ease), border-color .25s var(--ease), color .25s var(--ease); }
+      .ee-preset:hover { background-color: var(--mat-hover); border-color: transparent; color: var(--text); }
+      .ee-preset.on { background-color: var(--mat-hover); border-color: transparent; color: var(--text); }
+      .ee-mini { width: 40px; height: 40px; }
+      .ee-mini path { fill: none; stroke: var(--text-2); stroke-width: 2.5; stroke-linecap: round; }
+      .ee-preset.on .ee-mini path, .ee-preset:hover .ee-mini path { stroke: var(--text); }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label">Curve</label>
+        <div class="ee-graph-wrap">
+          <svg class="ee-graph" id="graph" viewBox="0 0 300 300" preserveAspectRatio="none">
+            <rect class="ee-square" id="square" x="0" y="0" width="0" height="0"></rect>
+            <line class="ee-diag" id="diag"></line>
+            <path class="ee-curve" id="curvePath" d=""></path>
+            <line class="ee-ctrl-line" id="line1"></line>
+            <line class="ee-ctrl-line" id="line2"></line>
+            <circle class="ee-anchor" id="anchor0" r="4"></circle>
+            <circle class="ee-anchor" id="anchor3" r="4"></circle>
+            <circle class="ee-hit" id="hit1" r="20" tabindex="0" role="slider" aria-label="Control point 1"></circle>
+            <circle class="ee-handle" id="h1" r="7"></circle>
+            <text class="ee-plabel" id="label1" dy="-13">P1</text>
+            <circle class="ee-hit" id="hit2" r="20" tabindex="0" role="slider" aria-label="Control point 2"></circle>
+            <circle class="ee-handle" id="h2" r="7"></circle>
+            <text class="ee-plabel" id="label2" dy="-13">P2</text>
+          </svg>
+        </div>
+        <p class="t-note">x is time, clamped to 0&ndash;1. y can go past 0 or 1 for overshoot. Drag the handles, or use arrow keys when focused (Shift for bigger steps).</p>
+
+        <div class="ee-fields">
+          <div class="ee-field"><label for="x1">x1</label><input class="t-field t-mono" id="x1" type="number" step="0.01" min="0" max="1" aria-label="x1"></div>
+          <div class="ee-field"><label for="y1">y1</label><input class="t-field t-mono" id="y1" type="number" step="0.01" aria-label="y1"></div>
+          <div class="ee-field"><label for="x2">x2</label><input class="t-field t-mono" id="x2" type="number" step="0.01" min="0" max="1" aria-label="x2"></div>
+          <div class="ee-field"><label for="y2">y2</label><input class="t-field t-mono" id="y2" type="number" step="0.01" aria-label="y2"></div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label">CSS</label>
+        <div class="t-out"><span class="v t-mono" id="cssOut"></span><button class="t-copy" type="button" id="copyBtn">Copy</button></div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label">Preview</label>
+        <div class="ee-track" id="track"><div class="ee-dot" id="dot"></div></div>
+        <div class="t-row" style="margin-top:14px">
+          <button class="btn" id="playBtn" type="button">Pause</button>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label">Presets</label>
+        <div class="ee-presets" id="presets"></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+
+  var graph = document.getElementById("graph");
+  var square = document.getElementById("square"), diag = document.getElementById("diag");
+  var curvePath = document.getElementById("curvePath");
+  var line1 = document.getElementById("line1"), line2 = document.getElementById("line2");
+  var anchor0 = document.getElementById("anchor0"), anchor3 = document.getElementById("anchor3");
+  var hit1 = document.getElementById("hit1"), h1 = document.getElementById("h1"), label1 = document.getElementById("label1");
+  var hit2 = document.getElementById("hit2"), h2 = document.getElementById("h2"), label2 = document.getElementById("label2");
+  var x1Field = document.getElementById("x1"), y1Field = document.getElementById("y1");
+  var x2Field = document.getElementById("x2"), y2Field = document.getElementById("y2");
+  var cssOut = document.getElementById("cssOut"), copyBtn = document.getElementById("copyBtn");
+  var track = document.getElementById("track"), dot = document.getElementById("dot"), playBtn = document.getElementById("playBtn");
+  var presetsEl = document.getElementById("presets");
+
+  var VB = 300;
+  var GRAPH_OPTS = { padL: 24, padT: 34, plotW: 252, plotH: 232, yMin: -0.4, yMax: 1.6 };
+  var ICON_OPTS = { padL: 4, padT: 4, plotW: 32, plotH: 32, yMin: -0.4, yMax: 1.6 };
+
+  /* the site's own signature easing: --ease in assets/css/site.css */
+  var v = { x1: 0.32, y1: 0.72, x2: 0.24, y2: 1 };
+
+  function round3(n) { return Math.round(n * 1000) / 1000; }
+  function clamp01(n) { return Math.max(0, Math.min(1, n)); }
+
+  function mapPoint(x, y, opts) {
+    var vx = opts.padL + x * opts.plotW;
+    var yNorm = (opts.yMax - y) / (opts.yMax - opts.yMin);
+    var vy = opts.padT + yNorm * opts.plotH;
+    return [vx, vy];
+  }
+  function pxToValue(vx, vy, opts) {
+    var xNorm = (vx - opts.padL) / opts.plotW;
+    var x = clamp01(xNorm);
+    var yNorm = (vy - opts.padT) / opts.plotH;
+    var y = opts.yMax - yNorm * (opts.yMax - opts.yMin);
+    return { x: x, y: y };
+  }
+  function curveD(p, opts) {
+    var p0 = mapPoint(0, 0, opts), p1 = mapPoint(p.x1, p.y1, opts), p2 = mapPoint(p.x2, p.y2, opts), p3 = mapPoint(1, 1, opts);
+    return "M" + p0[0] + "," + p0[1] + " C " + p1[0] + "," + p1[1] + " " + p2[0] + "," + p2[1] + " " + p3[0] + "," + p3[1];
+  }
+  function cssValue() {
+    return "cubic-bezier(" + round3(v.x1) + ", " + round3(v.y1) + ", " + round3(v.x2) + ", " + round3(v.y2) + ")";
+  }
+
+  /* static parts of the graph that never move */
+  (function initStatic() {
+    var tl = mapPoint(0, 1, GRAPH_OPTS), br = mapPoint(1, 0, GRAPH_OPTS);
+    square.setAttribute("x", tl[0]); square.setAttribute("y", tl[1]);
+    square.setAttribute("width", br[0] - tl[0]); square.setAttribute("height", br[1] - tl[1]);
+    var d0 = mapPoint(0, 0, GRAPH_OPTS), d1 = mapPoint(1, 1, GRAPH_OPTS);
+    diag.setAttribute("x1", d0[0]); diag.setAttribute("y1", d0[1]);
+    diag.setAttribute("x2", d1[0]); diag.setAttribute("y2", d1[1]);
+    anchor0.setAttribute("cx", d0[0]); anchor0.setAttribute("cy", d0[1]);
+    anchor3.setAttribute("cx", d1[0]); anchor3.setAttribute("cy", d1[1]);
+  })();
+
+  function setFieldIfNotFocused(field, val) {
+    if (document.activeElement === field) { return; }
+    field.value = round3(val);
+  }
+
+  function render() {
+    curvePath.setAttribute("d", curveD(v, GRAPH_OPTS));
+    var p1 = mapPoint(v.x1, v.y1, GRAPH_OPTS), p2 = mapPoint(v.x2, v.y2, GRAPH_OPTS);
+    var p0 = mapPoint(0, 0, GRAPH_OPTS), p3 = mapPoint(1, 1, GRAPH_OPTS);
+
+    line1.setAttribute("x1", p0[0]); line1.setAttribute("y1", p0[1]);
+    line1.setAttribute("x2", p1[0]); line1.setAttribute("y2", p1[1]);
+    line2.setAttribute("x1", p2[0]); line2.setAttribute("y1", p2[1]);
+    line2.setAttribute("x2", p3[0]); line2.setAttribute("y2", p3[1]);
+
+    hit1.setAttribute("cx", p1[0]); hit1.setAttribute("cy", p1[1]);
+    h1.setAttribute("cx", p1[0]); h1.setAttribute("cy", p1[1]);
+    label1.setAttribute("x", p1[0]); label1.setAttribute("y", p1[1]);
+    hit2.setAttribute("cx", p2[0]); hit2.setAttribute("cy", p2[1]);
+    h2.setAttribute("cx", p2[0]); h2.setAttribute("cy", p2[1]);
+    label2.setAttribute("x", p2[0]); label2.setAttribute("y", p2[1]);
+
+    hit1.setAttribute("aria-label", "Control point 1: x " + round3(v.x1) + ", y " + round3(v.y1) + ". Arrow keys adjust, shift for larger steps.");
+    hit2.setAttribute("aria-label", "Control point 2: x " + round3(v.x2) + ", y " + round3(v.y2) + ". Arrow keys adjust, shift for larger steps.");
+
+    setFieldIfNotFocused(x1Field, v.x1);
+    setFieldIfNotFocused(y1Field, v.y1);
+    setFieldIfNotFocused(x2Field, v.x2);
+    setFieldIfNotFocused(y2Field, v.y2);
+
+    cssOut.textContent = cssValue();
+    updatePresetHighlight();
+  }
+
+  function svgPointFromEvent(e) {
+    var r = graph.getBoundingClientRect();
+    var nx = (e.clientX - r.left) / r.width;
+    var ny = (e.clientY - r.top) / r.height;
+    return { vx: nx * VB, vy: ny * VB };
+  }
+
+  function wireHandle(hitEl, keyX, keyY) {
+    hitEl.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      hitEl.setPointerCapture(e.pointerId);
+      hitEl.classList.add("dragging");
+    });
+    hitEl.addEventListener("pointermove", function (e) {
+      if (!hitEl.hasPointerCapture || !hitEl.hasPointerCapture(e.pointerId)) { return; }
+      e.preventDefault();
+      var p = svgPointFromEvent(e);
+      var val = pxToValue(p.vx, p.vy, GRAPH_OPTS);
+      v[keyX] = val.x; v[keyY] = val.y;
+      onCurveChanged();
+    });
+    function end(e) { hitEl.classList.remove("dragging"); }
+    hitEl.addEventListener("pointerup", end);
+    hitEl.addEventListener("pointercancel", end);
+    hitEl.addEventListener("keydown", function (e) {
+      var step = e.shiftKey ? 0.1 : 0.01;
+      var handled = true;
+      if (e.key === "ArrowLeft") { v[keyX] = clamp01(v[keyX] - step); }
+      else if (e.key === "ArrowRight") { v[keyX] = clamp01(v[keyX] + step); }
+      else if (e.key === "ArrowUp") { v[keyY] = round3(v[keyY] + step); }
+      else if (e.key === "ArrowDown") { v[keyY] = round3(v[keyY] - step); }
+      else { handled = false; }
+      if (handled) { e.preventDefault(); onCurveChanged(); }
+    });
+  }
+  wireHandle(hit1, "x1", "y1");
+  wireHandle(hit2, "x2", "y2");
+
+  function bindField(field, key, clamp) {
+    field.addEventListener("input", function () {
+      var n = parseFloat(field.value);
+      if (isNaN(n)) { return; }
+      v[key] = clamp ? clamp01(n) : n;
+      onCurveChanged();
+    });
+  }
+  bindField(x1Field, "x1", true);
+  bindField(y1Field, "y1", false);
+  bindField(x2Field, "x2", true);
+  bindField(y2Field, "y2", false);
+
+  /* ---- live preview: a real CSS transition, restarted cleanly on every change ---- */
+  var DUR = 1200, PAUSE = 450;
+  var playing = true, seq = 0, timer = null;
+
+  function syncTrackWidth() {
+    var dx = Math.max(0, track.clientWidth - dot.offsetWidth);
+    dot.style.setProperty("--ee-dx", dx + "px");
+  }
+
+  function resetDotInstant() {
+    dot.style.transitionDuration = "0s";
+    dot.classList.remove("ee-run");
+  }
+
+  function playOnce(id) {
+    if (id !== seq) { return; }
+    resetDotInstant();
+    void dot.offsetHeight; /* force reflow so the class below re-triggers a transition */
+    dot.style.transitionDuration = DUR + "ms";
+    dot.style.transitionTimingFunction = cssValue();
+    requestAnimationFrame(function () {
+      if (id !== seq) { return; }
+      dot.classList.add("ee-run");
+    });
+    timer = setTimeout(function () {
+      if (id !== seq || !playing) { return; }
+      playOnce(id);
+    }, DUR + PAUSE);
+  }
+
+  function restartPreview() {
+    seq += 1;
+    clearTimeout(timer);
+    var id = seq;
+    if (playing) { playOnce(id); }
+    else { resetDotInstant(); dot.style.transitionTimingFunction = cssValue(); }
+  }
+
+  playBtn.addEventListener("click", function () {
+    playing = !playing;
+    playBtn.textContent = playing ? "Pause" : "Play";
+    restartPreview();
+  });
+
+  function onCurveChanged() {
+    render();
+    restartPreview();
+  }
+
+  /* ---- presets ---- */
+  var PRESETS = [
+    { name: "Linear", note: "no true bezier exists for linear; this is its straight-line equivalent", x1: 0, y1: 0, x2: 1, y2: 1 },
+    { name: "Ease", x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 },
+    { name: "Ease in", x1: 0.42, y1: 0, x2: 1, y2: 1 },
+    { name: "Ease out", x1: 0, y1: 0, x2: 0.58, y2: 1 },
+    { name: "Ease in-out", x1: 0.42, y1: 0, x2: 0.58, y2: 1 },
+    { name: "This site's ease", x1: 0.32, y1: 0.72, x2: 0.24, y2: 1 },
+    { name: "Bounce", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 },
+    { name: "Snap out", x1: 0.16, y1: 1, x2: 0.3, y2: 1 }
+  ];
+  PRESETS.forEach(function (p) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "ee-preset";
+    b.title = p.note || "";
+    b.setAttribute("aria-label", p.name + " easing preset");
+    b.innerHTML = '<svg class="ee-mini" viewBox="0 0 40 40" aria-hidden="true"><path d="' + curveD(p, ICON_OPTS) + '"></path></svg><span>' + p.name + "</span>";
+    b.addEventListener("click", function () {
+      v.x1 = p.x1; v.y1 = p.y1; v.x2 = p.x2; v.y2 = p.y2;
+      onCurveChanged();
+    });
+    p.el = b;
+    presetsEl.appendChild(b);
+  });
+  function updatePresetHighlight() {
+    PRESETS.forEach(function (p) {
+      var same = Math.abs(p.x1 - v.x1) < 0.0015 && Math.abs(p.y1 - v.y1) < 0.0015 &&
+                 Math.abs(p.x2 - v.x2) < 0.0015 && Math.abs(p.y2 - v.y2) < 0.0015;
+      p.el.classList.toggle("on", same);
+    });
+  }
+
+  Tool.copy(copyBtn, function () { return cssValue(); });
+
+  syncTrackWidth();
+  window.addEventListener("resize", syncTrackWidth);
+  render();
+  restartPreview();
+})();
+</script>

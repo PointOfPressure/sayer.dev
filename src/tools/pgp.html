@@ -1,0 +1,775 @@
+<!--
+title: PGP · sayer
+desc: Make an OpenPGP key pair, then encrypt, decrypt, sign and verify messages and files with it.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>PGP</h1>
+        <p>Make a key pair, or paste or drop keys you already have. Keys stay in this tab only and are gone when it closes, so save any you want to keep. Messages and files made here open in GnuPG, Kleopatra, Thunderbird and anything else that speaks OpenPGP.</p>
+        <p>A public key is for other people: they encrypt to it and check your signatures with it. The private key decrypts and signs, and should never be shared. Its passphrase is what protects it if the file gets out.</p>
+        <p>Engine: <a href="https://github.com/openpgpjs/openpgpjs" target="_blank" rel="noopener">OpenPGP.js</a> by Proton AG and contributors, LGPL 3.0 licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .pg-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 999px;
+                 background-color: rgba(255,255,255,.07); max-width: 560px; }
+      .pg-tabs > button { height: 38px; padding: 0 4px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                          font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .pg-tabs > button[aria-selected="true"] { background-color: #f5f5f7; color: #000; }
+      .pg-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); max-width: 100%; }
+      .pg-seg > button { height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .pg-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .pg-grid { display: grid; gap: 16px 18px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+      .pg-grid > div { min-width: 0; }
+      .pg-grid .t-field { width: 100%; }
+      .pg-pw { display: flex; gap: 8px; }
+      .pg-pw .t-field { flex: 1; min-width: 0; }
+      .pg-pw .btn { flex: none; }
+      .pg-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+      .pg-warn { margin: 14px 0 0; padding: 12px 15px; border-radius: 13px; background: rgba(255,214,10,.10); font-size: 14px; line-height: 1.5; }
+      .pg-ok { margin: 14px 0 0; padding: 12px 15px; border-radius: 13px; background: rgba(48,209,88,.12); font-size: 14px; line-height: 1.5; }
+      .pg-bad { margin: 14px 0 0; padding: 12px 15px; border-radius: 13px; background: rgba(255,69,58,.14); font-size: 14px; line-height: 1.5; }
+      .pg-ok b, .pg-bad b, .pg-warn b { font-weight: 600; }
+      textarea.pg-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.5;
+                         font-variant-ligatures: none; min-height: 150px; }
+      .pg-drop { position: relative; }
+      .pg-drop.over textarea { outline: 2px dashed rgba(255,255,255,.5); outline-offset: 2px; }
+      .pg-file { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 12px 12px 15px;
+                 border-radius: 13px; background: rgba(255,255,255,.07); font-size: 14px; }
+      .pg-file span { overflow-wrap: anywhere; }
+      .pg-file b { font-weight: 600; }
+      .pg-keys { display: grid; gap: 6px; }
+      .pg-key { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 10px 10px 14px;
+                border-radius: 13px; background: rgba(255,255,255,.05); }
+      .pg-key .who { font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
+      .pg-key .fp { display: block; margin-top: 3px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+      .pg-key .kind { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+                      background: rgba(255,255,255,.12); vertical-align: 1px; }
+      .pg-key .kind.priv { background: rgba(255,214,10,.22); }
+      .pg-key .btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+      .pg-empty { font-size: 14.5px; margin: 0; }
+      .pg-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+      .pg-picks .btn[aria-pressed="true"] { color: #000; background-color: #f5f5f7; }
+      .pg-out { margin-top: 16px; }
+      .pg-panes > [hidden], .t-wrap [hidden] { display: none !important; }
+      .pg-panes { display: grid; gap: 14px; }
+      .pg-made { margin-top: 18px; display: grid; gap: 14px; }
+      .pg-fp { font: 600 15px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; margin: 0; }
+      @media (max-width: 620px) {
+        .pg-tabs > button { font-size: 13.5px; }
+        .pg-seg { display: grid; width: 100%; }
+        .pg-seg > button { padding: 0 8px; }
+        .pg-key { grid-template-columns: minmax(0, 1fr); }
+        .pg-key .btns { justify-content: flex-start; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="pg-tabs" role="tablist" aria-label="Mode">
+        <button type="button" role="tab" data-tab="keys" aria-selected="true">Keys</button>
+        <button type="button" role="tab" data-tab="enc" aria-selected="false">Encrypt</button>
+        <button type="button" role="tab" data-tab="dec" aria-selected="false">Decrypt</button>
+        <button type="button" role="tab" data-tab="sign" aria-selected="false">Sign</button>
+        <button type="button" role="tab" data-tab="ver" aria-selected="false">Verify</button>
+      </div>
+
+      <div class="pg-panes">
+        <!-- ======== keys ======== -->
+        <div class="pg-panes" data-pane="keys">
+          <div class="t-panel">
+            <span class="t-label">Keys on this page</span>
+            <div class="pg-keys" id="ring"></div>
+            <p class="pg-empty" id="ringEmpty">None yet. Make a pair below, or paste one.</p>
+          </div>
+
+          <div class="t-panel">
+            <span class="t-label">Make a key pair</span>
+            <div class="pg-grid">
+              <div>
+                <label class="t-label" for="kName">Name</label>
+                <input class="t-field" id="kName" autocomplete="off" spellcheck="false" placeholder="Ada Lovelace" />
+              </div>
+              <div>
+                <label class="t-label" for="kEmail">Email</label>
+                <input class="t-field" id="kEmail" type="email" autocomplete="off" spellcheck="false" placeholder="ada@example.com" />
+              </div>
+              <div>
+                <label class="t-label" for="kPass">Passphrase</label>
+                <div class="pg-pw">
+                  <input class="t-field" id="kPass" type="password" autocomplete="new-password" spellcheck="false" />
+                  <button class="btn" type="button" data-show="kPass" aria-pressed="false">Show</button>
+                </div>
+              </div>
+              <div>
+                <span class="t-label">Type</span>
+                <div class="pg-seg" role="group" aria-label="Key type">
+                  <button type="button" data-ktype="ecc" aria-pressed="true">Curve25519</button>
+                  <button type="button" data-ktype="rsa" aria-pressed="false">RSA 4096</button>
+                </div>
+              </div>
+            </div>
+            <p class="pg-warn" id="kNoPass">No passphrase: anyone who gets hold of the private key can use it straight away.</p>
+            <div class="pg-acts">
+              <button class="btn btn-primary" type="button" id="kGo">Make the pair</button>
+              <span id="kBusy" hidden>Making the key…</span>
+            </div>
+            <p class="t-err" id="kErr" hidden style="margin:12px 0 0"></p>
+            <div class="pg-made" id="kMade" hidden>
+              <div>
+                <span class="t-label">Fingerprint</span>
+                <p class="pg-fp" id="kFp"></p>
+              </div>
+              <div>
+                <span class="t-label">Public key, to share</span>
+                <textarea class="t-field pg-mono" id="kPub" rows="7" readonly spellcheck="false"></textarea>
+                <div class="pg-acts">
+                  <button class="btn btn-primary" type="button" id="kPubCopy">Copy</button>
+                  <button class="btn" type="button" id="kPubSave">Save .asc</button>
+                </div>
+              </div>
+              <div>
+                <span class="t-label">Private key, keep secret</span>
+                <textarea class="t-field pg-mono" id="kPriv" rows="7" readonly spellcheck="false"></textarea>
+                <div class="pg-acts">
+                  <button class="btn" type="button" id="kPrivCopy">Copy</button>
+                  <button class="btn" type="button" id="kPrivSave">Save .asc</button>
+                </div>
+              </div>
+              <div>
+                <span class="t-label">Revocation certificate</span>
+                <p style="margin:0 0 10px; font-size:14px">Import this into GnuPG and publish it if the private key is ever lost or stolen. It cancels the key.</p>
+                <div class="pg-acts" style="margin-top:0">
+                  <button class="btn" type="button" id="kRevSave">Save revocation .asc</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="t-panel pg-drop" id="impDrop">
+            <label class="t-label" for="imp">Add a key</label>
+            <textarea class="t-field pg-mono" id="imp" rows="5" spellcheck="false" placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----"></textarea>
+            <input type="file" id="impFile" accept=".asc,.gpg,.pgp,.key,.pub,.txt" multiple hidden />
+            <div class="pg-acts">
+              <button class="btn btn-primary" type="button" id="impGo">Add</button>
+              <button class="btn" type="button" id="impOpen">Open a key file</button>
+            </div>
+            <p class="t-err" id="impErr" hidden style="margin:12px 0 0"></p>
+          </div>
+        </div>
+
+        <!-- ======== encrypt ======== -->
+        <div class="pg-panes" data-pane="enc" hidden>
+          <div class="t-panel pg-drop" id="encDrop">
+            <label class="t-label" for="encIn">Message</label>
+            <textarea class="t-field" id="encIn" rows="6" spellcheck="false" placeholder="Type a message, or drop a file"></textarea>
+            <div class="pg-file" id="encFileBox" hidden><span id="encFileName"></span><button class="t-copy" type="button" id="encFileClear">Clear</button></div>
+            <input type="file" id="encFile" hidden />
+            <div class="pg-acts"><button class="btn" type="button" id="encOpen">Open a file</button></div>
+          </div>
+          <div class="t-panel">
+            <span class="t-label">Lock with</span>
+            <div class="pg-seg" role="group" aria-label="Lock with">
+              <button type="button" data-encmode="keys" aria-pressed="true">Public keys</button>
+              <button type="button" data-encmode="pw" aria-pressed="false">A password</button>
+            </div>
+            <div id="encKeysBox" style="margin-top:14px">
+              <span class="t-label">Recipients</span>
+              <div class="pg-picks" id="encTo"></div>
+              <p class="pg-empty" id="encToEmpty">No public keys yet. Add one on the Keys tab.</p>
+            </div>
+            <div id="encPwBox" hidden style="margin-top:14px">
+              <label class="t-label" for="encPw">Password</label>
+              <div class="pg-pw">
+                <input class="t-field" id="encPw" type="password" autocomplete="new-password" spellcheck="false" />
+                <button class="btn" type="button" data-show="encPw" aria-pressed="false">Show</button>
+              </div>
+            </div>
+            <div class="pg-grid" style="margin-top:16px">
+              <div>
+                <label class="t-label" for="encSigner">Sign it as</label>
+                <select class="t-field" id="encSigner"><option value="">Don't sign</option></select>
+              </div>
+              <div id="encSignPwBox" hidden>
+                <label class="t-label" for="encSignPw">Passphrase for that key</label>
+                <input class="t-field" id="encSignPw" type="password" autocomplete="off" spellcheck="false" />
+              </div>
+            </div>
+            <div class="pg-acts">
+              <button class="btn btn-primary" type="button" id="encGo">Encrypt</button>
+            </div>
+            <p class="t-err" id="encErr" hidden style="margin:12px 0 0"></p>
+          </div>
+          <div class="t-panel" id="encOut" hidden>
+            <span class="t-label" id="encOutLabel">Encrypted</span>
+            <textarea class="t-field pg-mono" id="encText" rows="9" readonly spellcheck="false"></textarea>
+            <div class="pg-acts">
+              <button class="btn btn-primary" type="button" id="encCopy">Copy</button>
+              <button class="btn" type="button" id="encSave">Save</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ======== decrypt ======== -->
+        <div class="pg-panes" data-pane="dec" hidden>
+          <div class="t-panel pg-drop" id="decDrop">
+            <label class="t-label" for="decIn">Encrypted message</label>
+            <textarea class="t-field pg-mono" id="decIn" rows="7" spellcheck="false" placeholder="-----BEGIN PGP MESSAGE-----"></textarea>
+            <div class="pg-file" id="decFileBox" hidden><span id="decFileName"></span><button class="t-copy" type="button" id="decFileClear">Clear</button></div>
+            <input type="file" id="decFile" accept=".gpg,.pgp,.asc,.txt" hidden />
+            <div class="pg-acts"><button class="btn" type="button" id="decOpen">Open a file</button></div>
+          </div>
+          <div class="t-panel">
+            <p class="pg-empty" id="decFor" style="margin-bottom:14px"></p>
+            <label class="t-label" for="decPw">Passphrase or password</label>
+            <div class="pg-pw">
+              <input class="t-field" id="decPw" type="password" autocomplete="off" spellcheck="false" />
+              <button class="btn" type="button" data-show="decPw" aria-pressed="false">Show</button>
+            </div>
+            <div class="pg-acts">
+              <button class="btn btn-primary" type="button" id="decGo">Decrypt</button>
+            </div>
+            <p class="t-err" id="decErr" hidden style="margin:12px 0 0"></p>
+          </div>
+          <div class="t-panel" id="decOut" hidden>
+            <span class="t-label">Decrypted</span>
+            <textarea class="t-field" id="decText" rows="7" readonly spellcheck="false"></textarea>
+            <div class="pg-file" id="decBinBox" hidden><span id="decBinName"></span></div>
+            <div class="pg-acts">
+              <button class="btn btn-primary" type="button" id="decCopy">Copy</button>
+              <button class="btn" type="button" id="decSave">Save</button>
+            </div>
+            <div id="decSig"></div>
+          </div>
+        </div>
+
+        <!-- ======== sign ======== -->
+        <div class="pg-panes" data-pane="sign" hidden>
+          <div class="t-panel pg-drop" id="sigDrop">
+            <label class="t-label" for="sigIn">Message</label>
+            <textarea class="t-field" id="sigIn" rows="6" spellcheck="false" placeholder="Type a message, or drop a file"></textarea>
+            <div class="pg-file" id="sigFileBox" hidden><span id="sigFileName"></span><button class="t-copy" type="button" id="sigFileClear">Clear</button></div>
+            <input type="file" id="sigFile" hidden />
+            <div class="pg-acts"><button class="btn" type="button" id="sigOpen">Open a file</button></div>
+          </div>
+          <div class="t-panel">
+            <div class="pg-grid">
+              <div>
+                <label class="t-label" for="sigKey">Sign as</label>
+                <select class="t-field" id="sigKey"></select>
+              </div>
+              <div id="sigPwBox">
+                <label class="t-label" for="sigPw">Passphrase for that key</label>
+                <input class="t-field" id="sigPw" type="password" autocomplete="off" spellcheck="false" />
+              </div>
+            </div>
+            <div style="margin-top:16px" id="sigModeBox">
+              <span class="t-label">Signature</span>
+              <div class="pg-seg" role="group" aria-label="Signature">
+                <button type="button" data-sigmode="clear" aria-pressed="true">In the message</button>
+                <button type="button" data-sigmode="detached" aria-pressed="false">Separate file</button>
+              </div>
+            </div>
+            <p class="pg-empty" id="sigNoKey" style="margin-top:14px">No private key yet. Make or add one on the Keys tab.</p>
+            <div class="pg-acts">
+              <button class="btn btn-primary" type="button" id="sigGo">Sign</button>
+            </div>
+            <p class="t-err" id="sigErr" hidden style="margin:12px 0 0"></p>
+          </div>
+          <div class="t-panel" id="sigOut" hidden>
+            <span class="t-label" id="sigOutLabel">Signed</span>
+            <textarea class="t-field pg-mono" id="sigText" rows="9" readonly spellcheck="false"></textarea>
+            <div class="pg-acts">
+              <button class="btn btn-primary" type="button" id="sigCopy">Copy</button>
+              <button class="btn" type="button" id="sigSave">Save</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ======== verify ======== -->
+        <div class="pg-panes" data-pane="ver" hidden>
+          <div class="t-panel pg-drop" id="verDrop">
+            <label class="t-label" for="verIn">Signed message, or the original</label>
+            <textarea class="t-field pg-mono" id="verIn" rows="7" spellcheck="false" placeholder="-----BEGIN PGP SIGNED MESSAGE-----"></textarea>
+            <div class="pg-file" id="verFileBox" hidden><span id="verFileName"></span><button class="t-copy" type="button" id="verFileClear">Clear</button></div>
+            <input type="file" id="verFile" hidden />
+            <div class="pg-acts"><button class="btn" type="button" id="verOpen">Open a file</button></div>
+          </div>
+          <div class="t-panel pg-drop" id="verSigDrop">
+            <label class="t-label" for="verSig">Separate signature, if there is one</label>
+            <textarea class="t-field pg-mono" id="verSig" rows="5" spellcheck="false" placeholder="-----BEGIN PGP SIGNATURE-----"></textarea>
+            <div class="pg-file" id="verSigFileBox" hidden><span id="verSigFileName"></span><button class="t-copy" type="button" id="verSigFileClear">Clear</button></div>
+            <input type="file" id="verSigFile" accept=".sig,.asc,.gpg,.pgp" hidden />
+            <div class="pg-acts">
+              <button class="btn" type="button" id="verSigOpen">Open a .sig</button>
+            </div>
+          </div>
+          <div class="t-panel">
+            <p class="pg-empty" id="verKeys"></p>
+            <div class="pg-acts">
+              <button class="btn btn-primary" type="button" id="verGo">Verify</button>
+            </div>
+            <p class="t-err" id="verErr" hidden style="margin:12px 0 0"></p>
+            <div id="verRes"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+let pgp = null;
+const load = () => pgp ? Promise.resolve(pgp) : import("/assets/js/vendor/openpgp/openpgp.min.mjs").then((m) => (pgp = m));
+const size = (n) => n < 1024 ? n + " bytes" : n < 1048576 ? (n / 1024).toFixed(1) + " kB" : (n / 1048576).toFixed(1) + " MB";
+const fail = (id, msg) => { $(id).textContent = msg || ""; $(id).hidden = !msg; };
+const why = (e) => String((e && e.message) || e).replace(/^Error: /, "").replace(/^Error (decrypting|encrypting|signing|verifying|reading)[^:]*: /i, "");
+function save(data, name, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type: type || "application/octet-stream" }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const fpGroups = (fp) => fp.toUpperCase().replace(/(.{4})/g, "$1 ").trim();
+const shortId = (fp) => fp.slice(-16).toUpperCase();
+const dateStr = (d) => d ? d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+
+/* ---------- tabs and small bits ---------- */
+function tab(name) {
+  document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+  document.querySelectorAll("[data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== name; });
+  refreshPickers();
+}
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => tab(b.dataset.tab)));
+document.querySelectorAll("[data-show]").forEach((b) => b.addEventListener("click", () => {
+  const i = $(b.dataset.show), on = i.type === "password";
+  i.type = on ? "text" : "password"; b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "Hide" : "Show";
+}));
+function seg(attr, fn) {
+  document.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(`[${attr}]`).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    fn(b.getAttribute(attr));
+  }));
+}
+const segVal = (attr) => document.querySelector(`[${attr}][aria-pressed="true"]`).getAttribute(attr);
+
+/* text box that also takes a dropped or opened file; armoured text goes into
+   the box, anything else is kept as bytes with its name shown instead */
+function fileInput(pfx, { armourToText = true } = {}) {
+  const st = { file: null, bytes: null };
+  const area = $(pfx + "In") || $(pfx), box = $(pfx + "FileBox"), nameEl = $(pfx + "FileName");
+  async function take(f) {
+    if (!f) { return; }
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const head = new TextDecoder().decode(bytes.subarray(0, 64)).trimStart();
+    if (armourToText && head.startsWith("-----BEGIN PGP")) { area.value = new TextDecoder().decode(bytes); clear(); area.dispatchEvent(new Event("input")); return; }
+    st.file = f; st.bytes = bytes;
+    nameEl.innerHTML = `<b>${esc(f.name)}</b>, ${size(f.size)}`;
+    box.hidden = false; area.hidden = true; area.dispatchEvent(new Event("input"));
+  }
+  function clear() { st.file = null; st.bytes = null; box.hidden = true; area.hidden = false; area.dispatchEvent(new Event("input")); }
+  $(pfx + "FileClear").addEventListener("click", clear);
+  const picker = $(pfx + "File");
+  picker.addEventListener("change", () => { take(picker.files[0]); picker.value = ""; });
+  const drop = area.closest(".pg-drop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files.length) { take(e.dataTransfer.files[0]); } });
+  st.take = take; st.clear = clear; st.picker = picker;
+  return st;
+}
+
+/* ======================= the keys held in this tab ======================= */
+const ring = [];   /* { key, fp, priv } ; a private key also counts as its own public key */
+let made = null;
+
+function userOf(key) {
+  const ids = key.getUserIDs();
+  return ids.length ? ids[0] : "No name";
+}
+function addKey(key) {
+  const fp = key.getFingerprint(), priv = key.isPrivate();
+  const at = ring.findIndex((r) => r.fp === fp);
+  if (at >= 0) { if (priv && !ring[at].priv) { ring[at] = { key, fp, priv }; } return at < 0; }
+  ring.push({ key, fp, priv });
+  return true;
+}
+function renderRing() {
+  $("ringEmpty").hidden = ring.length > 0;
+  $("ring").innerHTML = ring.map((r, i) => {
+    const algo = r.key.getAlgorithmInfo();
+    const what = algo.bits ? `RSA ${algo.bits}` : (algo.curve || algo.algorithm).replace(/Legacy$/, "").replace(/^ed25519$/i, "Ed25519");
+    const exp = r.key.__exp;
+    return `<div class="pg-key"><div style="min-width:0"><span class="who">${esc(userOf(r.key))}</span>` +
+      `<span class="kind${r.priv ? " priv" : ""}">${r.priv ? "private" : "public"}</span>` +
+      `<span class="fp">${esc(fpGroups(r.fp))}</span>` +
+      `<span class="fp">${esc(what)}, made ${esc(dateStr(r.key.getCreationTime()))}${exp ? ", " + esc(exp) : ""}</span></div>` +
+      `<div class="btns"><button class="t-copy" type="button" data-pub="${i}">Public .asc</button>` +
+      (r.priv ? `<button class="t-copy" type="button" data-priv="${i}">Private .asc</button>` : "") +
+      `<button class="t-copy" type="button" data-rm="${i}">Remove</button></div></div>`;
+  }).join("");
+  refreshPickers();
+}
+async function noteExpiry(key) {
+  try {
+    const t = await key.getExpirationTime();
+    if (t === Infinity || t === null) { key.__exp = ""; }
+    else if (t < new Date()) { key.__exp = "expired " + dateStr(t); }
+    else { key.__exp = "expires " + dateStr(t); }
+  } catch (e) { key.__exp = ""; }
+}
+const fileName = (r) => (userOf(r.key).replace(/<.*>/, "").trim().replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "") || shortId(r.fp));
+$("ring").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) { return; }
+  if (b.dataset.rm) { ring.splice(Number(b.dataset.rm), 1); renderRing(); return; }
+  const r = ring[Number(b.dataset.pub || b.dataset.priv)];
+  if (b.dataset.pub) { save(r.key.toPublic().armor(), fileName(r) + "-public.asc", "application/pgp-keys"); }
+  else { save(r.key.armor(), fileName(r) + "-private.asc", "application/pgp-keys"); }
+});
+
+/* ---------- making a pair ---------- */
+let ktype = "ecc";
+seg("data-ktype", (v) => { ktype = v; });
+const passWarn = () => { $("kNoPass").hidden = $("kPass").value.length > 0; };
+$("kPass").addEventListener("input", passWarn);
+$("kGo").addEventListener("click", async () => {
+  fail("kErr", "");
+  const name = $("kName").value.trim(), email = $("kEmail").value.trim(), passphrase = $("kPass").value;
+  if (!name && !email) { fail("kErr", "Give it a name or an email, so people can tell whose key it is."); return; }
+  if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) { fail("kErr", "That email does not look right."); return; }
+  $("kGo").disabled = true; $("kBusy").hidden = false;
+  $("kBusy").textContent = ktype === "rsa" ? "Making the key. RSA 4096 can take half a minute…" : "Making the key…";
+  try {
+    await load();
+    const userIDs = [Object.assign({}, name ? { name } : {}, email ? { email } : {})];
+    const opts = ktype === "rsa" ? { type: "rsa", rsaBits: 4096 } : { type: "ecc", curve: "curve25519Legacy" };
+    const res = await pgp.generateKey(Object.assign(opts, { userIDs, passphrase: passphrase || undefined, format: "object" }));
+    const key = res.privateKey;
+    made = { pub: res.publicKey.armor(), priv: key.armor(), rev: res.revocationCertificate, base: (name || email).replace(/[^\w.-]+/g, "-") };
+    $("kFp").textContent = fpGroups(key.getFingerprint());
+    $("kPub").value = made.pub; $("kPriv").value = made.priv;
+    $("kMade").hidden = false;
+    await noteExpiry(key);
+    addKey(key); renderRing();
+    $("kPass").value = ""; passWarn();
+  } catch (e) { fail("kErr", why(e)); }
+  $("kGo").disabled = false; $("kBusy").hidden = true;
+});
+Tool.copy($("kPubCopy"), () => (made ? made.pub : ""));
+Tool.copy($("kPrivCopy"), () => (made ? made.priv : ""));
+$("kPubSave").addEventListener("click", () => made && save(made.pub, made.base + "-public.asc", "application/pgp-keys"));
+$("kPrivSave").addEventListener("click", () => made && save(made.priv, made.base + "-private.asc", "application/pgp-keys"));
+$("kRevSave").addEventListener("click", () => made && save(made.rev, made.base + "-revocation.asc", "application/pgp-keys"));
+
+/* ---------- adding keys ---------- */
+async function importKeys(data) {
+  await load();
+  const armoured = typeof data === "string";
+  if (armoured && !/-----BEGIN PGP (PUBLIC|PRIVATE) KEY BLOCK-----/.test(data)) {
+    throw new Error(/BEGIN PGP MESSAGE/.test(data) ? "That is a message, not a key. Use the Decrypt tab." : /BEGIN PGP SIGN/.test(data) ? "That is a signature, not a key. Use the Verify tab." : "No key found. A key starts with -----BEGIN PGP PUBLIC KEY BLOCK----- or PRIVATE KEY BLOCK.");
+  }
+  let keys = [];
+  /* a paste can hold several armoured blocks one after another */
+  const blocks = armoured ? data.match(/-----BEGIN PGP (PUBLIC|PRIVATE) KEY BLOCK-----[\s\S]*?-----END PGP \1 KEY BLOCK-----/g) || [] : [data];
+  for (const blk of blocks) { keys = keys.concat(await pgp.readKeys(armoured ? { armoredKeys: blk } : { binaryKeys: blk })); }
+  let added = 0;
+  for (const k of keys) { await noteExpiry(k); if (addKey(k)) { added++; } }
+  renderRing();
+  return { found: keys.length, added };
+}
+$("impGo").addEventListener("click", async () => {
+  fail("impErr", "");
+  const t = $("imp").value.trim(); if (!t) { return; }
+  try { await importKeys(t); $("imp").value = ""; } catch (e) { fail("impErr", why(e)); }
+});
+$("impOpen").addEventListener("click", () => $("impFile").click());
+async function importFiles(files) {
+  fail("impErr", "");
+  for (const f of files) {
+    const b = new Uint8Array(await f.arrayBuffer());
+    const txt = new TextDecoder().decode(b.subarray(0, 64)).trimStart();
+    try { await importKeys(txt.startsWith("-----BEGIN") ? new TextDecoder().decode(b) : b); }
+    catch (e) { fail("impErr", f.name + ": " + why(e)); }
+  }
+}
+$("impFile").addEventListener("change", () => { importFiles([...$("impFile").files]); $("impFile").value = ""; });
+$("impDrop").addEventListener("dragover", (e) => { e.preventDefault(); $("impDrop").classList.add("over"); });
+$("impDrop").addEventListener("dragleave", () => $("impDrop").classList.remove("over"));
+$("impDrop").addEventListener("drop", (e) => { e.preventDefault(); $("impDrop").classList.remove("over"); if (e.dataTransfer.files.length) { importFiles([...e.dataTransfer.files]); } });
+
+/* a private key that is still locked gets opened with the passphrase given */
+async function unlocked(key, pass) {
+  if (key.isDecrypted()) { return key; }
+  if (!pass) { throw new Error("That private key has a passphrase. Type it in."); }
+  try { return await pgp.decryptKey({ privateKey: key, passphrase: pass }); }
+  catch (e) { throw new Error("Wrong passphrase for " + userOf(key) + "."); }
+}
+
+/* ---------- pickers on the other tabs ---------- */
+const encPick = new Set();
+function refreshPickers() {
+  const pubs = ring, privs = ring.filter((r) => r.priv);
+  for (const fp of [...encPick]) { if (!ring.some((r) => r.fp === fp)) { encPick.delete(fp); } }
+  $("encTo").innerHTML = pubs.map((r) => `<button class="btn" type="button" data-to="${r.fp}" aria-pressed="${encPick.has(r.fp)}">${esc(userOf(r.key))}</button>`).join("");
+  $("encToEmpty").hidden = pubs.length > 0;
+  const opts = privs.map((r) => `<option value="${r.fp}">${esc(userOf(r.key))} · ${shortId(r.fp).slice(-8)}</option>`).join("");
+  const keepS = $("encSigner").value, keepK = $("sigKey").value;
+  $("encSigner").innerHTML = `<option value="">Don't sign</option>` + opts;
+  $("encSigner").value = privs.some((r) => r.fp === keepS) ? keepS : "";
+  $("sigKey").innerHTML = opts;
+  if (privs.some((r) => r.fp === keepK)) { $("sigKey").value = keepK; }
+  $("sigNoKey").hidden = privs.length > 0; $("sigGo").disabled = !privs.length;
+  lockedHint();
+  $("verKeys").textContent = ring.length ? "Checked against the " + (ring.length === 1 ? "key" : ring.length + " keys") + " on the Keys tab." : "Add the signer's public key on the Keys tab first.";
+  $("decFor").hidden = true;
+}
+function lockedHint() {
+  const s = ring.find((r) => r.fp === $("encSigner").value);
+  $("encSignPwBox").hidden = !s || s.key.isDecrypted();
+  const k = ring.find((r) => r.fp === $("sigKey").value);
+  $("sigPwBox").hidden = !k || k.key.isDecrypted();
+}
+$("encSigner").addEventListener("change", lockedHint);
+$("sigKey").addEventListener("change", lockedHint);
+$("encTo").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-to]"); if (!b) { return; }
+  if (encPick.has(b.dataset.to)) { encPick.delete(b.dataset.to); } else { encPick.add(b.dataset.to); }
+  b.setAttribute("aria-pressed", String(encPick.has(b.dataset.to)));
+});
+
+/* ======================= encrypt ======================= */
+const encF = fileInput("enc");
+let encMode = "keys", encResult = null;
+seg("data-encmode", (v) => { encMode = v; $("encKeysBox").hidden = v !== "keys"; $("encPwBox").hidden = v !== "pw"; });
+$("encOpen").addEventListener("click", () => encF.picker.click());
+$("encGo").addEventListener("click", async () => {
+  fail("encErr", ""); $("encOut").hidden = true;
+  const isFile = !!encF.bytes, text = $("encIn").value;
+  if (!isFile && !text) { fail("encErr", "Type a message or open a file first."); return; }
+  try {
+    await load();
+    const o = {};
+    if (encMode === "keys") {
+      if (!encPick.size) { throw new Error("Pick at least one recipient."); }
+      o.encryptionKeys = ring.filter((r) => encPick.has(r.fp)).map((r) => (r.priv ? r.key.toPublic() : r.key));
+    } else {
+      if (!$("encPw").value) { throw new Error("Type a password."); }
+      o.passwords = [$("encPw").value];
+    }
+    const s = ring.find((r) => r.fp === $("encSigner").value);
+    if (s) { o.signingKeys = await unlocked(s.key, $("encSignPw").value); }
+    o.message = isFile ? await pgp.createMessage({ binary: encF.bytes, filename: encF.file.name, format: "binary" }) : await pgp.createMessage({ text });
+    if (isFile) {
+      const bin = await pgp.encrypt(Object.assign(o, { format: "binary" }));
+      encResult = { data: bin, name: encF.file.name + ".gpg", type: "application/pgp-encrypted" };
+      $("encText").value = ""; $("encText").hidden = true; $("encCopy").hidden = true;
+      $("encOutLabel").textContent = `Encrypted, ${size(bin.length)}`;
+    } else {
+      const arm = await pgp.encrypt(o);
+      encResult = { data: arm, name: "message.asc", type: "text/plain" };
+      $("encText").value = arm; $("encText").hidden = false; $("encCopy").hidden = false;
+      $("encOutLabel").textContent = "Encrypted";
+    }
+    $("encOut").hidden = false;
+  } catch (e) { fail("encErr", why(e)); }
+});
+Tool.copy($("encCopy"), () => (encResult && typeof encResult.data === "string" ? encResult.data : ""));
+$("encSave").addEventListener("click", () => encResult && save(encResult.data, encResult.name, encResult.type));
+
+/* ======================= decrypt ======================= */
+const decF = fileInput("dec");
+let decResult = null;
+async function readMsg(text, bytes) {
+  if (bytes) { return pgp.readMessage({ binaryMessage: bytes }); }
+  if (!/-----BEGIN PGP MESSAGE-----/.test(text)) {
+    throw new Error(/BEGIN PGP SIGNED MESSAGE/.test(text) ? "That is a signed message, not an encrypted one. Use the Verify tab." : /KEY BLOCK/.test(text) ? "That is a key. Add it on the Keys tab." : "No encrypted message found. One starts with -----BEGIN PGP MESSAGE-----.");
+  }
+  return pgp.readMessage({ armoredMessage: text });
+}
+/* says which keys the message is locked to, before anyone types a passphrase */
+async function decWho() {
+  const text = $("decIn").value.trim();
+  if (!decF.bytes && !text) { $("decFor").hidden = true; return; }
+  try {
+    await load();
+    const msg = await readMsg(text, decF.bytes);
+    const ids = msg.getEncryptionKeyIDs().map((k) => k.toHex().toUpperCase());
+    const mine = ring.filter((r) => r.priv && r.key.getKeys().some((k) => ids.includes(k.getKeyID().toHex().toUpperCase())));
+    const pw = msg.packets.filterByTag(pgp.enums.packet.symEncryptedSessionKey).length > 0;
+    let s;
+    if (mine.length) { s = "Locked to your key " + mine.map((r) => userOf(r.key)).join(", ") + ". Type its passphrase, if it has one."; }
+    else if (ids.length && !ids.every((x) => /^0+$/.test(x))) { s = "Locked to key " + ids.join(", ") + ", which is not on this page. Add that private key on the Keys tab."; }
+    else if (ids.length) { s = "Locked to a hidden recipient. Every private key on this page will be tried."; }
+    else { s = ""; }
+    if (pw) { s = (s ? s + " " : "") + "It can also be opened with a password."; }
+    $("decFor").textContent = s; $("decFor").hidden = !s;
+    fail("decErr", "");
+  } catch (e) { $("decFor").hidden = true; fail("decErr", why(e)); }
+}
+$("decIn").addEventListener("input", Tool.debounce(decWho, 200));
+$("decOpen").addEventListener("click", () => decF.picker.click());
+function sigBox(host, results) {
+  host.innerHTML = "";
+  for (const r of results) {
+    const d = document.createElement("p");
+    d.className = r.ok ? "pg-ok" : r.unknown ? "pg-warn" : "pg-bad";
+    d.innerHTML = r.html;
+    host.appendChild(d);
+  }
+}
+async function checkSigs(sigs) {
+  const out = [];
+  for (const s of sigs) {
+    const id = s.keyID.toHex().toUpperCase();
+    const r = ring.find((x) => x.key.getKeys().some((k) => k.getKeyID().toHex().toUpperCase() === id));
+    try {
+      await s.verified;
+      const sig = await s.signature, when = sig.packets[0] && sig.packets[0].created;
+      out.push({ ok: true, html: `<b>Good signature</b> from ${esc(userOf(r.key))}${when ? ", made " + esc(dateStr(when)) : ""}.<br>Key ${esc(fpGroups(r.fp))}` });
+    } catch (e) {
+      if (!r) { out.push({ unknown: true, html: `Signed by key <b>${esc(id)}</b>, which is not on this page, so the signature cannot be checked. Add that public key on the Keys tab.` }); }
+      else { out.push({ ok: false, html: `<b>Bad signature</b> claiming to be from ${esc(userOf(r.key))}. The message was changed after signing, or the signature is forged.` }); }
+    }
+  }
+  return out;
+}
+$("decGo").addEventListener("click", async () => {
+  fail("decErr", ""); $("decOut").hidden = true;
+  const text = $("decIn").value.trim();
+  if (!decF.bytes && !text) { fail("decErr", "Paste a message or open a file first."); return; }
+  try {
+    await load();
+    const msg = await readMsg(text, decF.bytes);
+    const pass = $("decPw").value;
+    const ids = msg.getEncryptionKeyIDs().map((k) => k.toHex().toUpperCase());
+    const hidden = ids.some((x) => /^0+$/.test(x));
+    const cands = ring.filter((r) => r.priv && (hidden || r.key.getKeys().some((k) => ids.includes(k.getKeyID().toHex().toUpperCase()))));
+    const keys = [];
+    let lockErr = null;
+    for (const c of cands) { try { keys.push(await unlocked(c.key, pass)); } catch (e) { lockErr = e; } }
+    const o = { message: msg, format: "binary", verificationKeys: ring.map((r) => (r.priv ? r.key.toPublic() : r.key)) };
+    if (keys.length) { o.decryptionKeys = keys; }
+    const pw = msg.packets.filterByTag(pgp.enums.packet.symEncryptedSessionKey).length > 0;
+    if (pw && pass) { o.passwords = [pass]; }
+    if (!o.decryptionKeys && !o.passwords) {
+      if (lockErr) { throw lockErr; }
+      throw new Error(pw ? "Type the password." : "None of the private keys on this page can open it.");
+    }
+    let res;
+    try { res = await pgp.decrypt(o); }
+    catch (e) {
+      if (/session key|password|decrypt/i.test(e.message)) { throw new Error(pw && !keys.length ? "Wrong password." : "It would not open with the keys and passphrase given."); }
+      throw e;
+    }
+    const bytes = res.data, name = res.filename || (decF.file ? decF.file.name.replace(/\.(gpg|pgp|asc)$/i, "") : "message.txt");
+    let txt = null;
+    try { txt = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch (e) {}
+    const looksText = txt !== null && !/[\x00-\x08\x0e-\x1f]/.test(txt.slice(0, 2000));
+    decResult = { data: bytes, name: name || "message.txt", text: looksText ? txt : null };
+    $("decText").hidden = !looksText; $("decCopy").hidden = !looksText;
+    $("decText").value = looksText ? txt : "";
+    $("decBinBox").hidden = looksText;
+    $("decBinName").innerHTML = `<b>${esc(decResult.name)}</b>, ${size(bytes.length)}`;
+    sigBox($("decSig"), res.signatures.length ? await checkSigs(res.signatures) : []);
+    $("decOut").hidden = false;
+  } catch (e) { fail("decErr", why(e)); }
+});
+Tool.copy($("decCopy"), () => (decResult && decResult.text) || "");
+$("decSave").addEventListener("click", () => decResult && save(decResult.data, decResult.name));
+
+/* ======================= sign ======================= */
+const sigF = fileInput("sig", { armourToText: false });
+let sigMode = "clear", sigResult = null;
+seg("data-sigmode", (v) => { sigMode = v; });
+$("sigOpen").addEventListener("click", () => sigF.picker.click());
+$("sigIn").addEventListener("input", () => {
+  /* a file can only take a separate signature */
+  $("sigModeBox").hidden = !!sigF.bytes;
+});
+$("sigGo").addEventListener("click", async () => {
+  fail("sigErr", ""); $("sigOut").hidden = true;
+  const r = ring.find((x) => x.fp === $("sigKey").value);
+  const isFile = !!sigF.bytes, text = $("sigIn").value;
+  if (!r) { fail("sigErr", "Pick a private key."); return; }
+  if (!isFile && !text) { fail("sigErr", "Type a message or open a file first."); return; }
+  try {
+    await load();
+    const signingKeys = await unlocked(r.key, $("sigPw").value);
+    if (isFile || sigMode === "detached") {
+      const message = isFile ? await pgp.createMessage({ binary: sigF.bytes }) : await pgp.createMessage({ text });
+      const sig = await pgp.sign({ message, signingKeys, detached: true });
+      sigResult = { data: sig, name: (isFile ? sigF.file.name : "message.txt") + ".asc" };
+      $("sigOutLabel").textContent = "Signature, keep it next to " + (isFile ? sigF.file.name : "the message");
+    } else {
+      const message = await pgp.createCleartextMessage({ text });
+      const signed = await pgp.sign({ message, signingKeys });
+      sigResult = { data: signed, name: "signed.asc" };
+      $("sigOutLabel").textContent = "Signed message";
+    }
+    $("sigText").value = sigResult.data; $("sigOut").hidden = false;
+  } catch (e) { fail("sigErr", why(e)); }
+});
+Tool.copy($("sigCopy"), () => (sigResult ? sigResult.data : ""));
+$("sigSave").addEventListener("click", () => sigResult && save(sigResult.data, sigResult.name, "text/plain"));
+
+/* ======================= verify ======================= */
+const verF = fileInput("ver", { armourToText: true });
+const verSigF = { file: null, bytes: null };
+(function () {
+  const area = $("verSig"), box = $("verSigFileBox");
+  async function take(f) {
+    if (!f) { return; }
+    const b = new Uint8Array(await f.arrayBuffer());
+    const head = new TextDecoder().decode(b.subarray(0, 64)).trimStart();
+    if (head.startsWith("-----BEGIN PGP")) { area.value = new TextDecoder().decode(b); return; }
+    verSigF.file = f; verSigF.bytes = b;
+    $("verSigFileName").innerHTML = `<b>${esc(f.name)}</b>, ${size(f.size)}`;
+    box.hidden = false; area.hidden = true;
+  }
+  $("verSigFileClear").addEventListener("click", () => { verSigF.file = null; verSigF.bytes = null; box.hidden = true; area.hidden = false; });
+  $("verSigOpen").addEventListener("click", () => $("verSigFile").click());
+  $("verSigFile").addEventListener("change", () => { take($("verSigFile").files[0]); $("verSigFile").value = ""; });
+  const drop = $("verSigDrop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files.length) { take(e.dataTransfer.files[0]); } });
+})();
+$("verOpen").addEventListener("click", () => verF.picker.click());
+$("verGo").addEventListener("click", async () => {
+  fail("verErr", ""); $("verRes").innerHTML = "";
+  const text = $("verIn").value, sigText = $("verSig").value.trim();
+  const hasSig = !!verSigF.bytes || !!sigText;
+  try {
+    await load();
+    const verificationKeys = ring.map((r) => (r.priv ? r.key.toPublic() : r.key));
+    if (!verificationKeys.length) { throw new Error("Add the signer's public key on the Keys tab first."); }
+    let res;
+    if (hasSig) {
+      if (!verF.bytes && !text) { throw new Error("Paste or open the original that the signature is for."); }
+      const signature = verSigF.bytes ? await pgp.readSignature({ binarySignature: verSigF.bytes }) : await pgp.readSignature({ armoredSignature: sigText });
+      const message = verF.bytes ? await pgp.createMessage({ binary: verF.bytes }) : await pgp.createMessage({ text });
+      res = await pgp.verify({ message, signature, verificationKeys });
+    } else if (/-----BEGIN PGP SIGNED MESSAGE-----/.test(text)) {
+      const message = await pgp.readCleartextMessage({ cleartextMessage: text });
+      res = await pgp.verify({ message, verificationKeys });
+    } else if (/-----BEGIN PGP MESSAGE-----/.test(text) || verF.bytes) {
+      const message = verF.bytes ? await pgp.readMessage({ binaryMessage: verF.bytes }) : await pgp.readMessage({ armoredMessage: text });
+      res = await pgp.verify({ message, verificationKeys, format: "binary" });
+    } else {
+      throw new Error("Paste a signed message, or the original plus its separate signature.");
+    }
+    if (!res.signatures.length) { throw new Error("There is no signature in that."); }
+    sigBox($("verRes"), await checkSigs(res.signatures));
+  } catch (e) {
+    let m = why(e);
+    if (/no encrypted|session key|Could not find signing key|decrypt/i.test(m)) { m = "That message is encrypted. Decrypt it on the Decrypt tab, which checks its signature too."; }
+    fail("verErr", m);
+  }
+});
+
+passWarn(); renderRing();
+window.addEventListener("pagehide", () => { ring.length = 0; made = null; });
+</script>

@@ -1,0 +1,674 @@
+# Thicket elements: id, name, group, note.
+# The note is what the page says when you first make the thing. One sentence,
+# dry, no dashes, no exclamation marks, and it has to be true.
+#
+# ---- the four you start with ----
+water	Water	water	The one that gets everywhere.
+earth	Earth	earth	Ground, and everything under it.
+fire	Fire	fire	Heat that has got out of hand.
+air	Air	air	You were breathing it before you read this.
+# ---- the first six, and the four doubles ----
+mud	Mud	earth	Earth that has given up on being solid.
+steam	Steam	water	Water in a hurry.
+mist	Mist	air	Cloud that never got round to leaving.
+lava	Lava	fire	The inside of the planet, briefly outside.
+dust	Dust	earth	Everything that used to be something else.
+smoke	Smoke	air	The part of the fire that escapes.
+sea	Sea	water	All of it, joined up, going round.
+land	Land	earth	The bit that stays still while the sea does not.
+blaze	Blaze	fire	Fire that has found more fire.
+wind	Wind	air	Air with an opinion about where it should be.
+# ---- weather ----
+cloud	Cloud	air	A lake that has learned to float.
+rain	Rain	water	The cloud changing its mind.
+storm	Storm	air	Weather with the volume up.
+energy	Energy	science	The thing everything else is spending.
+lightning	Lightning	fire	The sky settling an argument with the ground.
+sound	Sound	science	Air being pushed about in an orderly way.
+thunder	Thunder	air	The lightning arriving late, out of breath.
+light	Light	science	The fastest thing there is, and the least patient.
+shadow	Shadow	science	Proof that something got in the way.
+sky	Sky	air	The ceiling that is not there.
+sun	Sun	space	One star, close enough to matter.
+moon	Moon	space	The same face, every night, for four billion years.
+star	Star	space	A furnace far enough away to look calm.
+day	Day	science	Light with a deadline.
+night	Night	science	The other half, and the better half.
+dawn	Dawn	science	The handover, done badly, every morning.
+dusk	Dusk	science	The same handover in reverse, done better.
+time	Time	science	The one ingredient nobody has ever run short of.
+rainbow	Rainbow	science	Light caught showing its working.
+ice	Ice	water	Water that has stopped arguing.
+snow	Snow	water	Rain that took the scenic route.
+frost	Frost	water	The night writing on the windows.
+hail	Hail	water	Rain that came back up and thought about it.
+fog	Fog	air	Mist with ambition.
+drizzle	Drizzle	water	Rain that cannot commit.
+puddle	Puddle	water	A sea for something very small.
+# ---- the shape of the ground ----
+stone	Stone	earth	The planet, cooled and set.
+sand	Sand	earth	Stone that lost every argument it ever had.
+clay	Clay	earth	Earth that will do what it is told.
+dune	Dune	earth	A hill that keeps moving house.
+desert	Desert	place	Sand, with sand behind it, and more after that.
+beach	Beach	place	Where the sea keeps its winnings.
+island	Island	place	Land that decided against the mainland.
+river	River	water	Rain on its way home.
+mountain	Mountain	earth	Land that got above itself.
+valley	Valley	earth	The groove a river wore in a very long afternoon.
+lake	Lake	water	A river that found somewhere comfortable.
+hill	Hill	earth	A mountain after several million wet winters.
+cliff	Cliff	earth	Where the land ends abruptly and says so.
+cave	Cave	place	What water leaves behind when it is finished with a hill.
+canyon	Canyon	place	A river showing off how long it has been at this.
+geyser	Geyser	water	The ground clearing its throat.
+volcano	Volcano	earth	A mountain that never learned to keep things in.
+pressure	Pressure	science	The weight of everything above, insisting.
+earthquake	Earthquake	earth	The ground remembering it is not one piece.
+avalanche	Avalanche	water	Snow deciding all at once.
+glacier	Glacier	water	A river with the patience of stone.
+iceberg	Iceberg	water	A mountain going quietly out to sea.
+tide	Tide	water	The moon pulling the sea about twice a day.
+wave	Wave	water	The sea passing a message along without moving.
+whirlpool	Whirlpool	water	The sea going down its own plughole.
+waterfall	Waterfall	water	A river running out of floor.
+spring	Spring	water	The ground handing back what it borrowed.
+swamp	Swamp	place	Land and water refusing to settle the boundary.
+soil	Soil	earth	Dirt that has been organised by worms.
+mineral	Mineral	earth	Stone with a definite opinion about its own shape.
+crystal	Crystal	earth	An atom repeating itself until it becomes visible.
+salt	Salt	food	The sea, minus the sea.
+quartz	Quartz	earth	Sand that held its nerve under pressure.
+obsidian	Obsidian	earth	Lava that cooled before it could crystallise.
+pumice	Pumice	earth	The only stone that floats, and it is very smug about it.
+basalt	Basalt	earth	The floor of every ocean, and most of the rest.
+granite	Granite	earth	The stone that buildings are told to aspire to.
+limestone	Limestone	earth	A hundred million shells, pressed into a hillside.
+marble	Marble	earth	Limestone that went to finishing school.
+chalk	Chalk	earth	The south coast, and every classroom before 1990.
+flint	Flint	earth	The first tool, and it was already sharp.
+spark	Spark	fire	Fire, before it has committed to anything.
+ember	Ember	fire	The fire, thinking it over.
+ash	Ash	earth	What the fire could not use.
+charcoal	Charcoal	craft	Wood that has been burned carefully instead of carelessly.
+coal	Coal	earth	A forest that waited three hundred million years.
+peat	Peat	earth	Coal that has only just started.
+oil	Oil	earth	Plankton, pressed and kept in the dark.
+gas	Gas	earth	The part of the oil field that refuses to stay put.
+tar	Tar	craft	Oil that has been boiled down to its stubbornness.
+amber	Amber	craft	Tree sap that outlived the tree by fifty million years.
+sulphur	Sulphur	earth	The smell of a volcano, in yellow.
+ore	Ore	earth	Stone with something valuable hiding in it.
+furnace	Furnace	tool	A fire kept somewhere it cannot get out of.
+metal	Metal	craft	Stone persuaded to behave like a liquid, then set.
+iron	Iron	craft	The metal that made everything after it possible.
+copper	Copper	craft	The first metal anyone bothered with.
+tin	Tin	craft	Soft, dull, and half of something much better.
+bronze	Bronze	craft	Copper that made one good friend.
+steel	Steel	craft	Iron that has eaten a small amount of carbon.
+gold	Gold	craft	The metal that never tarnishes and never shuts up about it.
+silver	Silver	craft	Second place, and it does tarnish.
+lead	Lead	craft	Heavy, soft, and best kept away from plumbing.
+mercury	Mercury	craft	The metal that runs away.
+diamond	Diamond	craft	Carbon under more pressure than anything should be.
+rust	Rust	craft	Iron going back to being ore.
+magnet	Magnet	science	Iron that has been given a direction.
+# ---- it begins ----
+soup	Primordial soup	life	The warm sea, and one very lucky afternoon.
+microbe	Microbe	life	The first thing that could be said to be having a go.
+cell	Cell	life	One room, and everything happens in it.
+dna	DNA	life	The instructions, written in four letters, never proofread.
+evolution	Evolution	life	The long argument between what works and what does not.
+life	Life	life	Matter that has started taking an interest in itself.
+death	Death	life	The part of the deal nobody reads.
+fossil	Fossil	life	A bone that outlasted everything it knew.
+algae	Algae	plant	The green that got here first and never left.
+plankton	Plankton	life	The bottom of every food chain in the sea.
+moss	Moss	plant	The plant that will grow on your roof whatever you do.
+fungus	Fungus	life	Neither plant nor animal, and pleased about it.
+mushroom	Mushroom	food	The part of the fungus that comes up for air.
+lichen	Lichen	plant	An alga and a fungus who decided to share the rent.
+spore	Spore	life	A plan carried on the wind.
+yeast	Yeast	life	The fungus that made bread and beer possible.
+mould	Mould	life	The fungus that finds your bread first.
+# ---- green things ----
+seed	Seed	plant	A whole tree, folded up small.
+plant	Plant	plant	The trick of eating light.
+grass	Grass	plant	The most successful plant there has ever been.
+bush	Bush	plant	A tree that could not be bothered.
+tree	Tree	plant	A plant that decided to take the long view.
+branch	Branch	plant	The tree reaching for a better angle on the sun.
+wood	Wood	craft	The part of the tree that is useful once the tree has stopped.
+forest	Forest	place	Trees, agreeing with each other underground.
+jungle	Jungle	place	A forest with the heating left on.
+leaf	Leaf	plant	A solar panel that has been in production for four hundred million years.
+root	Root	plant	The half of the tree nobody draws.
+bark	Bark	plant	The tree wearing a coat.
+sap	Sap	plant	The tree moving its lunch about.
+rubber	Rubber	craft	Sap that has been taught to bounce back.
+flower	Flower	plant	An advertisement aimed entirely at insects.
+fruit	Fruit	food	A bribe, paid in sugar, for carrying a seed.
+berry	Berry	food	A fruit that never grew up.
+nut	Nut	food	A seed that decided to argue about it.
+apple	Apple	food	The fruit that turns up in every story.
+vine	Vine	plant	A plant that would rather climb than stand.
+grape	Grape	food	A berry with a career ahead of it.
+wheat	Wheat	plant	The grass that persuaded people to stay in one place.
+grain	Grain	food	The seed of the grass, and the start of every city.
+flour	Flour	food	Grain that has met a stone and lost.
+hay	Hay	craft	Grass, dried, and kept for the worst months.
+straw	Straw	craft	What is left of the wheat once the useful part has gone.
+reed	Reed	plant	The grass that grew where the water was.
+paper	Paper	craft	Wood, beaten flat enough to argue on.
+cotton	Cotton	craft	A plant that grows its own cloud.
+flax	Flax	plant	A blue flower with a very long afterlife.
+herb	Herb	food	A plant kept for what it does to everything else.
+spice	Spice	food	The reason half the world went sailing.
+tea	Tea	food	The answer, whatever the question was.
+coffee	Coffee	food	A seed, burnt on purpose, and the world runs on it.
+sugar	Sugar	food	The plant's bribe, purified.
+savanna	Savanna	place	Grass, all the way to where the sky starts.
+hedge	Hedge	place	A wall that has to be cut twice a year.
+garden	Garden	place	Nature, under new management.
+field	Field	place	Land that has been told what to grow.
+dam	Dam	place	A river, asked to wait.
+# ---- things that move ----
+worm	Worm	beast	The animal that made soil, and gets no credit.
+insect	Insect	beast	Six legs, and more of them than everything else combined.
+swarm	Swarm	beast	Insects that have agreed on something.
+bee	Bee	beast	The insect that gets the flowers to pay it.
+hive	Hive	beast	Thirty thousand of them, running one building.
+honey	Honey	food	The only food that never goes off.
+wax	Wax	craft	The hive's building material, and later the candle.
+ant	Ant	beast	A colony pretending to be a lot of small animals.
+moth	Moth	beast	The insect that has never got over lamps.
+butterfly	Butterfly	beast	A caterpillar that went away and came back better dressed.
+beetle	Beetle	beast	The creator, said Haldane, had an inordinate fondness for these.
+spider	Spider	beast	Eight legs, and a plan for your ceiling.
+web	Web	beast	A net made of the animal that is waiting in it.
+flea	Flea	beast	The reason the cat is in a mood.
+fish	Fish	beast	The first thing with a backbone worth mentioning.
+shell	Shell	beast	A house that grows with the tenant.
+snail	Snail	beast	A worm that thought about housing.
+crab	Crab	beast	Sideways, and no apology for it.
+coral	Coral	beast	An animal that builds an island by dying in the right place.
+reef	Reef	place	A city of animals, built out of their own skeletons.
+squid	Squid	beast	Three hearts, and a bad attitude.
+ink	Ink	craft	The squid's escape plan, later used for homework.
+whale	Whale	beast	The biggest thing there has ever been, and it eats the smallest.
+dolphin	Dolphin	beast	It sees with sound, which is showing off.
+shark	Shark	beast	Older than trees, and it has not needed a redesign.
+eel	Eel	beast	It swims to the Sargasso Sea and nobody knows why.
+salmon	Salmon	beast	It goes home upstream, once, and that is the whole life.
+frog	Frog	beast	The animal that solved the water problem twice.
+lizard	Lizard	beast	A frog that stopped needing the pond.
+snake	Snake	beast	A lizard that gave up on legs and got on fine.
+crocodile	Crocodile	beast	The design was finished before the dinosaurs and nobody has improved it.
+turtle	Turtle	beast	A lizard that took its house with it.
+dinosaur	Dinosaur	beast	The long middle chapter, and the birds are the end of it.
+bird	Bird	beast	A dinosaur that worked out the sky.
+egg	Egg	food	The oldest way of doing this, and still the best.
+nest	Nest	beast	A house woven out of whatever was lying about.
+feather	Feather	craft	A scale that learned to catch air.
+owl	Owl	beast	It flies in silence, which is not fair on the mouse.
+crow	Crow	beast	It uses tools, holds grudges, and remembers faces.
+seagull	Seagull	beast	It has your chips.
+swan	Swan	beast	The monarch owns them all, which the swan does not know.
+penguin	Penguin	beast	A bird that swapped the sky for the sea and won.
+eagle	Eagle	beast	It can read a newspaper from the top of a church.
+chicken	Chicken	beast	The most numerous bird on the planet, by a very long way.
+animal	Animal	beast	Something that eats, moves, and has opinions about both.
+fur	Fur	craft	The coat that came with the animal.
+hide	Hide	craft	The skin, off the animal, and not yet leather.
+leather	Leather	craft	Hide that has been persuaded not to rot.
+bone	Bone	life	The scaffolding, kept in the middle where it is safe.
+skull	Skull	life	The part of the skeleton that everyone recognises.
+tooth	Tooth	life	The hardest thing the body makes, and it still gets holes.
+blood	Blood	life	Iron, seawater and a great deal of urgency.
+mouse	Mouse	beast	Small, quick, and already in the wall.
+rat	Rat	beast	It followed us everywhere and it is not leaving.
+rabbit	Rabbit	beast	It eats your garden and is forgiven every time.
+mole	Mole	beast	It has never seen the lawn it is ruining.
+badger	Badger	beast	It has been digging that sett since before the road.
+squirrel	Squirrel	beast	It buries more than it finds, which is how forests happen.
+otter	Otter	beast	The river, in a good mood.
+beaver	Beaver	beast	The only other animal that rebuilds the landscape.
+deer	Deer	beast	It is in the field at dawn and gone by the time you look again.
+wolf	Wolf	beast	The dog, before the arrangement.
+fox	Fox	beast	It moved to town and did rather well.
+bear	Bear	beast	It sleeps through the worst of the year, which is sensible.
+bat	Bat	beast	Not a bird, and it has heard that one.
+cow	Cow	beast	A grass processing plant with a very slow interface.
+sheep	Sheep	beast	The reason half of England looks the way it does.
+pig	Pig	beast	Cleverer than the dog and it knows.
+horse	Horse	beast	The fastest anyone travelled for four thousand years.
+dog	Dog	beast	The oldest agreement between two species.
+cat	Cat	beast	It moved in and the terms were never discussed.
+camel	Camel	beast	Built for the desert by something with a sense of humour.
+elephant	Elephant	beast	It greets relatives it has not seen in twenty years.
+lion	Lion	beast	It sleeps twenty hours a day and still has the reputation.
+tiger	Tiger	beast	Stripes, in a place with a great many vertical lines.
+monkey	Monkey	beast	Hands, and the curiosity to get them into trouble.
+ape	Ape	beast	No tail, bigger brain, same trouble.
+human	Human	culture	The ape that could not leave the fire alone.
+milk	Milk	food	The first food, and the one that built the cheese.
+# ---- the first tools ----
+axe	Axe	tool	A sharp stone, and a lever to swing it with.
+spear	Spear	tool	The first weapon that let you stay out of reach.
+knife	Knife	tool	The tool that never went out of production.
+hammer	Hammer	tool	The answer, if the question is simple enough.
+blade	Blade	craft	An edge, thin enough to get between things.
+shears	Shears	tool	Two blades that have learned to cooperate.
+needle	Needle	tool	The smallest tool that changed the most.
+wheel	Wheel	tool	The idea that only had to be had once.
+thread	Thread	craft	Fibres persuaded to hold hands.
+rope	Rope	craft	Thread that has been taking itself seriously.
+string	String	craft	Thinner than rope, and it can sing.
+loom	Loom	tool	The machine that made all the other machines look possible.
+cloth	Cloth	craft	Thread, crossed over itself until it becomes a surface.
+linen	Linen	craft	Flax that went through the loom.
+wool	Wool	craft	The sheep's coat, borrowed annually.
+yarn	Yarn	craft	Wool spun into something you can knit an argument out of.
+carpet	Carpet	craft	A floor that has been made softer on purpose.
+sail	Sail	craft	Cloth that has been given a job at sea.
+net	Net	tool	Holes, held together by string.
+tent	Tent	place	A house you can carry, badly.
+flag	Flag	culture	Cloth that has been given an opinion.
+pole	Pole	craft	A branch that has been made honest.
+dye	Dye	craft	Colour, taken out of a flower and put somewhere useful.
+paint	Paint	craft	Colour that has been taught to stay put.
+brush	Brush	tool	Hair, gathered at one end, doing careful work.
+pot	Pot	craft	The first container that did not leak.
+brick	Brick	craft	Mud that has been given a shape and kept to it.
+glass	Glass	craft	Sand that was heated until it forgot to crystallise.
+mirror	Mirror	tool	The first time anyone saw themselves properly.
+lens	Lens	tool	Glass that bends light on purpose.
+telescope	Telescope	tool	The instrument that made the universe bigger overnight.
+microscope	Microscope	tool	The instrument that made it bigger in the other direction.
+eye	Eye	life	It has been invented independently at least forty times.
+glasses	Glasses	tool	Two lenses and a very good idea about ears.
+bottle	Bottle	craft	A pot that will let you see how much is left.
+window	Window	craft	A hole in the wall that keeps the weather out.
+wall	Wall	place	The decision about what is inside.
+roof	Roof	place	The part of the house that argues with the weather.
+house	House	place	Walls, a roof, and somewhere to put the fire.
+door	Door	craft	A wall that changed its mind.
+gate	Gate	craft	A door for things that will not fit through a door.
+chimney	Chimney	craft	The agreement between the fire and the roof.
+oven	Oven	tool	A furnace with better manners.
+kiln	Kiln	tool	Where clay goes to stop being clay.
+forge	Forge	tool	Where iron is asked nicely and then hit.
+anvil	Anvil	tool	The thing that does not move, so everything else has to.
+nail	Nail	craft	The cheapest way to make two things one thing.
+wire	Wire	craft	Metal pulled until it is nearly a thread.
+screw	Screw	craft	A nail that has learned to hold on.
+saw	Saw	tool	A row of very small chisels going the same way.
+plank	Plank	craft	A tree, flattened into something you can build with.
+chisel	Chisel	tool	The tool that takes away everything that is not the statue.
+plough	Plough	tool	The machine that turns a field over and starts again.
+sickle	Sickle	tool	A blade that has been bent to the shape of the job.
+scythe	Scythe	tool	A sickle with the reach of a whole arm.
+spade	Spade	tool	The tool that made gardens and graves alike.
+bucket	Bucket	tool	The unit that water has always been measured in.
+well	Well	place	A hole dug until it found the water table.
+mill	Mill	tool	A river, put to work grinding.
+windmill	Windmill	tool	The same idea, using the other free thing.
+box	Box	craft	Six planks, agreeing about corners.
+chest	Chest	craft	A box that has something to hide.
+lock	Lock	tool	The part of the door that has an opinion about you.
+key	Key	tool	The only opinion the lock will accept.
+table	Table	craft	A flat place, held at the height of a human.
+chair	Chair	craft	The furniture that admits people get tired.
+bed	Bed	craft	Where a third of the whole thing happens.
+candle	Candle	tool	A fire that has been made to last the evening.
+wick	Wick	craft	The thread that tells the flame where to stand.
+lamp	Lamp	tool	A fire kept behind glass so it stops blowing out.
+lantern	Lantern	tool	A candle that can go outside.
+torch	Torch	tool	Fire on a stick, and it worked for a hundred thousand years.
+soap	Soap	craft	Ash and fat, and it has saved more lives than medicine.
+bath	Bath	craft	The civilisation test, and most of them passed.
+teapot	Teapot	craft	The most argued about object in the country.
+# ---- food ----
+bread	Bread	food	Flour, water and a fungus, and it built the cities.
+toast	Toast	food	Bread, improved by the thing that destroys most food.
+sandwich	Sandwich	food	Invented so a man would not have to leave a card table.
+butter	Butter	food	Milk that has been shaken until it gives in.
+cheese	Cheese	food	Milk with a very long memory.
+cream	Cream	food	The part of the milk that floats.
+yoghurt	Yoghurt	food	Milk, soured deliberately, which is the whole trick.
+cake	Cake	food	Bread that stopped pretending to be sensible.
+biscuit	Biscuit	food	Baked twice, which is what the word means.
+pastry	Pastry	food	Flour and fat, in layers, and it took centuries.
+pie	Pie	food	The practice of putting dinner inside a container you can eat.
+porridge	Porridge	food	The cheapest warm thing, and it got a whole country through winter.
+meat	Meat	food	The animal, after the difficult part.
+bacon	Bacon	food	Pork that has been salted into a national institution.
+sausage	Sausage	food	Everything else, plus herbs, in a tidy shape.
+broth	Broth	food	Water that has been sitting with a bone.
+stew	Stew	food	Dinner that improves the longer nobody looks at it.
+potato	Potato	food	The root that fed Europe and then failed it.
+chips	Chips	food	Potato, cut wrong on purpose, fried right.
+fish-and-chips	Fish and chips	food	The seagull already knows.
+pepper	Pepper	food	A berry that was once worth more than silver.
+cocoa	Cocoa	food	A bitter seed that the Aztecs drank and Europe ruined with sugar.
+chocolate	Chocolate	food	Cocoa, sugar and no self control.
+jam	Jam	food	Fruit that has been persuaded to last until March.
+beer	Beer	food	The reason the wheat was worth the trouble.
+wine	Wine	food	Grapes that were left alone long enough.
+cider	Cider	food	The west country, in a glass.
+whisky	Whisky	food	Beer that has been through a fire and come out sharper.
+vinegar	Vinegar	food	Wine that went wrong so usefully that we do it on purpose.
+feast	Feast	culture	Food, and the point of the food is everyone being there.
+# ---- getting about ----
+cart	Cart	tool	A box on wheels, and it did fine for four thousand years.
+wagon	Wagon	tool	A cart with an engine that eats grass.
+raft	Raft	tool	The least boat that is still a boat.
+canoe	Canoe	tool	A tree with the middle burned out of it.
+boat	Boat	tool	The first thing that made the river a road.
+ship	Ship	tool	A boat that has stopped asking the river's permission.
+sailor	Sailor	culture	Somebody who chose the one workplace with no exit.
+anchor	Anchor	tool	The ship's one argument with the current.
+harbour	Harbour	place	Somewhere the sea has agreed to be calm.
+lighthouse	Lighthouse	place	A building whose only job is to be seen.
+compass	Compass	tool	The needle that never stopped pointing.
+map	Map	tool	A lie that is useful in one particular way.
+explorer	Explorer	culture	Someone with a boat and no sense of proportion.
+road	Road	place	The decision that everyone should go the same way.
+street	Street	place	A road with buildings watching it.
+bridge	Bridge	place	The argument the river lost.
+tunnel	Tunnel	place	A road that decided to go through rather than over.
+pipe	Pipe	craft	A road for water, and it made cities possible.
+pump	Pump	tool	The machine that got water to go upwards.
+gear	Gear	tool	Teeth, counted, so that force can be traded for speed.
+piston	Piston	tool	The part that turns a push into a turn.
+engine	Engine	tool	Fire, made to go round in circles.
+turbine	Turbine	tool	A windmill that took itself seriously.
+generator	Generator	tool	A turbine and a magnet, and the whole modern world.
+electricity	Electricity	science	Lightning, domesticated.
+battery	Battery	tool	Electricity, kept in a tin until it is wanted.
+acid	Acid	science	The chemical that is in a hurry to give something away.
+bulb	Bulb	tool	The end of the evening as a natural boundary.
+motor	Motor	tool	Electricity, made to go round in circles.
+rail	Rail	craft	Iron laid down to tell a train where it may go.
+train	Train	tool	The machine that made everybody agree what time it was.
+station	Station	place	A building with a timetable and a great deal of waiting.
+factory	Factory	place	Where the work moved when the machines could not.
+crane	Crane	tool	The reason anything tall got built.
+car	Car	tool	A room that goes where you point it.
+motorway	Motorway	place	A road with no junctions and no scenery.
+bicycle	Bicycle	tool	The most efficient way any animal has ever moved.
+wing	Wing	craft	A shape that gets more from the air than it gives back.
+glider	Glider	tool	Flight, minus the impatience.
+aeroplane	Aeroplane	tool	A glider that stopped waiting for a hill.
+rotor	Rotor	craft	A wing that goes round instead of forward.
+helicopter	Helicopter	tool	It does not fly so much as beat the air into submission.
+rocket	Rocket	tool	The only vehicle that carries the air it burns.
+satellite	Satellite	space	Something thrown so hard it keeps missing the ground.
+astronaut	Astronaut	culture	The job with the longest commute.
+spacecraft	Spacecraft	space	A room, taken somewhere a room should not go.
+space-station	Space station	space	A house in orbit, and somebody has to hoover it.
+rover	Rover	space	A machine on another world, driving very slowly on purpose.
+# ---- signals and thinking machines ----
+voice	Voice	culture	Sound, shaped by a body that means something by it.
+radio	Radio	tool	A voice in a room it was never in.
+telephone	Telephone	tool	The end of having to be near anyone.
+camera	Camera	tool	A box that remembers what light was doing.
+photograph	Photograph	culture	A moment, taken out and kept.
+film	Film	culture	Photographs, fast enough to fool the eye.
+cinema	Cinema	place	A dark room where everybody agrees to believe it.
+television	Television	tool	The fire that the whole street stares into.
+transistor	Transistor	science	A switch with no moving parts, and there are trillions of them.
+microchip	Microchip	science	A city of switches, printed with light.
+screen	Screen	tool	The surface everything ended up happening on.
+computer	Computer	tool	A machine for doing arithmetic faster than it is interesting.
+keyboard	Keyboard	tool	The alphabet, in the wrong order, on purpose.
+internet	Internet	science	Every computer, agreeing to pass notes.
+page	Page	culture	One side of the argument, at a time.
+website	Website	culture	A page that anybody can reach and nobody has to.
+email	Email	culture	A letter that arrives before you have finished regretting it.
+game	Game	culture	Rules invented for the pleasure of obeying them.
+robot	Robot	tool	A computer that has been given somewhere to put its hands.
+laser	Laser	science	Light that has been made to march in step.
+radar	Radar	tool	Shouting at the horizon and listening for the reply.
+sonar	Sonar	tool	The same trick, underwater, and the dolphin got there first.
+xray	X-ray	science	Light that does not stop at skin.
+atom	Atom	science	The smallest amount of anything that is still that thing.
+electron	Electron	science	The part of the atom that does all the work.
+nucleus	Nucleus	science	The part that holds nearly all of it in nearly none of the room.
+radiation	Radiation	science	The nucleus, letting go of something it was holding.
+uranium	Uranium	science	The heaviest thing the ground offers, and it will not sit still.
+reactor	Reactor	tool	A fire that runs on the inside of atoms.
+gunpowder	Gunpowder	craft	Charcoal, sulphur and saltpetre, and the end of the castle.
+gun	Gun	tool	A tube that turns chemistry into a decision.
+cannon	Cannon	tool	The gun that made walls a bad investment.
+rifle	Rifle	tool	A gun with grooves, and it changed every war after it.
+bomb	Bomb	tool	The whole argument, delivered at once.
+# ---- what people build ----
+farm	Farm	place	The bargain with the land, renewed every spring.
+village	Village	place	Enough houses that somebody knows what you did.
+trade	Trade	culture	Two people, each wanting what the other has too much of.
+market	Market	place	The day everyone brings the surplus to the same field.
+town	Town	place	A village that got a market and never looked back.
+city	City	place	So many people that most of them are strangers.
+capital	Capital	place	The city that decided it was in charge.
+shop	Shop	place	A market that stopped packing up at the end of the day.
+bakery	Bakery	place	The only shop you can find with your eyes closed.
+inn	Inn	place	A bed, a fire and somebody else's cooking.
+pub	Pub	place	The one with the low beams and the dog.
+tower	Tower	place	A building whose point is being taller than the others.
+castle	Castle	place	A house that expects trouble.
+moat	Moat	place	The castle's argument with ladders.
+ruin	Ruin	place	A building that has stopped being maintained and started being visited.
+mine	Mine	place	A tunnel dug towards something specific.
+quarry	Quarry	place	A hillside being taken away one building at a time.
+temple	Temple	place	A building put up for something that cannot use it.
+priest	Priest	culture	Somebody who speaks to it on everyone else's behalf.
+prayer	Prayer	culture	A request sent without a delivery report.
+graveyard	Graveyard	place	The part of the village where nothing changes.
+park	Park	place	Countryside, kept in the city as a reminder.
+zoo	Zoo	place	Everything that has ever eaten us, behind glass.
+stadium	Stadium	place	A field with sixty thousand opinions round it.
+airport	Airport	place	A town where nobody stays.
+library	Library	place	Everything anybody thought worth writing down.
+school	School	place	The building where the last generation hands over.
+teacher	Teacher	culture	Somebody paid to know it a fortnight before you do.
+university	University	place	A school that stopped promising answers.
+museum	Museum	place	The attic, catalogued and lit properly.
+theatre	Theatre	place	A room where everybody lies and nobody minds.
+hospital	Hospital	place	The building we are all glad exists and hope not to see.
+prison	Prison	place	The answer we keep coming back to and never like.
+maze	Maze	place	A path designed by somebody who disliked you slightly.
+# ---- people, and what they made up ----
+tribe	Tribe	culture	The largest number of people you can all know.
+language	Language	culture	The agreement that these noises mean those things.
+word	Word	culture	The smallest piece of the agreement.
+writing	Writing	culture	Speech that stopped needing the speaker to be present.
+alphabet	Alphabet	culture	Twenty six shapes that can hold anything anyone thinks.
+book	Book	culture	Somebody's whole mind, portable.
+press	Press	tool	Screw, plate and paper, and it ended the monopoly on knowing.
+printing	Printing	culture	The moment a book stopped costing a year of somebody's life.
+letter	Letter	culture	Words sent to one person and read by that person alone.
+message	Message	culture	Something that needed to get somewhere faster than you could.
+news	News	culture	What has just happened, told before anybody knows what it means.
+newspaper	Newspaper	culture	Yesterday, printed overnight, wrong in two places.
+poem	Poem	culture	Language under enough pressure to change state.
+story	Story	culture	The oldest technology, and still the most effective.
+history	History	culture	The story we agreed to keep.
+knowledge	Knowledge	culture	What is left when everybody who knew it has gone.
+mind	Mind	culture	The part of you that is reading this and wondering about it.
+idea	Idea	culture	A thought that will not sit down.
+question	Question	culture	The thing that has to come before every answer.
+philosophy	Philosophy	culture	Taking the questions seriously after everyone else has stopped.
+science	Science	science	The habit of checking.
+measurement	Measurement	science	The moment an opinion becomes a number.
+number	Number	science	Counting, once it stopped mattering what was being counted.
+maths	Maths	science	The part that turned out to be true whether or not anybody looked.
+logic	Logic	science	The rules for getting from true things to other true things.
+physics	Physics	science	What everything is doing, written down.
+chemistry	Chemistry	science	What happens when atoms are introduced.
+biology	Biology	science	The study of the only thing in the universe that studies.
+medicine	Medicine	science	Centuries of guessing, followed by a very good century.
+doctor	Doctor	culture	Somebody who has read the century.
+surgery	Surgery	science	The practice of opening somebody carefully and closing them again.
+vaccine	Vaccine	science	Showing the body the answer before the exam.
+memory	Memory	culture	The past, edited slightly every time it is opened.
+dream	Dream	culture	The mind, filing, with the lights off.
+art	Art	culture	Making something whose only job is to be looked at.
+statue	Statue	culture	Stone with everything unnecessary taken away.
+painting	Painting	culture	A window that has been painted rather than fitted.
+pottery	Pottery	culture	The oldest craft that still looks exactly the same.
+jewellery	Jewellery	culture	Wealth that can be carried and seen at the same time.
+music	Music	culture	Time, divided into shapes that mean something.
+rhythm	Rhythm	culture	The part of music that the body understands first.
+song	Song	culture	A story that has learned a tune.
+instrument	Instrument	culture	An object built for the sole purpose of making better noise.
+drum	Drum	culture	The first instrument, and it is a hide and a hollow.
+flute	Flute	culture	The oldest one we have found is carved from a bird.
+harp	Harp	culture	Strings, held apart, and nothing between them and you.
+violin	Violin	culture	The design was finished in 1700 and nobody has beaten it.
+dance	Dance	culture	What the body does when it agrees with the music.
+festival	Festival	culture	The village deciding it has earned a day off.
+bow	Bow	tool	A branch, bent, storing your strength until it is needed.
+arrow	Arrow	tool	The part of the bow that leaves.
+archer	Archer	culture	The reason armour stopped being a good idea.
+hunt	Hunt	culture	The oldest work, and the one we still do for fun.
+war	War	culture	The failure that everything else is built to avoid.
+army	Army	culture	People organised for the one purpose nobody wants.
+soldier	Soldier	culture	Somebody younger than you think, usually.
+knight	Knight	culture	An expensive man on an expensive horse.
+sword	Sword	tool	The only tool that has never had a second use.
+shield	Shield	tool	The admission that the other side has one too.
+armour	Armour	craft	A suit built for the worst day of your life.
+helmet	Helmet	craft	The part of the armour worth wearing on a bicycle.
+king	King	culture	Somebody whose father was one.
+crown	Crown	culture	A hat that is taken very seriously.
+law	Law	culture	The rules, written down so they cannot be denied later.
+money	Money	culture	A promise that everybody has agreed to accept.
+coin	Coin	culture	The promise, stamped, so it cannot be argued with.
+bank	Bank	place	Somewhere to keep the promise where it is harder to steal.
+tax	Tax	culture	The subscription, and the terms are not negotiable.
+debt	Debt	culture	Money that exists because two people agreed it did.
+religion	Religion	culture	The answer people reached for first, and many still do.
+god	God	culture	The sky, given a name and a temper.
+myth	Myth	culture	A story that stopped needing to have happened.
+magic	Magic	culture	The rules, if the rules were on your side.
+spell	Spell	culture	Words believed to do the work by themselves.
+curse	Curse	culture	A spell with a grudge behind it.
+witch	Witch	culture	Usually a woman who owned land somebody else wanted.
+wizard	Wizard	culture	The same accusation, made respectable by a beard.
+ghost	Ghost	culture	Somebody who has not been told.
+dragon	Dragon	culture	Every culture invented one, which is the interesting part.
+giant	Giant	culture	The explanation for anything too big to be built.
+mermaid	Mermaid	culture	Sailors, at sea for a very long time.
+unicorn	Unicorn	culture	A narwhal tusk and an honest mistake.
+phoenix	Phoenix	culture	The only bird that has never needed a nest twice.
+luck	Luck	culture	The name given to a distribution nobody has plotted.
+love	Love	culture	The one that has no useful definition and needs none.
+heart	Heart	life	A pump that has never once been serviced.
+child	Child	culture	The whole point, as it turns out.
+family	Family	culture	The people you did not choose and keep anyway.
+friend	Friend	culture	The people you did.
+play	Play	culture	Work that nobody is being paid for.
+toy	Toy	culture	An object for practising being a person on.
+sport	Sport	culture	War with the important part taken out.
+ball	Ball	tool	The most reused object in the history of games.
+football	Football	culture	Twenty two people and a great deal of feeling.
+cricket	Cricket	culture	Five days, and it can still end in a draw.
+season	Season	science	The planet leaning one way and then the other.
+summer	Summer	science	The six weeks that the whole year is arranged around.
+winter	Winter	science	The half that everything else is preparation for.
+autumn	Autumn	science	The tree deciding it cannot afford the leaves.
+blossom	Blossom	plant	The tree spending everything it saved, in a fortnight.
+calendar	Calendar	culture	Time, cut into pieces small enough to plan with.
+clock	Clock	tool	The machine that told everybody they were late.
+rest	Rest	culture	The part of the day that the rest of it is for.
+holiday	Holiday	culture	Permission, in writing, to stop.
+patience	Patience	culture	The skill of doing nothing at exactly the right speed.
+queue	Queue	culture	Two people is enough. Do not test it.
+umbrella	Umbrella	tool	A roof that has been made portable and slightly useless.
+shoe	Shoe	craft	The invention that made the whole world walkable.
+boot	Boot	craft	A shoe that has read the forecast.
+wellington	Wellington	craft	The boot named after a duke, worn mostly by farmers.
+coat	Coat	craft	What we wear instead of growing fur.
+hat	Hat	craft	A roof with a personality.
+pocket	Pocket	craft	The reason nobody carries a bag any more.
+bag	Bag	craft	The reason everybody carries a bag after all.
+treasure	Treasure	culture	Value, buried, which is the worst thing you can do with it.
+pirate	Pirate	culture	A sailor who read the terms and disagreed.
+hearth	Hearth	place	The fire, given a permanent address.
+# ---- out there ----
+space	Space	space	The part of the universe that is mostly nothing.
+planet	Planet	space	Enough rock in one place to make itself round.
+gravity	Gravity	science	The weakest force, and it runs the entire universe.
+orbit	Orbit	space	Falling, and missing, for ever.
+meteor	Meteor	space	A stone arriving too fast to stay a stone.
+crater	Crater	space	The receipt.
+asteroid	Asteroid	space	A planet that never got the rest of the way.
+comet	Comet	space	A dirty snowball on a very long round trip.
+galaxy	Galaxy	space	A hundred billion stars, and it is only one of two trillion.
+nebula	Nebula	space	The raw material, before anybody has made anything of it.
+black-hole	Black hole	space	The one place where the maths stops being helpful.
+supernova	Supernova	space	A star's last five seconds, visible for months.
+eclipse	Eclipse	space	A coincidence of sizes that will not last for ever.
+vacuum	Vacuum	science	The absence of everything, which is still not nothing.
+# ---- the rest of it ----
+tundra	Tundra	place	Ground that only thaws on the top and only in July.
+oasis	Oasis	place	The reason there is a road across the desert at all.
+mirage	Mirage	science	The desert, lying about where the sky is.
+sandstorm	Sandstorm	air	The desert, moving house.
+flood	Flood	water	The river taking back the land it lent out.
+drought	Drought	place	The absence that becomes a presence after six weeks.
+famine	Famine	culture	The harvest that did not come, and everything that follows.
+harvest	Harvest	culture	The fortnight the whole year has been about.
+granary	Granary	place	The building that lets a village survive its own bad luck.
+scarecrow	Scarecrow	culture	A man made of straw, and the crows worked it out by Tuesday.
+plague	Plague	life	The fastest anything has ever moved along a trade route.
+wheelbarrow	Wheelbarrow	tool	One wheel, and it halves the work of every building site.
+ladder	Ladder	tool	The simplest way up, and the most often fallen off.
+basket	Basket	craft	Weaving, before anybody had thought of cloth.
+broom	Broom	tool	The tool that has never once been redesigned.
+cup	Cup	craft	The object that most people touch first every morning.
+plate	Plate	craft	A flat thing to keep dinner off the table.
+spoon	Spoon	tool	The oldest piece of cutlery, and the only necessary one.
+fork	Fork	tool	Considered scandalous in Europe for about three hundred years.
+bell	Bell	culture	The loudest thing a village could afford.
+kite	Kite	tool	The first thing anyone flew on purpose.
+balloon	Balloon	tool	The discovery that you can go up by being lighter, not faster.
+airship	Airship	tool	The future, for about thirty years.
+parachute	Parachute	tool	The answer to a question nobody wanted to ask.
+submarine	Submarine	tool	A ship that has stopped caring about the surface.
+diver	Diver	culture	Somebody who goes down on purpose and comes up slowly.
+pearl	Pearl	craft	An oyster dealing with an irritation very expensively.
+fishing-rod	Fishing rod	tool	A stick, a string, and an enormous amount of patience.
+fisherman	Fisherman	culture	The oldest job that is still done in the same weather.
+smith	Smith	culture	The most common surname in the country, and this is why.
+carpenter	Carpenter	culture	Somebody who can see the chair inside the tree.
+potter	Potter	culture	The craft where the material argues back the whole time.
+miner	Miner	culture	Somebody who works where there is no natural reason to be.
+farmer	Farmer	culture	The job the weather does most of, badly.
+baker	Baker	culture	Up at four, so nobody else has to be.
+watch	Watch	tool	The clock, made small enough to be rude with.
+beacon	Beacon	culture	The fastest message in the country until the telegraph.
+glue	Glue	craft	The boiled remains of an animal, holding your furniture together.
+cement	Cement	craft	Limestone, burned, and it sets under water.
+concrete	Concrete	craft	The Romans had it, then nobody did for a thousand years.
+skyscraper	Skyscraper	place	A building that only makes sense because of the lift.
+lift	Lift	tool	The machine that made the top floor the good one.
+sewer	Sewer	place	The least admired reason anybody lives past forty.
+fountain	Fountain	place	Water, showing off about the fact that it can.
+circus	Circus	culture	A tent that turns up, astonishes everybody, and leaves.
+puppet	Puppet	culture	The oldest way of getting away with saying something.
+snowman	Snowman	culture	The only sculpture with a guaranteed end date.
+sledge	Sledge	tool	The cart, for the two months a cart is no use.
+ski	Ski	tool	Planks, for going down a hill faster than sense allows.
+skate	Skate	tool	A blade that turns a frozen river into a road.
+fireworks	Fireworks	culture	Gunpowder, spent entirely on being looked at.
+motorbike	Motorbike	tool	A bicycle that stopped needing you to be fit.
+bus	Bus	tool	Three at once, or none for an hour.
+taxi	Taxi	tool	A car that arrives because you asked it to.
+lorry	Lorry	tool	The reason the shelves are full and the roads are not.
+tractor	Tractor	tool	The machine that emptied the villages.
+combine	Combine harvester	tool	One machine doing the work of a hundred people and a month.
+tank	Tank	tool	A tractor that read too much about the last war.
+telegraph	Telegraph	tool	The first time a message beat a horse.
+whistle	Whistle	tool	A very small instrument with a great deal of authority.

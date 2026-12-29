@@ -1,0 +1,376 @@
+<!--
+title: Doom · sayer
+desc: id's Doom engine compiled to WebAssembly, running the Freedoom levels.
+keys: both
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/touchpad.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Doom</h1>
+        <p style="margin-top:8px">WASD moves, so cheat codes containing W, A, S or D cannot be typed, and the F in idfa and idkfa toggles fullscreen.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <style>
+      .dm-stage { position: relative; background: #000; border-radius: var(--r-lg);
+                  overflow: hidden; aspect-ratio: 8 / 5; }
+      @media (max-width: 640px) {
+        .dm-stage { margin-inline: calc(50% - 50vw); border-radius: 0; }
+      }
+      .dm-stage canvas { width: 100%; height: 100%; display: block;
+                         image-rendering: pixelated; background: #000; }
+
+      /* The thin white line round the view was the browser's own focus ring.
+         The canvas is focused in code once the engine starts, and Chrome
+         re-evaluates :focus-visible on every keypress, so the first step you
+         take switches the ring on and it stays on for the rest of the session.
+         Measured on the top row of the stage at 1280x900: (48,48,48) before a
+         key and (255,255,255) after, down both side columns as well, with the
+         corners still black because the radius clips them. It survives the
+         stage's overflow:hidden because Chrome's auto ring straddles the
+         border box rather than sitting wholly outside it.
+         Only this canvas loses its ring, and it costs nothing: it is
+         tabindex="-1", so no one can reach it by tabbing and there is no
+         keyboard user to tell. Every other focus ring on the page is left
+         alone, which is why this is not a blanket outline:none. */
+
+      /* Doom draws 640x400 and a screen is not that shape, so fullscreen
+         letterboxes rather than stretches: the stage fills the display, the
+         canvas fills the stage, and object-fit keeps the picture at 8:5 inside
+         it with the stage's black either side. Sizing the canvas by hand was
+         tried first, the height:100vh / width:auto trick site.css uses on
+         .g-stage, and it overflows sideways on any display narrower than 8:5,
+         a 1280x1024 panel included.
+         Both of game.js's paths land here. It sets .g-full whichever one it
+         took and adds .g-full-css for the stand-in it falls back to where the
+         browser will not grant fullscreen to anything but a video. None of
+         site.css's own versions of these rules ever matched this page, because
+         the stage is .dm-stage and they are all written against .g-stage. */
+      .dm-stage.g-full { aspect-ratio: auto; border-radius: 0; margin-inline: 0;
+                         display: flex; align-items: center; justify-content: center; }
+      .dm-stage.g-full canvas { width: 100%; height: 100%; object-fit: contain; }
+      /* With the pad in, the view is contained in the gap between its two
+         bands rather than the whole frame, the same sums site.css does for a
+         .g-stage; the pad's rules set --tpad-l and --tpad-r on any .g-full
+         with a pad, this page included, so only the canvas line is local. */
+      .dm-stage.g-full.has-tpad canvas { width: calc(100% - var(--tpad-l) - var(--tpad-r));
+                                         margin-left: calc(var(--tpad-l) - var(--tpad-r)); }
+      /* Repeated from site.css's .g-full-css rather than inherited from it,
+         because .dm-stage and .g-full-css are the same weight and this file is
+         served after site.css, so plain .dm-stage's position:relative was
+         winning: the stand-in stage took the viewport's size and then stayed
+         sitting in the flow of the page, 200px down and 80px in. */
+      .dm-stage.g-full-css { position: fixed; inset: 0; }
+      /* game.js supplies the floating button; site.css only ever reveals it
+         under a .g-stage, so on this page it would have been invisible on a
+         desktop and reachable only by guessing at the corner. */
+      .dm-stage:hover .g-fs, .dm-stage .g-fs:focus-visible,
+      .dm-stage.g-full .g-fs { opacity: 1; }
+
+      /* Says out loud which of the two states the mouse is in. Never takes a
+         pointer event: the whole point of it is the click that lands on the
+         view underneath. */
+      .dm-aim { position: absolute; left: 50%; bottom: 14px; z-index: 2;
+                transform: translateX(-50%); pointer-events: none;
+                padding: 7px 14px; border-radius: 999px; white-space: nowrap;
+                font-size: 12.5px; color: var(--text-2);
+                background-color: rgba(0,0,0,.62); border: 1px solid var(--mat-edge);
+                backdrop-filter: var(--mat-blur); -webkit-backdrop-filter: var(--mat-blur); }
+      .dm-aim[hidden] { display: none; }
+
+      .dm-veil { position: absolute; inset: 0; display: grid; place-items: center;
+                 background: rgba(0,0,0,.9); text-align: center; padding: 24px; z-index: 3; }
+      .dm-veil[hidden] { display: none; }
+      .dm-veil h2 { margin: 0 0 8px; font-size: clamp(1.4rem, 3vw, 2rem); letter-spacing: -.03em; }
+      .dm-veil p { margin: 0 auto 20px; max-width: 46ch; color: var(--text-2);
+                   font-size: 14px; line-height: 1.65; }
+      .dm-choice { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+      .dm-note { margin-top: 18px; font-size: 12.5px; color: var(--text-3); }
+      .dm-bar { height: 4px; width: min(320px, 70vw); margin: 18px auto 0; border-radius: 2px;
+                background: rgba(255,255,255,.12); overflow: hidden; }
+      .dm-bar i { display: block; height: 100%; width: 0; background: #f5f5f7;
+                  transition: width .2s linear; }
+
+      .dm-keys { margin-top: 16px; font-size: 12.5px; color: var(--text-3); line-height: 1.9; }
+      .dm-keys kbd { font: inherit; font-size: 11px; padding: 2px 7px; border-radius: 7px;
+                     color: var(--text-2); background-color: rgba(255,255,255,.06);
+                     border: 1px solid var(--mat-edge); }
+      .dm-src { margin-top: 22px; font-size: 12.5px; color: var(--text-3); line-height: 1.7;
+                max-width: 70ch; }
+      .dm-src a { color: var(--text-2); }
+    </style>
+
+    <div class="dm-stage" id="stage">
+      <canvas id="canvas" width="640" height="400" tabindex="-1" data-fit="integer"
+              aria-label="Doom running in WebAssembly"></canvas>
+
+      <div class="dm-veil" id="veil">
+        <div>
+          <h2 id="veilTitle">Doom</h2>
+          <p id="veilText">Freedoom game data, about 10&nbsp;MB, cached after the first load.</p>
+          <div class="dm-choice">
+            <button class="btn btn-primary" id="playFree" type="button">Play Freedoom</button>
+            <button class="btn" id="pickWad" type="button">Load my own WAD</button>
+          </div>
+          <input type="file" id="wadFile" accept=".wad" hidden>
+          <div class="dm-bar" id="barWrap" hidden><i id="bar"></i></div>
+          <p class="dm-note" id="veilNote">Starts on the first level. Click the view to aim with the mouse.</p>
+        </div>
+      </div>
+
+      <div class="dm-aim" id="aim" hidden></div>
+    </div>
+
+    <div class="dm-keys">
+      Click the view to capture the mouse; left click fires. <kbd>Esc</kbd> releases the mouse, a second <kbd>Esc</kbd> opens the menu.
+      <kbd>F</kbd> for fullscreen &middot;
+      <kbd>W</kbd><kbd>S</kbd> forward and back &middot;
+      <kbd>A</kbd><kbd>D</kbd> strafe &middot;
+      <kbd>Q</kbd><kbd>E</kbd> or <kbd>&larr;</kbd><kbd>&rarr;</kbd> turn &middot;
+      <kbd>Ctrl</kbd> also fires &middot; <kbd>Space</kbd> opens doors &middot;
+      <kbd>Shift</kbd> to run &middot; <kbd>1</kbd> to <kbd>7</kbd> weapons &middot;
+      <kbd>Esc</kbd> for the menu &middot; <kbd>Tab</kbd> for the map.
+      Mouse speed: Options, Mouse Sensitivity.
+    </div>
+
+    <p class="dm-src">
+      The engine is <a href="https://github.com/ozkl/doomgeneric" target="_blank" rel="noopener">doomgeneric</a>,
+      a port of id Software's Doom source release, under the
+      <a href="/assets/doom/LICENSE-doomgeneric-GPL2.txt">GPL&nbsp;2</a>. The game
+      data is <a href="https://freedoom.github.io/" target="_blank" rel="noopener">Freedoom</a>,
+      under a <a href="/assets/doom/LICENSE-freedoom-BSD.txt">BSD licence</a>.
+      Built with <code>tools/build-doom.sh</code>, which also patches in WASD
+      and mouse aim, neither of which the port shipped with. Music is off: the MIDI
+      playback needs a patch set that is bigger than the rest of this put
+      together, so the sound effects run and the music does not.
+    </p>
+
+<script>
+(function () {
+  "use strict";
+  var canvas = document.getElementById("canvas");
+  var stage = document.getElementById("stage");
+  var veil = document.getElementById("veil");
+  var bar = document.getElementById("bar");
+  var barWrap = document.getElementById("barWrap");
+  var note = document.getElementById("veilNote");
+  var aim = document.getElementById("aim");
+  var started = false;
+  var running = false;
+
+  function fail(msg) {
+    document.getElementById("veilTitle").textContent = "That did not work";
+    document.getElementById("veilText").textContent = msg;
+    document.querySelector(".dm-choice").hidden = true;
+    barWrap.hidden = true;
+  }
+
+  /* ---- the mouse ----
+     Who holds the pointer lock, and what the player is told about it.
+
+     The page used to leave this entirely to the engine. SDL asks for the lock
+     from inside its own mousedown handler on the canvas and from nowhere else,
+     which is fine right up to the moment something takes the lock away that
+     was not a click. Switching tabs is the everyday one and it is the one
+     measured: lock the pointer, move to another tab, come back, and
+     document.pointerLockElement is null with nothing on screen saying so and
+     no way back that the page ever mentions. Escape is the other, and this
+     page's own key list tells you to press it for Doom's menu.
+
+     So the lock is owned here instead. One asker rather than two, the hint
+     below always knows which state it is in, and going fullscreen can take the
+     lock with it. Chrome does keep the lock across a native fullscreen change,
+     measured, but not every browser does and the CSS fallback changes no
+     fullscreen state at all, so it is re-asked for either way.
+
+     Only where the pointer is fine. A phone never locks anything, and a tap
+     arrives as a synthetic mousedown, so without that test the reclaim below
+     would swallow every tap on the view. */
+  var canLock = !!canvas.requestPointerLock &&
+                !!(window.matchMedia && window.matchMedia("(pointer: fine)").matches);
+  var wantLock = false;
+  var aimTimer = null;
+
+  function locked() { return document.pointerLockElement === canvas; }
+
+  function grab() {
+    if (!canLock || locked()) { return; }
+    try {
+      var r = canvas.requestPointerLock();
+      /* newer browsers answer with a promise, and a refusal has to be caught
+         or it surfaces in the console as an unhandled rejection. Chrome will
+         not hand the lock back for about a second after the player let it go
+         with Escape, which is exactly when they are most likely to click
+         again. Retrying on a timer was the obvious answer and it is the wrong
+         one: a request with no click behind it is refused as well. So the
+         refusal just puts the hint back, and their next click works. */
+      if (r && r.catch) { r.catch(syncAim); }
+    } catch (e) { syncAim(); }
+  }
+
+  function syncAim() {
+    if (!aim) { return; }
+    clearTimeout(aimTimer);
+    if (!running || !canLock) { aim.hidden = true; return; }
+    if (locked()) {
+      /* Said once and then gone. A chip that never leaves is clutter sitting
+         over the game, and this only needs to be read the first time. */
+      aim.textContent = "Esc gives the mouse back";
+      aim.hidden = false;
+      aimTimer = setTimeout(function () { aim.hidden = true; }, 2600);
+    } else {
+      aim.textContent = "Click to aim";
+      aim.hidden = false;
+    }
+  }
+
+  document.addEventListener("pointerlockchange", syncAim);
+  document.addEventListener("pointerlockerror", syncAim);
+
+  /* The click that takes the lock back is swallowed rather than passed on.
+     Handed to the engine as well, the click that gets your aim back also
+     empties a shell into the wall in front of you, which is a bad way to find
+     out the mouse had come loose. The engine does not need to see it: SDL
+     reads relative motion from the browser's lock state rather than from
+     SDL_SetRelativeMouseMode, so xrel is still correct even though the C
+     patch's call to that never runs.
+     Capture phase and stopImmediatePropagation because SDL's own handler is on
+     this same canvas, and at the target element listeners run in the order
+     they were registered whatever their capture flag says. This one is
+     registered while the page loads and SDL's only once the wasm is up. */
+  var eatUp = false, eatClick = false;
+  canvas.addEventListener("mousedown", function (e) {
+    if (!running || !canLock || locked()) { return; }
+    wantLock = true;
+    grab();
+    eatUp = eatClick = true;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  canvas.addEventListener("mouseup", function (e) {
+    if (!eatUp) { return; }
+    eatUp = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  canvas.addEventListener("click", function (e) {
+    if (!eatClick) { return; }
+    eatClick = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+
+  /* Fullscreen, from the same call every other game on the site makes: it
+     brings the floating button and the F key with it. Built now rather than at
+     boot so the button is there while the veil is still up. */
+  if (window.Shell) {
+    Shell.fullscreen(stage, {
+      onChange: function (on) {
+        if (on && wantLock) { grab(); }
+        syncAim();
+      }
+    });
+  }
+
+  /* The module is configured before its script is fetched, which is how
+     emscripten expects to be handed a canvas. INVOKE_RUN is off in the build,
+     so nothing starts until a WAD is in the filesystem and callMain is called
+     by hand. */
+  function boot(wadBytes) {
+    if (started) { return; }
+    started = true;
+    document.querySelector(".dm-choice").hidden = true;
+    note.textContent = "Starting";
+
+    window.Module = {
+      canvas: canvas,
+      noInitialRun: true,
+      printErr: function () {},
+      print: function () {},
+      preRun: [function () {
+        /* the engine looks for an IWAD by name, so the bytes land under one
+           it recognises whether they came from Freedoom or from your disk */
+        Module.FS.writeFile("/doom1.wad", wadBytes);
+      }],
+      onRuntimeInitialized: function () {
+        veil.hidden = true;
+        running = true;
+        syncAim();
+        mountPad();
+        /* Without arguments Doom boots to its title screen and loops the
+           recorded attract demos, which look exactly like someone playing and
+           ignore every key you press. -warp starts the first level directly,
+           so the game is yours from the first frame. */
+        try { Module.callMain(["-warp", "1", "1"]); }
+        catch (e) { fail("The engine stopped: " + e.message); }
+        canvas.focus();
+      }
+    };
+
+    var s = document.createElement("script");
+    s.src = "/assets/doom/doomgeneric.js";
+    s.onerror = function () { fail("The engine did not download."); };
+    document.body.appendChild(s);
+  }
+
+  /* The WAD is 27.5 MB, and Cloudflare Pages will not serve a file over 25.
+     Gzipped it is 9.8, which is under the limit and a third of the download,
+     so it ships compressed and is expanded here. */
+  function fetchFreedoom() {
+    if (typeof DecompressionStream !== "function") {
+      return fail("This browser cannot expand the compressed game data. " +
+        "Load your own WAD instead, or try a newer browser.");
+    }
+    barWrap.hidden = false;
+    note.textContent = "Downloading Freedoom";
+    var req = new XMLHttpRequest();
+    req.open("GET", "/assets/doom/freedoom1.wad.gz");
+    req.responseType = "arraybuffer";
+    req.onprogress = function (e) {
+      if (e.lengthComputable) { bar.style.width = (e.loaded / e.total * 90) + "%"; }
+    };
+    req.onload = function () {
+      if (req.status !== 200) { return fail("Freedoom did not download (" + req.status + ")."); }
+      note.textContent = "Unpacking";
+      bar.style.width = "95%";
+      var ds = new DecompressionStream("gzip");
+      new Response(new Blob([req.response]).stream().pipeThrough(ds)).arrayBuffer()
+        .then(function (buf) { bar.style.width = "100%"; boot(new Uint8Array(buf)); })
+        .catch(function () { fail("The game data would not unpack."); });
+    };
+    req.onerror = function () { fail("Freedoom did not download."); };
+    req.send();
+  }
+
+  document.getElementById("playFree").addEventListener("click", fetchFreedoom);
+  document.getElementById("pickWad").addEventListener("click", function () {
+    document.getElementById("wadFile").click();
+  });
+  document.getElementById("wadFile").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file) { return; }
+    note.textContent = "Reading " + file.name;
+    var fr = new FileReader();
+    fr.onload = function () { boot(new Uint8Array(fr.result)); };
+    fr.onerror = function () { fail("That file could not be read."); };
+    fr.readAsArrayBuffer(file);
+  });
+
+  /* A phone has no keyboard and this engine reads nothing else, so without a
+     pad Doom is unplayable there. The keys are the ones the engine already
+     understands; it cannot tell the difference. */
+  function mountPad() {
+    if (!window.Touchpad) { return; }
+    Touchpad.mount({
+      target: canvas,
+      dpad: { up: "w", down: "s", left: "ArrowLeft", right: "ArrowRight" },
+      buttons: [
+        { label: "Fire", key: "Control" },
+        { label: "Use", key: " " },
+        { label: "Run", key: "Shift" }
+      ]
+    });
+  }
+})();
+</script>

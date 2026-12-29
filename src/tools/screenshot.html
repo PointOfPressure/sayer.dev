@@ -1,0 +1,237 @@
+<!--
+title: Screenshot · sayer
+desc: Screenshot the desktop or one window, saved to Pictures.
+keys: none
+scripts: <link rel="stylesheet" href="/assets/css/os-apps.css" /><script src="/assets/js/os-fs.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Screenshot</h1>
+      </div>
+    </header>
+
+    <div class="ap ap-stage" id="app" style="grid-template-rows:auto minmax(0,1fr) auto">
+      <div class="ap-bar">
+        <button class="ap-b go" id="deskShot" type="button">The whole desktop</button>
+        <button class="ap-b" id="winShot" type="button">One window</button>
+        <span class="ap-sp"></span>
+        <label for="delay" style="color:var(--text-3);font-size:12px">After</label>
+        <select class="ap-in" id="delay" style="width:96px">
+          <option value="0">no wait</option>
+          <option value="3">3 seconds</option>
+          <option value="5">5 seconds</option>
+          <option value="10">10 seconds</option>
+        </select>
+      </div>
+
+      <div class="ap-shot" id="stage">
+        <div class="ap-empty" id="empty"><b>No screenshot yet</b>Saved to Pictures.</div>
+        <img id="shot" alt="The picture just taken" hidden>
+      </div>
+
+      <div class="ap-note">
+        <span id="state">ready</span>
+        <span class="ap-sp"></span>
+        <button class="ap-b" id="open" type="button" disabled>Open in the viewer</button>
+        <button class="ap-b" id="copy" type="button" disabled>Save a copy</button>
+        <button class="ap-b" id="bin" type="button" disabled>Discard</button>
+      </div>
+    </div>
+
+<script>
+/* Screenshot.
+
+   A frame cannot read the page around it. Nothing in a same origin frame is
+   allowed to paint the parent document, and no browser API hands one to it, so
+   this page cannot photograph the desktop by itself and never will be able to.
+   What it can do is ask.
+
+   The contract, written out in full in docs/SAYEROS-APPS.md:
+
+     up    { os: "screenshot", target: "desktop" | "window", delay: seconds }
+     down  { os: "screenshot", ok: true, blob, width, height, target, title }
+           { os: "screenshot", ok: false, error: "why not" }
+
+   The shell draws the picture with its own means and posts the blob back. This
+   half is everything after that: the file goes into Pictures with a name that
+   sorts by when it was taken, the picture is shown at whatever size the window
+   allows, and there is a way to open it in the viewer, keep a copy outside the
+   desktop, or throw it away.
+
+   While the shell has no answer for the message, this page says so plainly
+   rather than spinning. That is the honest state, and it is the state on the
+   day this was written. */
+(function () {
+  "use strict";
+
+  var FS = window.OSFS;
+  var app = document.getElementById("app");
+  var shotEl = document.getElementById("shot");
+  var emptyEl = document.getElementById("empty");
+  var stateEl = document.getElementById("state");
+  var delayEl = document.getElementById("delay");
+
+  var WAIT_MS = 9000;         /* how long a shell that never answers is given */
+  var K_DELAY = "sayer:os:shot:delay";
+
+  var pending = null, timer = 0, countdown = 0;
+  var kept = null;            /* { path, blob, url } of the last one taken */
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function inFrame() { try { return window.top !== window; } catch (e) { return true; } }
+  function say(s) { stateEl.textContent = s; }
+  function busy(on) {
+    document.getElementById("deskShot").disabled = on;
+    document.getElementById("winShot").disabled = on;
+  }
+  function acts(on) {
+    ["open", "copy", "bin"].forEach(function (id) { document.getElementById(id).disabled = !on; });
+  }
+  function stamp() {
+    var d = new Date();
+    var two = function (n) { return String(n).padStart(2, "0"); };
+    return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) +
+      " " + two(d.getHours()) + "." + two(d.getMinutes()) + "." + two(d.getSeconds());
+  }
+
+  function fail(why) {
+    clearTimeout(timer);
+    clearInterval(countdown);
+    pending = null;
+    busy(false);
+    emptyEl.hidden = false;
+    emptyEl.innerHTML = "<b>No picture</b>" + esc(why);
+    say("nothing taken");
+  }
+
+  function ask(target) {
+    if (!inFrame()) {
+      fail("This only works inside SayerOS. On its own address there is no desktop to photograph.");
+      return;
+    }
+    var wait = parseInt(delayEl.value, 10) || 0;
+    try { localStorage.setItem(K_DELAY, delayEl.value); } catch (e) {}
+    busy(true);
+    pending = target;
+    var left = wait;
+    var send = function () {
+      say("asking the shell");
+      try {
+        parent.postMessage({ os: "screenshot", target: target, delay: 0 }, location.origin);
+      } catch (e) {
+        fail("The shell could not be reached.");
+        return;
+      }
+      timer = setTimeout(function () {
+        fail("The shell did not answer. Its half of the screenshot message is not written yet.");
+      }, WAIT_MS);
+    };
+    if (!wait) { send(); return; }
+    say(left + " seconds");
+    countdown = setInterval(function () {
+      left--;
+      if (left > 0) { say(left + (left === 1 ? " second" : " seconds")); return; }
+      clearInterval(countdown);
+      send();
+    }, 1000);
+  }
+
+  /* the shell answered */
+  function took(d) {
+    clearTimeout(timer);
+    clearInterval(countdown);
+    busy(false);
+    if (!d.ok) { fail(d.error || "The shell would not take it."); return; }
+    var blob = d.blob;
+    if (!blob && d.dataUrl) {
+      /* a shell that finds a data url easier than a blob is answered the same
+         way, because the file that comes out of it is identical */
+      blob = dataUrlToBlob(d.dataUrl);
+    }
+    if (!(blob instanceof Blob)) { fail("The shell sent something that was not a picture."); return; }
+    pending = null;
+    var name = "Screenshot " + stamp() + ".png";
+    say("saving");
+    FS.uniquePath(FS.join("/Pictures", name)).then(function (p) {
+      return FS.write(p, blob, "image/png").then(function () { return p; });
+    }).then(function (p) {
+      if (kept && kept.url) { URL.revokeObjectURL(kept.url); }
+      kept = { path: p, blob: blob, url: URL.createObjectURL(blob) };
+      shotEl.src = kept.url;
+      shotEl.hidden = false;
+      emptyEl.hidden = true;
+      acts(true);
+      say("Pictures/" + FS.basename(p) + "  " + FS.fmtBytes(blob.size) +
+          (d.width ? "  " + d.width + " by " + d.height : ""));
+    }, function (e) { fail(String(e.message || e)); });
+  }
+
+  function dataUrlToBlob(u) {
+    try {
+      var parts = String(u).split(",");
+      var mime = (/data:([^;]+)/.exec(parts[0]) || [0, "image/png"])[1];
+      var bin = atob(parts[1]);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) { bytes[i] = bin.charCodeAt(i); }
+      return new Blob([bytes], { type: mime });
+    } catch (e) { return null; }
+  }
+
+  window.addEventListener("message", function (e) {
+    if (e.origin !== location.origin) { return; }
+    var d = e.data;
+    if (!d || typeof d !== "object" || d.os !== "screenshot") { return; }
+    /* the page's own request coming back off some relay is not an answer */
+    if (d.target !== undefined && d.ok === undefined && d.blob === undefined && d.dataUrl === undefined) { return; }
+    took(d);
+  });
+
+  document.getElementById("deskShot").addEventListener("click", function () { ask("desktop"); });
+  document.getElementById("winShot").addEventListener("click", function () { ask("window"); });
+  document.getElementById("open").addEventListener("click", function () {
+    if (!kept) { return; }
+    try {
+      if (inFrame()) {
+        parent.postMessage({ os: "open", app: "viewer", path: kept.path }, location.origin);
+        return;
+      }
+    } catch (e) {}
+    location.href = "/viewer/#" + encodeURI(kept.path);
+  });
+  document.getElementById("copy").addEventListener("click", function () {
+    if (kept) { FS.download(kept.blob, FS.basename(kept.path)); }
+  });
+  document.getElementById("bin").addEventListener("click", function () {
+    if (!kept) { return; }
+    var p = kept.path;
+    FS.trash(p).then(function () {
+      URL.revokeObjectURL(kept.url);
+      kept = null;
+      shotEl.hidden = true;
+      shotEl.removeAttribute("src");
+      emptyEl.hidden = false;
+      emptyEl.innerHTML = "<b>Thrown away</b>It is in the Trash until you empty it.";
+      acts(false);
+      say("ready");
+    }, function (e) { say(String(e.message || e)); });
+  });
+
+  app.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) { return; }
+    if (e.key === "d" || e.key === "D") { ask("desktop"); }
+    else if (e.key === "w" || e.key === "W") { ask("window"); }
+    else if (e.key === "Escape" && pending) { fail("Cancelled."); }
+  });
+
+  try { delayEl.value = localStorage.getItem(K_DELAY) || "0"; } catch (e) {}
+  window.addEventListener("pagehide", function () { if (kept && kept.url) { URL.revokeObjectURL(kept.url); } });
+  if (!inFrame()) {
+    emptyEl.innerHTML = "<b>Open this inside SayerOS</b>A page in a frame cannot photograph the page around it, " +
+      "so the shell takes the picture and hands it here. On its own address there is no shell and no desktop.";
+  }
+  FS.ready().catch(function (e) { say(String(e.message || e)); });
+})();
+</script>

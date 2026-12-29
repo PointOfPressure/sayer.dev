@@ -1,0 +1,175 @@
+<!--
+title: Complex Numbers · sayer
+desc: Complex arithmetic, polar form, powers and roots on an Argand diagram.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/maths/kit.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Complex Numbers</h1>
+      </div>
+    </header>
+
+    <style>
+      .cx-in { display: grid; gap: 12px; grid-template-columns: 1fr; }
+      @media (min-width: 640px) { .cx-in { grid-template-columns: 1fr 1fr; } }
+      .cx-pair { display: flex; gap: 8px; align-items: center; }
+      .cx-pair input { width: 100%; min-width: 0; }
+      .cx-pair span { color: var(--text-3); font-size: 13px; flex: none; }
+      .cx-rows { margin-top: 4px; }
+      .cx-row { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap;
+                font-size: 13.5px; line-height: 1.7; }
+      .cx-row b { flex: none; min-width: 116px; color: var(--text-3); font-weight: 500;
+                  font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+      .cx-row code { font-variant-numeric: tabular-nums; }
+      canvas#argand { width: 100%; display: block; border-radius: 14px; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="cx-in">
+          <div>
+            <label class="t-label">z</label>
+            <div class="cx-pair">
+              <input class="t-field t-mono" id="zr" value="3" aria-label="real part of z">
+              <span>+</span>
+              <input class="t-field t-mono" id="zi" value="4" aria-label="imaginary part of z">
+              <span>i</span>
+            </div>
+          </div>
+          <div>
+            <label class="t-label">w</label>
+            <div class="cx-pair">
+              <input class="t-field t-mono" id="wr" value="1" aria-label="real part of w">
+              <span>+</span>
+              <input class="t-field t-mono" id="wi" value="-2" aria-label="imaginary part of w">
+              <span>i</span>
+            </div>
+          </div>
+        </div>
+        <div class="t-row" style="margin-top:14px">
+          <div style="flex:1; min-width:120px">
+            <label class="t-label" for="pow">Power / root n</label>
+            <input class="t-field t-mono" id="pow" value="3" type="number" step="1">
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="cx-rows" id="out"></div>
+      </div>
+
+      <div class="t-panel" style="padding:0; overflow:hidden">
+        <canvas id="argand"></canvas>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var Z = MathsKit.Complex, K = MathsKit;
+  var ids = ["zr", "zi", "wr", "wi", "pow"];
+  var out = document.getElementById("out");
+  var cv = document.getElementById("argand");
+  /* this page loads tool.js, not game.js, so there is no Shell here and the
+     canvas is sized by hand */
+  var ctx = cv.getContext("2d");
+  var W = 640, H = 380;
+
+  function num(id) { var v = parseFloat(document.getElementById(id).value); return isFinite(v) ? v : 0; }
+  function row(label, body) { return '<div class="cx-row"><b>' + label + "</b><code>" + body + "</code></div>"; }
+  function deg(rad) { return K.round(rad * 180 / Math.PI, 4); }
+
+  function sizeCanvas() {
+    var r = cv.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = Math.max(320, Math.round(r.width));
+    H = Math.round(W * 0.58);
+    cv.width = W * dpr; cv.height = H * dpr;
+    cv.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function draw(z, w, roots) {
+    sizeCanvas();
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+
+    var pts = [z, w].concat(roots);
+    var reach = pts.reduce(function (m, p) { return Math.max(m, Math.abs(p.re), Math.abs(p.im)); }, 1);
+    var scale = Math.min(W, H) / (reach * 2.6);
+    var cx = W / 2, cy = H / 2;
+    function px(p) { return { x: cx + p.re * scale, y: cy - p.im * scale }; }
+
+    /* grid on the integers, as long as they are not so dense they turn grey */
+    var step = 1;
+    while (step * scale < 26) { step *= 2; }
+    ctx.strokeStyle = "rgba(255,255,255,.055)"; ctx.lineWidth = 1;
+    for (var g = -Math.ceil(reach * 1.4); g <= Math.ceil(reach * 1.4); g += step) {
+      var p1 = px({ re: g, im: 0 }), p2 = px({ re: 0, im: g });
+      ctx.beginPath(); ctx.moveTo(p1.x, 0); ctx.lineTo(p1.x, H); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, p2.y); ctx.lineTo(W, p2.y); ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(255,255,255,.34)"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+    /* the circle the roots sit on */
+    if (roots.length) {
+      ctx.strokeStyle = "rgba(48,209,88,.32)"; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.arc(cx, cy, Z.abs(roots[0]) * scale, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    function plot(p, colour, label, hollow) {
+      var s = px(p);
+      ctx.strokeStyle = colour; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(s.x, s.y); ctx.stroke();
+      ctx.beginPath(); ctx.arc(s.x, s.y, 4.5, 0, Math.PI * 2);
+      if (hollow) { ctx.fillStyle = "#000"; ctx.fill(); ctx.stroke(); }
+      else { ctx.fillStyle = colour; ctx.fill(); }
+      if (label) {
+        ctx.fillStyle = colour;
+        ctx.font = "12px -apple-system, sans-serif";
+        ctx.fillText(label, s.x + 8, s.y - 7);
+      }
+    }
+    roots.forEach(function (r, i) { plot(r, "#30d158", roots.length <= 8 ? "z" + (i + 1) : "", true); });
+    plot(z, "#f5f5f7", "z");
+    plot(w, "#0a84ff", "w");
+  }
+
+  function update() {
+    var z = Z.of(num("zr"), num("zi"));
+    var w = Z.of(num("wr"), num("wi"));
+    var n = Math.round(num("pow")) || 1;
+
+    var html = "";
+    html += row("z", Z.str(z));
+    html += row("w", Z.str(w));
+    html += row("z + w", Z.str(Z.add(z, w)));
+    html += row("z &minus; w", Z.str(Z.sub(z, w)));
+    html += row("z &times; w", Z.str(Z.mul(z, w)));
+    html += row("z &divide; w", Z.str(Z.div(z, w), 6));
+    html += row("conjugate of z", Z.str(Z.conj(z)));
+    html += row("|z|", K.round(Z.abs(z), 6));
+    html += row("arg z", K.round(Z.arg(z), 6) + " rad  &nbsp;(" + deg(Z.arg(z)) + "&deg;)");
+    html += row("polar", Z.polar(z, 4));
+    html += row("exponential", K.round(Z.abs(z), 4) + "e^(" + K.round(Z.arg(z), 4) + "i)");
+    if (n !== 0) {
+      html += row("z^" + n, Z.str(Z.pow(z, n), 6));
+      if (n > 0) {
+        var roots = Z.roots(z, n);
+        html += row(n + "th roots", roots.map(function (r) { return Z.str(r, 4); }).join(",  "));
+        out.innerHTML = html;
+        draw(z, w, roots);
+        return;
+      }
+    }
+    out.innerHTML = html;
+    draw(z, w, []);
+  }
+
+  ids.forEach(function (id) { document.getElementById(id).addEventListener("input", update); });
+  window.addEventListener("resize", update);
+  update();
+})();
+</script>

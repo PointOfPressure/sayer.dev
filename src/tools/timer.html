@@ -1,0 +1,196 @@
+<!--
+title: Timer · sayer
+desc: A countdown with an alarm, and a stopwatch with laps you can copy out.
+-->
+    <header class="g-head">
+      <div>
+        <h1>Timer</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-row">
+        <button class="btn btn-primary" id="tabCd" type="button">Countdown</button>
+        <button class="btn" id="tabSw" type="button">Stopwatch</button>
+      </div>
+
+      <div class="t-panel" id="panelCd">
+        <div class="t-row" style="justify-content:center; margin-bottom:16px">
+          <input class="t-field t-mono" id="cdH" type="number" min="0" max="23" value="0" style="width:70px; text-align:center" aria-label="Hours">
+          <span style="color:var(--text-3)">h</span>
+          <input class="t-field t-mono" id="cdM" type="number" min="0" max="59" value="5" style="width:70px; text-align:center" aria-label="Minutes">
+          <span style="color:var(--text-3)">m</span>
+          <input class="t-field t-mono" id="cdS" type="number" min="0" max="59" value="0" style="width:70px; text-align:center" aria-label="Seconds">
+          <span style="color:var(--text-3)">s</span>
+        </div>
+        <div style="text-align:center; font-size:clamp(2.4rem,8vw,4rem); font-weight:600; letter-spacing:-.03em; font-variant-numeric:tabular-nums" id="cdDisplay">00:05:00</div>
+        <div class="t-row" style="justify-content:center; margin-top:18px">
+          <button class="btn btn-primary" id="cdStart" type="button">Start</button>
+          <button class="btn" id="cdReset" type="button">Reset</button>
+        </div>
+        <p class="t-note" id="cdNote" style="text-align:center; margin-top:10px"></p>
+      </div>
+
+      <div class="t-panel" id="panelSw" style="display:none">
+        <div style="text-align:center; font-size:clamp(2.4rem,8vw,4rem); font-weight:600; letter-spacing:-.03em; font-variant-numeric:tabular-nums" id="swDisplay">00:00.00</div>
+        <div class="t-row" style="justify-content:center; margin-top:18px">
+          <button class="btn btn-primary" id="swStart" type="button">Start</button>
+          <button class="btn" id="swLap" type="button" disabled>Lap</button>
+          <button class="btn" id="swReset" type="button">Reset</button>
+        </div>
+        <div id="swLaps" style="margin-top:16px; display:grid; gap:6px; max-height:260px; overflow:auto"></div>
+        <div class="t-row" style="margin-top:10px">
+          <button class="btn" id="swExport" type="button">Copy all laps</button>
+        </div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+
+  function two(n) { return String(n).padStart(2, "0"); }
+
+  /* a short synthesised beep, no audio files, no CDNs */
+  function beep() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      var ctx = new AC();
+      for (var i = 0; i < 3; i++) {
+        var osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = "sine"; osc.frequency.value = 880;
+        var t0 = ctx.currentTime + i * 0.32;
+        gain.gain.setValueAtTime(0, t0);
+        gain.gain.linearRampToValueAtTime(0.22, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.26);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(t0); osc.stop(t0 + 0.28);
+      }
+      setTimeout(function () { ctx.close(); }, 1200);
+    } catch (e) {}
+  }
+
+  /* ---------- tabs ---------- */
+  var tabCd = document.getElementById("tabCd"), tabSw = document.getElementById("tabSw");
+  var panelCd = document.getElementById("panelCd"), panelSw = document.getElementById("panelSw");
+  tabCd.addEventListener("click", function () {
+    tabCd.className = "btn btn-primary"; tabSw.className = "btn";
+    panelCd.style.display = ""; panelSw.style.display = "none";
+  });
+  tabSw.addEventListener("click", function () {
+    tabSw.className = "btn btn-primary"; tabCd.className = "btn";
+    panelSw.style.display = ""; panelCd.style.display = "none";
+  });
+
+  /* ---------- countdown ---------- */
+  var cdH = document.getElementById("cdH"), cdM = document.getElementById("cdM"), cdS = document.getElementById("cdS");
+  var cdDisplay = document.getElementById("cdDisplay");
+  var cdStart = document.getElementById("cdStart"), cdReset = document.getElementById("cdReset");
+  var cdNote = document.getElementById("cdNote");
+  var cdRemaining = 0, cdRunning = false, cdRaf = null, cdLast = 0;
+
+  function cdTotalInput() {
+    var h = Math.max(0, parseInt(cdH.value, 10) || 0);
+    var m = Math.max(0, parseInt(cdM.value, 10) || 0);
+    var s = Math.max(0, parseInt(cdS.value, 10) || 0);
+    return h * 3600 + m * 60 + s;
+  }
+  function paintCd(secs) {
+    secs = Math.max(0, secs);
+    var h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = Math.floor(secs % 60);
+    cdDisplay.textContent = two(h) + ":" + two(m) + ":" + two(s);
+  }
+  paintCd(cdTotalInput());
+  [cdH, cdM, cdS].forEach(function (el) {
+    el.addEventListener("input", function () { if (!cdRunning) { paintCd(cdTotalInput()); } });
+  });
+
+  function cdTick(now) {
+    if (!cdRunning) { return; }
+    var dt = (now - cdLast) / 1000; cdLast = now;
+    cdRemaining -= dt;
+    if (cdRemaining <= 0) {
+      cdRemaining = 0; paintCd(0); cdRunning = false;
+      cdStart.textContent = "Start"; cdNote.textContent = "Time's up.";
+      beep();
+      return;
+    }
+    paintCd(cdRemaining);
+    cdRaf = requestAnimationFrame(cdTick);
+  }
+  cdStart.addEventListener("click", function () {
+    if (cdRunning) {
+      cdRunning = false; cdStart.textContent = "Resume";
+      if (cdRaf) { cancelAnimationFrame(cdRaf); }
+      return;
+    }
+    if (cdRemaining <= 0) { cdRemaining = cdTotalInput(); }
+    if (cdRemaining <= 0) { cdNote.textContent = "Set a time above zero first."; return; }
+    cdNote.textContent = "";
+    cdRunning = true; cdLast = performance.now();
+    cdStart.textContent = "Pause";
+    cdRaf = requestAnimationFrame(cdTick);
+  });
+  cdReset.addEventListener("click", function () {
+    cdRunning = false; if (cdRaf) { cancelAnimationFrame(cdRaf); }
+    cdRemaining = 0; cdStart.textContent = "Start"; cdNote.textContent = "";
+    paintCd(cdTotalInput());
+  });
+
+  /* ---------- stopwatch ---------- */
+  var swDisplay = document.getElementById("swDisplay");
+  var swStart = document.getElementById("swStart"), swLap = document.getElementById("swLap"), swReset = document.getElementById("swReset");
+  var swLaps = document.getElementById("swLaps"), swExport = document.getElementById("swExport");
+  var swRunning = false, swElapsed = 0, swBase = 0, swRaf = null, laps = [];
+
+  function paintSw(ms) {
+    var m = Math.floor(ms / 60000);
+    var s = Math.floor((ms % 60000) / 1000);
+    var cs = Math.floor((ms % 1000) / 10);
+    swDisplay.textContent = two(m) + ":" + two(s) + "." + two(cs);
+  }
+  function swTick() {
+    if (!swRunning) { return; }
+    paintSw(performance.now() - swBase);
+    swRaf = requestAnimationFrame(swTick);
+  }
+  swStart.addEventListener("click", function () {
+    if (swRunning) {
+      swRunning = false; swElapsed = performance.now() - swBase;
+      swStart.textContent = "Resume"; swLap.disabled = true;
+      if (swRaf) { cancelAnimationFrame(swRaf); }
+      return;
+    }
+    swRunning = true; swBase = performance.now() - swElapsed;
+    swStart.textContent = "Pause"; swLap.disabled = false;
+    swRaf = requestAnimationFrame(swTick);
+  });
+  swLap.addEventListener("click", function () {
+    var t = performance.now() - swBase;
+    laps.push(t);
+    var row = document.createElement("div");
+    row.className = "t-out";
+    var m = Math.floor(t / 60000), s = Math.floor((t % 60000) / 1000), cs = Math.floor((t % 1000) / 10);
+    row.innerHTML = '<span class="v">Lap ' + laps.length + ", " + two(m) + ":" + two(s) + "." + two(cs) + '</span>';
+    swLaps.insertBefore(row, swLaps.firstChild);
+  });
+  swReset.addEventListener("click", function () {
+    swRunning = false; if (swRaf) { cancelAnimationFrame(swRaf); }
+    swElapsed = 0; laps = []; swLaps.innerHTML = "";
+    swStart.textContent = "Start"; swLap.disabled = true;
+    paintSw(0);
+  });
+  swExport.addEventListener("click", function () {
+    var text = laps.map(function (t, i) {
+      var m = Math.floor(t / 60000), s = Math.floor((t % 60000) / 1000), cs = Math.floor((t % 1000) / 10);
+      return "Lap " + (i + 1) + "  " + two(m) + ":" + two(s) + "." + two(cs);
+    }).join("\n") || "No laps yet.";
+    if (navigator.clipboard) { navigator.clipboard.writeText(text); }
+    var old = swExport.textContent;
+    swExport.textContent = "Copied";
+    setTimeout(function () { swExport.textContent = old; }, 1100);
+  });
+
+  paintSw(0);
+})();
+</script>

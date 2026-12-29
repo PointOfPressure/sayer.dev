@@ -1,0 +1,118 @@
+<!--
+title: UUID Generator · sayer
+desc: Random v4, time-ordered v7, or the nil UUID, in batches, with copy all.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>UUID Generator</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="t-grid2">
+          <div>
+            <label class="t-label" for="ver">Version</label>
+            <select id="ver" class="t-field">
+              <option value="4">v4 (random)</option>
+              <option value="7">v7 (time-ordered)</option>
+              <option value="nil">nil (all zeros)</option>
+            </select>
+          </div>
+          <div>
+            <label class="t-label" for="count">Quantity</label>
+            <input id="count" class="t-field" type="number" min="1" max="100" value="1" />
+          </div>
+        </div>
+        <div class="t-row" style="margin-top:14px">
+          <button class="btn btn-primary" id="gen" type="button">Generate</button>
+          <label class="flag-lab"><input type="checkbox" id="upper" /> uppercase</label>
+          <label class="flag-lab"><input type="checkbox" id="nodash" /> no hyphens</label>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-row" style="justify-content:space-between; margin-bottom:8px">
+          <span class="t-label" style="margin:0" id="count-lab">0 generated</span>
+          <button class="t-copy" id="copyAll" type="button">Copy all</button>
+        </div>
+        <div id="list"></div>
+      </div>
+    </div>
+
+<style>
+  .flag-lab { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); cursor: pointer; user-select: none; }
+  .uuid-row { margin-bottom: 8px; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var verEl = document.getElementById("ver");
+  var countEl = document.getElementById("count");
+  var upperEl = document.getElementById("upper");
+  var nodashEl = document.getElementById("nodash");
+  var list = document.getElementById("list");
+  var countLab = document.getElementById("count-lab");
+  var current = [];
+
+  function bytesHex(bytes, from, to) {
+    var s = "";
+    for (var i = from; i < to; i++) { s += bytes[i].toString(16).padStart(2, "0"); }
+    return s;
+  }
+
+  function uuidV4() {
+    var b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    return bytesHex(b, 0, 4) + "-" + bytesHex(b, 4, 6) + "-" + bytesHex(b, 6, 8) + "-" + bytesHex(b, 8, 10) + "-" + bytesHex(b, 10, 16);
+  }
+
+  function uuidV7() {
+    var b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    var ts = Date.now();
+    for (var i = 5; i >= 0; i--) { b[i] = ts & 0xff; ts = Math.floor(ts / 256); }
+    b[6] = (b[6] & 0x0f) | 0x70;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    return bytesHex(b, 0, 4) + "-" + bytesHex(b, 4, 6) + "-" + bytesHex(b, 6, 8) + "-" + bytesHex(b, 8, 10) + "-" + bytesHex(b, 10, 16);
+  }
+
+  function format(id) {
+    if (nodashEl.checked) { id = id.replace(/-/g, ""); }
+    if (upperEl.checked) { id = id.toUpperCase(); }
+    return id;
+  }
+
+  function render() {
+    list.innerHTML = "";
+    current.forEach(function (id) {
+      var row = document.createElement("div");
+      row.className = "uuid-row";
+      list.appendChild(row);
+      Tool.out(row, "id")(format(id));
+    });
+    countLab.textContent = current.length + " generated";
+  }
+
+  function generate() {
+    var v = verEl.value;
+    var n = Math.min(100, Math.max(1, parseInt(countEl.value, 10) || 1));
+    current = [];
+    for (var i = 0; i < n; i++) {
+      current.push(v === "4" ? uuidV4() : v === "7" ? uuidV7() : "00000000-0000-0000-0000-000000000000");
+    }
+    render();
+  }
+
+  document.getElementById("gen").addEventListener("click", generate);
+  upperEl.addEventListener("change", render);
+  nodashEl.addEventListener("change", render);
+  Tool.copy(document.getElementById("copyAll"), function () { return current.map(format).join("\n"); });
+
+  generate();
+})();
+</script>

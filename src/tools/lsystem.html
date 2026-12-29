@@ -1,0 +1,1149 @@
+<!--
+title: L-System Grower · sayer
+desc: L-systems: rewrite rules drawn as ferns, trees and dragon curves.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>L-System Grower</h1>
+      </div>
+    </header>
+
+    <style>
+      /* The picture is the page, and the rules have to be within sight of it,
+         because the whole argument is that this short thing made that big one.
+         On a desk they sit side by side in two columns. A phone has no second
+         column, so the two wrappers dissolve and the eight blocks reorder into
+         one file: picture, then rules, then the library, then the rest. Without
+         that the rule editor lands six rows of chips below the fern and the
+         pairing is gone. */
+      .ls-main { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
+      .ls-left, .ls-side { display: contents; }
+      .ls-stage { order: 1; }
+      .ls-bar { order: 2; }
+      .ls-meta { order: 3; }
+      #lsRulePanel { order: 4; }
+      .ls-lib { order: 5; }
+      #lsShapePanel { order: 6; }
+      #lsExportPanel { order: 7; }
+      .ls-help { order: 8; }
+      @media (min-width: 1000px) {
+        .ls-main { display: grid; grid-template-columns: minmax(0, 1fr) 372px; align-items: start; }
+        .ls-left, .ls-side { display: grid; gap: 14px; align-content: start; min-width: 0; }
+        .ls-stage, .ls-bar, .ls-meta, .ls-lib,
+        #lsRulePanel, #lsShapePanel, #lsExportPanel, .ls-help { order: 0; }
+      }
+
+      .ls-stage { position: relative; border-radius: var(--r-lg); overflow: hidden;
+                  background: #08080b; border: 1px solid var(--mat-edge);
+                  box-shadow: inset 0 1px 0 var(--mat-lip);
+                  aspect-ratio: 4 / 3; }
+      @media (min-width: 1000px) { .ls-stage { aspect-ratio: 1 / 1; } }
+      .ls-stage canvas { display: block; width: 100%; height: 100%;
+                         /* pan-y so a thumb can still scroll the page past a
+                            canvas that is most of the screen; a sideways drag
+                            is ours, a downward one is the page's */
+                         touch-action: pan-y; cursor: grab; outline: none; }
+      .ls-stage canvas:active { cursor: grabbing; }
+      @media (max-width: 640px) {
+        .ls-stage { margin-inline: calc(50% - 50vw); border-radius: 0; border-inline: none;
+                    aspect-ratio: auto; height: min(64vh, 104vw); }
+      }
+
+
+      .ls-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+      .ls-meta { font-size: 12.5px; color: var(--text-3); line-height: 1.65;
+                 font-variant-numeric: tabular-nums; min-height: 21px; }
+      .ls-meta b { color: var(--text-2); font-weight: 500; }
+
+      /* One chip per built-in, in two named runs. Fourteen of them wrap to a
+         few rows on a phone and every one is a thumb target, which a select
+         hiding fourteen names behind one line is not. */
+      .ls-lib { display: grid; gap: 10px; }
+      .ls-gl { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+               color: var(--text-3); margin-bottom: 7px; }
+      .ls-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+      .ls-chip { padding: 9px 14px; border-radius: 999px; cursor: pointer; font: inherit;
+                 font-size: 13px; color: var(--text-2); white-space: nowrap;
+                 background-color: rgba(255,255,255,.05); border: 1px solid var(--mat-edge);
+                 transition: background-color .2s var(--ease), color .2s var(--ease); }
+      .ls-chip:hover { background-color: rgba(255,255,255,.11); color: var(--text); }
+      .ls-chip.on { background-color: #f5f5f7; color: #000; border-color: transparent; }
+
+      textarea#lsRules { min-height: 118px; line-height: 1.7; }
+      input#lsAxiom { font-size: 14px; }
+      .ls-sep { margin-top: 16px; }
+
+      .ls-s { display: grid; gap: 3px; margin-bottom: 13px; }
+      .ls-s:last-child { margin-bottom: 0; }
+      .ls-l { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+              font-size: 12px; color: var(--text-2); }
+      .ls-l b { font-weight: 500; color: var(--text-3); font-size: 11.5px;
+                font-variant-numeric: tabular-nums; }
+
+      .ls-two { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+      .ls-two select { font-size: 13.5px; padding: 11px 34px 11px 13px; }
+      .ls-two .t-label { margin-bottom: 7px; }
+
+      .ls-help { border-top: 1px solid var(--mat-edge); }
+      .ls-help > summary { cursor: pointer; list-style: none; padding: 13px 0 5px;
+                           font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+                           color: var(--text-3); display: flex; align-items: center; gap: 7px;
+                           transition: color .2s var(--ease); }
+      .ls-help > summary::-webkit-details-marker { display: none; }
+      .ls-help > summary::after { content: "\25BE"; font-size: 9px; letter-spacing: 0;
+                                  transition: transform .2s var(--ease); }
+      .ls-help[open] > summary::after { transform: rotate(180deg); }
+      .ls-help > summary:hover { color: var(--text-2); }
+      .ls-help .in { padding: 8px 0 4px; font-size: 13px; color: var(--text-3); line-height: 1.7; }
+      .ls-help .in p { margin: 0 0 11px; max-width: 64ch; }
+      .ls-help .in p:last-child { margin-bottom: 0; }
+      .ls-key { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 13px;
+                align-items: baseline; }
+      .ls-key code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                     font-size: 13px; color: var(--text); white-space: nowrap; }
+      .ls-help .in b { color: var(--text-2); font-weight: 500; }
+
+      .ls-warn { color: #e8c06a; font-size: 13px; line-height: 1.6; }
+      .t-err[hidden], .ls-warn[hidden], .btn[hidden] { display: none; }
+      @media (hover: none) { .ls-help > summary { padding: 15px 0 8px; font-size: 12px; } }
+    </style>
+
+    <div class="ls-main" data-os-stage>
+      <div class="ls-left">
+        <div class="ls-stage" id="lsStage">
+          <canvas id="lsCanvas" tabindex="0"
+                  aria-label="The drawing. Drag to move it, scroll to change the step length."></canvas>
+        </div>
+
+        <div class="ls-bar">
+          <button class="btn btn-primary" id="lsGrow" type="button">Grow again</button>
+          <button class="btn" id="lsFit" type="button">Fit</button>
+          <button class="btn" id="lsSeed" type="button" hidden>New seed</button>
+        </div>
+
+        <p class="ls-meta" id="lsMeta" role="status"></p>
+
+        <div class="ls-lib">
+          <div><span class="ls-gl">Plants</span><div class="ls-chips" id="lsPlants"></div></div>
+          <div><span class="ls-gl">Curves and tilings</span><div class="ls-chips" id="lsCurves"></div></div>
+        </div>
+      </div>
+
+      <div class="ls-side">
+        <div class="t-panel" id="lsRulePanel">
+          <label class="t-label" for="lsAxiom">Start with</label>
+          <input class="t-field t-mono" id="lsAxiom" spellcheck="false" autocapitalize="off"
+                 autocorrect="off" autocomplete="off" aria-describedby="lsErr">
+          <label class="t-label ls-sep" for="lsRules">Rules</label>
+          <textarea class="t-field t-mono" id="lsRules" spellcheck="false" autocapitalize="off"
+                    autocorrect="off" aria-describedby="lsErr"></textarea>
+          <p class="t-err" id="lsErr" role="status" hidden style="margin:11px 0 0"></p>
+          <p class="ls-warn" id="lsWarn" role="status" hidden style="margin:11px 0 0"></p>
+        </div>
+
+        <div class="t-panel" id="lsShapePanel">
+          <span class="t-label">Shape</span>
+          <div class="ls-s">
+            <div class="ls-l"><span>Angle</span><b id="lsVAngle"></b></div>
+            <input type="range" id="lsAngle" min="0" max="180" step="0.5" value="25"
+                   aria-label="Angle turned by each + or -">
+          </div>
+          <div class="ls-s">
+            <div class="ls-l"><span>Rounds</span><b id="lsVDepth"></b></div>
+            <input type="range" id="lsDepth" min="0" max="16" step="1" value="5"
+                   aria-label="How many times the rules are applied">
+          </div>
+          <div class="ls-s">
+            <div class="ls-l"><span>Step length</span><b id="lsVStep"></b></div>
+            <input type="range" id="lsStep" min="-1.9" max="1.4" step="0.01" value="0"
+                   aria-label="Length of one drawn step">
+          </div>
+          <div class="ls-two ls-sep">
+            <div>
+              <label class="t-label" for="lsPal">Colour</label>
+              <select id="lsPal">
+                <option value="bark">Bark and leaf</option>
+                <option value="mono">Ink</option>
+                <option value="ember">Ember</option>
+                <option value="ice">Ice</option>
+              </select>
+            </div>
+            <div>
+              <label class="t-label" for="lsShade">Shade by</label>
+              <select id="lsShade">
+                <option value="depth">Branch depth</option>
+                <option value="path">Order drawn</option>
+                <option value="flat">Nothing</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="t-panel" id="lsExportPanel">
+          <span class="t-label">Take it away</span>
+          <div class="t-row">
+            <button class="btn" id="lsPng" type="button">Save PNG</button>
+            <button class="btn" id="lsSvg" type="button">Save SVG</button>
+            <button class="t-copy" id="lsCopy" type="button">Copy the path</button>
+          </div>
+          <p class="t-note" id="lsExport" style="margin:13px 0 0"></p>
+        </div>
+
+        <details class="ls-help">
+          <summary>What the letters mean</summary>
+          <div class="in">
+            <div class="ls-key">
+              <code>F</code><span>draw a line forward, and move to its end</span>
+              <code>G</code><span>the same, as a second kind of edge</span>
+              <code>f g</code><span>move forward without drawing</span>
+              <code>+ -</code><span>turn left, turn right by the angle</span>
+              <code>|</code><span>turn round</span>
+              <code>[ ]</code><span>save position, then return to it</span>
+              <code>A .. Z</code><span>placeholders: draw nothing</span>
+            </div>
+            <p>A rule is <b>a letter, =, and its replacement</b>, as in <code>F = FF</code>. <code>-&gt;</code> also works; <code>#</code> starts a comment.</p>
+            <p>With <b>more than one rule</b> for a letter, one is picked at random each time. A number before = weights it: <code>F 0.7 = F[+F]F</code>, <code>F 0.3 = F[-F]F</code>. <b>New seed</b> re-rolls. <code>F =</code> with nothing after removes the letter.</p>
+            <p>Limits: <b>1.5 million</b> letters, <b>300,000</b> lines.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+
+<script>
+/* An L-system is a string and a set of replacements. Every round, every letter
+   in the string is swapped for whatever its rule says, all at once. Then the
+   finished string is read left to right as instructions for a pen: F draws a
+   line, + and - turn, [ and ] remember and return to a position.
+
+   That is the whole of it, and the reason it is worth a page is the ratio: two
+   lines of rules and six rounds is a fern with twelve thousand lines in it, and
+   the two lines are sitting right there next to it.
+
+   Three things had to be got right for it to be usable rather than a demo.
+   Expansion is capped by projecting the next round's length from a symbol count
+   before building it, so a runaway rule stops instead of hanging the tab. The
+   angle and the step are separated: the string is interpreted once into unit
+   length segments plus a bounding box, so dragging the step slider is a redraw
+   with a different transform and never re-expands anything. And width falls off
+   with bracket depth, which is the only reason a plant reads as a plant and not
+   as a bundle of equal sticks. */
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------------- caps ----------------
+     Both are picked so the deepest built-in still redraws inside a frame or
+     two on a phone. The symbol cap is checked before a round is built, the
+     segment cap while the pen is walking, and either one is reported. */
+  var MAX_SYMBOLS = 1500000;
+  var MAX_SEG = 300000;
+  var GROW_MS = 2100;          /* how long a full growth takes, near enough */
+  var PAN_PAD = 18;            /* css px of air around a fitted drawing */
+
+  /* ---------------- the library ----------------
+     Every one of these is a published system rather than something found by
+     poking at the sliders, and every one is set at the depth and angle it was
+     published at, which is why they all look like their names at first sight.
+     The plants are ABOP figure 1.24 and its neighbours; the curves are the
+     usual suspects. `start` is the pen's heading in degrees clockwise from up,
+     and only exists so a snowflake sits on a flat edge rather than a corner. */
+  var LIB = [
+    { id: "fern", name: "Fern", group: "plants",
+      axiom: "X", rules: "X = F+[[X]-X]-F[-FX]+X\nF = FF",
+      angle: 25, depth: 6, start: 0, pal: "bark", shade: "depth" },
+
+    { id: "tree", name: "Young tree", group: "plants",
+      axiom: "X", rules: "X = F[+X][-X]FX\nF = FF",
+      angle: 25.7, depth: 6, start: 0, pal: "bark", shade: "depth" },
+
+    { id: "bush", name: "Bush", group: "plants",
+      axiom: "F", rules: "F = FF-[-F+F+F]+[+F-F-F]",
+      angle: 22.5, depth: 4, start: 0, pal: "bark", shade: "depth" },
+
+    { id: "willow", name: "Willow", group: "plants",
+      axiom: "X", rules: "X = F[+X]F[-X]+X\nF = FF",
+      angle: 20, depth: 7, start: 0, pal: "bark", shade: "depth" },
+
+    { id: "seaweed", name: "Seaweed", group: "plants",
+      axiom: "F", rules: "F = FF-[XY]+[XY]\nX = +FY\nY = -FX",
+      angle: 22.5, depth: 6, start: 0, pal: "bark", shade: "depth" },
+
+    /* The point of the stochastic one is that it is the same species every
+       time and never the same tree. Three ways to branch, evenly weighted. */
+    { id: "wild", name: "Wild tree", group: "plants",
+      axiom: "F",
+      rules: "F 0.34 = F[+F]F[-F]F\nF 0.33 = F[+F]F\nF 0.33 = F[-F]F",
+      angle: 24, depth: 6, start: 0, pal: "bark", shade: "depth" },
+
+    { id: "koch", name: "Koch snowflake", group: "curves",
+      axiom: "F++F++F", rules: "F = F-F++F-F",
+      angle: 60, depth: 4, start: 90, pal: "ice", shade: "path" },
+
+    { id: "island", name: "Koch island", group: "curves",
+      axiom: "F+F+F+F", rules: "F = F+F-F-FF+F+F-F",
+      angle: 90, depth: 3, start: 90, pal: "ice", shade: "path" },
+
+    { id: "arrow", name: "Sierpinski arrowhead", group: "curves",
+      axiom: "F", rules: "F = G-F-G\nG = F+G+F",
+      angle: 60, depth: 7, start: 270, pal: "ember", shade: "path" },
+
+    { id: "gasket", name: "Sierpinski gasket", group: "curves",
+      axiom: "F-G-G", rules: "F = F-G+F+G-F\nG = GG",
+      angle: 120, depth: 6, start: 270, pal: "ember", shade: "path" },
+
+    { id: "dragon", name: "Dragon curve", group: "curves",
+      axiom: "FX", rules: "X = X+YF+\nY = -FX-Y",
+      angle: 90, depth: 13, start: 0, pal: "ember", shade: "path" },
+
+    { id: "levy", name: "Levy C curve", group: "curves",
+      axiom: "F", rules: "F = +F--F+",
+      angle: 45, depth: 16, start: 90, pal: "ice", shade: "path" },
+
+    { id: "hilbert", name: "Hilbert curve", group: "curves",
+      axiom: "A", rules: "A = +BF-AFA-FB+\nB = -AF+BFB+FA-",
+      angle: 90, depth: 6, start: 0, pal: "ice", shade: "path" },
+
+    { id: "gosper", name: "Gosper curve", group: "curves",
+      axiom: "F", rules: "F = F-G--G+F++FF+G-\nG = +F-GG--G-F++F+G",
+      angle: 60, depth: 4, start: 0, pal: "ice", shade: "path" },
+
+    /* the one that shows what | is for: turn right round, mid line */
+    { id: "penta", name: "Pentaplexity", group: "curves",
+      axiom: "F++F++F++F++F", rules: "F = F++F++F|F-F++F",
+      angle: 36, depth: 4, start: 0, pal: "ember", shade: "path" },
+
+    /* Penrose is the one that pays for the whole editable rules idea: four
+       letters that draw nothing, one that does, and a fivefold tiling falls
+       out of it. Straight from ABOP, with 6 7 8 9 1 renamed M N O P F. */
+    { id: "penrose", name: "Penrose tiling", group: "curves",
+      axiom: "[N]++[N]++[N]++[N]++[N]",
+      rules: "M = OF++PF----NF[-OF----MF]++\n" +
+             "N = +OF--PF[---MF--NF]+\n" +
+             "O = -MF++NF[+++OF++PF]-\n" +
+             "P = --OF++++MF[+PF++++NF]--NF\n" +
+             "F =",
+      angle: 36, depth: 5, start: 0, pal: "mono", shade: "path" }
+  ];
+
+  /* ---------------- colour ----------------
+     Two stops each. Bark to leaf is the one that makes a tree look like a tree;
+     Ink fades on alpha instead of hue so the depth still reads in greyscale. */
+  var PALETTES = {
+    bark:  { a: [124, 84, 48], b: [172, 228, 110], fa: 1, fb: 1 },
+    mono:  { a: [246, 246, 248], b: [246, 246, 248], fa: 1, fb: 0.34 },
+    ember: { a: [255, 92, 26], b: [255, 214, 122], fa: 1, fb: 1 },
+    ice:   { a: [56, 138, 255], b: [188, 244, 255], fa: 1, fb: 1 }
+  };
+
+  var COL_STEPS = 48;
+  var colCache = [], colCacheKey = "";
+  function colourAt(t) {
+    if (!(t >= 0)) { t = 0; } else if (t > 1) { t = 1; }
+    var i = Math.round(t * (COL_STEPS - 1));
+    var c = colCache[i];
+    if (c) { return c; }
+    var p = PALETTES[state.pal] || PALETTES.mono;
+    var u = COL_STEPS > 1 ? i / (COL_STEPS - 1) : 0;
+    var r = Math.round(p.a[0] + (p.b[0] - p.a[0]) * u);
+    var g = Math.round(p.a[1] + (p.b[1] - p.a[1]) * u);
+    var bl = Math.round(p.a[2] + (p.b[2] - p.a[2]) * u);
+    var al = p.fa + (p.fb - p.fa) * u;
+    c = al >= 0.999 ? "rgb(" + r + "," + g + "," + bl + ")"
+                    : "rgba(" + r + "," + g + "," + bl + "," + (Math.round(al * 100) / 100) + ")";
+    colCache[i] = c;
+    return c;
+  }
+  function resetColours() {
+    var k = state.pal + "|" + state.shade;
+    if (k !== colCacheKey) { colCacheKey = k; colCache = []; }
+  }
+
+  /* ---------------- rules ----------------
+     One line is one rule: a letter, an optional weight, = or ->, and the
+     replacement. A letter with more than one line gets one picked at random,
+     which is the whole of the stochastic feature and costs a weighted draw.
+
+     Everything that can be wrong with a line is reported by line number and in
+     words, because the alternative is a blank canvas and no idea why. Two
+     things are warnings rather than errors: brackets that do not match inside
+     one replacement, which the pen simply ignores, and a set of rules with
+     nothing that draws, which is a legitimate half-finished state to be in
+     while typing. */
+  var ALPHABET = /^[A-Za-z+\-\[\]|]*$/;
+
+  function parseRules(text) {
+    var map = Object.create(null);
+    var lines = String(text).split(/\r?\n/);
+    var warn = [], count = 0, stochastic = false;
+
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].replace(/#.*$/, "").trim();
+      if (!line) { continue; }
+      var no = i + 1;
+
+      var sep = line.indexOf("->");
+      var sepLen = 2;
+      if (sep < 0) { sep = line.indexOf("="); sepLen = 1; }
+      if (sep < 0) {
+        return { ok: false, error: "Line " + no + " has no = in it. A rule looks like F = F+F." };
+      }
+
+      var left = line.slice(0, sep).trim();
+      var right = line.slice(sep + sepLen).replace(/\s+/g, "");
+
+      var lm = left.match(/^([A-Za-z])(?:\s+([0-9]*\.?[0-9]+))?$/);
+      if (!lm) {
+        if (/^[A-Za-z]{2,}$/.test(left.replace(/\s+/g, ""))) {
+          return { ok: false, error: "Line " + no + ": only one letter can go on the left, so " +
+                                     left.charAt(0) + " = ... rather than " + left + " = ..." };
+        }
+        if (/^[+\-\[\]|]/.test(left)) {
+          return { ok: false, error: "Line " + no + ": " + left.charAt(0) + " is a pen instruction " +
+                                     "and cannot be replaced. Only letters can." };
+        }
+        return { ok: false, error: "Line " + no + ": " + (left ? "“" + left + "”" : "nothing") +
+                                   " is not a letter with an optional weight, such as F or F 0.4." };
+      }
+
+      var ch = lm[1];
+      var w = lm[2] === undefined ? 1 : parseFloat(lm[2]);
+      if (!(w > 0)) {
+        return { ok: false, error: "Line " + no + ": a weight has to be more than zero." };
+      }
+
+      if (!ALPHABET.test(right)) {
+        var bad = right.replace(/[A-Za-z+\-\[\]|]/g, "").charAt(0);
+        return { ok: false, error: "Line " + no + ": “" + bad + "” is not something the pen " +
+                                   "knows. Use letters, + - [ ] and |." };
+      }
+
+      var bal = 0, off = false;
+      for (var k = 0; k < right.length; k++) {
+        if (right.charCodeAt(k) === 91) { bal++; }
+        else if (right.charCodeAt(k) === 93) { bal--; if (bal < 0) { off = true; } }
+      }
+      if (off || bal !== 0) { warn.push(no); }
+
+      if (!map[ch]) { map[ch] = { alts: [], total: 0, maxLen: 0 }; }
+      map[ch].alts.push({ w: w, rhs: right });
+      map[ch].total += w;
+      if (right.length > map[ch].maxLen) { map[ch].maxLen = right.length; }
+      count++;
+    }
+
+    for (var key in map) { if (map[key].alts.length > 1) { stochastic = true; } }
+
+    return { ok: true, error: "", map: map, count: count, stochastic: stochastic,
+             warn: warn.length ? "Brackets do not match on line" +
+                                 (warn.length > 1 ? "s " : " ") + warn.join(", ") +
+                                 ". The pen ignores the odd one out." : "" };
+  }
+
+  function checkAxiom(a) {
+    var s = String(a).replace(/\s+/g, "");
+    if (!s) { return { ok: false, error: "The start is empty. Put at least one letter in it." }; }
+    if (!ALPHABET.test(s)) {
+      var bad = s.replace(/[A-Za-z+\-\[\]|]/g, "").charAt(0);
+      return { ok: false, error: "“" + bad + "” is not something the pen knows. " +
+                                 "Use letters, + - [ ] and |." };
+    }
+    return { ok: true, error: "", s: s };
+  }
+
+  /* ---------------- expansion ----------------
+     The guard is the interesting part. Before a round is built, the current
+     string is counted by symbol and the next length is projected from the
+     longest replacement each symbol has. If that lands past the cap the round
+     is never built, so a rule that multiplies by thirteen stops at the round
+     before the one that would have eaten the tab, and can say which. */
+  function mulberry(seed) {
+    var s = seed >>> 0;
+    return function () {
+      s = s + 0x6D2B79F5 | 0;
+      var t = Math.imul(s ^ s >>> 15, 1 | s);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function expand(axiom, map, rounds, seed) {
+    var s = axiom, n = 0, capped = false;
+    var rand = mulberry(seed);
+
+    for (; n < rounds; n++) {
+      var counts = Object.create(null), i, c;
+      for (i = 0; i < s.length; i++) {
+        c = s.charAt(i);
+        counts[c] = (counts[c] || 0) + 1;
+      }
+      var proj = 0;
+      for (c in counts) {
+        var r = map[c];
+        proj += counts[c] * (r ? r.maxLen : 1);
+      }
+      if (proj > MAX_SYMBOLS) { capped = true; break; }
+
+      var out = new Array(s.length);
+      for (i = 0; i < s.length; i++) {
+        var ch = s.charAt(i), rr = map[ch];
+        if (!rr) { out[i] = ch; continue; }
+        if (rr.alts.length === 1) { out[i] = rr.alts[0].rhs; continue; }
+        var pick = rand() * rr.total, j = 0;
+        while (j < rr.alts.length - 1 && pick > rr.alts[j].w) { pick -= rr.alts[j].w; j++; }
+        out[i] = rr.alts[j].rhs;
+      }
+      s = out.join("");
+    }
+    return { str: s, rounds: n, capped: capped };
+  }
+
+  /* ---------------- the pen ----------------
+     Read the string once, at a step length of exactly one, and keep the
+     segments in flat typed arrays with the bracket depth alongside. Nothing
+     here knows about pixels: scale, pan and the canvas size are applied at
+     draw time, so the step slider costs a redraw and not a re-walk.
+
+     f and g move without drawing but still count towards the box, because a
+     system that jumps somewhere and draws there should not be cropped. */
+  var segXY = null, segD = null;
+
+  function interpret(str, angleDeg, startDeg) {
+    if (!segXY) { segXY = new Float32Array(MAX_SEG * 4); segD = new Uint8Array(MAX_SEG); }
+    var ang = angleDeg * Math.PI / 180;
+    var a = (startDeg - 90) * Math.PI / 180;
+    var x = 0, y = 0, d = 0, n = 0, maxD = 0, capped = false;
+    var st = [];
+    var minX = 0, minY = 0, maxX = 0, maxY = 0;
+
+    for (var i = 0; i < str.length; i++) {
+      var c = str.charCodeAt(i);
+
+      if (c === 70 || c === 71 || c === 102 || c === 103) {     /* F G f g */
+        var nx = x + Math.cos(a), ny = y + Math.sin(a);
+        if (c === 70 || c === 71) {
+          if (n >= MAX_SEG) { capped = true; break; }
+          var k = n * 4;
+          segXY[k] = x; segXY[k + 1] = y; segXY[k + 2] = nx; segXY[k + 3] = ny;
+          segD[n] = d > 255 ? 255 : d;
+          n++;
+        }
+        x = nx; y = ny;
+        if (x < minX) { minX = x; } else if (x > maxX) { maxX = x; }
+        if (y < minY) { minY = y; } else if (y > maxY) { maxY = y; }
+      } else if (c === 43) { a -= ang; }                        /* + */
+      else if (c === 45) { a += ang; }                          /* - */
+      else if (c === 124) { a += Math.PI; }                     /* | */
+      else if (c === 91) {                                      /* [ */
+        st.push(x, y, a);
+        d++;
+        if (d > maxD) { maxD = d; }
+      } else if (c === 93) {                                    /* ] */
+        if (st.length >= 3) {
+          a = st.pop(); y = st.pop(); x = st.pop();
+          d--;
+        }
+      }
+    }
+
+    return { n: n, maxD: maxD > 255 ? 255 : maxD, capped: capped,
+             minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+  }
+
+  /* ---------------- state ---------------- */
+  var state = {
+    preset: "fern",
+    axiom: "", rulesText: "",
+    angle: 25, depth: 6, zoom: 0, start: 0,
+    pal: "bark", shade: "depth",
+    seed: 1,
+    panX: 0, panY: 0
+  };
+
+  var parsed = null;         /* last good parse */
+  var grown = null;          /* { str, rounds, capped } */
+  var geom = null;           /* { n, maxD, capped, bbox } */
+  var lastDrawMs = 0;
+
+  var stage = $("lsStage");
+  var cv = $("lsCanvas");
+  var ctx = cv.getContext("2d");
+  var metaEl = $("lsMeta");
+  var errEl = $("lsErr");
+  var warnEl = $("lsWarn");
+  var exportEl = $("lsExport");
+  var axiomEl = $("lsAxiom");
+  var rulesEl = $("lsRules");
+  var growBtn = $("lsGrow");
+  var seedBtn = $("lsSeed");
+
+  var dpr = 1, cw = 0, ch = 0;
+
+  /* ---------------- layout ----------------
+     One place decides where a unit of turtle is on the canvas, and both the
+     screen draw and the two exports go through it, so a saved SVG frames the
+     drawing exactly as the screen did. */
+  function frame(W, H, panScale) {
+    var bw = (geom.maxX - geom.minX) || 1;
+    var bh = (geom.maxY - geom.minY) || 1;
+    var pad = PAN_PAD * (W / Math.max(1, cw)) * dpr;
+    var fit = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh);
+    if (!(fit > 0) || !isFinite(fit)) { fit = 1; }
+    var sc = fit * Math.pow(10, state.zoom);
+    return {
+      sc: sc,
+      ox: W / 2 - (geom.minX + bw / 2) * sc + state.panX * panScale,
+      oy: H / 2 - (geom.minY + bh / 2) * sc + state.panY * panScale,
+      fit: fit,
+      w: widthTable(Math.min(W, H), sc)
+    };
+  }
+
+  /* ---------------- how thick a line is ----------------
+     This is the single thing that decides whether a plant reads as a plant.
+     A fixed taper per level does not work, because the number of levels runs
+     from one to twenty across the library: the same ratio that gives a nice
+     trunk on a four level bush has vanished by level twelve of a fern.
+
+     So the taper is fitted to the system instead. The deepest twig is pinned
+     just under a pixel, the trunk is a fraction of the canvas, and the ratio
+     between them is whatever gets from one to the other in however many
+     levels this system happens to have.
+
+     A drawing with fewer than three levels of bracket is not a plant, it is a
+     curve, and a curve wants one honest hairline all the way round rather than
+     a fat first stroke. Those get a width off the step length instead. */
+  function widthTable(sizePx, sc) {
+    var md = geom.maxD, arr = new Array(md + 1), d;
+    if (md < 3) {
+      var w = Math.max(0.8, Math.min(3.4, sc * 0.14));
+      for (d = 0; d <= md; d++) { arr[d] = Math.max(0.75, w * Math.pow(0.8, d)); }
+      return arr;
+    }
+    var top = Math.max(1.8, Math.min(sizePx * 0.0135, 15));
+    var k = Math.pow(0.85 / top, 1 / md);
+    for (d = 0; d <= md; d++) { arr[d] = Math.max(0.8, top * Math.pow(k, d)); }
+    return arr;
+  }
+
+  /* ---------------- painting ----------------
+     Segments are grouped by bracket depth before they are stroked, because a
+     stroke call per segment is three hundred thousand of them and a stroke
+     call per depth is twenty. The order the pen made them in is kept by
+     walking in contiguous chunks: within a chunk the grouping reorders
+     nothing you can see, and it is what lets the growth animation add to the
+     canvas instead of redrawing it. */
+  var buckets = [];
+  function paintChunk(c2, a, b, T) {
+    var md = geom.maxD, i, d;
+    for (d = 0; d <= md; d++) {
+      if (!buckets[d]) { buckets[d] = []; } else { buckets[d].length = 0; }
+    }
+    for (i = a; i < b; i++) { buckets[segD[i]].push(i); }
+
+    var tPath = geom.n > 1 ? ((a + b) * 0.5) / geom.n : 0;
+    for (d = 0; d <= md; d++) {
+      var list = buckets[d];
+      if (!list || !list.length) { continue; }
+      var wpx = T.w[d];
+      c2.lineWidth = wpx / T.sc;
+      c2.lineCap = wpx > 2.2 ? "round" : "butt";
+      c2.strokeStyle = state.shade === "flat" ? colourAt(0)
+                     : state.shade === "path" ? colourAt(tPath)
+                     : colourAt(md ? d / md : 0);
+      c2.beginPath();
+      for (i = 0; i < list.length; i++) {
+        var k = list[i] * 4;
+        c2.moveTo(segXY[k], segXY[k + 1]);
+        c2.lineTo(segXY[k + 2], segXY[k + 3]);
+      }
+      c2.stroke();
+    }
+  }
+
+  function paint(c2, a, b, T) {
+    if (b <= a) { return; }
+    c2.save();
+    c2.setTransform(T.sc, 0, 0, T.sc, T.ox, T.oy);
+    c2.lineJoin = "round";
+    /* Colour along the path only changes between chunks, so in that mode the
+       chunk is small enough to be a gradient and in the others it is the whole
+       range in one go. */
+    var step = state.shade === "path" ? 3072 : (b - a);
+    for (var s = a; s < b; s += step) {
+      paintChunk(c2, s, Math.min(b, s + step), T);
+    }
+    c2.restore();
+  }
+
+  function clear(c2, W, H) {
+    c2.setTransform(1, 0, 0, 1, 0, 0);
+    c2.fillStyle = "#08080b";
+    c2.fillRect(0, 0, W, H);
+  }
+
+  /* ---------------- growth ----------------
+     Drawing progressively is the point of the page, so it is never gated on a
+     motion preference. It is add-only: each frame strokes the next slice on
+     top of what is already there, which is why a quarter of a million segments
+     can grow in a couple of seconds without the whole thing being redrawn
+     sixty times. Anything that changes the picture cancels it and paints the
+     lot in one go, so dragging a slider is instant. */
+  var anim = { on: false, drawn: 0, per: 0, raf: 0 };
+
+  function stopAnim() {
+    if (anim.raf) { cancelAnimationFrame(anim.raf); anim.raf = 0; }
+    var was = anim.on;
+    anim.on = false;
+    growBtn.textContent = "Grow again";
+    /* the readout carries `growing`, and a page watching it has to see the
+       moment it goes false as well as the moment it went true */
+    if (was) { publish(); }
+  }
+
+  function tick() {
+    anim.raf = 0;
+    if (!anim.on || !geom) { return; }
+    var T = frame(cw, ch, dpr);
+    var next = Math.min(geom.n, anim.drawn + anim.per);
+    paint(ctx, anim.drawn, next, T);
+    anim.drawn = next;
+    if (next >= geom.n) { stopAnim(); return; }
+    anim.raf = requestAnimationFrame(tick);
+  }
+
+  function startGrow() {
+    if (!geom || !geom.n) { render(false); return; }
+    stopAnim();
+    clear(ctx, cw, ch);
+    anim.on = true;
+    anim.drawn = 0;
+    anim.per = Math.max(1, Math.ceil(geom.n / Math.max(1, GROW_MS / 16.7)));
+    growBtn.textContent = "Skip";
+    anim.raf = requestAnimationFrame(tick);
+  }
+
+  function finishGrow() {
+    if (!anim.on || !geom) { return; }
+    var T = frame(cw, ch, dpr);
+    paint(ctx, anim.drawn, geom.n, T);
+    anim.drawn = geom.n;
+    stopAnim();
+  }
+
+  /* ---------------- the pipeline ----------------
+     rebuild() re-expands and re-walks and is the expensive one; render() only
+     re-walks when the angle changed, and only repaints when it did not. */
+  function render(animate) {
+    stopAnim();
+    resetColours();
+    if (!geom || !geom.n) {
+      clear(ctx, cw, ch);
+      publish();
+      return;
+    }
+    var t0 = performance.now();
+    clear(ctx, cw, ch);
+    if (animate) {
+      anim.on = true; anim.drawn = 0;
+      anim.per = Math.max(1, Math.ceil(geom.n / Math.max(1, GROW_MS / 16.7)));
+      growBtn.textContent = "Skip";
+      anim.raf = requestAnimationFrame(tick);
+    } else {
+      paint(ctx, 0, geom.n, frame(cw, ch, dpr));
+      lastDrawMs = performance.now() - t0;
+    }
+    publish();
+  }
+
+  function rewalk() {
+    if (!grown) { geom = null; return; }
+    geom = interpret(grown.str, state.angle, state.start);
+  }
+
+  function rebuild(animate) {
+    var ax = checkAxiom(axiomEl.value);
+    var pr = parseRules(rulesEl.value);
+
+    if (!ax.ok) { fail(ax.error); return; }
+    if (!pr.ok) { fail(pr.error); return; }
+
+    errEl.hidden = true;
+    warnEl.hidden = !pr.warn;
+    warnEl.textContent = pr.warn || "";
+
+    parsed = pr;
+    state.axiom = ax.s;
+    state.rulesText = rulesEl.value;
+    seedBtn.hidden = !pr.stochastic;
+
+    grown = expand(ax.s, pr.map, state.depth, state.seed);
+    rewalk();
+    render(animate);
+    describe();
+  }
+
+  function fail(msg) {
+    errEl.hidden = false;
+    errEl.textContent = msg;
+    warnEl.hidden = true;
+    stopAnim();
+    clear(ctx, cw, ch);
+    geom = null; grown = null;
+    metaEl.innerHTML = "Nothing drawn while the rules do not read.";
+    publish();
+  }
+
+  function nfmt(n) { return n.toLocaleString("en-GB"); }
+
+  /* The line under the picture is the argument the page is making, so it is
+     written as a ratio and not as a table of statistics: this many characters
+     became this many lines. */
+  function describe() {
+    if (!grown || !geom) { return; }
+    var src = state.axiom.length +
+              state.rulesText.replace(/#.*$/gm, "").replace(/\s+/g, "").length;
+    var bits = [
+      "<b>" + nfmt(src) + "</b> characters of rules grew into <b>" +
+      nfmt(grown.str.length) + "</b> symbols and <b>" + nfmt(geom.n) + "</b> lines"
+    ];
+    if (grown.capped) {
+      bits.push("stopped after " + grown.rounds + " round" + (grown.rounds === 1 ? "" : "s") +
+                ": another would pass 1.5 million symbols");
+    }
+    if (geom.capped) {
+      bits.push("drawing stopped at the 300,000 line cap");
+    }
+    if (!geom.n && !grown.capped) {
+      bits = ["Nothing in this draws yet. F and G are the two that put ink down."];
+    }
+    metaEl.innerHTML = bits.join(" &middot; ");
+  }
+
+  function publish() {
+    window.__lsystemDebug = {
+      preset: state.preset,
+      axiom: state.axiom,
+      rules: parsed && parsed.map ? Object.keys(parsed.map).map(function (k) {
+        return { symbol: k, alternatives: parsed.map[k].alts.map(function (a) {
+          return { weight: a.w, to: a.rhs };
+        }) };
+      }) : [],
+      rulesText: state.rulesText,
+      angle: state.angle,
+      depth: state.depth,
+      roundsRun: grown ? grown.rounds : 0,
+      length: grown ? grown.str.length : 0,
+      segments: geom ? geom.n : 0,
+      maxBranchDepth: geom ? geom.maxD : 0,
+      bbox: geom ? { minX: geom.minX, minY: geom.minY, maxX: geom.maxX, maxY: geom.maxY,
+                     width: geom.maxX - geom.minX, height: geom.maxY - geom.minY } : null,
+      cappedSymbols: !!(grown && grown.capped),
+      cappedSegments: !!(geom && geom.capped),
+      caps: { symbols: MAX_SYMBOLS, segments: MAX_SEG },
+      drawMs: Math.round(lastDrawMs * 100) / 100,
+      growing: anim.on,
+      error: errEl.hidden ? "" : errEl.textContent
+    };
+  }
+
+  /* ---------------- canvas size ---------------- */
+  function resize() {
+    var r = stage.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.max(80, Math.round(r.width * dpr));
+    var h = Math.max(80, Math.round(r.height * dpr));
+    if (w === cw && h === ch) { return false; }
+    cw = w; ch = h;
+    cv.width = cw; cv.height = ch;
+    return true;
+  }
+
+  if (window.ResizeObserver) {
+    var ro = new ResizeObserver(function () {
+      if (resize()) { render(false); }
+    });
+    ro.observe(stage);
+  } else {
+    window.addEventListener("resize", function () {
+      if (resize()) { render(false); }
+    });
+  }
+
+  /* ---------------- exports ----------------
+     Two shapes of the same drawing. The PNG is rendered again at twice the
+     canvas rather than lifted off the screen, because the screen copy is one
+     device pixel per line and a fern printed at that is a smudge. */
+  function exportCanvas(mult) {
+    var W = Math.round(cw * mult), H = Math.round(ch * mult);
+    var off = document.createElement("canvas");
+    off.width = W; off.height = H;
+    var c2 = off.getContext("2d");
+    clear(c2, W, H);
+    paint(c2, 0, geom.n, frame(W, H, dpr * mult));
+    return off;
+  }
+
+  function r2(n) { var v = Math.round(n * 100) / 100; return v === 0 ? 0 : v; }
+
+  /* The path is written the same way src/tools/svg-path.html writes one: an
+     absolute M, absolute L, two decimal places, no separators beyond what the
+     path data needs. Runs that join end to end are chained onto one M, which is
+     most of them, so the file is a fraction of the size and still carries
+     exactly one L per drawn line. */
+  function buildSvg() {
+    var W = Math.round(cw / dpr), H = Math.round(ch / dpr);
+    var T0 = frame(W * dpr, H * dpr, dpr);
+    /* the frame above is in device pixels; bring it back to css pixels so the
+       svg's own units are the ones a designer will expect */
+    var T = { sc: T0.sc / dpr, ox: T0.ox / dpr, oy: T0.oy / dpr };
+    var wtab = widthTable(Math.min(W, H), T.sc);
+
+    var md = geom.maxD, paths = [], total = 0, d, i;
+    var step = state.shade === "path" ? 3072 : geom.n;
+
+    for (var s = 0; s < geom.n; s += step) {
+      var e = Math.min(geom.n, s + step);
+      for (d = 0; d <= md; d++) {
+        if (!buckets[d]) { buckets[d] = []; } else { buckets[d].length = 0; }
+      }
+      for (i = s; i < e; i++) { buckets[segD[i]].push(i); }
+      var tPath = geom.n > 1 ? ((s + e) * 0.5) / geom.n : 0;
+
+      for (d = 0; d <= md; d++) {
+        var list = buckets[d];
+        if (!list || !list.length) { continue; }
+        var out = [], px = NaN, py = NaN;
+        for (i = 0; i < list.length; i++) {
+          var k = list[i] * 4;
+          var x1 = r2(segXY[k] * T.sc + T.ox), y1 = r2(segXY[k + 1] * T.sc + T.oy);
+          var x2 = r2(segXY[k + 2] * T.sc + T.ox), y2 = r2(segXY[k + 3] * T.sc + T.oy);
+          if (x1 === px && y1 === py) { out.push("L" + x2 + " " + y2); }
+          else { out.push("M" + x1 + " " + y1 + "L" + x2 + " " + y2); }
+          px = x2; py = y2;
+          total++;
+        }
+        var wpx = r2(wtab[d]);
+        var col = state.shade === "flat" ? colourAt(0)
+                : state.shade === "path" ? colourAt(tPath)
+                : colourAt(md ? d / md : 0);
+        paths.push('  <path d="' + out.join("") + '" stroke="' + col +
+                   '" stroke-width="' + wpx + '"/>');
+      }
+    }
+
+    var name = (LIB.filter(function (p) { return p.id === state.preset; })[0] || {}).name || "l-system";
+    return {
+      text: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + " " + H + '"' +
+            ' width="' + W + '" height="' + H + '" data-segments="' + total + '">\n' +
+            "  <title>" + name.replace(/[<&>]/g, "") + "</title>\n" +
+            '  <rect width="' + W + '" height="' + H + '" fill="#08080b"/>\n' +
+            '  <g fill="none" stroke-linecap="round" stroke-linejoin="round">\n' +
+            paths.join("\n") + "\n  </g>\n</svg>\n",
+      segments: total
+    };
+  }
+
+  function wholePath() {
+    var md = geom ? geom.maxD : 0, out = [], px = NaN, py = NaN, d, i;
+    if (!geom || !geom.n) { return ""; }
+    var W = Math.round(cw / dpr), H = Math.round(ch / dpr);
+    var T0 = frame(W * dpr, H * dpr, dpr);
+    var T = { sc: T0.sc / dpr, ox: T0.ox / dpr, oy: T0.oy / dpr };
+    for (d = 0; d <= md; d++) {
+      if (!buckets[d]) { buckets[d] = []; } else { buckets[d].length = 0; }
+    }
+    for (i = 0; i < geom.n; i++) { buckets[segD[i]].push(i); }
+    for (d = 0; d <= md; d++) {
+      var list = buckets[d];
+      for (i = 0; i < list.length; i++) {
+        var k = list[i] * 4;
+        var x1 = r2(segXY[k] * T.sc + T.ox), y1 = r2(segXY[k + 1] * T.sc + T.oy);
+        var x2 = r2(segXY[k + 2] * T.sc + T.ox), y2 = r2(segXY[k + 3] * T.sc + T.oy);
+        if (x1 === px && y1 === py) { out.push("L" + x2 + " " + y2); }
+        else { out.push("M" + x1 + " " + y1 + "L" + x2 + " " + y2); }
+        px = x2; py = y2;
+      }
+    }
+    return out.join("");
+  }
+
+  function saveBlob(blob, filename) {
+    var a = document.createElement("a");
+    a.download = filename;
+    a.href = URL.createObjectURL(blob);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+  }
+
+  function slug() {
+    var p = LIB.filter(function (q) { return q.id === state.preset; })[0];
+    return (p ? p.name : "l-system").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  }
+
+  $("lsPng").addEventListener("click", function () {
+    if (!geom || !geom.n) { exportEl.textContent = "There is nothing to save yet."; return; }
+    finishGrow();
+    var off = exportCanvas(2);
+    off.toBlob(function (blob) {
+      if (!blob) { exportEl.textContent = "The browser refused to make the image."; return; }
+      saveBlob(blob, slug() + "-" + state.depth + ".png");
+      exportEl.textContent = "Saved a " + off.width + " by " + off.height + " image.";
+    }, "image/png");
+  });
+
+  $("lsSvg").addEventListener("click", function () {
+    if (!geom || !geom.n) { exportEl.textContent = "There is nothing to save yet."; return; }
+    finishGrow();
+    var svg = buildSvg();
+    saveBlob(new Blob([svg.text], { type: "image/svg+xml" }), slug() + "-" + state.depth + ".svg");
+    exportEl.textContent = "Saved " + nfmt(svg.segments) + " lines as vectors, " +
+                           Math.max(1, Math.round(svg.text.length / 1024)) + " kB.";
+  });
+
+  Tool.copy($("lsCopy"), function () {
+    finishGrow();
+    return wholePath();
+  });
+
+  /* ---------------- controls ---------------- */
+  var angleEl = $("lsAngle"), depthEl = $("lsDepth"), stepEl = $("lsStep");
+  var vAngle = $("lsVAngle"), vDepth = $("lsVDepth"), vStep = $("lsVStep");
+
+  function showAngle() { vAngle.textContent = Number(state.angle).toFixed(1) + "°"; }
+  function showDepth() { vDepth.textContent = state.depth + (state.depth === 1 ? " round" : " rounds"); }
+  function showStep() {
+    var px = geom && geom.n ? frame(cw, ch, dpr).sc / dpr : 0;
+    vStep.textContent = px ? (px < 10 ? px.toFixed(2) : px.toFixed(1)) + " px" : "none yet";
+  }
+  function showAll() { showAngle(); showDepth(); showStep(); }
+
+  angleEl.addEventListener("input", function () {
+    state.angle = parseFloat(angleEl.value);
+    showAngle();
+    rewalk();
+    render(false);
+    showStep();
+    describe();
+  });
+
+  var depthDraw = Tool.debounce(function () { rebuild(false); showStep(); }, 80);
+  depthEl.addEventListener("input", function () {
+    state.depth = parseInt(depthEl.value, 10);
+    showDepth();
+    depthDraw();
+  });
+
+  stepEl.addEventListener("input", function () {
+    state.zoom = parseFloat(stepEl.value);
+    render(false);
+    showStep();
+  });
+
+  $("lsPal").addEventListener("change", function () {
+    state.pal = this.value; render(false);
+  });
+  $("lsShade").addEventListener("change", function () {
+    state.shade = this.value; render(false);
+  });
+
+  var typed = Tool.debounce(function () { rebuild(false); showStep(); }, 300);
+  axiomEl.addEventListener("input", typed);
+  rulesEl.addEventListener("input", typed);
+
+  growBtn.addEventListener("click", function () {
+    if (anim.on) { finishGrow(); } else { render(true); }
+  });
+
+  $("lsFit").addEventListener("click", function () {
+    state.zoom = 0; state.panX = 0; state.panY = 0;
+    stepEl.value = "0";
+    render(false);
+    showStep();
+  });
+
+  seedBtn.addEventListener("click", function () {
+    state.seed = (state.seed * 1664525 + 1013904223) >>> 0;
+    rebuild(true);
+    showStep();
+  });
+
+  /* ---------------- drag to move, wheel to change the step ---------------- */
+  var drag = null;
+  cv.addEventListener("pointerdown", function (e) {
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY,
+             ox: state.panX, oy: state.panY, moved: 0, t: Date.now() };
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* not fatal */ }
+  });
+  cv.addEventListener("pointermove", function (e) {
+    if (!drag || e.pointerId !== drag.id) { return; }
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy));
+    if (drag.moved < 4) { return; }
+    state.panX = drag.ox + dx * dpr;
+    state.panY = drag.oy + dy * dpr;
+    render(false);
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) { return; }
+    var tap = drag.moved < 6 && Date.now() - drag.t < 400;
+    drag = null;
+    if (tap) { if (anim.on) { finishGrow(); } else { render(true); } }
+  }
+  cv.addEventListener("pointerup", endDrag);
+  cv.addEventListener("pointercancel", endDrag);
+
+  cv.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    var z = state.zoom + (e.deltaY > 0 ? -0.06 : 0.06);
+    state.zoom = Math.max(-1.9, Math.min(1.4, z));
+    stepEl.value = String(state.zoom);
+    render(false);
+    showStep();
+  }, { passive: false });
+
+  /* ---------------- the library ---------------- */
+  function loadPreset(p, animate) {
+    state.preset = p.id;
+    state.angle = p.angle;
+    state.depth = p.depth;
+    state.start = p.start || 0;
+    state.pal = p.pal;
+    state.shade = p.shade;
+    state.zoom = 0; state.panX = 0; state.panY = 0;
+    axiomEl.value = p.axiom;
+    rulesEl.value = p.rules;
+    angleEl.value = String(p.angle);
+    depthEl.value = String(p.depth);
+    stepEl.value = "0";
+    $("lsPal").value = p.pal;
+    $("lsShade").value = p.shade;
+    exportEl.textContent = "";
+    Array.prototype.forEach.call(document.querySelectorAll(".ls-chip"), function (b) {
+      b.classList.toggle("on", b.getAttribute("data-id") === p.id);
+      b.setAttribute("aria-pressed", b.getAttribute("data-id") === p.id ? "true" : "false");
+    });
+    rebuild(animate);
+    showAll();
+  }
+
+  (function buildChips() {
+    LIB.forEach(function (p) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "ls-chip";
+      b.textContent = p.name;
+      b.setAttribute("data-id", p.id);
+      b.setAttribute("aria-pressed", "false");
+      b.addEventListener("click", function () { loadPreset(p, true); });
+      $(p.group === "plants" ? "lsPlants" : "lsCurves").appendChild(b);
+    });
+  })();
+
+  /* ---------------- go ---------------- */
+  resize();
+  loadPreset(LIB[0], true);
+  exportEl.textContent = "The SVG carries one line per drawn segment, at the size you see.";
+})();
+</script>

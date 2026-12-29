@@ -1,0 +1,341 @@
+<!--
+title: Palette Extractor · sayer
+desc: Dominant colours of an image by median-cut, as swatches or CSS.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Palette Extractor</h1>
+      </div>
+    </header>
+
+    <style>
+      .pe-drop { border: 1px dashed transparent; border-radius: var(--r-md);
+                 padding: 34px 20px; text-align: center; cursor: pointer;
+                 transition: border-color .25s var(--ease), background-color .25s var(--ease); background-color: rgba(255,255,255,.05); }
+      .pe-drop:hover, .pe-drop.drag { border-color: transparent; background-color: rgba(255,255,255,.03); }
+      .pe-drop-title { margin: 0 0 6px; font-size: 15.5px; color: var(--text); }
+      .pe-drop-sub { margin: 0 0 18px; font-size: 13px; color: var(--text-3); }
+      .pe-thumb { max-width: 180px; max-height: 130px; border-radius: 12px; border: 1px solid var(--mat-edge);
+                  display: block; margin: 0 auto 12px; object-fit: contain; background: rgba(255,255,255,.03); }
+      .pe-file-meta { font-size: 12.5px; color: var(--text-3); margin: 0 0 16px; }
+      .pe-off { display: none !important; }
+      .pe-status { margin: 12px 0 0; font-size: 12.5px; color: var(--text-3); min-height: 1.4em; }
+      .pe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 12px; margin-top: 10px; }
+      .pe-chip { min-width: 0; }
+      .pe-swatch { width: 100%; aspect-ratio: 4/3; border-radius: var(--r-sm); border: 1px solid var(--mat-edge); margin-bottom: 8px; }
+      .pe-rgb { margin: 6px 2px 0; font-size: 11.5px; color: var(--text-3);
+                font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .pe-fmtbtn.on { background-color: #f5f5f7; color: #000; border-color: transparent; }
+      #peExportOut { min-height: 0; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="pe-drop" id="peDrop">
+          <div id="peEmpty">
+            <p class="pe-drop-title">Drop an image here</p>
+            <p class="pe-drop-sub">or paste one, or</p>
+            <button class="btn btn-primary" id="peChoose" type="button">Choose image</button>
+          </div>
+          <div id="peLoaded" class="pe-off">
+            <!-- impeccable-disable-next-line broken-image -- placeholder, empty until an image loads, hidden (pe-off) until then -->
+            <img id="peThumb" class="pe-thumb" alt="">
+            <p class="pe-file-meta" id="peMeta"></p>
+            <button class="btn" id="peChoose2" type="button">Choose a different image</button>
+          </div>
+        </div>
+        <input type="file" id="peFile" accept="image/*" style="display:none">
+        <p class="t-err" id="peErr" style="display:none"></p>
+      </div>
+
+      <div class="t-panel pe-off" id="peControls">
+        <div class="t-grid2">
+          <div>
+            <label class="t-label" for="peCount">Colours: <span id="peCountVal">6</span></label>
+            <input class="t-field" id="peCount" type="range" min="4" max="8" value="6" aria-label="Number of colours">
+          </div>
+          <div>
+            <label class="t-label" for="peSort">Sort by</label>
+            <select class="t-field" id="peSort" aria-label="Sort swatches by">
+              <option value="dominance">Dominance</option>
+              <option value="brightness">Brightness</option>
+              <option value="hue">Hue</option>
+            </select>
+          </div>
+        </div>
+        <p class="pe-status" id="peStatus" aria-live="polite"></p>
+      </div>
+
+      <div class="t-panel pe-off" id="peSwatchPanel">
+        <label class="t-label">Palette</label>
+        <div class="pe-grid" id="peGrid"></div>
+      </div>
+
+      <div class="t-panel pe-off" id="peExportPanel">
+        <div class="t-row" style="justify-content:space-between">
+          <label class="t-label" style="margin:0">Export</label>
+          <div class="t-row" style="gap:6px">
+            <button class="btn pe-fmtbtn on" id="peFmtCss" type="button">CSS variables</button>
+            <button class="btn pe-fmtbtn" id="peFmtHex" type="button">Hex list</button>
+          </div>
+        </div>
+        <textarea class="t-field t-mono" id="peExportOut" readonly rows="8" style="margin-top:10px" aria-label="Exported palette"></textarea>
+        <div class="t-row" style="margin-top:10px">
+          <button class="btn" id="peCopyExport" type="button">Copy</button>
+        </div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function toHex(r, g, b) {
+    return "#" + [r, g, b].map(function (v) { return clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0"); }).join("");
+  }
+  function luma(r, g, b) { return 0.299 * r + 0.587 * g + 0.114 * b; }
+  function hueOf(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, h = 0;
+    if (d !== 0) {
+      if (max === r) { h = ((g - b) / d) % 6; } else if (max === g) { h = (b - r) / d + 2; } else { h = (r - g) / d + 4; }
+      h *= 60; if (h < 0) { h += 360; }
+    }
+    return h;
+  }
+
+  /* ---------- median-cut colour quantisation, written from the description:
+     recursively split the pixel population along whichever channel has the
+     largest range, taking the average colour of each resulting bucket. ---------- */
+  function channelRange(pixels, ch) {
+    var min = 255, max = 0;
+    for (var i = 0; i < pixels.length; i++) {
+      var v = pixels[i][ch];
+      if (v < min) { min = v; }
+      if (v > max) { max = v; }
+    }
+    return max - min;
+  }
+  function widestChannel(pixels) {
+    var rr = channelRange(pixels, 0), rg = channelRange(pixels, 1), rb = channelRange(pixels, 2);
+    if (rr >= rg && rr >= rb) { return 0; }
+    return rg >= rb ? 1 : 2;
+  }
+  function averageColour(pixels) {
+    var sum = [0, 0, 0];
+    for (var i = 0; i < pixels.length; i++) { sum[0] += pixels[i][0]; sum[1] += pixels[i][1]; sum[2] += pixels[i][2]; }
+    var n = pixels.length || 1;
+    return { r: sum[0] / n, g: sum[1] / n, b: sum[2] / n, count: pixels.length };
+  }
+  function medianCut(pixels, n) {
+    if (!pixels.length) { return []; }
+    var buckets = [pixels];
+    while (buckets.length < n) {
+      var idx = -1, best = -1;
+      for (var i = 0; i < buckets.length; i++) {
+        if (buckets[i].length < 2) { continue; }
+        var r = channelRange(buckets[i], widestChannel(buckets[i]));
+        if (r > best) { best = r; idx = i; }
+      }
+      /* best <= 0 means every remaining bucket is already a single flat
+         colour: splitting further would only manufacture duplicate swatches,
+         not find real ones, so stop rather than force N. */
+      if (idx === -1 || best <= 0) { break; }
+      var bucket = buckets[idx];
+      var ch = widestChannel(bucket);
+      bucket.sort(function (a, b) { return a[ch] - b[ch]; });
+      /* Splitting at the raw index midpoint assumes the two halves are the
+         same size. A flat-coloured region rarely is: on a real photo (or
+         even a perfectly even test image sampled on a stride that doesn't
+         divide evenly into it) the true colour boundary sits off-centre, so
+         the naive midpoint lands inside a run of identical pixels and tears
+         one colour into two contaminated buckets instead of finding the
+         next real one. Walk out from the midpoint to the edge of whichever
+         run it landed in and split there instead -- never inside a run,
+         picking whichever edge keeps the two halves closer to balanced. */
+      var mid = Math.floor(bucket.length / 2);
+      var val = bucket[mid][ch];
+      var lo = mid, hi = mid;
+      while (lo > 0 && bucket[lo - 1][ch] === val) { lo--; }
+      while (hi < bucket.length && bucket[hi][ch] === val) { hi++; }
+      if (lo > 0 && hi < bucket.length) { mid = (mid - lo <= hi - mid) ? lo : hi; }
+      else if (lo > 0) { mid = lo; }
+      else if (hi < bucket.length) { mid = hi; }
+      buckets.splice(idx, 1, bucket.slice(0, mid), bucket.slice(mid));
+    }
+    return buckets.map(averageColour).sort(function (a, b) { return b.count - a.count; });
+  }
+
+  /* ---------- image -> sampled pixel list ----------
+     Draw to a hidden canvas capped at a modest working size (colour
+     distribution doesn't need full resolution), then stride-sample the
+     result so even a huge source image stays fast. ---------- */
+  var MAX_DIM = 400;
+  var MAX_SAMPLES = 20000;
+  function drawToCanvas(img) {
+    var scale = Math.min(1, MAX_DIM / Math.max(img.naturalWidth, img.naturalHeight));
+    var w = Math.max(1, Math.round(img.naturalWidth * scale));
+    var h = Math.max(1, Math.round(img.naturalHeight * scale));
+    var canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    var ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    return ctx.getImageData(0, 0, w, h);
+  }
+  function samplePixels(imageData) {
+    var data = imageData.data;
+    var total = data.length / 4;
+    var step = Math.max(1, Math.floor(total / MAX_SAMPLES));
+    var out = [];
+    for (var i = 0; i < total; i += step) {
+      var p = i * 4;
+      if (data[p + 3] < 128) { continue; } /* skip near-transparent pixels */
+      out.push([data[p], data[p + 1], data[p + 2]]);
+    }
+    return out;
+  }
+
+  /* ---------- state + DOM ---------- */
+  var el = {};
+  ["peDrop", "peEmpty", "peLoaded", "peThumb", "peMeta", "peFile", "peErr",
+   "peControls", "peCount", "peCountVal", "peSort", "peStatus",
+   "peSwatchPanel", "peGrid", "peExportPanel", "peFmtCss", "peFmtHex", "peExportOut", "peCopyExport",
+   "peChoose", "peChoose2"].forEach(function (id) { el[id] = document.getElementById(id); });
+
+  var state = { samples: null, palette: [], format: "css", naturalW: 0, naturalH: 0, sampleCount: 0 };
+
+  function showError(msg) {
+    el.peErr.textContent = msg;
+    el.peErr.style.display = msg ? "block" : "none";
+  }
+
+  function loadFile(file) {
+    if (!file || file.type.indexOf("image/") !== 0) {
+      showError("That doesn't look like an image file.");
+      return;
+    }
+    showError("");
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      el.peThumb.src = url;
+      state.naturalW = img.naturalWidth;
+      state.naturalH = img.naturalHeight;
+      el.peMeta.textContent = img.naturalWidth + " × " + img.naturalHeight + (file.name ? " · " + file.name : "");
+      el.peEmpty.classList.add("pe-off");
+      el.peLoaded.classList.remove("pe-off");
+      el.peControls.classList.remove("pe-off");
+      el.peStatus.textContent = "Processing…";
+      /* Defer the heavy work one frame so "Processing..." actually paints
+         before the main thread is busy decoding and clustering. */
+      requestAnimationFrame(function () {
+        setTimeout(function () { process(img); }, 0);
+      });
+    };
+    img.onerror = function () {
+      showError("Could not load that image.");
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }
+
+  function process(img) {
+    var imageData = drawToCanvas(img);
+    state.samples = samplePixels(imageData);
+    state.sampleCount = state.samples.length;
+    runExtraction();
+  }
+
+  function runExtraction() {
+    if (!state.samples || !state.samples.length) { return; }
+    var n = parseInt(el.peCount.value, 10);
+    /* medianCut mutates/splits its input arrays via sort, so hand it a
+       shallow copy of the sample list each time the slider moves. */
+    state.palette = medianCut(state.samples.slice(), n);
+    el.peStatus.textContent = "Analysed " + state.naturalW + "×" + state.naturalH +
+      " image, sampled " + state.sampleCount.toLocaleString() + " pixels into " + state.palette.length + " colours.";
+    el.peSwatchPanel.classList.remove("pe-off");
+    el.peExportPanel.classList.remove("pe-off");
+    render();
+  }
+
+  function sortedPalette() {
+    var mode = el.peSort.value;
+    var list = state.palette.slice();
+    if (mode === "brightness") { list.sort(function (a, b) { return luma(b.r, b.g, b.b) - luma(a.r, a.g, a.b); }); }
+    else if (mode === "hue") { list.sort(function (a, b) { return hueOf(a.r, a.g, a.b) - hueOf(b.r, b.g, b.b); }); }
+    /* "dominance" is medianCut's own output order (largest bucket first) */
+    return list;
+  }
+
+  function render() {
+    var list = sortedPalette();
+    el.peGrid.innerHTML = "";
+    list.forEach(function (c) {
+      var hex = toHex(c.r, c.g, c.b);
+      var chip = document.createElement("div");
+      chip.className = "pe-chip";
+      chip.innerHTML =
+        '<div class="pe-swatch" style="background:' + hex + '"></div>' +
+        '<div class="t-out"><span class="v t-mono">' + hex + '</span><button class="t-copy" type="button">Copy</button></div>' +
+        '<div class="pe-rgb">rgb(' + Math.round(c.r) + ", " + Math.round(c.g) + ", " + Math.round(c.b) + ")</div>";
+      var copyBtn = chip.querySelector(".t-copy");
+      Tool.copy(copyBtn, function () { return hex; });
+      el.peGrid.appendChild(chip);
+    });
+    renderExport(list);
+  }
+
+  function renderExport(list) {
+    if (state.format === "hex") {
+      el.peExportOut.value = list.map(function (c) { return toHex(c.r, c.g, c.b); }).join("\n");
+    } else {
+      var lines = list.map(function (c, i) { return "  --c" + (i + 1) + ": " + toHex(c.r, c.g, c.b) + ";"; });
+      el.peExportOut.value = ":root {\n" + lines.join("\n") + "\n}";
+    }
+  }
+
+  /* ---------- input paths: file picker, drag-and-drop, paste ---------- */
+  el.peDrop.addEventListener("click", function () { el.peFile.click(); });
+  el.peFile.addEventListener("change", function () { loadFile(el.peFile.files[0]); el.peFile.value = ""; });
+
+  el.peDrop.addEventListener("dragover", function (e) { e.preventDefault(); el.peDrop.classList.add("drag"); });
+  el.peDrop.addEventListener("dragleave", function () { el.peDrop.classList.remove("drag"); });
+  el.peDrop.addEventListener("drop", function (e) {
+    e.preventDefault();
+    el.peDrop.classList.remove("drag");
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) { loadFile(e.dataTransfer.files[0]); }
+  });
+
+  window.addEventListener("paste", function (e) {
+    var items = e.clipboardData && e.clipboardData.items;
+    if (!items) { return; }
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf("image/") === 0) {
+        var file = items[i].getAsFile();
+        if (file) { loadFile(file); e.preventDefault(); return; }
+      }
+    }
+  });
+
+  /* ---------- controls ---------- */
+  el.peCount.addEventListener("input", function () {
+    el.peCountVal.textContent = el.peCount.value;
+    Tool.debounce(runExtraction, 40)();
+  });
+  el.peSort.addEventListener("change", render);
+
+  el.peFmtCss.addEventListener("click", function () {
+    state.format = "css";
+    el.peFmtCss.classList.add("on"); el.peFmtHex.classList.remove("on");
+    render();
+  });
+  el.peFmtHex.addEventListener("click", function () {
+    state.format = "hex";
+    el.peFmtHex.classList.add("on"); el.peFmtCss.classList.remove("on");
+    render();
+  });
+  Tool.copy(el.peCopyExport, function () { return el.peExportOut.value; });
+})();
+</script>

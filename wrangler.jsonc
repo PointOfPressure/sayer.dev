@@ -1,0 +1,18 @@
+{
+  // Pages project config. The build output is dist/, which also holds the
+  // media that is not in git, so deploys are `wrangler pages deploy` with no
+  // directory argument once this file exists.
+  "name": "sayer",
+  "compatibility_date": "2026-08-15",
+  "pages_build_output_dir": "dist",
+
+  // Counters for /api/hit and /api/stats. A day, a path and a number; no
+  // identifiers, so there is nothing here to leak.
+  "d1_databases": [
+    {
+      "binding": "STATS",
+      "database_name": "sayer-stats",
+      "database_id": "3b8ce987-f95a-447d-8a28-c226d179fba7"
+    }
+  ]
+}

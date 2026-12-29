@@ -1,0 +1,59 @@
+<!--
+title: Sayer · sayer
+desc: Sayer's mixes and the ASMR library.
+-->
+    <style>
+      /* Reached from the footer's "Sayer · 2026" and nowhere else: the three
+         things this site plays, one card each. The mixes' numbers are read
+         from their own cue sheets, so a recut changes this page too. */
+      .me-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+      .me-card { display: flex; flex-direction: column; gap: 18px; min-height: 230px;
+                 padding: 22px; border-radius: var(--r-lg); color: inherit; text-decoration: none;
+                 transition: border-color .25s var(--ease), background-color .25s var(--ease); }
+      .me-card:hover { border-color: var(--mat-edge-hi); background-color: var(--mat-hover); }
+      .me-ic { width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center;
+               color: var(--text-2); background-color: rgba(255,255,255,.06); border: 0; }
+      .me-card:hover .me-ic { color: var(--text); }
+      .me-x { margin-top: auto; }
+      .me-k { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+      .me-t { margin: 8px 0 6px; font-size: 22px; font-weight: 600; letter-spacing: -.035em; }
+      .me-m { font-size: 13.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+      @media (max-width: 760px) { .me-grid { grid-template-columns: minmax(0, 1fr); }
+                                  .me-card { min-height: 0; flex-direction: row; align-items: center; } .me-x { margin-top: 0; } }
+    </style>
+
+    <header class="page-head">
+      <h1>Sayer</h1>
+    </header>
+
+    <section>
+      <div class="me-grid">
+        <a class="me-card glass" href="/breakcore/">
+          <span class="me-ic"><svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h2l1.5-4.5 2.5 9 2.5-7 1.5 4.5 1-2h2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/></svg></span>
+          <span class="me-x">
+            <span class="me-t" style="display:block">Heavenly Breakcore</span>
+          </span>
+        </a>
+        <a class="me-card glass" href="/personal/">
+          <span class="me-ic"><svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></svg></span>
+          <span class="me-x">
+            <span class="me-t" style="display:block">Outsider House</span>
+          </span>
+        </a>
+        <a class="me-card glass" href="/asmr/">
+          <span class="me-ic"><svg width="21" height="21" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.8 10.6A5.6 5.6 0 0 1 5.4 2.2a5.6 5.6 0 1 0 6.4 8.4z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></span>
+          <span class="me-x">
+            <span class="me-t" style="display:block">ASMR</span>
+          </span>
+        </a>
+      </div>
+    </section>
+
+    <script>
+      [].forEach.call(document.querySelectorAll('[data-cues]'), function (el) {
+        fetch(el.dataset.cues).then(function (r) { return r.json(); }).then(function (s) {
+          var h = Math.floor(s.total / 3600), m = Math.round(s.total % 3600 / 60);
+          el.textContent = s.cues.length + ' tracks · ' + (h ? h + ' h ' : '') + m + ' min';
+        }).catch(function () {});
+      });
+    </script>

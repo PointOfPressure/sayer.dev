@@ -1,0 +1,68 @@
+<!--
+title: Raptor · sayer
+desc: Raptor: Call of the Shadows (1994), shareware Bravo Sector, in DOSBox.
+keys: arrows
+scripts: <link rel="stylesheet" href="/assets/css/dos.css"><script src="/assets/js/game.js"></script><script src="/assets/js/dos.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Raptor: Call of the Shadows</h1>
+      </div>
+    </header>
+
+    <div class="dz-stage" id="stage">
+      <div class="dz-host" id="host" aria-label="Raptor: Call of the Shadows running in DOSBox"></div>
+      <div class="dz-veil" id="veil">
+        <div>
+          <h2 id="veilTitle">Raptor: Call of the Shadows</h2>
+          <p id="veilText">About 2&nbsp;MB, cached after the first load.</p>
+          <div class="dz-choice">
+            <button class="btn btn-primary" id="play" type="button">Play</button>
+          </div>
+          <div class="dz-bar" id="bar" hidden><i></i></div>
+          <p class="dz-note" id="note">Sound card and keys are already set; it goes straight to the hangar.</p>
+        </div>
+      </div>
+      <div class="dz-aim" id="aim" hidden></div>
+    </div>
+
+    <dl class="dz-keys">
+      <dt><kbd>W</kbd> <kbd>S</kbd> <kbd>A</kbd> <kbd>D</kbd> or the arrows</dt><dd>fly</dd>
+      <dt><kbd>Ctrl</kbd></dt><dd>fire</dd>
+      <dt><kbd>Alt</kbd></dt><dd>fire the special weapon</dd>
+      <dt><kbd>Space</kbd></dt><dd>change special weapon</dd>
+      <dt><kbd>Right Shift</kbd></dt><dd>megabomb</dd>
+      <dt><kbd>Enter</kbd></dt><dd>choose</dd>
+      <dt><kbd>Esc</kbd></dt><dd>back, and the menu</dd>
+      <dt><kbd>F</kbd></dt><dd>fullscreen</dd>
+    </dl>
+
+    <p class="dz-src">
+      Raptor: Call of the Shadows is Cygnus Studios', copyright 1994,
+      licensed to Apogee Software for distribution. This is the shareware
+      sector from Apogee's own ftp site, whose vendor.doc says everyone can and
+      is encouraged to copy, upload and pass the program around without
+      charging for it; the files are in the bundle unchanged. The full game is
+      sold by Mountain King Studios today. Where every game in the arcade comes from, with its terms, is on
+      <a href="/arcade/#terms">the arcade page</a>.
+    </p>
+
+<script>
+(function () {
+  "use strict";
+  Arcade.boot({
+    stage: document.getElementById("stage"),
+    host: document.getElementById("host"),
+    veil: document.getElementById("veil"),
+    veilTitle: document.getElementById("veilTitle"),
+    veilText: document.getElementById("veilText"),
+    play: document.getElementById("play"),
+    bar: document.getElementById("bar"),
+    note: document.getElementById("note"),
+    aim: document.getElementById("aim"),
+    bundle: "/dos/raptor.jsdos",
+    aspect: "4/3",
+    mouse: false
+  });
+})();
+</script>

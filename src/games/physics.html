@@ -1,0 +1,320 @@
+<!--
+title: Physics Sandbox · sayer
+desc: Drop boxes and balls, draw planks, pin things in place and throw them about, or start from a pyramid, dominoes, a bridge or Newton's cradle.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Physics Sandbox</h1>
+        <p>Pick a tool, then click or drag on the stage. Box and Ball drop a solid; dragging sets its size. Plank draws a fixed beam. Grab throws things about, Pin fixes a body to the spot it is clicked on, Erase takes it away.</p>
+        <p>Physics: <a href="https://github.com/dimforge/rapier" target="_blank" rel="noopener">Rapier</a> by Dimforge, Apache licence 2.0.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed ph-stage" id="stage">
+      <canvas id="c" aria-label="Physics sandbox"></canvas>
+    </div>
+
+    <div class="g-controls ph-controls">
+      <div class="ph-seg" id="tools" role="toolbar" aria-label="Tool">
+        <button type="button" data-t="box" class="on">Box</button>
+        <button type="button" data-t="ball">Ball</button>
+        <button type="button" data-t="plank">Plank</button>
+        <button type="button" data-t="grab">Grab</button>
+        <button type="button" data-t="pin">Pin</button>
+        <button type="button" data-t="erase">Erase</button>
+      </div>
+      <select class="t-field ph-sel" id="scene" aria-label="Scene">
+        <option value="pyramid">Pyramid</option>
+        <option value="dominoes">Dominoes</option>
+        <option value="bridge">Bridge</option>
+        <option value="cradle">Newton's cradle</option>
+        <option value="empty">Empty</option>
+      </select>
+      <select class="t-field ph-sel" id="gravity" aria-label="Gravity">
+        <option value="9.81">Earth gravity</option>
+        <option value="1.62">Moon gravity</option>
+        <option value="0">No gravity</option>
+      </select>
+      <label class="ph-bounce">Bounce <input type="range" id="bounce" min="0" max="0.95" step="0.05" value="0.2"></label>
+      <button class="btn" id="pauseBtn" type="button">Pause</button>
+      <button class="btn" id="slowBtn" type="button">Slow motion</button>
+      <button class="btn" id="resetBtn" type="button">Reset</button>
+    </div>
+
+<style>
+  .g-stage.ph-stage { --stage-w: none; height: clamp(440px, calc(100vh - 300px), 900px); display: block; position: relative; }
+  .ph-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .g-stage.ph-stage.g-full, .g-stage.ph-stage.g-full-css { height: 100%; }
+  .ph-controls { gap: 8px; }
+  .ph-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background-color: rgba(255,255,255,.07); flex-wrap: wrap; }
+  .ph-seg button { height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+  .ph-seg button.on { background: #f5f5f7; color: #000; }
+  .ph-sel { width: auto; }
+  .ph-bounce { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+  .ph-bounce input { width: 110px; }
+  #pauseBtn.on, #slowBtn.on { background-color: #f5f5f7; color: #000; }
+</style>
+
+<script type="module">
+import R from "/assets/js/vendor/rapier/rapier.mjs";
+
+const el = document.getElementById("c"), stage = document.getElementById("stage"), ctx = el.getContext("2d");
+Shell.fullscreen(stage);
+const statsEl = document.getElementById("stats");
+const setBodies = Shell.stat(statsEl, "Bodies");
+const $ = id => document.getElementById(id);
+
+await R.init();
+
+/* metres in the world, pixels on the screen; the world's y points up */
+let S = 50, W = 0, H = 0, DPR = 1;
+function fit() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = el.clientWidth; H = el.clientHeight;
+  el.width = Math.round(W * DPR); el.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  S = Math.max(28, Math.min(60, W / 22));
+}
+const toWorld = (x, y) => ({ x: (x - W / 2) / S, y: (H - y) / S });
+const toScreen = (x, y) => [W / 2 + x * S, H - y * S];
+
+let world = null, ground = null, tool = "box", paused = false, slow = false;
+const looks = new Map();     // collider handle -> { kind, fill }
+const pins = [];             // { joint, body, local }
+const FILLS = ["#e9e9ee", "#b9c7ff", "#ffcf8a", "#9fe0c0", "#ffb3c1", "#c9b6ff"];
+let fillN = 0;
+
+function newWorld() {
+  if (world) { world.free(); }
+  wallCs = [];
+  looks.clear(); pins.length = 0; fillN = 0;
+  world = new R.World({ x: 0, y: -parseFloat($("gravity").value) });
+  /* the floor and two walls, just past the edges of the stage */
+  ground = world.createRigidBody(R.RigidBodyDesc.fixed());
+  walls();
+}
+/* the floor and side walls follow the stage, so fullscreen widens the room
+   rather than starting it again */
+let wallCs = [];
+function walls() {
+  wallCs.forEach(c => { looks.delete(c.handle); world.removeCollider(c, false); });
+  const half = W / S / 2;
+  wallCs = [[0, -0.5, half + 2, 0.5], [-half - 0.5, 20, 0.5, 40], [half + 0.5, 20, 0.5, 40]].map(([x, y, hw, hh]) => {
+    const c = world.createCollider(R.ColliderDesc.cuboid(hw, hh).setTranslation(x, y).setFriction(0.8), ground);
+    looks.set(c.handle, { kind: "wall" });
+    return c;
+  });
+}
+
+function body(kind, x, y, size, opts = {}) {
+  const desc = (opts.fixed ? R.RigidBodyDesc.fixed() : R.RigidBodyDesc.dynamic()).setTranslation(x, y).setRotation(opts.angle || 0).setCcdEnabled(true);
+  const b = world.createRigidBody(desc);
+  const bounce = opts.bounce ?? parseFloat($("bounce").value);
+  let cd = kind === "ball" ? R.ColliderDesc.ball(size.r) : R.ColliderDesc.cuboid(size.w / 2, size.h / 2);
+  cd = cd.setRestitution(bounce).setFriction(opts.friction ?? 0.6).setDensity(1);
+  const c = world.createCollider(cd, b);
+  looks.set(c.handle, { kind: opts.fixed ? "plank" : kind, fill: opts.fixed ? "#5c5c66" : FILLS[fillN++ % FILLS.length] });
+  return b;
+}
+
+/* ---------- scenes ---------- */
+const SCENES = {
+  pyramid() {
+    const n = 9, s = 0.9;
+    for (let row = 0; row < n; row++) {
+      for (let i = 0; i < n - row; i++) { body("box", (i - (n - row - 1) / 2) * (s + 0.02), s / 2 + row * s, { w: s, h: s }, { bounce: 0 }); }
+    }
+  },
+  dominoes() {
+    const half = W / S / 2;
+    for (let i = 0; i < 16; i++) { body("box", -half + 3 + i * 1.05, 1.1, { w: 0.22, h: 2.2 }, { bounce: 0, friction: 0.4 }); }
+    /* one ball rolled at the first domino, high enough to tip it */
+    body("ball", -half + 1, 1.9, { r: 0.45 }, { bounce: 0.1 }).setLinvel({ x: 6, y: 0 }, true);
+  },
+  bridge() {
+    const n = 14, len = 1, y = 4, x0 = -n * len / 2;
+    const postL = body("plank", x0 - 0.6, y - 2, { w: 1.2, h: 4 }, { fixed: true });
+    const postR = body("plank", x0 + n * len + 0.6, y - 2, { w: 1.2, h: 4 }, { fixed: true });
+    let prev = postL, prevAnchor = { x: 0.6, y: 2 };
+    for (let i = 0; i < n; i++) {
+      const p = body("box", x0 + (i + 0.5) * len, y, { w: len, h: 0.18 }, { bounce: 0 });
+      world.createImpulseJoint(R.JointData.revolute(prevAnchor, { x: -len / 2, y: 0 }), prev, p, true);
+      prev = p; prevAnchor = { x: len / 2, y: 0 };
+    }
+    world.createImpulseJoint(R.JointData.revolute(prevAnchor, { x: -0.6, y: 2 }), prev, postR, true);
+    for (let i = 0; i < 6; i++) { body("box", x0 + 2 + i * 1.6, y + 3 + i, { w: 0.7, h: 0.7 }, { bounce: 0.1 }); }
+  },
+  cradle() {
+    const r = 0.5, top = 7, len = 4;
+    for (let i = 0; i < 5; i++) {
+      const px = (i - 2) * 2 * r;
+      const pull = i === 0 ? -1.1 : 0;
+      const bx = px + Math.sin(pull) * len, by = top - Math.cos(pull) * len;
+      const b = body("ball", bx, by, { r }, { bounce: 1, friction: 0 });
+      b.setLinearDamping(0); b.setAngularDamping(0);
+      /* the pivot, as seen from the ball: a string's length above it */
+      world.createImpulseJoint(R.JointData.revolute({ x: px, y: top }, { x: px - bx, y: top - by }), ground, b, true);
+      pins.push({ cradle: true, body: b, x: px, y: top });
+    }
+  },
+  empty() {}
+};
+function reset() { newWorld(); SCENES[$("scene").value](); }
+
+/* ---------- tools ---------- */
+let drag = null, grabbed = null, pointer = null;
+function bodyAt(p) {
+  let hit = null;
+  world.intersectionsWithPoint(p, c => {
+    const b = c.parent();
+    if (b && b.isDynamic()) { hit = b; return false; }
+    return true;
+  });
+  return hit;
+}
+function colliderAt(p) {
+  let hit = null;
+  world.intersectionsWithPoint(p, c => { if (c.parent() !== ground) { hit = c; return false; } return true; });
+  return hit;
+}
+el.addEventListener("pointerdown", e => {
+  const r = el.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, p = toWorld(sx, sy);
+  try { el.setPointerCapture(e.pointerId); } catch (x) {}
+  pointer = p;
+  if (tool === "grab") { const b = bodyAt(p); if (b) { grabbed = b; b.wakeUp(); } return; }
+  if (tool === "erase") {
+    const c = colliderAt(p);
+    if (c) {
+      const b = c.parent();
+      for (let i = pins.length - 1; i >= 0; i--) { if (pins[i].body === b) { pins.splice(i, 1); } }
+      world.removeRigidBody(b);
+    }
+    return;
+  }
+  if (tool === "pin") {
+    const b = bodyAt(p);
+    if (b) {
+      const t = b.translation(), a = b.rotation(), dx = p.x - t.x, dy = p.y - t.y;
+      const local = { x: dx * Math.cos(-a) - dy * Math.sin(-a), y: dx * Math.sin(-a) + dy * Math.cos(-a) };
+      world.createImpulseJoint(R.JointData.revolute({ x: p.x, y: p.y }, local), ground, b, true);
+      pins.push({ body: b, local, x: p.x, y: p.y });
+    }
+    return;
+  }
+  drag = { a: p, b: p };
+});
+el.addEventListener("pointermove", e => {
+  const r = el.getBoundingClientRect(), p = toWorld(e.clientX - r.left, e.clientY - r.top);
+  pointer = p;
+  if (drag) { drag.b = p; }
+});
+function lift() {
+  if (drag) {
+    const { a, b } = drag, d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (tool === "box") {
+      const w = d < 0.2 ? 1 : Math.max(0.2, Math.abs(b.x - a.x)), h = d < 0.2 ? 1 : Math.max(0.2, Math.abs(b.y - a.y));
+      body("box", d < 0.2 ? a.x : (a.x + b.x) / 2, d < 0.2 ? a.y : (a.y + b.y) / 2, { w, h });
+    } else if (tool === "ball") {
+      body("ball", a.x, a.y, { r: d < 0.2 ? 0.5 : Math.min(4, d) });
+    } else if (tool === "plank" && d > 0.3) {
+      body("plank", (a.x + b.x) / 2, (a.y + b.y) / 2, { w: d, h: 0.2 }, { fixed: true, angle: Math.atan2(b.y - a.y, b.x - a.x) });
+    }
+  }
+  drag = null; grabbed = null;
+}
+el.addEventListener("pointerup", lift);
+el.addEventListener("pointercancel", lift);
+
+/* ---------- controls ---------- */
+$("tools").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) { return; }
+  tool = b.dataset.t;
+  [...$("tools").children].forEach(x => x.classList.toggle("on", x === b));
+  el.style.cursor = tool === "grab" ? "grab" : "crosshair";
+});
+$("scene").addEventListener("change", reset);
+$("resetBtn").addEventListener("click", reset);
+$("gravity").addEventListener("change", () => { world.gravity = { x: 0, y: -parseFloat($("gravity").value) }; world.forEachRigidBody(b => b.wakeUp()); });
+$("pauseBtn").addEventListener("click", function () { paused = !paused; this.classList.toggle("on", paused); this.textContent = paused ? "Play" : "Pause"; });
+$("slowBtn").addEventListener("click", function () { slow = !slow; this.classList.toggle("on", slow); });
+document.addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("input, select, textarea")) { return; }
+  if (e.key === " ") { e.preventDefault(); $("pauseBtn").click(); }
+});
+
+/* ---------- drawing ---------- */
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  /* the floor */
+  ctx.fillStyle = "rgba(255,255,255,.08)"; ctx.fillRect(0, H - 2, W, 2);
+  world.forEachCollider(c => {
+    const look = looks.get(c.handle);
+    if (!look || look.kind === "wall") { return; }
+    const t = c.translation(), a = c.rotation(), [sx, sy] = toScreen(t.x, t.y);
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(-a);
+    ctx.fillStyle = look.fill;
+    if (c.shape.type === R.ShapeType.Ball) {
+      const r = c.shape.radius * S;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r, 0); ctx.stroke();
+    } else {
+      const he = c.shape.halfExtents, w = he.x * 2 * S, h = he.y * 2 * S;
+      ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, Math.min(4, w / 4, h / 4)); ctx.fill();
+    }
+    ctx.restore();
+  });
+  /* pins, and the cradle's strings */
+  for (const p of pins) {
+    const [px, py] = toScreen(p.x, p.y);
+    if (p.cradle) {
+      const t = p.body.translation(), [bx, by] = toScreen(t.x, t.y);
+      ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(bx, by); ctx.stroke();
+    }
+    ctx.fillStyle = "#ff453a"; ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+  }
+  /* what is being drawn */
+  if (drag) {
+    const [ax, ay] = toScreen(drag.a.x, drag.a.y), [bx, by] = toScreen(drag.b.x, drag.b.y);
+    ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.setLineDash([5, 5]); ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (tool === "box") { ctx.rect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay)); }
+    else if (tool === "ball") { ctx.arc(ax, ay, Math.min(4 * S, Math.hypot(bx - ax, by - ay)), 0, Math.PI * 2); }
+    else { ctx.moveTo(ax, ay); ctx.lineTo(bx, by); }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (grabbed && pointer) {
+    const t = grabbed.translation(), [ax, ay] = toScreen(t.x, t.y), [bx, by] = toScreen(pointer.x, pointer.y);
+    ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+  }
+}
+
+/* ---------- the loop: fixed 60 Hz steps, fewer of them in slow motion ---------- */
+let acc = 0, last = performance.now(), count = -1;
+function frame(t) {
+  const dt = Math.min(0.1, (t - last) / 1000); last = t;
+  if (!paused) {
+    acc += slow ? dt / 4 : dt;
+    while (acc >= 1 / 60) {
+      if (grabbed && pointer) {
+        /* the grabbed body is steered towards the pointer, and keeps its speed when let go */
+        const p = grabbed.translation();
+        grabbed.setLinvel({ x: (pointer.x - p.x) * 14, y: (pointer.y - p.y) * 14 }, true);
+        grabbed.setAngvel(grabbed.angvel() * 0.9, true);
+      }
+      world.step(); acc -= 1 / 60;
+    }
+  }
+  draw();
+  let n = 0; world.forEachRigidBody(b => { if (b.isDynamic()) { n++; } });
+  if (n !== count) { count = n; setBodies(n); }
+  requestAnimationFrame(frame);
+}
+
+let lastW = 0;
+new ResizeObserver(() => { fit(); if (W !== lastW) { lastW = W; walls(); world.forEachRigidBody(b => b.wakeUp()); } }).observe(el);
+fit(); lastW = W; reset();
+requestAnimationFrame(frame);
+</script>

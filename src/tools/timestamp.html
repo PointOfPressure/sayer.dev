@@ -1,0 +1,136 @@
+<!--
+title: Timestamp · sayer
+desc: Unix epoch time to readable dates and back, across timezones.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Timestamp</h1>
+        <p>Seconds or milliseconds.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="t-row" style="justify-content:space-between">
+          <span class="t-label" style="margin:0">Right now</span>
+          <button class="btn" id="useNow" type="button">Use this second</button>
+        </div>
+        <div class="t-grid2" style="margin-top:10px">
+          <div><div class="t-label">Epoch seconds</div><div id="nowSec"></div></div>
+          <div><div class="t-label">Epoch milliseconds</div><div id="nowMs"></div></div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label" for="epoch">Epoch → date</label>
+        <input id="epoch" class="t-field t-mono" placeholder="1700000000 or 1700000000000" autocomplete="off" />
+        <p class="t-err" id="epochErr" style="display:none; margin-top:8px"></p>
+        <div style="margin-top:12px" id="epochOut"></div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label" for="date">Date → epoch</label>
+        <input id="date" class="t-field" type="datetime-local" step="1" />
+        <div class="t-grid2" style="margin-top:12px">
+          <div><div class="t-label">Seconds</div><div id="dateSec"></div></div>
+          <div><div class="t-label">Milliseconds</div><div id="dateMs"></div></div>
+        </div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var setNowSec = Tool.out(document.getElementById("nowSec"), "s");
+  var setNowMs = Tool.out(document.getElementById("nowMs"), "ms");
+
+  function tickNow() {
+    var now = Date.now();
+    setNowSec(Math.floor(now / 1000).toString());
+    setNowMs(now.toString());
+  }
+  tickNow();
+  setInterval(tickNow, 1000);
+
+  var epochIn = document.getElementById("epoch");
+  var epochErr = document.getElementById("epochErr");
+  var epochOut = document.getElementById("epochOut");
+  var rows = ["Local", "UTC", "ISO 8601", "Relative"];
+  var epochSetters = {};
+  rows.forEach(function (label) {
+    var row = document.createElement("div");
+    row.style.marginBottom = "10px";
+    var lab = document.createElement("div");
+    lab.className = "t-label";
+    lab.textContent = label;
+    row.appendChild(lab);
+    epochOut.appendChild(row);
+    epochSetters[label] = Tool.out(row, label);
+  });
+
+  var rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  function relative(ms) {
+    var diff = (ms - Date.now()) / 1000;
+    var units = [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
+    for (var i = 0; i < units.length; i++) {
+      var secs = units[i][1];
+      if (Math.abs(diff) >= secs || units[i][0] === "second") {
+        return rtf.format(Math.round(diff / secs), units[i][0]);
+      }
+    }
+  }
+
+  function runEpoch() {
+    var raw = epochIn.value.trim();
+    if (!raw) {
+      epochErr.style.display = "none";
+      rows.forEach(function (l) { epochSetters[l]("-"); });
+      return;
+    }
+    if (!/^-?\d+(\.\d+)?$/.test(raw)) {
+      epochErr.style.display = "block";
+      epochErr.textContent = "Enter a plain number of seconds or milliseconds.";
+      return;
+    }
+    var n = parseFloat(raw);
+    /* fewer than 12 integer digits reads as seconds, otherwise milliseconds */
+    var ms = Math.abs(n) < 1e11 ? n * 1000 : n;
+    var d = new Date(ms);
+    if (isNaN(d.getTime())) {
+      epochErr.style.display = "block";
+      epochErr.textContent = "That value is out of range for a JavaScript date.";
+      return;
+    }
+    epochErr.style.display = "none";
+    epochSetters.Local(d.toLocaleString(undefined, { dateStyle: "full", timeStyle: "long" }));
+    epochSetters.UTC(d.toUTCString());
+    epochSetters["ISO 8601"](d.toISOString());
+    epochSetters.Relative(relative(ms));
+  }
+  epochIn.addEventListener("input", Tool.debounce(runEpoch, 100));
+
+  document.getElementById("useNow").addEventListener("click", function () {
+    epochIn.value = Date.now().toString();
+    runEpoch();
+  });
+
+  var dateIn = document.getElementById("date");
+  var setDateSec = Tool.out(document.getElementById("dateSec"), "s");
+  var setDateMs = Tool.out(document.getElementById("dateMs"), "ms");
+  function runDate() {
+    if (!dateIn.value) { setDateSec("-"); setDateMs("-"); return; }
+    var d = new Date(dateIn.value);
+    if (isNaN(d.getTime())) { setDateSec("invalid"); setDateMs("invalid"); return; }
+    setDateSec(Math.floor(d.getTime() / 1000).toString());
+    setDateMs(d.getTime().toString());
+  }
+  dateIn.addEventListener("input", runDate);
+
+  var now = new Date();
+  now.setSeconds(0, 0);
+  dateIn.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+  epochIn.value = Math.floor(Date.now() / 1000).toString();
+  runEpoch(); runDate();
+})();
+</script>

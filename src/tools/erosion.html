@@ -1,0 +1,2408 @@
+<!--
+title: Erosion · sayer
+desc: Hydraulic erosion on a noise heightmap, with rivers, lakes and deltas.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Erosion</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Shaded relief of an eroding landscape"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="playBtn" type="button">Pause</button>
+      <button class="btn" id="newBtn" type="button">New land</button>
+      <button class="btn" id="pngBtn" type="button">Save image</button>
+      <button class="btn" id="rawBtn" type="button">Save heightmap</button>
+
+      <label class="er-sel">Colour
+        <select id="palette">
+          <option value="0">Rock and snow</option>
+          <option value="1">Desert</option>
+          <option value="2">Coast</option>
+          <option value="3">Slate</option>
+        </select>
+      </label>
+
+      <div class="er-row" id="presets"></div>
+
+      <div class="er-panel">
+        <span class="er-h">Before and after</span>
+        <div class="er-ab">
+          <button class="btn er-hold" id="holdBtn" type="button">Hold to see the original</button>
+          <label class="er-check"><input type="checkbox" id="splitChk"> Split down the middle</label>
+        </div>
+        <div id="coord"></div>
+      </div>
+
+      <div class="er-grid er-top" id="mainKnobs"></div>
+
+      <details class="er-more" id="moreLand">
+        <summary>The land you start with<span class="er-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="er-more-in">
+          <div class="er-sec">
+            <div class="er-row">
+              <label class="er-sel">Seed
+                <input id="seedIn" type="number" min="0" max="999999" step="1" value="1337">
+              </label>
+              <button class="btn er-mini" id="rollBtn" type="button">Roll a new one</button>
+            </div>
+            <div class="er-grid" id="landKnobs"></div>
+          </div>
+        </div>
+      </details>
+
+      <details class="er-more" id="moreWater">
+        <summary>What the water does<span class="er-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="er-more-in">
+          <div class="er-sec">
+            <div class="er-grid" id="waterKnobs"></div>
+          </div>
+          <div class="er-sec">
+            <span class="er-h">Loose slopes</span>
+            <div class="er-grid" id="slopeKnobs"></div>
+          </div>
+        </div>
+      </details>
+
+      <details class="er-more" id="moreLight">
+        <summary>Light, water and rivers<span class="er-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="er-more-in">
+          <div class="er-sec">
+            <div class="er-grid" id="lightKnobs"></div>
+            <label class="er-check"><input type="checkbox" id="contourChk"> Draw contour lines</label>
+          </div>
+        </div>
+      </details>
+
+      <p class="er-note" id="note" hidden></p>
+    </div>
+    <div class="g-keys">Drag to rain harder there &middot; hold <kbd>B</kbd> to see the original &middot; <kbd>P</kbd> pause &middot; <kbd>F</kbd> fullscreen</div>
+
+<style>
+  /* The grid is square and so is the picture. 860 rather than the shell's 640,
+     because a drainage network is a thing you read across the whole map at once
+     and at 640 the finest tributaries are below one screen pixel. Square is
+     also why the 860 sits on the stage and not on the canvas: the full column
+     would be a 1118px map on a screen with room for about 700, and capping the
+     canvas alone is what puts bars either side of it. The frame comes in. */
+  .g-stage { --stage-w: 860px; }
+  .g-stage canvas { aspect-ratio: 1 / 1; }
+  .g-stage { box-shadow: inset 0 1px 0 var(--mat-lip); }
+
+  .er-sel { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); }
+  .er-sel select, .er-sel input[type="number"] {
+    padding: 10px 13px; font-size: 13.5px; border-radius: var(--r-sm);
+    background-color: var(--mat); border: 1px solid var(--mat-edge); color: var(--text);
+    font: inherit; font-size: 13.5px; }
+  .er-sel select { padding-right: 34px; }
+  .er-sel input[type="number"] { width: 8.5ch; }
+  .er-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; }
+  .er-grid { width: 100%; display: grid; gap: 12px 24px; min-width: 0;
+             grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); }
+  .er-grid.er-top { margin-top: 2px; }
+  .er-s { display: grid; gap: 1px; min-width: 0; }
+  .er-l { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+          font-size: 12px; color: var(--text-2); }
+  .er-v { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .btn.er-mini { padding: 9px 16px; font-size: 13px; }
+  .btn.er-on { background-color: #f5f5f7; color: #000; border-color: transparent; box-shadow: none; }
+  .btn.er-on:hover { background-color: #ffffff; border-color: transparent; }
+  /* the hold button is pressed rather than clicked, so it must not select its
+     own label or open a long-press menu on a phone */
+  .btn.er-hold { user-select: none; -webkit-user-select: none; touch-action: none;
+                 -webkit-touch-callout: none; }
+  .btn.er-hold.er-down { background-color: #f5f5f7; color: #000; border-color: transparent; }
+  .er-note { width: 100%; margin: 4px 0 0; font-size: 13px; color: var(--text-3); line-height: 1.6; }
+
+  .er-panel { width: 100%; min-width: 0; border-radius: var(--r-lg); padding: 18px;
+              background-color: var(--mat); border: 1px solid var(--mat-edge);
+              box-shadow: inset 0 1px 0 var(--mat-lip);
+              display: grid; gap: 12px; }
+  .er-h { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .er-cap { margin: 0; font-size: 12.5px; color: var(--text-3); line-height: 1.6; max-width: 68ch; }
+  .er-cap kbd, .g-keys kbd { font-size: 11.5px; }
+  /* the button and its switch share a line on a desk and stack on a phone */
+  .er-ab { display: flex; gap: 10px 22px; flex-wrap: wrap; align-items: center; min-width: 0; }
+  .er-check { display: inline-flex; align-items: center; gap: 9px; font-size: 12.5px;
+              color: var(--text-2); cursor: pointer; padding: 6px 0; }
+  .er-check input { width: 17px; height: 17px; accent-color: #d8d8dc; }
+
+  #coord .t-out { font-size: 12.5px; padding: 11px 13px; }
+
+  .er-more { width: 100%; margin-top: 2px; min-width: 0; }
+  .er-more summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+                     list-style: none; padding: 10px 2px; font-size: 13px; color: var(--text-2);
+                     transition: color .22s var(--ease); }
+  .er-more summary::-webkit-details-marker { display: none; }
+  .er-more summary:hover { color: var(--text); }
+  .er-chev { font-size: 10px; transition: transform .22s var(--ease); }
+  .er-more[open] .er-chev { transform: rotate(180deg); }
+  .er-more-in { display: grid; gap: 20px; padding: 4px 0 6px; min-width: 0; }
+  .er-sec { display: grid; gap: 9px; min-width: 0; }
+
+  /* [hidden] is one attribute selector and loses to any author rule that sets
+     display, which .btn and .er-sec both do. */
+  .btn[hidden], .er-sel[hidden], .er-sec[hidden], .er-row[hidden], .er-s[hidden],
+  .er-check[hidden], .er-more[hidden] { display: none; }
+</style>
+
+<script>
+/* Hydraulic erosion by droplets, which is the model that produces branching
+   river networks rather than a blurred hill.
+
+   One drop is put down somewhere on the grid and then followed. At every step
+   it reads the height and the slope under it by bilinear interpolation, turns
+   towards downhill but keeps some of the direction it already had, and moves
+   exactly one grid square. Then the only line that matters:
+
+     capacity = max(drop, minSlope) * speed * water * capacityFactor
+
+   where `drop` is how much height it just lost. Carrying less than that, it
+   digs, and what it digs is spread over a small disc rather than taken out of
+   one square, which is what stops the paths from becoming one-pixel scratches.
+   Carrying more than that, because the ground levelled off or the water is
+   drying up, it lays the difference back down. Speed grows on the way down and
+   water evaporates the whole time, so a drop that has run a long way over flat
+   ground is a drop that is dropping its load: that is an alluvial fan, and
+   nothing in the code knows the word.
+
+   Four things had to be added to make it survive being watched for minutes
+   rather than run once as a batch job.
+
+   The first is a ceiling on `drop`. Without it the model has a runaway: a drop
+   that falls into a hole it dug is falling further, so it may erode more, so
+   the hole gets deeper. Left alone over a few million drops that turns a
+   handful of squares into pits thousands of units deep and the whole picture
+   goes with them, because everything else is then shaded against those pits.
+   Capping the drop that feeds the capacity, at a value well above any slope
+   real terrain has here, bounds the feedback and touches nothing else.
+
+   The second is slumping, the thermal half of the model, which fixes what the
+   water gets wrong in the other direction. It is one gather over eight
+   neighbours:
+
+     dh = k/8 * sum( max(0, hn - hc - T) - max(0, hc - hn - T) )
+
+   exactly antisymmetric between any pair of squares, so it moves material
+   without inventing or losing any, and it only fires where the step between
+   two squares is steeper than T. Run at the wrong strength it is simply a blur
+   and it erases the valleys as fast as the water cuts them, so it is metered
+   against the rain rather than against frames: a fixed amount of slumping per
+   hundred thousand drops, however fast the machine is going.
+
+   The third is standing water. The map is flooded from the sea, or from its
+   lowest square when there is no sea, and every hollow fills to the height it
+   would spill over at. A drop that arrives in that water stops cutting and lets
+   go of what it carries, most of it if the water is shallow and none of it if
+   it is deep, so river mouths build deltas and lakes silt up from their inflow
+   end. That flood pass is also where the rivers come from: it gives every
+   square a downhill neighbour, lake floors included, and adding up what drains
+   through each square along those links is the network the picture draws.
+
+   The fourth is what stops the model from wearing itself out, which the first
+   version of this page did: past a few drops per square the relief fell and
+   went on falling, because the rain takes from the ridges and gives to the
+   floors and nothing gave it back. Real ranges are held up from below, so
+   this one is too. After each pass the spread of heights is compared with the
+   spread the map began with, and the difference is made up by pushing the map
+   in its own broad pattern, the first three layers of the noise: ranges up,
+   basins down. It is a controller rather than a law of physics, but what it
+   controls is exactly the quantity a steady state holds, and the rivers do
+   the rest. The mass the sea takes comes back evenly on top of that, so the
+   mean height holds as well as the spread.
+
+   The model runs on the processor and the picture is drawn on the graphics
+   card, and the processor half runs in a worker so the frame never waits for
+   the walk. That split is not a compromise, it is where the work is: the
+   droplet walk is a sequential read-and-write along a path and does not
+   vectorise, but it is only about a hundred operations a step, and a browser
+   gets through six to nine million of those a second. Shading half a million
+   squares against a sun, a sky, a sea and a palette sixty times a second is
+   the part that wants a GPU. The height field crosses between the two as one
+   copy per frame, which at the largest grid is four megabytes and under a
+   millisecond. */
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("c");
+  var statsHost = document.getElementById("stats");
+  var noteEl = document.getElementById("note");
+  var setGridStat = Shell.stat(statsHost, "Grid");
+  var setDropStat = Shell.stat(statsHost, "Drops");
+  var setFlowStat = Shell.stat(statsHost, "Rivers");
+  var setFpsStat = Shell.stat(statsHost, "FPS");
+
+  /* The grid is square and the picture has to be, or the shading is stretched
+     along one axis and every slope reads as the wrong steepness. Set here as
+     well as in the stylesheet because the canvas element carries an intrinsic
+     ratio of its own from its width and height attributes. */
+  cv.style.aspectRatio = "1 / 1";
+
+  /* ---------------- the numbers ----------------
+     Named the way the page names them, not the way the paper does. Everything
+     below is live; nothing is baked into a shader. The erosion numbers are
+     given for a 1024 grid and scaled to whichever grid is running, so the same
+     setting is the same landscape on every rung of the ladder: a drop travels
+     the same fraction of the map, a bite is the same fraction wide, and the
+     slope that slumps is the same angle. */
+  var P = {
+    /* the land */
+    seed: 1337,
+    scale: 2.2,        /* how many lumps across the map */
+    octaves: 7,
+    gain: 0.58,        /* how much of each layer survives into the next */
+    ridge: 0,          /* 0 is round hills, 1 is creased ridges */
+
+    /* the water */
+    rain: 100,         /* drops released per frame, per hundred thousand squares */
+    life: 48,          /* steps before a drop gives up, on the 1024 grid */
+    evaporate: 0.020,
+    capacity: 3.0,
+    deposit: 0.30,
+    erode: 0.30,
+    inertia: 0.05,
+    minSlope: 0.010,
+    radius: 3,         /* squares over which one bite is spread, on the 1024 grid */
+
+    washout: 0.60,     /* of what settles out on land, how much is treated as gone downstream */
+    uplift: 1.0,       /* how much of what washed out is handed back, evenly */
+    hold: 1.0,         /* the relief the land is held at, as a share of what it began with */
+    water: 1,          /* whether a drop knows it has reached standing water */
+
+    /* loose rock */
+    slump: 0.35,       /* strength, per hundred thousand drops */
+    talus: 0.012,      /* the steepest step between neighbours that will hold, on the 1024 grid */
+
+    /* the light */
+    sun: 315,
+    sunEl: 38,
+    relief: 0.25,      /* height of the map as a fraction of its width */
+    sea: 0,            /* an absolute height; the map begins in the range nought to one */
+    rivers: 0.55,
+    contour: 0,
+    pal: 0,
+    blend: 1,
+    split: 0
+  };
+
+  /* Every preset here was run and looked at. The erosion numbers move as much
+     as the terrain ones, because what makes badlands rather than alps is a
+     shallow capacity and a fast bite, not a different heightmap. */
+  var PRESETS = [
+    { name: "Alps", p: { scale: 2.2, octaves: 7, gain: 0.58, ridge: 0.0, capacity: 3.0,
+                         erode: 0.30, deposit: 0.30, life: 48, talus: 0.012, slump: 0.35,
+                         washout: 0.60, sea: 0, pal: 0, relief: 0.25 } },
+    { name: "Canyon country", p: { scale: 1.4, octaves: 6, gain: 0.50, ridge: 0.0, capacity: 5.0,
+                         erode: 0.45, deposit: 0.16, life: 80, talus: 0.030, slump: 0.12,
+                         washout: 0.72, sea: 0, pal: 1, relief: 0.32 } },
+    { name: "Islands", p: { scale: 2.6, octaves: 7, gain: 0.56, ridge: 0.0, capacity: 3.0,
+                         erode: 0.30, deposit: 0.34, life: 48, talus: 0.012, slump: 0.40,
+                         washout: 0.55, sea: 0.35, pal: 2, relief: 0.24 } },
+    { name: "Badlands", p: { scale: 3.4, octaves: 6, gain: 0.56, ridge: 0.0, capacity: 4.0,
+                         erode: 0.50, deposit: 0.20, life: 36, talus: 0.020, slump: 0.18,
+                         washout: 0.66, sea: 0, pal: 1, relief: 0.28 } },
+    { name: "Old ranges", p: { scale: 1.8, octaves: 7, gain: 0.55, ridge: 0.55, capacity: 2.4,
+                         erode: 0.24, deposit: 0.40, life: 56, talus: 0.008, slump: 0.60,
+                         washout: 0.45, sea: 0, pal: 0, relief: 0.22 } }
+  ];
+
+  /* Sliders, grouped the way the page groups them. `pct` shows the value as a
+     percentage, `deg` as an angle, `fix` as that many decimals. The numbers a
+     visitor never needs, the evaporation, the inertia, the least slope, the
+     bite width and the two mass-balance shares, are in P and in the presets
+     but have no slider: every one of them was tried and none of them reads as
+     anything from the picture. */
+  var MAIN = [
+    { key: "rain", label: "Rain", min: 0, max: 600, step: 5, fix: 0, note: "drops" },
+    { key: "sea", label: "Sea level", min: 0, max: 0.85, step: 0.005, pct: true },
+    { key: "sun", label: "Sun direction", min: 0, max: 359, step: 1, deg: true },
+    { key: "sunEl", label: "Sun height", min: 5, max: 80, step: 1, deg: true }
+  ];
+  var LAND = [
+    { key: "scale", label: "How many lumps across", min: 0.8, max: 6, step: 0.1, fix: 1 },
+    { key: "octaves", label: "Layers of detail", min: 1, max: 10, step: 1, fix: 0, cap: true },
+    { key: "gain", label: "How rough", min: 0.3, max: 0.68, step: 0.01, pct: true },
+    { key: "ridge", label: "Creased into ridges", min: 0, max: 1, step: 0.02, pct: true }
+  ];
+  var WATER = [
+    { key: "capacity", label: "How much water can carry", min: 0.4, max: 8, step: 0.1, fix: 1 },
+    { key: "erode", label: "How fast it digs", min: 0.02, max: 0.8, step: 0.01, pct: true },
+    { key: "deposit", label: "How fast it drops its load", min: 0.02, max: 0.8, step: 0.01, pct: true },
+    { key: "life", label: "How far a drop travels", min: 8, max: 120, step: 2, span: true }
+  ];
+  var SLOPE = [
+    { key: "slump", label: "How fast slopes slump", min: 0, max: 1.2, step: 0.02, pct: true },
+    { key: "talus", label: "Steepest slope that holds", min: 0.002, max: 0.06, step: 0.001, angle: true }
+  ];
+  var LIGHT = [
+    { key: "relief", label: "How tall the land stands", min: 0.06, max: 0.6, step: 0.01, pct: true },
+    { key: "rivers", label: "How much the rivers show", min: 0, max: 1, step: 0.02, pct: true }
+  ];
+
+  /* ---------------- the ladder ----------------
+     The rungs are grid sizes. Two things decide which rung a machine holds:
+     whether the graphics card shades the picture at its own frame rate, which
+     the frame meter below measures, and whether the processor can rain on
+     that many squares fast enough to be worth watching, which the worker
+     reports as its cost per drop. Five hundred and twelve is the rung a
+     desktop starts on; the two above it exist for machines that turn out to
+     have the headroom. */
+  var LEVELS = [1024, 768, 512, 384, 256, 192, 128];
+  /* the fewest drops per square per second at which a rung is worth having:
+     eight per square, which is a formed landscape, inside about three minutes */
+  var FLOOR_RATE = 0.04;
+
+  /* ---------------- context ---------------- */
+  var gl = null;
+  try {
+    gl = cv.getContext("webgl2", { alpha: false, antialias: false, depth: false,
+                                   stencil: false, preserveDrawingBuffer: false,
+                                   powerPreference: "high-performance" });
+  } catch (e) { gl = null; }
+
+  /* Heights differ between neighbours in the fourth decimal place and the
+     shading is a difference of differences, so eight bits a channel is not a
+     coarser picture of this field, it is a picture of the quantisation. Float
+     render targets are what makes the height texture worth uploading. */
+  var canFloat = !!(gl && gl.getExtension("EXT_color_buffer_float"));
+  var canFloatLinear = !!(gl && gl.getExtension("OES_texture_float_linear"));
+
+  var dbgExt = gl && gl.getExtension("WEBGL_debug_renderer_info");
+  var rendName = String((gl && dbgExt && gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL)) ||
+                        (gl && gl.getParameter(gl.RENDERER)) || "");
+  var softGl = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(rendName);
+  var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  var devMem = navigator.deviceMemory || 0;
+  var devCpu = navigator.hardwareConcurrency || 0;
+  var tiny = (devMem > 0 && devMem <= 2) || (devCpu > 0 && devCpu <= 2);
+
+  var level = softGl ? 4 : tiny ? 5 : coarse ? 4 : 2;
+  var bestLevel = 0;
+  /* A software renderer pays per output pixel and not per grid square, so the
+     ladder below cannot help it: dropping the grid leaves the shading pass
+     exactly as expensive and the model gets stripped for nothing. What it needs
+     is fewer pixels, so it gets a backing store at half scale and a floor under
+     the ladder. */
+  var dprCap = softGl ? 0.55 : Math.min(window.devicePixelRatio || 1, 1.75);
+  var floorLevel = softGl ? 4 : LEVELS.length - 1;
+  /* The cast shadows, the two wider looks at the sky and the wider river
+     brush are extra texture taps per pixel, which a desktop card does not
+     notice and a software renderer very much does. A phone's card can draw
+     them; what a phone cannot spare is the battery, so it gets the short set
+     too. */
+  var shadowSteps = (softGl || coarse) ? 0 : 12;
+  var fineRivers = !(softGl || coarse);
+
+  /* ---------------- shaders ---------------- */
+  var VS_QUAD = `#version 300 es
+void main() {
+  /* one triangle over the clip box, so there is no vertex buffer to own */
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+  var FS_SHADE = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D uH;      /* height now */
+uniform sampler2D uH0;     /* height before a drop fell */
+uniform sampler2D uW;      /* the water surface now: the height itself where the ground is dry */
+uniform sampler2D uW0;     /* the same, before the rain */
+uniform sampler2D uA;      /* how many squares drain through each square */
+uniform sampler2D uA0;     /* the same, before the rain */
+uniform sampler2D uPal;    /* four colour ramps, one per row */
+uniform vec2 uTexel, uOut;
+uniform vec3 uSun;         /* direction the light comes from */
+uniform vec3 uRock;        /* what a cliff is coloured in this palette */
+uniform float uRelief, uRivers, uContour, uBlend, uSplit, uPal4, uN, uShadow, uFine;
+uniform vec2 uRange;       /* lowest and highest square on the map */
+out vec4 outC;
+
+/* The before-and-after is a switch, not a dissolve: each pixel reads one set
+   of fields or the other, so the lakes and rivers shown are always the ones
+   that belong to the land shown. */
+float hAt(vec2 uv, float m) { return m > 0.5 ? texture(uH, uv).r : texture(uH0, uv).r; }
+float wAt(vec2 uv, float m) { return m > 0.5 ? texture(uW, uv).r : texture(uW0, uv).r; }
+float aAt(vec2 uv, float m) { return m > 0.5 ? texture(uA, uv).r : texture(uA0, uv).r; }
+
+vec3 ramp(float t, float row) {
+  return texture(uPal, vec2(clamp(t, 0.001, 0.999), (row + 0.5) * 0.25)).rgb;
+}
+
+/* four taps on a ring, averaged: how high the ground stands r squares out */
+float ring(vec2 uv, float r, float m) {
+  return 0.25 * (hAt(uv + vec2(uTexel.x * r, 0.0), m) + hAt(uv - vec2(uTexel.x * r, 0.0), m)
+               + hAt(uv + vec2(0.0, uTexel.y * r), m) + hAt(uv - vec2(0.0, uTexel.y * r), m));
+}
+
+/* A river's strength, nought to one, from the number of squares draining
+   through it. The thresholds are fractions of the map, so the same river is
+   the same river on every rung. */
+float riv(float a) {
+  float a0 = uN * uN * 0.001, a1 = uN * uN * 0.06;
+  return clamp(log2(max(a, 1.0) / a0) / log2(a1 / a0), 0.0, 1.0);
+}
+/* how much of this pixel a channel d squares away covers, given its strength */
+float bank(float r, float d) {
+  if (r <= 0.0) { return 0.0; }
+  float w = 0.45 + 3.4 * r * r;
+  return clamp(w - d + 0.5, 0.0, 1.0) * (0.15 + 0.85 * r);
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  float m = uBlend;
+  float edge = 0.0;
+  if (uSplit > 0.5) {
+    m = uv.x < 0.5 ? 0.0 : 1.0;
+    edge = 1.0 - smoothstep(0.0, 1.4, abs(uv.x - 0.5) * uOut.x);
+  }
+
+  float h = hAt(uv, m);
+  float lo = uRange.x, hi = uRange.y, span = max(1e-5, hi - lo);
+
+  /* Central differences one square apart. The vertical exaggeration is the
+     control the page calls relief: a height of one stands that many map widths
+     tall, so the gradient in world terms is that times the number of squares
+     across. */
+  float hL = hAt(uv - vec2(uTexel.x, 0.0), m), hR = hAt(uv + vec2(uTexel.x, 0.0), m);
+  float hD = hAt(uv - vec2(0.0, uTexel.y), m), hU = hAt(uv + vec2(0.0, uTexel.y), m);
+  float k = uRelief * 0.5 / uTexel.x;
+  vec2 g = vec2((hL - hR) * k, (hD - hU) * k);
+  float steep = length(g);                 /* the tangent of the slope angle */
+  vec3 n = normalize(vec3(g, 1.0));
+
+  float lam = max(0.0, dot(n, uSun));
+
+  /* Three looks at the same field, at three, eight and twenty squares out. The
+     difference between a square and its surroundings is a cheap stand-in for
+     how much sky it can see, and it is what stops every valley floor reading
+     as flat ground in shadow. The three scales together are what darkens the
+     floor of a deep valley more than the floor of a gully. */
+  float open1 = clamp(0.5 + (h - ring(uv, 3.0, m)) / (span * 0.05) * 0.5, 0.0, 1.0);
+  float sky = open1;
+  if (uFine > 0.5) {
+    float open2 = clamp(0.5 + (h - ring(uv, 8.0, m)) / (span * 0.12) * 0.5, 0.0, 1.0);
+    float open3 = clamp(0.5 + (h - ring(uv, 20.0, m)) / (span * 0.25) * 0.5, 0.0, 1.0);
+    sky = 0.42 * open1 + 0.33 * open2 + 0.25 * open3;
+  }
+
+  /* Cast shadow: march up the sun's ground direction with widening steps and
+     ask whether the ground there stands above the ray. A ray that climbs at
+     the sun's elevation gains tan(el) per square in map widths, which in the
+     field's own units is that over the relief and the number of squares. */
+  float shade = 0.0;
+  if (uShadow > 0.5) {
+    vec2 dir = normalize(uSun.xy) * uTexel;
+    float rise = uSun.z / max(1e-4, length(uSun.xy)) / (uRelief * uN);
+    float d = 1.0;
+    for (int i = 0; i < 12; i++) {
+      if (float(i) >= uShadow) { break; }
+      float hs = hAt(uv + dir * d, m);
+      float occ = (hs - h - rise * d) / (rise * d * 0.6 + 0.0015);
+      shade = max(shade, clamp(occ, 0.0, 1.0));
+      d = d * 1.38 + 0.7;
+    }
+  }
+
+  float t = clamp((h - lo) / span, 0.0, 1.0);
+  vec3 col = ramp(t, uPal4);
+  /* rock where it is too steep for anything else to stay put, snow included */
+  float rock = smoothstep(0.9, 2.2, steep);
+  col = mix(col, uRock * (0.78 + 0.5 * t), rock * 0.7);
+
+  vec3 skyCol = vec3(0.56, 0.66, 0.84);
+  vec3 sunCol = vec3(1.04, 0.98, 0.90);
+  vec3 light = skyCol * (0.20 + 0.30 * sky) * (n.z * 0.4 + 0.6)
+             + sunCol * lam * 0.92 * (1.0 - 0.80 * shade);
+  col = col * light;
+  /* aerial perspective by height: the low ground sits under more air */
+  col = mix(col, vec3(0.60, 0.66, 0.78), (1.0 - t) * 0.10);
+
+  float w = wAt(uv, m);
+  float depth = w - h;
+  bool wet = depth > span * 0.006;
+
+  /* Rivers, from how much of the map drains through each square, drawn wide
+     where the number is large. Each tap asks whether a channel there is wide
+     enough to reach this pixel. Only on dry ground: under water the river is
+     the water. */
+  if (!wet && uRivers > 0.0) {
+    float cov = bank(riv(aAt(uv, m)), 0.0);
+    vec2 tx = vec2(uTexel.x, 0.0), ty = vec2(0.0, uTexel.y);
+    cov = max(cov, bank(riv(aAt(uv + tx, m)), 1.0));
+    cov = max(cov, bank(riv(aAt(uv - tx, m)), 1.0));
+    cov = max(cov, bank(riv(aAt(uv + ty, m)), 1.0));
+    cov = max(cov, bank(riv(aAt(uv - ty, m)), 1.0));
+    cov = max(cov, bank(riv(aAt(uv + tx + ty, m)), 1.414));
+    cov = max(cov, bank(riv(aAt(uv + tx - ty, m)), 1.414));
+    cov = max(cov, bank(riv(aAt(uv - tx + ty, m)), 1.414));
+    cov = max(cov, bank(riv(aAt(uv - tx - ty, m)), 1.414));
+    if (uFine > 0.5) {
+      cov = max(cov, bank(riv(aAt(uv + tx * 2.0, m)), 2.0));
+      cov = max(cov, bank(riv(aAt(uv - tx * 2.0, m)), 2.0));
+      cov = max(cov, bank(riv(aAt(uv + ty * 2.0, m)), 2.0));
+      cov = max(cov, bank(riv(aAt(uv - ty * 2.0, m)), 2.0));
+      cov = max(cov, bank(riv(aAt(uv + (tx + ty) * 2.0, m)), 2.83));
+      cov = max(cov, bank(riv(aAt(uv + (tx - ty) * 2.0, m)), 2.83));
+      cov = max(cov, bank(riv(aAt(uv - (tx + ty) * 2.0, m)), 2.83));
+      cov = max(cov, bank(riv(aAt(uv - (tx - ty) * 2.0, m)), 2.83));
+      cov = max(cov, bank(riv(aAt(uv + tx * 3.0, m)), 3.0));
+      cov = max(cov, bank(riv(aAt(uv - tx * 3.0, m)), 3.0));
+      cov = max(cov, bank(riv(aAt(uv + ty * 3.0, m)), 3.0));
+      cov = max(cov, bank(riv(aAt(uv - ty * 3.0, m)), 3.0));
+    }
+    vec3 riverCol = vec3(0.12, 0.29, 0.44) * (0.5 + 0.55 * lam);
+    col = mix(col, riverCol, clamp(cov, 0.0, 1.0) * uRivers);
+  }
+
+  if (uContour > 0.5) {
+    float lines = fract(t * 24.0);
+    float d2 = min(lines, 1.0 - lines) / max(1e-5, fwidth(t * 24.0));
+    col = mix(col, col * 0.62, (1.0 - smoothstep(0.0, 1.0, d2)) * 0.5);
+  }
+
+  /* Water is a level, not a texture: the sea, and every lake the flood found.
+     Everything under it is coloured by how deep it is, with a pale band along
+     the shore where the bottom is nearly up to the surface. The bed keeps its
+     own shading and fades out with depth rather than being painted over, so
+     the drowned valleys are still readable through the shallows. */
+  if (wet) {
+    float dn = clamp((depth - span * 0.006) / (span * 0.11), 0.0, 1.0);
+    vec3 water = mix(vec3(0.15, 0.38, 0.47), vec3(0.03, 0.09, 0.24), sqrt(dn));
+    vec3 bed = col * (0.30 + 0.55 * (1.0 - dn));
+    col = mix(bed * 0.9 + water * 0.35, water, smoothstep(0.0, 0.6, dn));
+    /* one broad sheen where the sun would be, so the sea is not a flat fill */
+    float glint = pow(max(0.0, 0.5 + 0.5 * dot(normalize(vec2(uv - 0.5)), normalize(uSun.xy))), 6.0);
+    col += glint * 0.05 * (0.35 + 0.65 * dn);
+    /* a thin pale line along the shore, where the bottom is nearly up */
+    col += (1.0 - smoothstep(0.0, 0.02, dn)) * 0.07;
+  }
+
+  col = pow(max(col, 0.0), vec3(0.88));
+  col = mix(col, vec3(0.92), edge * 0.75);
+  outC = vec4(col, 1.0);
+}`;
+
+  function compile(src, type) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(s) || "shader");
+    }
+    return s;
+  }
+  function program(fs) {
+    var p = gl.createProgram();
+    gl.attachShader(p, compile(VS_QUAD, gl.VERTEX_SHADER));
+    gl.attachShader(p, compile(fs, gl.FRAGMENT_SHADER));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(p) || "link");
+    }
+    var u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (var i = 0; i < n; i++) {
+      var nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
+      u[nm] = gl.getUniformLocation(p, nm);
+    }
+    return { p: p, u: u };
+  }
+
+  /* ---------------- palettes ----------------
+     Built on the processor into one 512 by 4 strip, one ramp a row, so adding a
+     palette is a line of numbers and not a branch in a shader. Each ramp has a
+     rock colour to go with it, which the shader paints wherever the ground is
+     too steep for the ramp's own cover to stay put. */
+  var RAMPS = [
+    /* rock and snow */
+    [[0.00, 70, 90, 56], [0.16, 92, 108, 62], [0.36, 124, 118, 76], [0.56, 132, 114, 92],
+     [0.72, 138, 132, 128], [0.86, 208, 208, 214], [1.00, 252, 252, 255]],
+    /* desert */
+    [[0.00, 108, 68, 52], [0.22, 156, 92, 58], [0.46, 196, 136, 82], [0.68, 218, 172, 112],
+     [0.86, 234, 204, 152], [1.00, 250, 238, 212]],
+    /* coast, land half only: the sea does the rest */
+    [[0.00, 96, 128, 84], [0.28, 146, 156, 94], [0.56, 178, 152, 108], [0.80, 210, 204, 194],
+     [1.00, 253, 253, 255]],
+    /* slate */
+    [[0.00, 44, 46, 52], [0.50, 140, 142, 148], [1.00, 246, 247, 250]]
+  ];
+  var ROCK = [[0.44, 0.41, 0.38], [0.60, 0.38, 0.28], [0.46, 0.44, 0.41], [0.32, 0.33, 0.36]];
+  function buildPalette() {
+    var W = 512, data = new Uint8Array(W * 4 * 4);
+    for (var r = 0; r < 4; r++) {
+      var st = RAMPS[r];
+      for (var x = 0; x < W; x++) {
+        var t = x / (W - 1), a = st[0], b = st[st.length - 1];
+        for (var i = 0; i < st.length - 1; i++) {
+          if (t <= st[i + 1][0]) { a = st[i]; b = st[i + 1]; break; }
+        }
+        var f = (b[0] - a[0]) > 1e-6 ? (t - a[0]) / (b[0] - a[0]) : 0;
+        f = Math.max(0, Math.min(1, f));
+        f = f * f * (3 - 2 * f);
+        var o = (r * W + x) * 4;
+        data[o] = a[1] + (b[1] - a[1]) * f;
+        data[o + 1] = a[2] + (b[2] - a[2]) * f;
+        data[o + 2] = a[3] + (b[3] - a[3]) * f;
+        data[o + 3] = 255;
+      }
+    }
+    return { w: W, h: 4, data: data };
+  }
+
+  /* ---------------- the model ----------------
+     Everything below inside makeSim is self-contained on purpose: its source
+     is handed to a worker as text, so it may touch nothing from the page. The
+     page keeps a copy of the fields the worker sends back and only ever reads
+     them. Where a browser has no workers at all the same function runs on the
+     page's own thread in slices, exactly as the first version of this page
+     did. */
+  function makeSim() {
+    "use strict";
+    var REF = 1024;
+    /* Fixed because moving them buys nothing and costs the model its footing.
+       GRAVITY and SPEED_CAP set how fast a drop can get, and DROP_CAP is the
+       ceiling described at the top: five hundredths of the map's full height in
+       one square is steeper than anything the noise or the erosion produces, so
+       it never binds on real ground and always binds on a runaway. */
+    var GRAVITY = 4.0, SPEED_CAP = 3.0, DROP_CAP = 0.05, TAIL = 0.10;
+    var BANDS = 16384;
+    var CEILING = 1.5;
+
+    var P = {};
+    var N = 0;
+    var H = null;              /* height now */
+    var H0 = null;             /* height before the first drop */
+    var UP = null;             /* the broad pattern the land is pushed up in */
+    var WATER = null;          /* surface height: the ground itself where dry */
+    var ACC = null;            /* squares draining through each square */
+    var OUT = null;            /* for a square under a lake, the rim square it spills over;
+                                  minus one on dry ground and minus two under the sea */
+    var OUT2 = null;           /* and the square below that rim, where the outflow lands */
+    var oTmp = null, o2Tmp = null;
+    var TMP = null;
+    var hLo = 0, hHi = 1, sd = 0, sd0 = 0;
+    var drops = 0, steps = 0, thermDebt = 0, settleDebt = 0, lostMass = 0;
+    var top1 = 0, top1Before = 0;
+    var brushOff = null, brushW = null, brushIdx = null, brushR = -1;
+    var burstAt = null, burstR = 0;
+
+    /* ---------------- noise ----------------
+       Value-gradient noise off a shuffled permutation table, which is enough:
+       what the page is about is what happens to the noise, not the noise. */
+    var perm = new Uint8Array(512);
+    var GRAD = new Float32Array([1,1, -1,1, 1,-1, -1,-1, 1,0, -1,0, 0,1, 0,-1]);
+    function seedPerm(seed) {
+      var s = (seed >>> 0) || 1, i, j, t;
+      function rnd() { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }
+      for (i = 0; i < 256; i++) { perm[i] = i; }
+      for (i = 255; i > 0; i--) { j = (rnd() * (i + 1)) | 0; t = perm[i]; perm[i] = perm[j]; perm[j] = t; }
+      for (i = 0; i < 256; i++) { perm[i + 256] = perm[i]; }
+    }
+    function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+    /* The lattice is wrapped at `per` before it reaches the permutation table,
+       which is what makes an octave tile: the gradient the field reads at the
+       far edge is the same one it read at the near edge, so the two meet
+       without a seam. Every octave gets a whole number of lattice cells across
+       the map for the same reason. */
+    function gnoise(x, y, per) {
+      var xi = Math.floor(x), yi = Math.floor(y);
+      var xf = x - xi, yf = y - yi;
+      var X = ((xi % per) + per) % per, Y = ((yi % per) + per) % per;
+      var X1 = (X + 1) % per, Y1 = (Y + 1) % per;
+      var u = fade(xf), v = fade(yf);
+      var g00 = (perm[perm[X] + Y] & 7) * 2, g10 = (perm[perm[X1] + Y] & 7) * 2;
+      var g01 = (perm[perm[X] + Y1] & 7) * 2, g11 = (perm[perm[X1] + Y1] & 7) * 2;
+      var n00 = GRAD[g00] * xf + GRAD[g00 + 1] * yf;
+      var n10 = GRAD[g10] * (xf - 1) + GRAD[g10 + 1] * yf;
+      var n01 = GRAD[g01] * xf + GRAD[g01 + 1] * (yf - 1);
+      var n11 = GRAD[g11] * (xf - 1) + GRAD[g11 + 1] * (yf - 1);
+      var a = n00 + u * (n10 - n00), b = n01 + u * (n11 - n01);
+      return a + v * (b - a);
+    }
+
+    /* An octave whose wavelength is under three squares is not detail, it is
+       the grid being sampled at random, and it is what turns erosion into
+       crumbs rather than valleys. The count is capped here rather than in the
+       slider so that the same setting means the same land on every rung. */
+    function octaveCap() {
+      var lim = Math.floor(Math.log(N / (P.scale * 3)) / Math.LN2) + 1;
+      return Math.max(1, Math.min(10, lim));
+    }
+    function buildTerrain() {
+      seedPerm(P.seed);
+      var oc = Math.min(Math.round(P.octaves), octaveCap());
+      var per = [], q;
+      for (q = 0; q < oc; q++) { per.push(Math.max(1, Math.round(P.scale * Math.pow(2, q)))); }
+      var lo = 1e9, hi = -1e9, i, x, y;
+      var upSum = 0, upSq = 0;
+      for (y = 0; y < N; y++) {
+        for (x = 0; x < N; x++) {
+          var u0 = x / N, v0 = y / N;
+          var amp = 1, sum = 0, norm = 0, low = 0;
+          for (var o = 0; o < oc; o++) {
+            var pr = per[o];
+            var v = gnoise(u0 * pr + o * 3, v0 * pr + o * 7, pr) * 1.6;
+            if (P.ridge > 0) {
+              var r = 1 - Math.abs(v); r = r * r;
+              v = v * (1 - P.ridge) + (r * 2 - 1) * P.ridge;
+            }
+            sum += v * amp; norm += amp;
+            /* the first three layers are the shape of the ranges, and that is
+               the shape the land is pushed up in */
+            if (o < 3) { low += v * amp; }
+            amp *= P.gain;
+          }
+          var val = sum / norm;
+          H[y * N + x] = val;
+          UP[y * N + x] = low;
+          upSum += low; upSq += low * low;
+          if (val < lo) { lo = val; }
+          if (val > hi) { hi = val; }
+        }
+      }
+      var n = N * N;
+      var inv = 1 / Math.max(1e-6, hi - lo);
+      var hSum = 0, hSq = 0;
+      for (i = 0; i < n; i++) { var hv = (H[i] - lo) * inv; H[i] = hv; hSum += hv; hSq += hv * hv; }
+      /* the pattern is zero-mean and unit-spread, so one number scales it */
+      var upMean = upSum / n, upSd = Math.sqrt(Math.max(1e-12, upSq / n - upMean * upMean));
+      for (i = 0; i < n; i++) { UP[i] = (UP[i] - upMean) / upSd; }
+      H0.set(H);
+      drops = 0; steps = 0; thermDebt = 0; settleDebt = 0; lostMass = 0;
+      hLo = 0; hHi = 1;
+      var hMean = hSum / n;
+      sd = Math.sqrt(Math.max(0, hSq / n - hMean * hMean));
+      sd0 = sd;
+      top1 = hydrology(H, WATER, ACC, OUT, OUT2);
+      top1Before = top1;
+    }
+
+    /* ---------------- the walk ----------------
+       Called with a count and a deadline, because the honest cap on how much
+       erosion a slice can afford is the clock and not a number of drops. */
+    var rng = 12345;
+    function rand() { rng ^= rng << 13; rng >>>= 0; rng ^= rng >>> 17; rng ^= rng << 5; rng >>>= 0; return rng / 4294967296; }
+
+    function makeBrush(r) {
+      if (r === brushR) { return; }
+      brushR = r;
+      var off = [], w = [], tot = 0;
+      for (var by = -r; by <= r; by++) {
+        for (var bx = -r; bx <= r; bx++) {
+          var d = Math.sqrt(bx * bx + by * by);
+          if (d > r + 0.5) { continue; }
+          off.push(bx, by); w.push(1 - d / (r + 1)); tot += 1 - d / (r + 1);
+        }
+      }
+      brushOff = new Int32Array(off);
+      brushW = new Float32Array(w.length);
+      brushIdx = new Int32Array(w.length);
+      for (var i = 0; i < w.length; i++) {
+        brushW[i] = w[i] / tot;
+        /* the same disc as a list of flat offsets, for squares far enough from
+           the edge that nothing in it wraps: that is nearly all of them, and
+           it takes the two wrap tests per square out of the hottest loop in
+           the page without changing a single write */
+        brushIdx[i] = off[i * 2 + 1] * N + off[i * 2];
+      }
+    }
+
+    function runDrops(count, deadline) {
+      /* the numbers are given for a 1024 grid and scaled to this one */
+      var s = N / REF;
+      var radius = Math.max(1, Math.round(P.radius * s));
+      makeBrush(radius);
+      var life = Math.max(6, Math.round(P.life * s));
+      var inertia = Math.pow(P.inertia, 1 / s), cap = P.capacity;
+      var dep = P.deposit, ero = P.erode, minS = P.minSlope / s;
+      var keepWater = Math.pow(1 - P.evaporate, 1 / s);
+      var dropCap = DROP_CAP / s;
+      var washout = P.washout, keep = 1 - washout;
+      var wet = P.water > 0;
+      var bn = brushW.length, tailLen = Math.max(1, life * TAIL);
+      var done = 0, stepped = 0, washed = 0;
+      var W = WATER;
+      var far = radius, farX = N - radius;
+
+      for (var c = 0; c < count; c++) {
+        /* the clock is checked in blocks: reading it once a drop is a measurable
+           slice of the drop itself */
+        if ((c & 255) === 0 && c > 0 && Date.now() > deadline) { break; }
+
+        var px, py;
+        if (burstAt) {
+          var ang = rand() * 6.2831853, rad = Math.sqrt(rand()) * burstR;
+          px = burstAt.x * N + Math.cos(ang) * rad;
+          py = burstAt.y * N + Math.sin(ang) * rad;
+        } else {
+          px = rand() * N; py = rand() * N;
+        }
+        px = px < 0 ? px + N : px >= N ? px - N : px;
+        py = py < 0 ? py + N : py >= N ? py - N : py;
+        if (wet) {
+          /* rain on the sea does nothing, so it is put somewhere else: a few
+             tries, then it lands where it lands. Rain on a lake is different:
+             it leaves by the spill like everything else that falls there. */
+          for (var tr = 0; tr < 4; tr++) {
+            var si = (py | 0) * N + (px | 0);
+            if (OUT[si] !== -2) { break; }
+            px = rand() * N; py = rand() * N;
+          }
+        }
+        var dx = 0, dy = 0, speed = 1, water = 1, sed = 0, forced = 0;
+
+        for (var st = 0; st < life; st++) {
+          var nx = px | 0, ny = py | 0;
+          var nx1 = nx + 1 === N ? 0 : nx + 1, ny1 = ny + 1 === N ? 0 : ny + 1;
+          var cx = px - nx, cy = py - ny, i0 = ny * N + nx;
+          var rw0 = ny * N, rw1 = ny1 * N;
+          var h00 = H[rw0 + nx], h10 = H[rw0 + nx1], h01 = H[rw1 + nx], h11 = H[rw1 + nx1];
+          var hgt = h00 * (1 - cx) * (1 - cy) + h10 * cx * (1 - cy) +
+                    h01 * (1 - cx) * cy + h11 * cx * cy;
+
+          /* Under water by the last flood pass, and still under it now: a
+             delta that has built up to the surface is dry ground again. The
+             depth it takes to count is a few thousandths of the range, which
+             is what separates a lake from the pockmarks the bites leave, and
+             the walk crosses those the way it always has. */
+          if (wet && OUT[i0] !== -1 && W[i0] - H[i0] > 0.006) {
+            /* Standing water. The drop has reached a lake or the sea and stops
+               cutting. What it carries goes down where it arrived: on the bed
+               if the water is shallow, which is what builds a delta, and to
+               the bottom and out of the picture if it is deep, from where the
+               rebound hands it back. In the sea that is the end of the drop.
+               A lake is full already, so the drop leaves it the way the lake
+               does: it is put on the rim square the water spills over, facing
+               the square below, and carries on from there. Every drop that
+               falls in the basin passes over that one square, which is what
+               cuts the spill down and drains the lake. */
+            var rim = OUT[i0];
+            var depth = W[i0] - hgt;
+            /* a lake keeps everything that comes in, which is what fills it
+               from the inflow end into a flat floor; the sea keeps only what
+               settles in the shallows */
+            var keepW = rim >= 0 ? 1 : 1 - depth / 0.04;
+            if (keepW < 0) { keepW = 0; }
+            var landW = sed * keepW;
+            washed += sed - landW;
+            sed = 0;
+            H[rw0 + nx] += landW * (1 - cx) * (1 - cy);
+            H[rw0 + nx1] += landW * cx * (1 - cy);
+            H[rw1 + nx] += landW * (1 - cx) * cy;
+            H[rw1 + nx1] += landW * cx * cy;
+            stepped++;
+            water *= 0.85;
+            if (rim < 0 || water < 0.002) { break; }
+            var dn = OUT2[i0];
+            var ry = (rim / N) | 0, rx = rim - ry * N;
+            var ty = (dn / N) | 0, tx = dn - ty * N;
+            var vx = tx - rx, vy = ty - ry;
+            if (vx > 1) { vx = -1; } else if (vx < -1) { vx = 1; }
+            if (vy > 1) { vy = -1; } else if (vy < -1) { vy = 1; }
+            var vl = Math.sqrt(vx * vx + vy * vy) || 1;
+            dx = vx / vl; dy = vy / vl;
+            /* on the rim square's own corner, so the height read there is the
+               rim's and the step down to the next square is the real drop */
+            px = rx; py = ry;
+            speed = 1; forced = 1;
+            continue;
+          }
+
+          var gx = (h10 - h00) * (1 - cy) + (h11 - h01) * cy;
+          var gy = (h01 - h00) * (1 - cx) + (h11 - h10) * cx;
+          if (forced) {
+            /* the one step off a lake's rim keeps the line it was given, or
+               the slope at the rim would send it straight back in */
+            forced = 0;
+          } else {
+            dx = dx * inertia - gx * (1 - inertia);
+            dy = dy * inertia - gy * (1 - inertia);
+            var len = Math.sqrt(dx * dx + dy * dy);
+            if (len < 1e-6) {
+              /* flat ground has no downhill, so pick one and carry on rather
+                 than stopping: this is how a drop crosses a floodplain */
+              var a2 = rand() * 6.2831853; dx = Math.cos(a2); dy = Math.sin(a2);
+            } else { dx /= len; dy /= len; }
+          }
+          px += dx; py += dy;
+          px = px < 0 ? px + N : px >= N ? px - N : px;
+          py = py < 0 ? py + N : py >= N ? py - N : py;
+          stepped++;
+
+          var mx = px | 0, my = py | 0;
+          var mx1 = mx + 1 === N ? 0 : mx + 1, my1 = my + 1 === N ? 0 : my + 1;
+          var fx = px - mx, fy = py - my, q0 = my * N, q1 = my1 * N;
+          var nh = H[q0 + mx] * (1 - fx) * (1 - fy) + H[q0 + mx1] * fx * (1 - fy) +
+                   H[q1 + mx] * (1 - fx) * fy + H[q1 + mx1] * fx * fy;
+          var dh = nh - hgt;
+          var drop = -dh < dropCap ? -dh : dropCap;
+          var want = (drop > minS ? drop : minS) * speed * water * cap;
+
+          if (sed > want || dh > 0) {
+            /* Going uphill it can only put back as much as the step it is
+               trying to climb, which is what fills a hollow rather than
+               burying it. */
+            var put = dh > 0 ? (dh < sed ? dh : sed) : (sed - want) * dep;
+            sed -= put;
+            /* Only part of what comes out of the water settles here. The rest
+               is treated as having gone on downstream and out of the picture,
+               and the rebound hands it back to the whole map. Without that
+               split a map with no sea is a closed basin: every grain the water
+               lifts off a ridge has to land somewhere on the same square of
+               ground, the hollows fill into flat pans within a minute, and
+               the relief is spent. */
+            var land = put * keep;
+            washed += put - land;
+            H[rw0 + nx] += land * (1 - cx) * (1 - cy);
+            H[rw0 + nx1] += land * cx * (1 - cy);
+            H[rw1 + nx] += land * (1 - cx) * cy;
+            H[rw1 + nx1] += land * cx * cy;
+          } else {
+            var bite = (want - sed) * ero;
+            if (bite > drop) { bite = drop; }
+            if (bite > 0) {
+              if (nx >= far && nx < farX && ny >= far && ny < farX) {
+                for (var b = 0; b < bn; b++) { H[i0 + brushIdx[b]] -= bite * brushW[b]; }
+              } else {
+                for (var b2 = 0; b2 < bn; b2++) {
+                  var xx = nx + brushOff[b2 * 2], yy = ny + brushOff[b2 * 2 + 1];
+                  xx = xx < 0 ? xx + N : xx >= N ? xx - N : xx;
+                  yy = yy < 0 ? yy + N : yy >= N ? yy - N : yy;
+                  H[yy * N + xx] -= bite * brushW[b2];
+                }
+              }
+              sed += bite;
+            }
+          }
+
+          var sp2 = speed * speed + drop * GRAVITY;
+          speed = sp2 > 0 ? Math.sqrt(sp2) : 0;
+          if (speed > SPEED_CAP) { speed = SPEED_CAP; }
+          water *= keepWater;
+          /* The last few steps dry the drop right out rather than leaving it
+             holding a load with nowhere to put it. Without this the model loses
+             the sediment that is still in the air when a drop expires, and over
+             a few million drops the whole map quietly sinks. */
+          var tail = (life - 1 - st) / tailLen;
+          if (tail < 1) { water *= tail > 0 ? tail : 0; }
+          if (water < 0.002) { break; }
+        }
+
+        /* What a drop is still holding when it dries up goes down where it
+           stopped, spread over the same disc the digging uses, so it lands as
+           a fan and not as a cone. Most of it is treated as having gone on to
+           the sea, for the reason given above. */
+        var kept = sed * keep;
+        washed += sed - kept;
+        sed = kept;
+        if (sed > 1e-9) {
+          var ex = px | 0, ey = py | 0;
+          for (var d2 = 0; d2 < bn; d2++) {
+            var dxx = ex + brushOff[d2 * 2], dyy = ey + brushOff[d2 * 2 + 1];
+            dxx = dxx < 0 ? dxx + N : dxx >= N ? dxx - N : dxx;
+            dyy = dyy < 0 ? dyy + N : dyy >= N ? dyy - N : dyy;
+            H[dyy * N + dxx] += sed * brushW[d2];
+          }
+        }
+        done++;
+      }
+      drops += done; steps += stepped; lostMass += washed;
+      return done;
+    }
+
+    /* ---------------- slumping ----------------
+       One gather, exactly antisymmetric between neighbours, so material moves
+       and none appears. The diagonal neighbours get a threshold larger by the
+       root of two because they are that much further away, without which the
+       slumping picks up the grid's own axes and every scree comes out square. */
+    function slump(rate) {
+      var T = P.talus / (N / REF), Td = T * 1.41421356, k = rate / 8;
+      if (!TMP || TMP.length !== N * N) { TMP = new Float32Array(N * N); }
+      for (var y = 0; y < N; y++) {
+        var ym = y > 0 ? y - 1 : N - 1, yp = y < N - 1 ? y + 1 : 0;
+        for (var x = 0; x < N; x++) {
+          var xm = x > 0 ? x - 1 : N - 1, xp = x < N - 1 ? x + 1 : 0;
+          var i = y * N + x, hc = H[i], d = 0, e;
+          e = H[y * N + xm] - hc; d += e > T ? e - T : (-e > T ? e + T : 0);
+          e = H[y * N + xp] - hc; d += e > T ? e - T : (-e > T ? e + T : 0);
+          e = H[ym * N + x] - hc; d += e > T ? e - T : (-e > T ? e + T : 0);
+          e = H[yp * N + x] - hc; d += e > T ? e - T : (-e > T ? e + T : 0);
+          e = H[ym * N + xm] - hc; d += e > Td ? e - Td : (-e > Td ? e + Td : 0);
+          e = H[ym * N + xp] - hc; d += e > Td ? e - Td : (-e > Td ? e + Td : 0);
+          e = H[yp * N + xm] - hc; d += e > Td ? e - Td : (-e > Td ? e + Td : 0);
+          e = H[yp * N + xp] - hc; d += e > Td ? e - Td : (-e > Td ? e + Td : 0);
+          TMP[i] = hc + d * k;
+        }
+      }
+      H.set(TMP);
+    }
+
+    /* Rebound and hold, then bedrock at nought and a ceiling well above one.
+
+       The rebound is one number added to every square: whatever the rivers
+       have carried off the map since the last pass, handed back evenly. That
+       is isostasy, and it costs nothing and needs no tuning.
+
+       The hold is the part that keeps the picture alive. The spread of heights
+       is measured on the way through, compared with the spread the map began
+       with, and the shortfall is pushed back in the broad pattern of the
+       ranges, a small fraction of it per pass so it never overshoots. The
+       spread lags one pass behind, which is a few dozen milliseconds, and the
+       push is bounded either way so a bad reading cannot throw the map.
+
+       The clamp is pure insurance. It fires on perhaps a few squares an hour,
+       but one square that has run away is one square that owns the whole
+       picture, because everything else is then shaded against it. */
+    function settle() {
+      var n = N * N;
+      var lift = P.uplift > 0 ? lostMass / n * P.uplift : 0;
+      lostMass = 0;
+      var u = 0;
+      if (P.hold > 0 && sd0 > 0) {
+        u = 0.12 * (sd0 * P.hold - sd);
+        if (u > 0.002) { u = 0.002; } else if (u < -0.002) { u = -0.002; }
+      }
+      var lo = 1e9, hi = -1e9, sum = 0, sq = 0;
+      for (var i = 0; i < n; i++) {
+        var v = H[i] + lift + u * UP[i];
+        if (v < 0) { v = 0; } else if (v > CEILING) { v = CEILING; }
+        H[i] = v;
+        sum += v; sq += v * v;
+        if (v < lo) { lo = v; }
+        if (v > hi) { hi = v; }
+      }
+      hLo = lo; hHi = hi;
+      var mean = sum / n;
+      sd = Math.sqrt(Math.max(0, sq / n - mean * mean));
+    }
+
+    /* ---------------- standing water and the network ----------------
+       A flood from the sea, or from the lowest square when there is no sea.
+       Squares are taken in order of height off a bucket queue, sixteen
+       thousand bands across the range, which is linear rather than a sort:
+       a quarter of a million squares in a few milliseconds. Each square the
+       flood reaches gets a surface height of either its own ground or the
+       height of the square it was reached from, whichever is higher, which is
+       exactly the level a hollow fills to before it spills.
+
+       The same walk gives every square a downhill neighbour: the square it
+       was reached from, or for dry ground the steepest lower neighbour the
+       flood had already taken, which is the usual eight-way rule. Adding up
+       one unit per square along those links, from the last square reached
+       back to the first, is the drainage: how much of the map runs through
+       each square. It is what the rivers are drawn from.
+
+       The number the page reports is the share of all that drainage carried
+       by the wettest one per cent of the map. Noise scatters water into
+       thousands of unconnected hollows; a network funnels it, so this climbs
+       as the rain runs, and it is the one number that says whether the picture
+       has valleys in it or only texture. */
+    var hyHead = null, hyNext = null, hyOrder = null, hyPar = null, hyPop = null, hyDone = null;
+    function hydrology(field, W, A, O, O2) {
+      var n = N * N, i;
+      if (!hyNext || hyNext.length !== n) {
+        hyHead = new Int32Array(BANDS);
+        hyNext = new Int32Array(n);
+        hyOrder = new Int32Array(n);
+        hyPar = new Int32Array(n);
+        hyPop = new Int32Array(n);
+        hyDone = new Uint8Array(n);
+      }
+      hyHead.fill(-1); hyDone.fill(0);
+      var lo = 1e9, hi = -1e9;
+      for (i = 0; i < n; i++) { var v = field[i]; if (v < lo) { lo = v; } if (v > hi) { hi = v; } }
+      var sc = (BANDS - 1) / Math.max(1e-9, hi - lo);
+      var sea = P.sea, seeded = 0, b;
+      if (sea > lo) {
+        b = ((sea - lo) * sc) | 0;
+        if (b > BANDS - 1) { b = BANDS - 1; }
+        for (i = 0; i < n; i++) {
+          if (field[i] <= sea) {
+            W[i] = sea; hyDone[i] = 1; hyPar[i] = -1; O[i] = -2; O2[i] = -1;
+            hyNext[i] = hyHead[b]; hyHead[b] = i; seeded++;
+          }
+        }
+      }
+      if (seeded === 0) {
+        for (i = 0; i < n; i++) {
+          if ((((field[i] - lo) * sc) | 0) === 0) {
+            W[i] = field[i]; hyDone[i] = 1; hyPar[i] = -1; O[i] = -1; O2[i] = -1;
+            hyNext[i] = hyHead[0]; hyHead[0] = i;
+          }
+        }
+      }
+      var k = 0;
+      function reach(nb, c, wc) {
+        if (hyDone[nb]) { return; }
+        hyDone[nb] = 1;
+        var sp = field[nb] > wc ? field[nb] : wc;
+        W[nb] = sp; hyPar[nb] = c;
+        if (sp > field[nb]) {
+          /* under water: the way out is the way the flood came in, which is
+             over the rim square the flood reached this basin from, or over
+             whatever that square's own basin spills at if it was wet too */
+          if (wc - field[c] > 1e-7) { O[nb] = O[c]; O2[nb] = O2[c]; }
+          else { O[nb] = c; O2[nb] = hyPar[c] >= 0 ? hyPar[c] : c; }
+        } else { O[nb] = -1; O2[nb] = -1; }
+        var bb = ((sp - lo) * sc) | 0;
+        if (bb > BANDS - 1) { bb = BANDS - 1; }
+        hyNext[nb] = hyHead[bb]; hyHead[bb] = nb;
+      }
+      for (b = 0; b < BANDS; b++) {
+        var c = hyHead[b];
+        while (c >= 0) {
+          hyHead[b] = hyNext[c];
+          hyOrder[k] = c; hyPop[c] = k; k++;
+          var x = c % N, y = (c / N) | 0, wc = W[c];
+          /* the map wraps, so every square has all eight neighbours and there
+             is no edge for water to disappear over */
+          var xm = x > 0 ? x - 1 : N - 1, xp = x < N - 1 ? x + 1 : 0;
+          var ym = y > 0 ? y - 1 : N - 1, yp = y < N - 1 ? y + 1 : 0;
+          var r0 = y * N, rm = ym * N, rp = yp * N;
+          reach(r0 + xm, c, wc); reach(r0 + xp, c, wc);
+          reach(rm + x, c, wc); reach(rp + x, c, wc);
+          reach(rm + xm, c, wc); reach(rm + xp, c, wc);
+          reach(rp + xm, c, wc); reach(rp + xp, c, wc);
+          c = hyHead[b];
+        }
+      }
+      /* dry ground drains to its steepest lower neighbour among those the
+         flood took first, which the square it was reached from always is */
+      var DIAG = 0.70710678;
+      for (i = 0; i < n; i++) {
+        if (W[i] - field[i] > 1e-7) { continue; }
+        var x2 = i % N, y2 = (i / N) | 0, hc = W[i], mine = hyPop[i];
+        var xm2 = x2 > 0 ? x2 - 1 : N - 1, xp2 = x2 < N - 1 ? x2 + 1 : 0;
+        var ym2 = y2 > 0 ? y2 - 1 : N - 1, yp2 = y2 < N - 1 ? y2 + 1 : 0;
+        var q0 = y2 * N, qm = ym2 * N, qp = yp2 * N;
+        var best = -1, bestS = 0, j, s;
+        j = q0 + xm2; s = hc - W[j]; if (s > bestS && hyPop[j] < mine) { bestS = s; best = j; }
+        j = q0 + xp2; s = hc - W[j]; if (s > bestS && hyPop[j] < mine) { bestS = s; best = j; }
+        j = qm + x2; s = hc - W[j]; if (s > bestS && hyPop[j] < mine) { bestS = s; best = j; }
+        j = qp + x2; s = hc - W[j]; if (s > bestS && hyPop[j] < mine) { bestS = s; best = j; }
+        j = qm + xm2; s = (hc - W[j]) * DIAG; if (s > bestS && hyPop[j] < mine) { bestS = s; best = j; }
+        j = qm + xp2; s = (hc - W[j]) * DIAG; if (s > bestS && hyPop[j] < mine) { bestS = s; best = j; }
+        j = qp + xm2; s = (hc - W[j]) * DIAG; if (s > bestS && hyPop[j] < mine) { bestS = s; best = j; }
+        j = qp + xp2; s = (hc - W[j]) * DIAG; if (s > bestS && hyPop[j] < mine) { bestS = s; best = j; }
+        if (best >= 0) { hyPar[i] = best; }
+      }
+      A.fill(1);
+      for (k = n - 1; k >= 0; k--) {
+        var c2 = hyOrder[k], p = hyPar[c2];
+        if (p >= 0) { A[p] += A[c2]; }
+      }
+
+      /* the share held by the wettest hundredth, found from a histogram of the
+         log rather than by sorting a quarter of a million floats */
+      var total = 0, maxA = 0;
+      for (i = 0; i < n; i++) { total += A[i]; if (A[i] > maxA) { maxA = A[i]; } }
+      var HB = 1024, hist = new Float64Array(HB), cnt = new Int32Array(HB);
+      var lg = Math.log(maxA + 1);
+      for (i = 0; i < n; i++) {
+        var kk = (Math.log(A[i] + 1) / lg * (HB - 1)) | 0;
+        hist[kk] += A[i]; cnt[kk]++;
+      }
+      var want = Math.max(1, Math.round(n * 0.01)), got = 0, sum = 0;
+      for (var kb = HB - 1; kb >= 0 && got < want; kb--) {
+        if (cnt[kb] === 0) { continue; }
+        if (got + cnt[kb] <= want) { got += cnt[kb]; sum += hist[kb]; }
+        else { var frac = (want - got) / cnt[kb]; sum += hist[kb] * frac; got = want; }
+      }
+      return total > 0 ? sum / total : 0;
+    }
+
+    /* ---------------- resizing the field ----------------
+       A rung change must not throw the landscape away: whatever the rain has
+       done so far is the whole point of the page. The fields are resampled
+       into the new grid and the drop count carries over, so climbing a rung
+       reads as the picture sharpening rather than as the page starting again. */
+    function resample(src, sw, dst, dw) {
+      var wrap = function (i, n) { return ((i % n) + n) % n; };
+      for (var y = 0; y < dw; y++) {
+        var sy = (y + 0.5) / dw * sw - 0.5;
+        var y0 = Math.floor(sy), fy = sy - y0;
+        var ya = wrap(y0, sw), yb = wrap(y0 + 1, sw);
+        for (var x = 0; x < dw; x++) {
+          var sx = (x + 0.5) / dw * sw - 0.5;
+          var x0 = Math.floor(sx), fx = sx - x0;
+          var xa = wrap(x0, sw), xb = wrap(x0 + 1, sw);
+          var a = src[ya * sw + xa] + (src[ya * sw + xb] - src[ya * sw + xa]) * fx;
+          var b = src[yb * sw + xa] + (src[yb * sw + xb] - src[yb * sw + xa]) * fx;
+          dst[y * dw + x] = a + (b - a) * fy;
+        }
+      }
+    }
+    function setSize(want) {
+      if (want === N && H) { return false; }
+      var oldH = H, oldH0 = H0, oldUp = UP, oldN = N;
+      N = want;
+      H = new Float32Array(N * N);
+      H0 = new Float32Array(N * N);
+      UP = new Float32Array(N * N);
+      WATER = new Float32Array(N * N);
+      ACC = new Float32Array(N * N);
+      OUT = new Int32Array(N * N);
+      OUT2 = new Int32Array(N * N);
+      oTmp = null; o2Tmp = null;
+      TMP = null; brushR = -1;
+      if (oldH && oldN > 0) {
+        resample(oldH, oldN, H, N);
+        resample(oldH0, oldN, H0, N);
+        resample(oldUp, oldN, UP, N);
+        settle();
+        top1 = hydrology(H, WATER, ACC, OUT, OUT2);
+      } else {
+        buildTerrain();
+      }
+      return true;
+    }
+
+    /* the slumping and the settling are metered against the rain, not against
+       time: a fast machine and a slow one see the same amount of each per drop,
+       which is the only way the same settings can mean the same landscape on
+       both */
+    function afterDrops(made) {
+      thermDebt += made * P.slump / 100000;
+      if (thermDebt >= 0.04) {
+        slump(Math.min(0.7, thermDebt));
+        thermDebt = 0;
+      }
+      settleDebt += made;
+      if (settleDebt >= N * N * 0.006) {
+        settleDebt = 0;
+        settle();
+      }
+    }
+
+    /* the fields before the rain, for the before-and-after: the noise has its
+       own lakes and its own short rivers, and they are worth seeing */
+    function before() {
+      var W0 = new Float32Array(N * N), A0 = new Float32Array(N * N);
+      if (!oTmp) { oTmp = new Int32Array(N * N); o2Tmp = new Int32Array(N * N); }
+      top1Before = hydrology(H0, W0, A0, oTmp, o2Tmp);
+      return { w: W0, a: A0 };
+    }
+
+    return {
+      setParams: function (p) { for (var k in p) { if (Object.prototype.hasOwnProperty.call(p, k)) { P[k] = p[k]; } } },
+      build: function () { buildTerrain(); },
+      setSize: setSize,
+      run: function (count, deadline) { return runDrops(count, deadline); },
+      after: afterDrops,
+      /* one batch of a burn, in the order the first version of the page did
+         it, so a burn here is the same burn there to the last bit */
+      burnBatch: function (made) {
+        thermDebt += made * P.slump / 100000;
+        if (thermDebt >= 0.04) { slump(Math.min(0.7, thermDebt)); thermDebt = 0; }
+        settle();
+      },
+      hydro: function () { top1 = hydrology(H, WATER, ACC, OUT, OUT2); return top1; },
+      before: before,
+      burst: function (b) { burstAt = b; burstR = b ? N * b.r : 0; },
+      fields: function () { return { h: H, h0: H0, w: WATER, a: ACC }; },
+      state: function () {
+        return { N: N, drops: drops, steps: steps, sd: sd, sd0: sd0, lo: hLo, hi: hHi,
+                 top1: top1, top1Before: top1Before };
+      }
+    };
+  }
+
+  /* ---------------- the worker ----------------
+     Also self-contained, for the same reason. It owns the clock: the rain is
+     a rate, so many drops a second for the grid it is on, and it runs as far
+     ahead of that as the processor allows and then idles. A slice is a few
+     milliseconds of walking and then a look at the post: the page gets a copy
+     of the field whenever it has said it is ready for one, and the flood pass
+     runs every second and a half of rain. */
+  function workerBody(ctx) {
+    "use strict";
+    var sim = makeSim();
+    var P = {};
+    var userPaused = false, hidden = false, wantFrame = true, dirty = false;
+    var owed = 0, lastT = 0, lastPost = 0, hydroAt = 0, dropsAtHydro = 0, started = false;
+    var busyAcc = 0, winAt = 0, winDrops = 0, cost = 0, load = 0, dps = 0;
+    var SLICE = ctx.inline ? 6 : 9;
+    var scheduled = false;
+    /* One wake pending at a time. Behind on the rain it comes straight back;
+       keeping up it waits for the page's next frame, which arrives as a tick,
+       with a timer only as a backstop: a worker's timers are clamped to four
+       milliseconds in one browser and to a quarter of a second in another. */
+    function wake() { scheduled = false; loop(); }
+    function schedule(fast) {
+      if (scheduled) { return; }
+      scheduled = true;
+      if (fast) { ctx.soon(wake); } else { ctx.later(wake, 50); }
+    }
+    function now() { return typeof performance !== "undefined" ? performance.now() : Date.now(); }
+    function post(msg, tr) { ctx.postMessage(msg, tr || []); }
+    function copy(a) { return a.slice().buffer; }
+    function postFull(type) {
+      var f = sim.fields(), s = sim.state(), b = sim.before();
+      var h = copy(f.h), h0 = copy(f.h0), w = copy(f.w), a = copy(f.a), w0 = b.w.buffer, a0 = b.a.buffer;
+      s.type = type; s.h = h; s.h0 = h0; s.w = w; s.a = a; s.w0 = w0; s.a0 = a0;
+      s.top1Before = sim.state().top1Before;
+      s.cost = cost; s.load = load; s.dps = dps;
+      post(s, [h, h0, w, a, w0, a0]);
+      wantFrame = false; lastPost = now(); dirty = false;
+      hydroAt = now(); dropsAtHydro = s.drops;
+    }
+    function postFrame() {
+      var f = sim.fields(), s = sim.state();
+      var h = copy(f.h);
+      s.type = "frame"; s.h = h; s.cost = cost; s.load = load; s.dps = dps;
+      post(s, [h]);
+      wantFrame = false; lastPost = now(); dirty = false;
+    }
+    function postHydro() {
+      var f = sim.fields();
+      var w = copy(f.w), a = copy(f.a);
+      post({ type: "hydro", w: w, a: a, top1: sim.state().top1 }, [w, a]);
+    }
+    function loop() {
+      var t = now();
+      if (!started) { return; }
+      var paused = userPaused || hidden;
+      if (!paused && P.rain > 0) {
+        var s = sim.state(), n = s.N * s.N;
+        var rate = P.rain * n / 100000 * 60;
+        owed += (t - lastT) / 1000 * rate;
+        if (owed > rate * 0.5) { owed = rate * 0.5; }
+        lastT = t;
+        if (owed >= 1) {
+          var t0 = Date.now();
+          var made = sim.run(owed | 0, t0 + SLICE);
+          owed -= made;
+          if (made > 0) { sim.after(made); dirty = true; }
+          /* the slumping and the settling are part of the cost of a drop */
+          busyAcc += now() - t; winDrops += made;
+        }
+      } else { lastT = t; }
+      /* what the walk costs on this machine, for the ladder on the page */
+      if (t - winAt > 900) {
+        var span = t - winAt;
+        if (winDrops > 0) {
+          var c = busyAcc / 1000 / winDrops;
+          cost = cost > 0 ? cost * 0.6 + c * 0.4 : c;
+        }
+        load = busyAcc / span;
+        dps = winDrops / span * 1000;
+        winAt = t; busyAcc = 0; winDrops = 0;
+      }
+      if (dirty && t - hydroAt > 1500) {
+        var th = now();
+        sim.hydro(); postHydro();
+        hydroAt = now(); busyAcc += hydroAt - th;
+      }
+      /* thirty copies a second: the land moves slowly and the shading between
+         copies is the graphics card's, at whatever rate it runs */
+      if (wantFrame && dirty && t - lastPost >= 30) { postFrame(); }
+      /* behind on the rain: straight back in. Keeping up: a short nap, short
+         because a worker's timers are clamped once they nest and a long one
+         would idle the walk for a third of its life. */
+      schedule(!paused && owed >= 1);
+    }
+    ctx.onmessage = function (e) {
+      var m = e.data;
+      switch (m.type) {
+        case "init":
+          P = m.p; sim.setParams(P);
+          sim.setSize(m.N);
+          started = true; lastT = now(); winAt = now();
+          postFull("full");
+          schedule(true);
+          break;
+        case "params":
+          P = m.p; sim.setParams(P);
+          if (m.sea) { sim.hydro(); postHydro(); hydroAt = now(); }
+          break;
+        case "build":
+          P = m.p; sim.setParams(P);
+          sim.build();
+          owed = 0; lastT = now();
+          postFull("full");
+          break;
+        case "size":
+          if (m.N > 0 && sim.setSize(m.N)) { owed = 0; lastT = now(); postFull("full"); }
+          break;
+        case "burst": sim.burst(m.at); break;
+        case "pause": userPaused = !!m.v; lastT = now(); break;
+        case "hidden": hidden = !!m.v; lastT = now(); break;
+        case "ack": wantFrame = true; break;
+        case "tick": if (started) { loop(); } break;
+        case "burn":
+          /* the same batches the first version used, so a burn on one machine
+             is the same burn on another */
+          var left = Math.max(1, Math.min(4000000, m.n | 0));
+          while (left > 0) {
+            var batch = Math.min(left, 20000);
+            var made = sim.run(batch, Date.now() + 100000);
+            left -= batch;
+            sim.burnBatch(made);
+          }
+          sim.hydro();
+          owed = 0; lastT = now();
+          postHydro();
+          postFrame();
+          post({ type: "burnt", id: m.id, drops: sim.state().drops });
+          break;
+      }
+    };
+  }
+
+  /* ---------------- the page's copies ---------------- */
+  var N = 0;
+  var Hm = null, H0m = null, Wm = null, Am = null, W0m = null, A0m = null;
+  var snap = { drops: 0, steps: 0, sd: 0, sd0: 1, lo: 0, hi: 1, cost: 0, load: 0, dps: 0 };
+  var top1 = 0, top1Before = 0;
+  var worker = null, inlineCtx = null;
+  var burnWaiters = {}, burnSeq = 0;
+  var firstField = null, firstFieldResolve = null;
+  firstField = new Promise(function (res) { firstFieldResolve = res; });
+
+  function onSim(m) {
+    if (m.type === "full") {
+      var changed = m.N !== N;
+      N = m.N;
+      Hm = new Float32Array(m.h); H0m = new Float32Array(m.h0);
+      Wm = new Float32Array(m.w); Am = new Float32Array(m.a);
+      W0m = new Float32Array(m.w0); A0m = new Float32Array(m.a0);
+      takeState(m);
+      top1 = m.top1; top1Before = m.top1Before;
+      if (ready && (changed || !texH)) { allocTex(); }
+      dirtyH = dirtyH0 = dirtyW = dirtyA = dirtyW0 = dirtyA0 = true;
+      setGridStat(N + " x " + N);
+      setFlowStat(Math.round(top1 * 100) + "%");
+      syncKnobs();
+      syncReadout();
+      if (firstFieldResolve) { firstFieldResolve(); firstFieldResolve = null; }
+    } else if (m.type === "frame") {
+      Hm = new Float32Array(m.h);
+      takeState(m);
+      dirtyH = true;
+    } else if (m.type === "hydro") {
+      Wm = new Float32Array(m.w); Am = new Float32Array(m.a);
+      top1 = m.top1;
+      dirtyW = dirtyA = true;
+      setFlowStat(Math.round(top1 * 100) + "%");
+      syncReadout();
+    } else if (m.type === "burnt") {
+      var w = burnWaiters[m.id];
+      if (w) { delete burnWaiters[m.id]; w(m.drops); }
+    }
+  }
+  function takeState(m) {
+    snap.drops = m.drops; snap.steps = m.steps; snap.sd = m.sd; snap.sd0 = m.sd0;
+    snap.lo = m.lo; snap.hi = m.hi; snap.cost = m.cost; snap.load = m.load; snap.dps = m.dps;
+  }
+  function send(msg, tr) {
+    if (worker) { worker.postMessage(msg, tr || []); }
+    else if (inlineCtx) { inlineCtx.onmessage({ data: msg }); }
+  }
+  function startSim() {
+    var src = "var makeSim = " + makeSim.toString() + ";\n" +
+              "var ch = new MessageChannel(), pending = null;\n" +
+              "ch.port1.onmessage = function () { var f = pending; pending = null; if (f) { f(); } };\n" +
+              "(" + workerBody.toString() + ")({\n" +
+              "  inline: false,\n" +
+              "  postMessage: function (m, t) { self.postMessage(m, t); },\n" +
+              /* a timer in a worker is clamped to four milliseconds once it
+                 nests, which would idle the walk for a third of its life; a
+                 message to itself is not */
+              "  soon: function (f) { pending = f; ch.port2.postMessage(0); },\n" +
+              "  later: function (f, ms) { setTimeout(f, ms); },\n" +
+              "  set onmessage(f) { self.onmessage = f; }\n" +
+              "});\n";
+    try {
+      if (typeof Worker !== "function") { throw new Error("no workers"); }
+      var url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+      worker = new Worker(url);
+      worker.onmessage = function (e) { onSim(e.data); };
+      worker.onerror = function () { /* handled by the first-field timeout below */ };
+    } catch (e) { worker = null; }
+    if (!worker) { startInline(); }
+    send({ type: "init", p: paramsCopy(), N: LEVELS[level] });
+    /* a worker that never answers, which a locked-down browser can produce
+       without throwing, is replaced by the page's own thread */
+    setTimeout(function () {
+      if (firstFieldResolve && worker) {
+        worker.terminate(); worker = null;
+        startInline();
+        send({ type: "init", p: paramsCopy(), N: LEVELS[level] });
+      }
+    }, 4000);
+  }
+  function startInline() {
+    inlineCtx = {
+      inline: true,
+      postMessage: function (m) { onSim(m); },
+      soon: function (f) { setTimeout(f, 0); },
+      later: function (f, ms) { setTimeout(f, ms); },
+      onmessage: null
+    };
+    workerBody(inlineCtx);
+  }
+  function paramsCopy() {
+    var o = {};
+    Object.keys(P).forEach(function (k) { o[k] = P[k]; });
+    return o;
+  }
+  var pushSoon = 0;
+  function pushParams(seaMoved) {
+    /* sliders fire many times a second; one message per frame is plenty */
+    if (pushSoon) { pushSeaFlag = pushSeaFlag || !!seaMoved; return; }
+    pushSeaFlag = !!seaMoved;
+    pushSoon = setTimeout(function () {
+      pushSoon = 0;
+      send({ type: "params", p: paramsCopy(), sea: pushSeaFlag });
+    }, 16);
+  }
+  var pushSeaFlag = false;
+  function rebuild() { send({ type: "build", p: paramsCopy() }); }
+
+  /* ---------------- textures ---------------- */
+  var progShade = null, fbo = null;
+  var texH = null, texH0 = null, texW = null, texW0 = null, texA = null, texA0 = null, texPal = null;
+  var dirtyH = true, dirtyH0 = true, dirtyW = true, dirtyA = true, dirtyW0 = true, dirtyA0 = true;
+  var outW = 1, outH = 1;
+
+  function makeTex(w, h, internal, fmt, type, filter, wrap) {
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, internal, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap || gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap || gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  function allocTex() {
+    var f = canFloatLinear ? gl.LINEAR : gl.NEAREST;
+    [texH, texH0, texW, texW0, texA, texA0].forEach(function (t) { if (t) { gl.deleteTexture(t); } });
+    /* The field wraps, so the shading does too: the slope read at the last
+       column is the real one across the seam and not a mirror of itself, which
+       is what would otherwise draw a bright hairline around the whole map. */
+    texH = makeTex(N, N, gl.R32F, gl.RED, gl.FLOAT, f, gl.REPEAT);
+    texH0 = makeTex(N, N, gl.R32F, gl.RED, gl.FLOAT, f, gl.REPEAT);
+    texW = makeTex(N, N, gl.R32F, gl.RED, gl.FLOAT, f, gl.REPEAT);
+    texW0 = makeTex(N, N, gl.R32F, gl.RED, gl.FLOAT, f, gl.REPEAT);
+    texA = makeTex(N, N, gl.R32F, gl.RED, gl.FLOAT, f, gl.REPEAT);
+    texA0 = makeTex(N, N, gl.R32F, gl.RED, gl.FLOAT, f, gl.REPEAT);
+    dirtyH = dirtyH0 = dirtyW = dirtyA = dirtyW0 = dirtyA0 = true;
+  }
+  function upload(tex, data) {
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RED, gl.FLOAT, data);
+  }
+
+  var levelLog = [];
+  function setLevel(i) {
+    i = Math.max(bestLevel, Math.min(floorLevel, i));
+    if (i === level || !(LEVELS[i] > 0)) { return false; }
+    level = i;
+    levelLog.push([Math.round(performance.now()), LEVELS[i]]);
+    resetMeter();
+    send({ type: "size", N: LEVELS[i] });
+    return true;
+  }
+
+  /* ---------------- present ---------------- */
+  function present(w, h) {
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(progShade.p);
+    var u = progShade.u;
+    if (dirtyH) { upload(texH, Hm); dirtyH = false; send({ type: "ack" }); }
+    if (dirtyH0) { upload(texH0, H0m); dirtyH0 = false; }
+    if (dirtyW) { upload(texW, Wm); dirtyW = false; }
+    if (dirtyA) { upload(texA, Am); dirtyA = false; }
+    if (dirtyW0) { upload(texW0, W0m); dirtyW0 = false; }
+    if (dirtyA0) { upload(texA0, A0m); dirtyA0 = false; }
+    var texs = [texH, texH0, texW, texW0, texA, texA0, texPal];
+    for (var i = 0; i < texs.length; i++) {
+      gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, texs[i]);
+    }
+    gl.uniform1i(u.uH, 0); gl.uniform1i(u.uH0, 1);
+    gl.uniform1i(u.uW, 2); gl.uniform1i(u.uW0, 3);
+    gl.uniform1i(u.uA, 4); gl.uniform1i(u.uA0, 5);
+    gl.uniform1i(u.uPal, 6);
+    gl.uniform2f(u.uTexel, 1 / N, 1 / N);
+    gl.uniform2f(u.uOut, w, h);
+    var az = P.sun * Math.PI / 180, el = P.sunEl * Math.PI / 180;
+    gl.uniform3f(u.uSun, Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el));
+    var rk = ROCK[P.pal] || ROCK[0];
+    gl.uniform3f(u.uRock, rk[0], rk[1], rk[2]);
+    gl.uniform1f(u.uRelief, P.relief);
+    gl.uniform1f(u.uRivers, P.rivers);
+    gl.uniform1f(u.uContour, P.contour);
+    gl.uniform1f(u.uBlend, peeking ? 0 : 1);
+    gl.uniform1f(u.uSplit, P.split);
+    gl.uniform1f(u.uPal4, P.pal);
+    gl.uniform1f(u.uN, N);
+    gl.uniform1f(u.uShadow, shadowSteps);
+    gl.uniform1f(u.uFine, fineRivers ? 1 : 0);
+    gl.uniform2f(u.uRange, snap.lo, snap.hi);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function fitCanvas() {
+    var r = cv.getBoundingClientRect();
+    var cw = Math.max(64, r.width || 700), ch = Math.max(64, r.height || 700);
+    var bw = Math.round(cw * dprCap), bh = Math.round(ch * dprCap);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    outW = bw; outH = bh;
+  }
+
+  /* ---------------- the meter ----------------
+     Same shape as the reaction page, and for the same reason: a machine cannot
+     be asked how fast it is, only measured, and the machine that guesses too
+     high is exactly the one that cannot spare the frames to find out. Two
+     things are measured. The frame, which is now only the shading and the
+     upload, says whether the graphics card holds its rate. The worker's cost
+     per drop says whether the processor can rain on this many squares fast
+     enough for the land to form while anyone is watching, and a rung is only
+     offered when both say yes. */
+  var seen = 0, accT = 0, samples = 0, minDt = 1, good = 0, bad = 0;
+  var fpsAcc = 0, fpsN = 0, fpsAt = 0, fpsNow = 0;
+  var skipMeter = 0;
+  function resetMeter() { seen = 0; accT = 0; samples = 0; minDt = 1; good = 0; bad = 0; }
+  /* Some frames are the page doing something a visitor asked for rather than the
+     machine keeping up: writing a file, or a burn from a test. Those are thrown
+     away rather than averaged, and thrown away rather than answered with
+     resetMeter, because a reset also clears the run of good windows the ladder
+     needs before it dares climb a rung. */
+  function skipFrames(n) { skipMeter = Math.max(skipMeter, n || 2); }
+  /* the share of a second the walk would need at this rung to deliver the
+     floor rate, from the cost per drop the worker last reported */
+  function walkLoad(i) { return FLOOR_RATE * LEVELS[i] * LEVELS[i] * snap.cost; }
+  function meter(dt) {
+    if (document.hidden || !Hm) { return; }
+    if (skipMeter > 0) { skipMeter--; return; }
+    var n = seen++;
+    if (n < 3) { return; }
+    /* A frame this long is a busy machine, not a slow one: a collection, a
+       window being dragged, a tab coming back, the page being driven from a
+       script. Reading it as evidence had the ladder drop four rungs over one
+       hiccup and refuse to offer them again. */
+    if (dt > 0.25) { accT = 0; samples = 0; good = 0; return; }
+    if (dt < minDt && dt > 0.0015) { minDt = dt; }
+    accT += dt; samples++;
+    if (accT < 0.8 && samples < 70) { return; }
+    var avg = accT / samples;
+    accT = 0; samples = 0;
+    var refresh = Math.min(minDt, 0.034);
+    var slowFrame = avg > Math.max(1 / 42, refresh * 1.35);
+    /* the processor cannot even deliver the floor at this grid and is flat out
+       trying: the rung is too big for it */
+    var slowWalk = snap.cost > 0 && walkLoad(level) > 1.0 && snap.load > 0.9;
+    if (slowFrame || slowWalk) {
+      good = 0;
+      /* A rung goes after two slow windows running and is shut off for good
+         after three. With the walk off the frame, one slow window is nearly
+         always the page doing something large on request or the browser
+         collecting, and moving on that had the ladder bouncing between the
+         top two rungs every few seconds. */
+      bad++;
+      if (bad >= 3) { bestLevel = Math.max(bestLevel, level + 1); }
+      if (bad >= 2) { setLevel(level + 1); }
+    } else if (avg <= minDt * 1.14 && minDt <= 0.020 && level > bestLevel && snap.cost > 0) {
+      bad = 0;
+      /* climbing is a guess about a grid not yet measured, so it wants room:
+         the next rung is expected to cost more per drop than this one, the
+         field being four times the size and further from the cache */
+      if (walkLoad(level - 1) * 1.3 < 0.75 && ++good >= 3) { good = 0; setLevel(level - 1); }
+    } else { good = 0; bad = 0; }
+  }
+
+  /* ---------------- the frame ---------------- */
+  var paused = false, peeking = false, ready = false;
+  var raf = 0, prevT = 0, needFit = true;
+
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    var dt = prevT ? (t - prevT) / 1000 : 0.016;
+    prevT = t;
+    if (document.hidden) { return; }
+    if (needFit) { needFit = false; fitCanvas(); }
+    send({ type: "tick" });
+    if (!Hm) { return; }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    present(outW, outH);
+    meter(dt);
+
+    fpsAcc += dt; fpsN++;
+    if (t - fpsAt > 400) {
+      fpsAt = t;
+      fpsNow = fpsAcc > 0 ? Math.round(fpsN / fpsAcc) : 0;
+      setFpsStat(fpsNow);
+      setDropStat(fmtBig(snap.drops));
+      syncReadout();
+      fpsAcc = 0; fpsN = 0;
+    }
+  }
+
+  function fmtBig(n) {
+    return n >= 1000000 ? (n / 1000000).toFixed(2) + " M" :
+           n >= 1000 ? Math.round(n / 1000) + "k" : String(n);
+  }
+
+  /* ---------------- controls ---------------- */
+  var knobEls = {};
+  function octaveCapPage() {
+    var lim = Math.floor(Math.log(N / (P.scale * 3)) / Math.LN2) + 1;
+    return Math.max(1, Math.min(10, lim));
+  }
+  function knobText(k, v) {
+    /* the layer count is capped against the grid, and showing the number that
+       was asked for rather than the number that ran is a small lie the page can
+       do without */
+    if (k.cap) {
+      var eff = Math.min(Math.round(v), N > 0 ? octaveCapPage() : 10);
+      return eff < Math.round(v) ? eff + " of " + Math.round(v) : String(eff);
+    }
+    if (k.pct) { return Math.round(v * 100) + "%"; }
+    if (k.deg) { return Math.round(v) + "°"; }
+    if (k.span) { return (v / 1024 * 100).toFixed(1) + "% of the map"; }
+    if (k.angle) {
+      /* The talus is a height step between two neighbouring squares, which is a
+         number nobody can picture. Shown instead as the angle that step comes
+         to on the ground: a height of one stands `relief` map widths tall and
+         a square on the 1024 grid is one 1024th of a map width across, so the
+         slope is the step times both. */
+      var a = Math.atan(v * Math.max(1e-6, P.relief) * 1024) * 180 / Math.PI;
+      return Math.round(a) + "°";
+    }
+    var s = v.toFixed(k.fix === undefined ? 2 : k.fix);
+    return k.note ? s + " " + k.note : s;
+  }
+  var TERRAIN_KEYS = { scale: 1, octaves: 1, gain: 1, ridge: 1 };
+  function buildKnobs(host, list) {
+    list.forEach(function (k) {
+      var wrap = document.createElement("div");
+      wrap.className = "er-s";
+      var id = "er-" + k.key;
+      wrap.innerHTML = '<label class="er-l" for="' + id + '"><span>' + k.label +
+        '</span><span class="er-v"></span></label>' +
+        '<input id="' + id + '" type="range" min="' + k.min + '" max="' + k.max +
+        '" step="' + k.step + '">';
+      host.appendChild(wrap);
+      var input = wrap.querySelector("input"), out = wrap.querySelector(".er-v");
+      input.addEventListener("input", function () {
+        P[k.key] = parseFloat(input.value);
+        out.textContent = knobText(k, P[k.key]);
+        if (TERRAIN_KEYS[k.key]) { rebuildSoon(); }
+        else { pushParams(k.key === "sea"); }
+        if (k.key === "relief") { syncKnobs(); }
+        markPreset(-1);
+        syncReadout();
+      });
+      knobEls[k.key] = { input: input, out: out, def: k };
+    });
+  }
+  function syncKnobs() {
+    Object.keys(knobEls).forEach(function (key) {
+      var e = knobEls[key];
+      e.input.value = P[key];
+      e.out.textContent = knobText(e.def, P[key]);
+    });
+  }
+
+  buildKnobs(document.getElementById("mainKnobs"), MAIN);
+  buildKnobs(document.getElementById("landKnobs"), LAND);
+  buildKnobs(document.getElementById("waterKnobs"), WATER);
+  buildKnobs(document.getElementById("slopeKnobs"), SLOPE);
+  buildKnobs(document.getElementById("lightKnobs"), LIGHT);
+
+  var rebuildSoon = Tool.debounce(function () { rebuild(); }, 220);
+
+  var presetHost = document.getElementById("presets");
+  var presetBtns = [];
+  var activePreset = 0;
+  PRESETS.forEach(function (pr, i) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "btn er-mini"; b.textContent = pr.name;
+    b.addEventListener("click", function () {
+      Object.keys(pr.p).forEach(function (k) { P[k] = pr.p[k]; });
+      palSel.value = String(P.pal);
+      syncKnobs();
+      markPreset(i);
+      rebuild();
+      syncReadout();
+    });
+    presetHost.appendChild(b);
+    presetBtns.push(b);
+  });
+  function markPreset(i) {
+    activePreset = i;
+    for (var q = 0; q < presetBtns.length; q++) {
+      presetBtns[q].classList.toggle("er-on", q === i);
+    }
+  }
+
+  var palSel = document.getElementById("palette");
+  palSel.addEventListener("change", function () { P.pal = parseInt(palSel.value, 10) || 0; });
+
+  document.getElementById("splitChk").addEventListener("change", function () {
+    P.split = this.checked ? 1 : 0;
+  });
+  document.getElementById("contourChk").addEventListener("change", function () {
+    P.contour = this.checked ? 1 : 0;
+  });
+
+  /* the before-and-after is a held button, on a phone as much as on a desk */
+  var holdBtn = document.getElementById("holdBtn");
+  function setPeek(v) {
+    peeking = v;
+    holdBtn.classList.toggle("er-down", v);
+  }
+  holdBtn.addEventListener("pointerdown", function (e) {
+    setPeek(true);
+    try { holdBtn.setPointerCapture(e.pointerId); } catch (er) {}
+    e.preventDefault();
+  });
+  holdBtn.addEventListener("pointerup", function () { setPeek(false); });
+  holdBtn.addEventListener("pointercancel", function () { setPeek(false); });
+  holdBtn.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  holdBtn.addEventListener("keydown", function (e) {
+    if (e.key === " " || e.key === "Enter") { setPeek(true); e.preventDefault(); e.stopPropagation(); }
+  });
+  holdBtn.addEventListener("keyup", function (e) {
+    if (e.key === " " || e.key === "Enter") { setPeek(false); e.stopPropagation(); }
+  });
+  holdBtn.addEventListener("blur", function () { setPeek(false); });
+
+  var seedIn = document.getElementById("seedIn");
+  seedIn.addEventListener("change", function () {
+    P.seed = Math.max(0, Math.min(999999, parseInt(seedIn.value, 10) || 0));
+    seedIn.value = P.seed;
+    rebuild();
+    syncReadout();
+  });
+  document.getElementById("rollBtn").addEventListener("click", function () {
+    P.seed = Math.floor(Math.random() * 1000000);
+    seedIn.value = P.seed;
+    rebuild();
+    syncReadout();
+  });
+  document.getElementById("newBtn").addEventListener("click", function () {
+    P.seed = Math.floor(Math.random() * 1000000);
+    seedIn.value = P.seed;
+    rebuild();
+    syncReadout();
+  });
+
+  var playBtn = document.getElementById("playBtn");
+  function setPaused(v) {
+    paused = v;
+    playBtn.textContent = v ? "Rain" : "Pause";
+    send({ type: "pause", v: v });
+  }
+  playBtn.addEventListener("click", function () { setPaused(!paused); });
+  window.addEventListener("keydown", function (e) {
+    var tag = e.target && e.target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") { return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) { return; }
+    if (e.key === "b" || e.key === "B") { setPeek(true); }
+    if (e.key === "p" || e.key === "P") { setPaused(!paused); }
+  });
+  window.addEventListener("keyup", function (e) {
+    if (e.key === "b" || e.key === "B") { setPeek(false); }
+  });
+  window.addEventListener("blur", function () { setPeek(false); });
+  document.addEventListener("visibilitychange", function () {
+    send({ type: "hidden", v: !!document.hidden });
+  });
+
+  var setReadout = Tool.out(document.getElementById("coord"), "state");
+  function syncReadout() {
+    var held = snap.sd0 > 0 ? Math.round(snap.sd / snap.sd0 * 100) : 100;
+    setReadout("seed " + P.seed + "  ·  " + N + " x " + N + "  ·  " +
+      fmtBig(snap.drops) + " drops" + (snap.dps > 0 ? ", " + fmtBig(Math.round(snap.dps)) + " a second" : "") +
+      "  ·  wettest 1% carries " + Math.round(top1 * 100) + "%" +
+      "  ·  relief held at " + held + "%");
+  }
+
+  /* ---------------- pointer ----------------
+     Dragging concentrates the rain where the finger is, which is the only way
+     to steer the thing: hold a line down a hillside and you get the canyon you
+     drew, cut by water rather than by a brush. */
+  function pointAt(e) {
+    var r = cv.getBoundingClientRect();
+    var x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    if (x < 0 || y < 0 || x > 1 || y > 1) { return null; }
+    return { x: x, y: 1 - y, r: 0.045 };
+  }
+  var dragging = false;
+  function bindPointer(el) {
+    el.addEventListener("pointerdown", function (e) {
+      dragging = true;
+      try { el.setPointerCapture(e.pointerId); } catch (er) {}
+      send({ type: "burst", at: pointAt(e) });
+      e.preventDefault();
+    });
+    el.addEventListener("pointermove", function (e) {
+      if (!dragging) { return; }
+      send({ type: "burst", at: pointAt(e) });
+    });
+    el.addEventListener("pointerup", endDrag);
+    el.addEventListener("pointercancel", endDrag);
+    el.addEventListener("pointerleave", function () { if (dragging) { send({ type: "burst", at: null }); } });
+    el.style.touchAction = "none";
+  }
+  function endDrag() { dragging = false; send({ type: "burst", at: null }); }
+  bindPointer(cv);
+
+  /* ---------------- keeping one ----------------
+     Two files, because they are for two different things. The picture is what
+     you looked at; the heightmap is what another program wants, and eight bits
+     across a whole landscape is a staircase of visible terraces, so that one is
+     written as a real sixteen bit greyscale PNG by hand. */
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function stamp() {
+    var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" +
+           p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+
+  function savePng() {
+    if (!ready || !Hm) {
+      cv.toBlob(function (b) { if (b) { download(b, "erosion-" + stamp() + ".png"); } });
+      return;
+    }
+    /* Drawn again at a larger size rather than read off the canvas, which is
+       not asked to keep its buffer and hands back an empty rectangle once it
+       has been composited. The field is smooth between squares, so the extra
+       pixels are shading detail and not an upscale. */
+    var S = Math.min(3072, Math.max(1600, N * 2));
+    var tex = makeTex(S, S, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    present(S, S);
+    var px = new Uint8Array(S * S * 4);
+    gl.readPixels(0, 0, S, S, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.deleteTexture(tex);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    var oc = document.createElement("canvas");
+    oc.width = S; oc.height = S;
+    var octx = oc.getContext("2d");
+    var img = octx.createImageData(S, S);
+    for (var y = 0; y < S; y++) {
+      img.data.set(px.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);
+    }
+    octx.putImageData(img, 0, 0);
+    oc.toBlob(function (b) { if (b) { download(b, "erosion-" + stamp() + ".png"); } });
+    skipFrames(10);
+  }
+  document.getElementById("pngBtn").addEventListener("click", savePng);
+
+  /* --- a sixteen bit greyscale PNG, written out by hand --- */
+  var CRC_T = null;
+  function crc32(buf, start, end) {
+    if (!CRC_T) {
+      CRC_T = new Int32Array(256);
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) { c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); }
+        CRC_T[n] = c;
+      }
+    }
+    var crc = -1;
+    for (var i = start; i < end; i++) { crc = CRC_T[(crc ^ buf[i]) & 255] ^ (crc >>> 8); }
+    return (crc ^ -1) >>> 0;
+  }
+  function adler32(buf) {
+    var a = 1, b = 0;
+    for (var i = 0; i < buf.length; i++) {
+      a = (a + buf[i]) % 65521;
+      b = (b + a) % 65521;
+    }
+    return ((b << 16) | a) >>> 0;
+  }
+  function chunk(type, data) {
+    var out = new Uint8Array(12 + data.length), dv = new DataView(out.buffer);
+    dv.setUint32(0, data.length);
+    for (var i = 0; i < 4; i++) { out[4 + i] = type.charCodeAt(i); }
+    out.set(data, 8);
+    dv.setUint32(8 + data.length, crc32(out, 4, 8 + data.length));
+    return out;
+  }
+  /* A zlib stream of stored blocks: no compression, but it is a handful of
+     lines and it is correct everywhere. Where the browser has a compressor of
+     its own the real thing is used instead and the file comes out about a third
+     of the size. */
+  function zlibStored(raw) {
+    var MAX = 65535, blocks = Math.ceil(raw.length / MAX) || 1;
+    var out = new Uint8Array(2 + blocks * 5 + raw.length + 4);
+    var dv = new DataView(out.buffer);
+    out[0] = 0x78; out[1] = 0x01;
+    var o = 2, p = 0;
+    for (var b = 0; b < blocks; b++) {
+      var n = Math.min(MAX, raw.length - p);
+      out[o++] = (b === blocks - 1) ? 1 : 0;
+      out[o++] = n & 255; out[o++] = (n >> 8) & 255;
+      out[o++] = (~n) & 255; out[o++] = ((~n) >> 8) & 255;
+      out.set(raw.subarray(p, p + n), o);
+      o += n; p += n;
+    }
+    dv.setUint32(o, adler32(raw));
+    return out;
+  }
+  function png16(field, n) {
+    var lo = 1e9, hi = -1e9, i;
+    for (i = 0; i < n * n; i++) { if (field[i] < lo) { lo = field[i]; } if (field[i] > hi) { hi = field[i]; } }
+    var sc = 65535 / Math.max(1e-9, hi - lo);
+    var raw = new Uint8Array((n * 2 + 1) * n);
+    var o = 0;
+    for (var y = 0; y < n; y++) {
+      raw[o++] = 0;                       /* filter: none */
+      /* a PNG counts rows downward and the grid counts them upward */
+      var row = (n - 1 - y) * n;
+      for (var x = 0; x < n; x++) {
+        var v = Math.max(0, Math.min(65535, Math.round((field[row + x] - lo) * sc)));
+        raw[o++] = v >> 8; raw[o++] = v & 255;
+      }
+    }
+    var ihdr = new Uint8Array(13), dv = new DataView(ihdr.buffer);
+    dv.setUint32(0, n); dv.setUint32(4, n);
+    ihdr[8] = 16;   /* sixteen bits a sample */
+    ihdr[9] = 0;    /* greyscale */
+    return { raw: raw, ihdr: ihdr, lo: lo, hi: hi };
+  }
+  function assemblePng(ihdr, idatBody) {
+    var sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    var a = chunk("IHDR", ihdr), b = chunk("IDAT", idatBody), c = chunk("IEND", new Uint8Array(0));
+    var out = new Uint8Array(sig.length + a.length + b.length + c.length), o = 0;
+    out.set(sig, o); o += sig.length;
+    out.set(a, o); o += a.length;
+    out.set(b, o); o += b.length;
+    out.set(c, o);
+    return out;
+  }
+  function saveHeight() {
+    if (!Hm) { return; }
+    /* a million squares written by hand is a long frame, and not the
+       machine's fault */
+    skipFrames(10);
+    var src = peeking ? H0m : Hm;
+    var built = png16(src, N);
+    var name = "erosion-height-" + N + "-" + stamp() + ".png";
+    var finish = function (body) {
+      download(new Blob([assemblePng(built.ihdr, body)], { type: "image/png" }), name);
+      noteEl.hidden = false;
+      noteEl.textContent = "Saved a " + N + " by " + N + " sixteen bit greyscale heightmap. " +
+        "Black is the lowest square on the map and white the highest, so the range is " +
+        "stretched to fill the file rather than kept in the model's own units.";
+    };
+    if (typeof CompressionStream === "function") {
+      try {
+        var cs = new CompressionStream("deflate");
+        new Response(new Blob([built.raw]).stream().pipeThrough(cs)).arrayBuffer()
+          .then(function (buf) { finish(new Uint8Array(buf)); })
+          .catch(function () { finish(zlibStored(built.raw)); });
+        return;
+      } catch (e) { /* fall through */ }
+    }
+    finish(zlibStored(built.raw));
+  }
+  document.getElementById("rawBtn").addEventListener("click", saveHeight);
+
+  /* ---------------- start ---------------- */
+  if (gl && canFloat) {
+    try {
+      progShade = program(FS_SHADE);
+      fbo = gl.createFramebuffer();
+      var pal = buildPalette();
+      texPal = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texPal);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, pal.w, pal.h);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, pal.w, pal.h, gl.RGBA, gl.UNSIGNED_BYTE, pal.data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      ready = true;
+    } catch (e) { ready = false; }
+  }
+
+  syncKnobs();
+  markPreset(0);
+
+  if (ready) {
+    gl.disable(gl.DEPTH_TEST);
+    fitCanvas();
+    needFit = false;
+    startSim();
+
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () { needFit = true; }).observe(cv);
+    } else {
+      window.addEventListener("resize", function () { needFit = true; });
+    }
+    document.addEventListener("fullscreenchange", function () {
+      needFit = true;
+      requestAnimationFrame(function () { needFit = true; });
+    });
+    cv.addEventListener("webglcontextlost", function (e) {
+      e.preventDefault();
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      noteEl.hidden = false;
+      noteEl.textContent = "The browser took the graphics context back, which usually means " +
+        "another tab wanted it. Reload to start again.";
+    });
+
+    Shell.fullscreen(stage);
+    syncReadout();
+    raf = requestAnimationFrame(frame);
+  } else {
+    startCpu();
+  }
+
+  /* ---------------- the fallback ----------------
+     No WebGL2, or no float render targets. The model is unchanged and still
+     erodes; only the shading moves onto the processor, which is why the grid
+     drops: the same slope-and-sun arithmetic in JavaScript over a quarter of a
+     million squares a frame is not something a phone will hold. */
+  function startCpu() {
+    if (gl) {
+      /* a canvas hands out one kind of context for its lifetime, so if WebGL2
+         came up and merely lacked the float targets this element can never give
+         a 2D one; it is replaced rather than reused */
+      var fresh = cv.cloneNode(false);
+      cv.parentNode.replaceChild(fresh, cv);
+      cv = fresh;
+    }
+    var ctx = cv.getContext("2d");
+    if (!ctx) {
+      noteEl.hidden = false;
+      noteEl.textContent = "This browser gives neither WebGL2 with float render targets nor a " +
+        "2D canvas, so there is nothing to draw the land on.";
+      return;
+    }
+    noteEl.hidden = false;
+    noteEl.textContent = (gl ? "This browser has WebGL2 but not float render targets, "
+                             : "This browser has no WebGL2, ") +
+      "so the shading is being done on the processor over a smaller grid. The rain, " +
+      "the digging and the slumping are exactly the same.";
+
+    bestLevel = 4;
+    level = Math.max(level, 4);
+    startSim();
+
+    var pal = buildPalette();
+    var oc = document.createElement("canvas");
+    var octx = null, img = null, ocN = 0;
+
+    function ensure() {
+      if (ocN === N) { return; }
+      ocN = N; oc.width = N; oc.height = N;
+      octx = oc.getContext("2d");
+      img = octx.createImageData(N, N);
+    }
+
+    function drawCpu() {
+      ensure();
+      var d = img.data;
+      var az = P.sun * Math.PI / 180, el = P.sunEl * Math.PI / 180;
+      var lx = Math.cos(el) * Math.cos(az), ly = Math.cos(el) * Math.sin(az), lz = Math.sin(el);
+      var span = Math.max(1e-5, snap.hi - snap.lo), k = P.relief * N * 0.5;
+      var F = peeking ? H0m : Hm, Wf = peeking ? W0m : Wm;
+      var pd = pal.data, row = P.pal * pal.w;
+      for (var y = 0; y < N; y++) {
+        var ym = y > 0 ? y - 1 : N - 1, yp = y < N - 1 ? y + 1 : 0;
+        for (var x = 0; x < N; x++) {
+          var xm = x > 0 ? x - 1 : N - 1, xp = x < N - 1 ? x + 1 : 0;
+          var i = y * N + x;
+          var hC = F[i];
+          var nx = (F[y * N + xm] - F[y * N + xp]) * k, ny = (F[ym * N + x] - F[yp * N + x]) * k;
+          var inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+          var lam = (nx * inv) * lx + (ny * inv) * ly + inv * lz;
+          if (lam < 0) { lam = 0; }
+          var t = (hC - snap.lo) / span;
+          if (t < 0) { t = 0; } else if (t > 1) { t = 1; }
+          var pi = (row + ((t * (pal.w - 1)) | 0)) * 4;
+          var li = 0.13 + lam * 0.95, o = i * 4;
+          var r = pd[pi] * li + 18, g = pd[pi + 1] * li + 22, b = pd[pi + 2] * li + 28;
+          var depth = Wf[i] - hC;
+          if (depth > span * 0.006) {
+            var dep = Math.min(1, (depth - span * 0.006) / (span * 0.11));
+            r = (60 - 52 * dep); g = (130 - 108 * dep); b = (150 - 96 * dep);
+          }
+          d[o] = r > 255 ? 255 : r; d[o + 1] = g > 255 ? 255 : g;
+          d[o + 2] = b > 255 ? 255 : b; d[o + 3] = 255;
+        }
+      }
+      octx.putImageData(img, 0, 0);
+      var rct = cv.getBoundingClientRect();
+      var bw = Math.max(1, Math.round(rct.width)), bh = Math.max(1, Math.round(rct.height));
+      if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+      ctx.imageSmoothingEnabled = true;
+      ctx.save();
+      ctx.translate(0, cv.height);
+      ctx.scale(1, -1);
+      ctx.drawImage(oc, 0, 0, cv.width, cv.height);
+      ctx.restore();
+    }
+
+    function loopCpu(t) {
+      raf = requestAnimationFrame(loopCpu);
+      var dt = prevT ? (t - prevT) / 1000 : 0.016;
+      prevT = t;
+      if (document.hidden) { return; }
+      send({ type: "tick" });
+      if (!Hm) { return; }
+      if (dirtyH) { dirtyH = false; send({ type: "ack" }); }
+      drawCpu();
+      fpsAcc += dt; fpsN++;
+      if (t - fpsAt > 400) {
+        fpsAt = t;
+        fpsNow = fpsAcc > 0 ? Math.round(fpsN / fpsAcc) : 0;
+        setFpsStat(fpsNow);
+        setDropStat(fmtBig(snap.drops));
+        syncReadout();
+        fpsAcc = 0; fpsN = 0;
+      }
+    }
+
+    /* the pointer handlers were bound to the old element */
+    bindPointer(cv);
+    Shell.fullscreen(stage);
+    syncReadout();
+    raf = requestAnimationFrame(loopCpu);
+  }
+
+  /* ---------------- the hatch ----------------
+     Enough to drive the page from a test and enough to check that what is on
+     screen is what the numbers say. `burn` runs the rain on the spot rather
+     than waiting for frames, so a test can let a landscape form without sitting
+     through the minutes it takes; it answers with a promise now that the walk
+     is in a worker. */
+  function d8share(field) {
+    var n = N * N, i, BANDS = 4096;
+    var lo = 1e9, hi = -1e9;
+    for (i = 0; i < n; i++) { var v = field[i]; if (v < lo) { lo = v; } if (v > hi) { hi = v; } }
+    var sc = (BANDS - 1) / Math.max(1e-9, hi - lo);
+    var count = new Int32Array(BANDS + 1), band = new Int32Array(n);
+    for (i = 0; i < n; i++) { var b = ((field[i] - lo) * sc) | 0; band[i] = b; count[b]++; }
+    var run = 0, startAt = new Int32Array(BANDS);
+    for (var bb = BANDS - 1; bb >= 0; bb--) { startAt[bb] = run; run += count[bb]; }
+    var fill = startAt.slice(), order = new Int32Array(n);
+    for (i = 0; i < n; i++) { order[fill[band[i]]++] = i; }
+    var acc = new Float32Array(n); acc.fill(1);
+    var DIAG = 0.70710678;
+    for (var q = 0; q < n; q++) {
+      var idx = order[q], x = idx % N, y = (idx / N) | 0, hc = field[idx];
+      var xm = x > 0 ? x - 1 : N - 1, xp = x < N - 1 ? x + 1 : 0;
+      var ym = y > 0 ? y - 1 : N - 1, yp = y < N - 1 ? y + 1 : 0;
+      var r0 = y * N, rm = ym * N, rp = yp * N;
+      var best = -1, bestS = 0, j, s;
+      j = r0 + xm; s = hc - field[j]; if (s > bestS) { bestS = s; best = j; }
+      j = r0 + xp; s = hc - field[j]; if (s > bestS) { bestS = s; best = j; }
+      j = rm + x; s = hc - field[j]; if (s > bestS) { bestS = s; best = j; }
+      j = rp + x; s = hc - field[j]; if (s > bestS) { bestS = s; best = j; }
+      j = rm + xm; s = (hc - field[j]) * DIAG; if (s > bestS) { bestS = s; best = j; }
+      j = rm + xp; s = (hc - field[j]) * DIAG; if (s > bestS) { bestS = s; best = j; }
+      j = rp + xm; s = (hc - field[j]) * DIAG; if (s > bestS) { bestS = s; best = j; }
+      j = rp + xp; s = (hc - field[j]) * DIAG; if (s > bestS) { bestS = s; best = j; }
+      if (best >= 0) { acc[best] += acc[idx]; }
+    }
+    var total = 0, maxA = 0;
+    for (i = 0; i < n; i++) { total += acc[i]; if (acc[i] > maxA) { maxA = acc[i]; } }
+    var HB = 1024, hist = new Float64Array(HB), cnt = new Int32Array(HB), lg = Math.log(maxA + 1);
+    for (i = 0; i < n; i++) { var k = (Math.log(acc[i] + 1) / lg * (HB - 1)) | 0; hist[k] += acc[i]; cnt[k]++; }
+    var want = Math.max(1, Math.round(n * 0.01)), got = 0, sum = 0;
+    for (var kb = HB - 1; kb >= 0 && got < want; kb--) {
+      if (cnt[kb] === 0) { continue; }
+      if (got + cnt[kb] <= want) { got += cnt[kb]; sum += hist[kb]; }
+      else { sum += hist[kb] * ((want - got) / cnt[kb]); got = want; }
+    }
+    return total > 0 ? sum / total : 0;
+  }
+  function fieldStats(F) {
+    var lo = 1e9, hi = -1e9, n = N * N;
+    for (var i = 0; i < n; i++) { if (F[i] < lo) { lo = F[i]; } if (F[i] > hi) { hi = F[i]; } }
+    return { min: lo, max: hi };
+  }
+  window.__erosionDebug = {
+    get grid() { return { w: N, h: N }; },
+    get gridSize() { return N; },
+    get steps() { return snap.steps; },
+    get droplets() { return snap.drops; },
+    get drops() { return snap.drops; },
+    get fps() { return fpsNow; },
+    get level() { return level; },
+    get gpu() { return ready; },
+    get worker() { return !!worker; },
+    get levelLog() { return levelLog.slice(); },
+    get renderer() { return rendName; },
+    get seed() { return P.seed; },
+    get params() { return paramsCopy(); },
+    get height() { skipFrames(4); return Hm ? fieldStats(Hm) : { min: 0, max: 1 }; },
+    get min() { return this.height.min; },
+    get max() { return this.height.max; },
+    /* the share of all the flow carried by the wettest one per cent of the map,
+       which is the number that says whether there is a network there */
+    get drainage() { return top1; },
+    get drainageBefore() { return top1Before; },
+    /* the same share by the first version's rule, steepest descent with the
+       water stopping in every hollow, so a run can be measured against one
+       from before the flood pass existed */
+    get drainageD8() { skipFrames(6); return Hm ? d8share(Hm) : 0; },
+    /* the spread of heights now against the spread the map began with */
+    get relief() { return snap.sd0 > 0 ? snap.sd / snap.sd0 : 1; },
+    get ready() { return firstField; },
+    extra: function () {
+      skipFrames(4);
+      var wetN = 0;
+      if (Wm && Hm) { for (var i = 0; i < N * N; i++) { if (Wm[i] - Hm[i] > 0.006 * (snap.hi - snap.lo)) { wetN++; } } }
+      return { sd: snap.sd, sd0: snap.sd0, dps: Math.round(snap.dps), cost: snap.cost, load: snap.load,
+               lo: snap.lo, hi: snap.hi, wet: N > 0 ? wetN / (N * N) : 0, worker: !!worker };
+    },
+    set: function (k, v) {
+      if (!(k in P)) { return false; }
+      P[k] = v;
+      syncKnobs();
+      if (k === "pal") { palSel.value = String(P.pal); }
+      if (TERRAIN_KEYS[k] || k === "seed") { rebuild(); } else { pushParams(k === "sea"); }
+      return true;
+    },
+    reseed: function (s) { P.seed = s >>> 0; seedIn.value = P.seed; rebuild(); },
+    pause: function (v) { setPaused(v !== false); },
+    burn: function (n) {
+      var id = ++burnSeq;
+      return new Promise(function (res) {
+        burnWaiters[id] = res;
+        send({ type: "burn", n: n, id: id });
+      });
+    },
+    /* the field as an n by n lattice, for a test that wants to look at the
+       land rather than at a picture of it */
+    sample: function (m) {
+      skipFrames(4);
+      m = Math.max(2, Math.min(256, m | 0 || 32));
+      var v = [];
+      if (!Hm) { return { w: m, h: m, v: v }; }
+      for (var y = 0; y < m; y++) {
+        for (var x = 0; x < m; x++) {
+          v.push(Hm[(((y + 0.5) / m * N) | 0) * N + (((x + 0.5) / m * N) | 0)]);
+        }
+      }
+      return { w: m, h: m, v: v };
+    }
+  };
+})();
+</script>

@@ -1,0 +1,2241 @@
+<!--
+title: Falling Sand · sayer
+desc: Falling-sand sandbox with sand, water, lava, acid, fire and more.
+scripts: <script src="/assets/js/game.js"></script>
+keys: none
+-->
+    <header class="g-head">
+      <div>
+        <h1>Falling Sand</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed g-turn" id="stage">
+      <canvas id="c" aria-label="Falling sand sandbox. Draw on it to place material."></canvas>
+    </div>
+
+    <div class="fs-panel" id="panel">
+      <div class="fs-now" id="now">
+        <span class="fs-now-sw" id="nowSw"></span>
+        <b id="nowName">Sand</b>
+        <span id="nowDesc"></span>
+        <i id="nowRead"></i>
+      </div>
+
+      <div class="fs-line">
+        <div class="fs-tools" id="tools" role="toolbar" aria-label="Tool"></div>
+        <div class="fs-brush">
+          <label for="brush">Brush</label>
+          <b id="brushVal">6</b>
+          <input type="range" id="brush" min="0" max="30" value="6" aria-label="Brush size">
+        </div>
+        <button type="button" class="btn fs-sheetbtn" id="sheetBtn" aria-expanded="false" aria-controls="pal">
+          <span data-icon="grid"></span><span>Materials</span>
+        </button>
+      </div>
+
+      <div class="fs-pal" id="pal"></div>
+
+      <div class="fs-line fs-scene">
+        <label class="fs-sel">Scene
+          <select id="preset" aria-label="Load a scene">
+            <option value="" selected>Pick a scene</option>
+            <option value="opening">Opening</option>
+            <option value="volcano">Volcano</option>
+            <option value="rain">Rain</option>
+            <option value="house">Burning house</option>
+            <option value="lab">Acid lab</option>
+            <option value="beach">Beach</option>
+          </select>
+        </label>
+        <button class="btn" id="saveBtn" type="button">Save</button>
+        <button class="btn" id="loadBtn" type="button" disabled>Load</button>
+        <button class="btn" id="clearBtn" type="button">Clear</button>
+      </div>
+    </div>
+    <div class="fs-scrim" id="scrim" hidden></div>
+
+    <div class="g-keys">
+      Drag to place, right drag to rub out, hold <kbd>shift</kbd> for a straight line &middot;
+      <kbd>1</kbd> to <kbd>0</kbd> pick the ten numbered materials &middot;
+      <kbd>-</kbd> <kbd>=</kbd> brush &middot; <kbd>space</kbd> pause &middot; <kbd>.</kbd> step &middot;
+      <kbd>B</kbd> <kbd>L</kbd> <kbd>G</kbd> <kbd>I</kbd> <kbd>E</kbd> tools &middot;
+      <kbd>Z</kbd> undo &middot; <kbd>F</kbd> fullscreen
+    </div>
+
+<style>
+  #c { cursor: none; }
+  @media (hover: none) { #c { cursor: default; } }
+
+  /* ---- the panel under the picture ----
+     One block: what is selected, the tools, the materials, the scenes. It
+     moves into the stage in fullscreen and becomes the band down the left of
+     the picture, which is why every rule below is written to work in a
+     column a hundred pixels wide as well as across the shell. */
+  .fs-panel { margin-top: 14px; }
+  .fs-line { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+
+  .fs-now { display: flex; align-items: center; gap: 10px; min-height: 26px;
+            font-size: 13.5px; color: var(--text-2); }
+  .fs-now b { color: var(--text); font-weight: 600; }
+  .fs-now i { font-style: normal; color: var(--text-3); margin-left: auto;
+              font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fs-now-sw { width: 16px; height: 16px; border-radius: 5px; flex: none;
+               background-color: var(--c, #888);
+               box-shadow: inset 0 0 0 1px rgba(0,0,0,.4), 0 0 0 1px var(--mat-edge-hi); }
+
+  .fs-tools { display: inline-flex; gap: 3px; padding: 3px; border-radius: 999px;
+              background-color: var(--mat); border: 1px solid var(--mat-edge);
+              box-shadow: inset 0 1px 0 var(--mat-lip); }
+  .fs-tools button { display: inline-flex; align-items: center; gap: 7px; border: none;
+                     background: none; color: var(--text-3); cursor: pointer; font: inherit;
+                     font-size: 13px; padding: 0 14px; height: 38px; border-radius: 999px;
+                     transition: color .2s var(--ease), background-color .2s var(--ease); }
+  .fs-tools button .ic { width: 16px; height: 16px; flex: none; }
+  .fs-tools button.on { color: #000; background-color: #f5f5f7; }
+  .fs-tools button:not(.on):hover { color: var(--text); background-color: var(--mat-hover); }
+  .fs-tools button:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+
+  .fs-brush { display: inline-flex; align-items: center; gap: 10px; padding: 0 16px; height: 44px;
+              border-radius: 999px; background-color: var(--mat); border: 1px solid var(--mat-edge);
+              box-shadow: inset 0 1px 0 var(--mat-lip); font-size: 13px; color: var(--text-2); }
+  .fs-brush b { color: var(--text); font-variant-numeric: tabular-nums; min-width: 1.6em; text-align: right; }
+  .fs-brush input[type="range"] { width: 120px; }
+  .fs-sel { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); }
+  .fs-sel select { padding: 11px 34px 11px 13px; font-size: 13.5px; border-radius: var(--r-sm); }
+  .fs-panel .btn { min-height: 44px; padding: 11px 18px; font-size: 14px; }
+  .fs-sheetbtn { display: none; }
+
+  /* ---- the materials ----
+     Seven groups, each a column with a quiet heading, so a name is always
+     next to its colour and nothing has to be hovered to be read. */
+  .fs-pal { display: flex; gap: 10px 14px; flex-wrap: wrap; margin-top: 14px; }
+  .fs-grp { flex: 1 1 116px; min-width: 108px; }
+  .fs-grp > h3 { margin: 0 0 6px; font-size: 10px; font-weight: 600; letter-spacing: .16em;
+                 text-transform: uppercase; color: var(--text-3); }
+  .fs-chip { position: relative; display: flex; align-items: center; gap: 9px; width: 100%;
+             height: 34px; padding: 0 9px; margin-bottom: 4px; border-radius: 10px;
+             cursor: pointer; font: inherit; font-size: 12.5px; color: var(--text-2);
+             text-align: left; background-color: var(--mat); border: 1px solid var(--mat-edge);
+             box-shadow: inset 0 1px 0 var(--mat-lip);
+             transition: color .18s var(--ease), background-color .18s var(--ease),
+                         border-color .18s var(--ease); }
+  .fs-chip span.fs-sw { width: 18px; height: 18px; border-radius: 5px; flex: none;
+                        background-color: rgba(255,255,255,.04); background-size: 100% 100%;
+                        image-rendering: pixelated; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+                        box-shadow: inset 0 0 0 1px rgba(0,0,0,.45); }
+  .fs-chip span.fs-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fs-chip i { font-style: normal; margin-left: auto; font-size: 10px; color: var(--text-3);
+               font-variant-numeric: tabular-nums; }
+  .fs-chip:hover { color: var(--text); background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+  .fs-chip.on { color: #f5f5f7; background-color: rgba(255,255,255,.15); border-color: #f5f5f7; }
+  .fs-chip.on span.fs-sw { box-shadow: inset 0 0 0 1px rgba(0,0,0,.45), 0 0 0 2px rgba(255,255,255,.9); }
+  .fs-chip.on i { color: var(--text-2); }
+  .fs-chip:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+
+  /* Not a dimmer: the sheet is opaque and the picture above it must stay
+     lit and legible. This is only there so a tap anywhere off the sheet
+     shuts it, the picture included, which is where a thumb goes first. */
+  .fs-scrim { position: fixed; inset: 0; z-index: 40; background: none; }
+
+  /* the shell's row: pause, step, speed and undo sit with the mute and the
+     fullscreen button, and every one of them is a thumb's worth of target */
+  .g-bar .g-ib { width: 40px; height: 40px; }
+  @media (hover: none) { .g-bar .g-ib { width: 44px; height: 44px; } }
+  .g-bar .fs-spd { display: flex; flex-direction: column; align-items: center;
+                   justify-content: center; gap: 1px; }
+  .g-bar .fs-spd .ic { width: 15px; height: 15px; }
+  .g-bar .fs-spd i { font-style: normal; font-size: 9px; line-height: 1;
+                     font-variant-numeric: tabular-nums; }
+  .g-bar .g-ib[hidden] { display: none; }
+  .g-bar .g-ib[disabled] { opacity: .38; cursor: default; }
+  .g-bar .g-ib[disabled]:hover { transform: none; background-color: var(--mat);
+                                 border-color: var(--mat-edge); }
+
+  /* ---- the band in fullscreen ----
+     The picture is centred and leaves a band each side. The panel goes in the
+     left one; the shell's own row takes the right. Nothing lies over the
+     picture. Where the picture fills the frame edge to edge, which is what a
+     desktop screen does at this ratio, the panel becomes a drawer that opens
+     off the same button instead and is shut by default. */
+  .fs-panel.fs-infull { position: absolute; left: 0; top: 0; bottom: 0; z-index: 7;
+                        width: var(--band, 120px); margin: 0; padding: 8px 7px;
+                        overflow: hidden auto; scrollbar-width: none;
+                        overscroll-behavior: contain; }
+  .fs-panel.fs-infull::-webkit-scrollbar { display: none; }
+  .fs-panel.fs-infull .fs-now { display: none; }
+  .fs-panel.fs-infull .fs-line { margin-top: 8px; gap: 6px; }
+  .fs-panel.fs-infull .fs-line:first-child { margin-top: 0; }
+  .fs-panel.fs-infull .fs-tools { flex-wrap: wrap; justify-content: center; border-radius: 16px;
+                                  width: 100%; gap: 2px; }
+  .fs-panel.fs-infull .fs-tools button { padding: 0; width: 44px; height: 44px; justify-content: center;
+                                         border-radius: 12px; }
+  .fs-panel.fs-infull .fs-tools button span:last-child { display: none; }
+  .fs-panel.fs-infull .fs-tools button .ic { width: 19px; height: 19px; }
+  .fs-panel.fs-infull .fs-brush { width: 100%; height: 40px; padding: 0 10px; gap: 6px; font-size: 11px; }
+  .fs-panel.fs-infull .fs-brush label { display: none; }
+  .fs-panel.fs-infull .fs-brush input[type="range"] { width: 100%; min-width: 0; }
+  .fs-panel.fs-infull .fs-pal { display: block; margin-top: 8px; }
+  .fs-panel.fs-infull .fs-grp { min-width: 0; }
+  .fs-panel.fs-infull .fs-grp > h3 { margin: 8px 0 4px; font-size: 9px; letter-spacing: .12em; }
+  .fs-panel.fs-infull .fs-chip { height: 44px; font-size: 11.5px; padding: 0 8px; gap: 7px; }
+  .fs-panel.fs-infull .fs-chip i { display: none; }
+  .fs-panel.fs-infull .fs-scene { display: block; }
+  .fs-panel.fs-infull .fs-scene > * { width: 100%; margin-top: 5px; }
+  .fs-panel.fs-infull .fs-sel { flex-direction: column; align-items: stretch; gap: 3px; font-size: 10px; }
+  .fs-panel.fs-infull .fs-sel select { width: 100%; padding: 10px 28px 10px 10px; font-size: 12px; }
+  .fs-panel.fs-infull .btn { width: 100%; padding: 11px 8px; font-size: 12.5px; }
+  .fs-panel.fs-infull .fs-sheetbtn { display: none; }
+
+  /* the drawer, for a fullscreen frame with no band to spare */
+  .fs-panel.fs-infull.fs-drawer { width: 264px; padding: 12px;
+                                  background-color: rgba(10,10,12,.97);
+                                  border-right: 1px solid var(--mat-edge);
+                                  transform: translateX(-101%);
+                                  transition: transform .26s var(--ease); }
+  .fs-panel.fs-infull.fs-drawer.fs-open { transform: none; }
+  .fs-panel.fs-infull.fs-drawer .fs-pal { display: flex; gap: 6px 8px; }
+  .fs-panel.fs-infull.fs-drawer .fs-grp { flex: 1 1 108px; }
+  .fs-panel.fs-infull.fs-drawer .fs-tools button { width: 40px; height: 40px; }
+  .fs-panel.fs-infull.fs-drawer .fs-chip { height: 32px; }
+  .fs-panel.fs-infull.fs-drawer .fs-brush label { display: inline; }
+  .fs-panel.fs-infull.fs-drawer .fs-brush { font-size: 13px; height: 44px; }
+  @media (hover: none) {
+    .fs-panel.fs-infull.fs-drawer .fs-chip { height: 44px; }
+    .fs-panel.fs-infull.fs-drawer .fs-tools button { width: 44px; height: 44px; }
+    .fs-panel.fs-infull .fs-brush { height: 44px; }
+    .fs-panel.fs-infull .fs-brush input[type="range"] { height: 44px; }
+  }
+
+  @media (max-width: 640px) {
+    .fs-panel { margin-top: 10px; }
+    .fs-tools { width: 100%; justify-content: space-between; border-radius: 18px; }
+    .fs-tools button { flex: 1 1 0; flex-direction: column; gap: 3px; height: 52px; padding: 0 2px;
+                       font-size: 10.5px; border-radius: 15px; letter-spacing: .01em; }
+    .fs-tools button .ic { width: 19px; height: 19px; }
+    .fs-brush { flex: 1 1 150px; }
+    .fs-brush input[type="range"] { height: 44px; }
+    .fs-brush input[type="range"] { flex: 1 1 auto; width: auto; min-width: 70px; }
+    .fs-sheetbtn { display: inline-flex; }
+    .fs-panel:not(.fs-infull) .fs-pal {
+      position: fixed; left: 0; right: 0; z-index: 41;
+      top: var(--sheet-top, 50vh); height: var(--sheet-h, 44vh);
+      margin: 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+      display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px 12px;
+      overflow: hidden auto; overscroll-behavior: contain;
+      background-color: #0a0a0c;
+      border-top: 1px solid var(--mat-edge); border-radius: 20px 20px 0 0;
+      box-shadow: 0 -18px 40px rgba(0,0,0,.6);
+      transform: translateY(101%); visibility: hidden;
+      transition: transform .28s var(--ease), visibility .28s; }
+    .fs-panel:not(.fs-infull) .fs-pal.on { transform: none; visibility: visible; }
+    .fs-panel:not(.fs-infull) .fs-grp { min-width: 0; flex: 1 1 140px; }
+    .fs-chip { height: 44px; font-size: 13px; border-radius: 12px; }
+    .fs-chip span.fs-sw { width: 16px; height: 16px; }
+    .fs-now i { margin-left: 0; }
+    .fs-scene { gap: 8px; }
+    .fs-scene .fs-sel { flex: 1 1 100%; }
+    .fs-scene .fs-sel select { flex: 1 1 auto; }
+    .fs-scene .btn { flex: 1 1 0; }
+  }
+</style>
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- the elements ----------
+     One table for the simulation, the palette and the renderer. Written as a
+     function so it can be stringified into a Worker along with the core.
+
+     Simulation. st: 0 solid, 1 powder, 2 liquid, 3 gas. dens is a hundredth
+     of a relative density and decides what sinks through what. flam is the
+     chance in 256 per tick that a neighbouring flame catches this, ign the
+     temperature at which it catches on its own. cond is how readily heat
+     passes (0 never), relax how fast it drifts back to room temperature, cap
+     a shift that makes a thing hard to cool (lava). flow is how far a fluid
+     spreads sideways a tick, rise the chance a gas climbs. eat is how fast
+     acid gets through it. keep marks things acid, blasts and the void leave
+     alone. l0 and lm seed the per cell life counter.
+
+     Picture. c is the material at room temperature and a how far one grain
+     of it strays from the next. The rest is the light: lit and lit2 are how
+     much brighter the first and second cell under open air are, in 256ths,
+     which is what makes a heap read as a heap; dep is how much darker each
+     cell below that gets and dmax where the darkening stops, which is what
+     gives a body of water a floor you can see into. alp is opacity over the
+     background for the things you can see through. kind picks a ramp for
+     anything that makes its own light.
+
+     Interface. grp is the heading it files under, q the number key on it. */
+  function ELDEF() {
+    return [
+      { k: "empty", n: "Air", c: [0, 0, 0], a: 0, st: 0 },
+      { k: "bound", n: "Edge", c: [0, 0, 0], a: 0, st: 0, keep: 1 },
+
+      { k: "stone", n: "Stone", d: "Solid. Holds lava and shrugs off fire.",
+        c: [90, 90, 94], a: 10, mot: 92, lit: 322, lit2: 282, dep: 6, dmax: 108,
+        st: 0, cond: 60, relax: 6, eat: 12, grp: "sol", q: 3 },
+      { k: "wood", n: "Wood", d: "Solid until something hot touches it.",
+        c: [96, 74, 52], a: 11, mot: 78, lit: 320, lit2: 286, dep: 5, dmax: 92,
+        st: 0, flam: 40, ign: 300, cond: 40, relax: 6, eat: 70, grp: "sol", q: 4 },
+      { k: "metal", n: "Metal", d: "Carries heat along its length and glows when hot.",
+        c: [138, 143, 150], a: 5, mot: 10, lit: 348, lit2: 306, dep: 2, dmax: 34,
+        st: 0, cond: 240, relax: 2, eat: 20, grp: "sol" },
+      { k: "glass", n: "Glass", d: "Sand that has been through the fire. Acid proof.",
+        c: [104, 124, 134], a: 4, mot: 14, lit: 372, lit2: 296, dep: 2, dmax: 26, alp: 168,
+        st: 0, cond: 60, relax: 6, grp: "sol" },
+      { k: "ice", n: "Ice", d: "Freezes the water around it and melts near heat.",
+        c: [160, 192, 212], a: 8, mot: 34, lit: 372, lit2: 306, dep: 3, dmax: 48, alp: 216,
+        st: 0, cond: 120, t0: -40, cap: 2, eat: 60, grp: "sol" },
+      { k: "wall", n: "Wall", d: "Nothing gets through it.",
+        c: [58, 58, 62], a: 4, mot: 30, lit: 288, lit2: 272, dep: 3, dmax: 52,
+        st: 0, keep: 1, grp: "sol" },
+
+      { k: "sand", n: "Sand", d: "Falls and piles up. Turns to glass in lava.",
+        c: [176, 162, 134], a: 13, mot: 72, lit: 330, lit2: 292, dep: 7, dmax: 116,
+        st: 1, dens: 160, cond: 50, relax: 8, eat: 60, grp: "pow", q: 1 },
+      { k: "salt", n: "Salt", d: "Dissolves in fresh water, which then freezes colder.",
+        c: [222, 222, 226], a: 10, mot: 44, lit: 318, lit2: 288, dep: 6, dmax: 104,
+        st: 1, dens: 150, cond: 50, relax: 6, eat: 80, grp: "pow" },
+      { k: "gunpowder", n: "Gunpowder", d: "One spark and the whole pile goes.",
+        c: [46, 46, 52], a: 9, mot: 58, lit: 312, lit2: 284, dep: 5, dmax: 62,
+        st: 1, dens: 130, flam: 255, ign: 250, cond: 60, relax: 6, eat: 100, grp: "pow", q: 0 },
+      { k: "ash", n: "Ash", d: "What is left after the fire.",
+        c: [104, 101, 96], a: 13, mot: 92, lit: 318, lit2: 286, dep: 6, dmax: 110,
+        st: 1, dens: 60, cond: 30, relax: 6, eat: 120, grp: "pow" },
+
+      { k: "water", n: "Water", d: "Finds its level, boils to steam, freezes against ice.",
+        c: [62, 98, 130], a: 4, mot: 16, lit: 372, lit2: 314, dep: 6, dmax: 140,
+        st: 2, dens: 100, cond: 90, relax: 4, flow: 5, grp: "liq", q: 2 },
+      { k: "saltwater", n: "Salt water", d: "Heavier than fresh water and freezes colder.",
+        c: [56, 102, 124], a: 4, mot: 16, lit: 364, lit2: 310, dep: 6, dmax: 146,
+        st: 2, dens: 120, cond: 90, relax: 4, flow: 5, grp: "liq" },
+      { k: "oil", n: "Oil", d: "Floats on water and burns long once it is lit.",
+        c: [24, 22, 20], a: 3, mot: 0, lit: 470, lit2: 330, dep: 2, dmax: 22, kind: 5,
+        st: 2, dens: 80, flam: 60, ign: 250, cond: 40, relax: 4, flow: 3, grp: "liq", q: 5 },
+      { k: "acid", n: "Acid", d: "Eats through nearly everything except glass.",
+        c: [140, 160, 74], a: 7, mot: 22, lit: 326, lit2: 294, dep: 4, dmax: 86, alp: 238,
+        st: 2, dens: 110, cond: 40, relax: 4, flow: 4, l0: 255, grp: "liq", q: 9 },
+      { k: "lava", n: "Lava", d: "Sets wood alight, boils water and cools to stone.",
+        c: [206, 92, 34], a: 0, kind: 2,
+        st: 2, dens: 300, cond: 120, relax: 2, t0: 1500, cap: 3, flow: 1, grp: "liq", q: 7 },
+
+      { k: "steam", n: "Steam", d: "Rises, cools, and falls again as rain.",
+        c: [148, 162, 174], a: 7, alp: 100,
+        st: 3, dens: 10, cond: 60, relax: 6, t0: 140, rise: 170, flow: 2, grp: "gas" },
+      { k: "smoke", n: "Smoke", d: "Drifts up and thins out.",
+        c: [66, 66, 72], a: 8, kind: 4,
+        st: 3, dens: 20, rise: 120, flow: 2, l0: 120, lm: 127, grp: "gas" },
+      { k: "gas", n: "Gas", d: "Drifts upward and goes up in a rush near a flame.",
+        c: [104, 118, 86], a: 8, alp: 122,
+        st: 3, dens: 30, flam: 255, ign: 200, cond: 30, rise: 90, flow: 3, grp: "gas" },
+
+      { k: "fire", n: "Fire", d: "Spreads to anything that burns and dies on water.",
+        c: [222, 128, 52], a: 0, kind: 1,
+        st: 3, dens: 5, cond: 200, t0: 800, rise: 200, flow: 1, l0: 14, lm: 31, grp: "nrg", q: 6 },
+      { k: "ember", n: "Ember", d: "Wood burning through. Lights whatever it leans on.",
+        c: [190, 76, 28], a: 0, kind: 3,
+        st: 0, cond: 120, t0: 650, l0: 120, lm: 63, act: 1, grp: "nrg" },
+      { k: "fuse", n: "Fuse", d: "Burns along its length to whatever is at the end.",
+        c: [118, 88, 64], a: 10, lit: 300, lit2: 280, dep: 3, dmax: 60, kind: 5,
+        st: 0, flam: 255, ign: 200, cond: 60, relax: 6, eat: 80, grp: "nrg" },
+
+      { k: "seed", n: "Seed", d: "Floats on water and sprouts into a plant.",
+        c: [140, 122, 80], a: 11, lit: 310, lit2: 284, dep: 3, dmax: 66,
+        st: 1, dens: 90, flam: 30, ign: 250, cond: 40, relax: 6, eat: 100, grp: "life" },
+      { k: "plant", n: "Plant", d: "Grows into water and burns fast.",
+        c: [86, 108, 58], a: 13, mot: 82, lit: 336, lit2: 294, dep: 6, dmax: 112,
+        st: 0, flam: 60, ign: 250, cond: 40, relax: 6, eat: 120, act: 1, grp: "life", q: 8 },
+
+      { k: "torch", n: "Torch", d: "Keeps making fire.",
+        c: [122, 88, 58], a: 8,
+        st: 0, t0: 800, keep: 1, act: 1, grp: "src" },
+      { k: "tap", n: "Tap", d: "Pours water for as long as it stands.",
+        c: [88, 102, 116], a: 6,
+        st: 0, keep: 1, act: 1, grp: "src" },
+      { k: "cloud", n: "Cloud", d: "Rains on whatever is beneath it.",
+        c: [146, 152, 162], a: 8, alp: 226,
+        st: 0, keep: 1, act: 1, grp: "src" },
+      { k: "vent", n: "Vent", d: "Pushes lava up from below.",
+        c: [104, 54, 40], a: 9,
+        st: 0, t0: 900, keep: 1, act: 1, grp: "src" },
+      { k: "void", n: "Void", d: "Swallows anything that touches it.",
+        c: [38, 30, 48], a: 7,
+        st: 0, keep: 1, act: 1, grp: "src" }
+    ];
+  }
+  /* ---------- the core ----------
+     Everything that changes a cell lives here, over five typed arrays it is
+     handed: type, temperature, life, shade (a per grain colour pick) and a
+     small control block. It runs on the main thread, or inside a Worker over
+     SharedArrayBuffers when the page is cross origin isolated, which is why
+     it must not touch anything outside itself.
+
+     The scan is bottom row first, so a falling cell lands in a row already
+     finished this tick and is not moved twice, with the row direction
+     alternating per row and per tick so nothing drifts to one side. A cell
+     that moves up or sideways into an unscanned slot carries the tick's
+     stamp and is skipped when the scan reaches it. The grid is cut into
+     sixteen cell chunks and a chunk with nothing moving, burning or hot in
+     it is not visited at all, which is what lets a settled scene cost almost
+     nothing while a busy one still fits in a frame. A border of edge cells
+     around the field means no bounds check anywhere in the hot loop. */
+  function simCore(W, H, B) {
+    var type = B.type, temp = B.temp, life = B.life, shade = B.shade, ctl = B.ctl;
+    var N = W * H;
+    var D = ELDEF(), NE = D.length, ID = {};
+    var ST = new Uint8Array(NE), DENS = new Int16Array(NE), FLAM = new Uint8Array(NE), IGN = new Int16Array(NE),
+        COND = new Uint8Array(NE), RELAX = new Uint8Array(NE), T0 = new Int16Array(NE), CAP = new Uint8Array(NE),
+        FLOW = new Uint8Array(NE), RISE = new Uint8Array(NE), EAT = new Uint8Array(NE), KEEP = new Uint8Array(NE),
+        L0 = new Uint8Array(NE), LM = new Uint8Array(NE), ACTIVE = new Uint8Array(NE);
+    for (var q = 0; q < NE; q++) {
+      var e = D[q];
+      ID[e.k] = q;
+      ST[q] = e.st | 0; DENS[q] = e.dens | 0; FLAM[q] = e.flam | 0; IGN[q] = e.ign | 0;
+      COND[q] = e.cond | 0; RELAX[q] = e.relax | 0; T0[q] = e.t0 == null ? 20 : e.t0; CAP[q] = e.cap | 0;
+      FLOW[q] = e.flow | 0; RISE[q] = e.rise | 0; EAT[q] = e.eat | 0; KEEP[q] = e.keep | 0;
+      L0[q] = e.l0 | 0; LM[q] = e.lm | 0;
+      ACTIVE[q] = (e.st === 2 || e.st === 3 || e.act) ? 1 : 0;
+    }
+    var EMPTY = ID.empty, BOUND = ID.bound, SAND = ID.sand, WATER = ID.water, STONE = ID.stone,
+        WOOD = ID.wood, FIRE = ID.fire, SMOKE = ID.smoke, STEAM = ID.steam, LAVA = ID.lava, ICE = ID.ice,
+        ACID = ID.acid, GAS = ID.gas, POWDER = ID.gunpowder, SEED = ID.seed, PLANT = ID.plant, SALT = ID.salt,
+        BRINE = ID.saltwater, GLASS = ID.glass, METAL = ID.metal, FUSE = ID.fuse, EMBER = ID.ember, ASH = ID.ash,
+        TORCH = ID.torch, TAP = ID.tap, CLOUD = ID.cloud, VENT = ID.vent, VOID = ID.void, OIL = ID.oil;
+    var AMB = 20, FUSE_T = 4;
+    var NB = new Int32Array([-1, 1, -W, W]);
+    var stamp = new Uint8Array(N), tk = 0;
+    var CW = (W + 15) >> 4, CH = (H + 15) >> 4, NC = CW * CH;
+    var wakeA = new Uint8Array(NC), cur = new Uint8Array(NC);
+    var seed = 0x2545F491;
+    var stack = null;
+
+    function rnd() { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed >>> 0; }
+
+    function wakeXY(x, y) {
+      var cx = x >> 4, cy = y >> 4, c = cy * CW + cx, xm = x & 15, ym = y & 15;
+      wakeA[c] = 1;
+      if (xm === 0) { if (cx) { wakeA[c - 1] = 1; } }
+      else if (xm === 15 && cx < CW - 1) { wakeA[c + 1] = 1; }
+      if (ym === 0) { if (cy) { wakeA[c - CW] = 1; } }
+      else if (ym === 15 && cy < CH - 1) { wakeA[c + CW] = 1; }
+    }
+    function wakeAt(k) { var x = k % W; wakeXY(x, (k - x) / W); }
+    function wakeAll() { wakeA.fill(1); }
+
+    function set(k, t) {
+      type[k] = t; temp[k] = T0[t]; shade[k] = rnd() & 7;
+      life[k] = LM[t] ? L0[t] + (rnd() & LM[t]) : L0[t];
+      wakeAt(k);
+    }
+    function moveTo(i, j) {
+      type[j] = type[i]; temp[j] = temp[i]; life[j] = life[i]; shade[j] = shade[i]; stamp[j] = tk;
+      type[i] = EMPTY; temp[i] = AMB; life[i] = 0;
+    }
+    function swap(i, j) {
+      var t = type[i], tp = temp[i], l = life[i], s = shade[i];
+      type[i] = type[j]; temp[i] = temp[j]; life[i] = life[j]; shade[i] = shade[j];
+      type[j] = t; temp[j] = tp; life[j] = l; shade[j] = s; stamp[j] = tk;
+    }
+
+    /* every catch is counted, so the page can hear an ignition without
+       walking the grid looking for one */
+    function ignite(k) { var r = ignite0(k); if (r) { ctl[6]++; } return r; }
+    function ignite0(k) {
+      switch (type[k]) {
+        case WOOD: set(k, EMBER); life[k] = 120 + (rnd() & 127); return 1;
+        case PLANT: set(k, EMBER); life[k] = 16 + (rnd() & 15); return 1;
+        case OIL: if (!life[k]) { life[k] = 40 + (rnd() & 31); temp[k] = 600; wakeAt(k); return 1; } return 0;
+        case GAS: set(k, FIRE); life[k] = 8 + (rnd() & 7); temp[k] = 1000; if ((rnd() & 255) < 24) { explode(k, 2); } return 1;
+        /* a short delay before a grain goes off is what turns a heap into a
+           chain that runs, rather than one flash */
+        case POWDER: if (!life[k]) { life[k] = 3 + (rnd() & 7); wakeAt(k); return 1; } return 0;
+        case FUSE: if (!life[k]) { life[k] = FUSE_T; wakeAt(k); return 1; } return 0;
+        case SEED: set(k, FIRE); life[k] = 10; return 1;
+      }
+      return 0;
+    }
+    function explode(k, r) {
+      var cx = k % W, cy = (k - cx) / W, r2 = r * r;
+      set(k, FIRE); temp[k] = 1200; life[k] = 20;
+      for (var dy = -r; dy <= r; dy++) {
+        var y = cy + dy;
+        if (y < 1 || y >= H - 1) { continue; }
+        for (var dx = -r; dx <= r; dx++) {
+          if (dx * dx + dy * dy > r2) { continue; }
+          var x = cx + dx;
+          if (x < 1 || x >= W - 1) { continue; }
+          var m = y * W + x, tm = type[m], rr = rnd() & 255;
+          if (tm === EMPTY) { if (rr < 200) { set(m, FIRE); temp[m] = 1000; life[m] = 6 + (rnd() & 15); } }
+          else if (KEEP[tm]) { continue; }
+          else if (tm === POWDER) { if (!life[m]) { life[m] = 3 + (rnd() & 7); wakeAt(m); } }
+          else if (FLAM[tm]) { if (rr < 200) { ignite(m); } }
+          else if (tm === WATER || tm === BRINE) { if (rr < 128) { set(m, STEAM); temp[m] = 140; } }
+          else if (tm === GLASS) { if (rr < 128) { set(m, SAND); } }
+          else if (COND[tm]) { temp[m] += 300; wakeAt(m); }
+        }
+      }
+      ctl[5]++;
+    }
+    /* a vent: the column of lava above it is pushed one higher, so a chimney
+       fills and a crater overflows, which a liquid could never do on its own */
+    function emitUp(k, t, max) {
+      var n = k - W, c = 0;
+      while (type[n] === t && c < max) { temp[n] = T0[t]; n -= W; c++; }
+      if (type[n] === EMPTY) { set(n, t); }
+    }
+
+    function cell(x, y, i) {
+      var t = type[i];
+      if (t <= BOUND) { return 0; }
+      if (stamp[i] === tk) { return 0; }
+      stamp[i] = tk;
+      var st = ST[t], inner = 0;
+      /* a cell with its own kind on all four sides cannot move and has no
+         one to react with; it takes a turn every fourth tick for its heat and
+         its own changes of state, and does not keep its chunk awake unless
+         it is hot, cold or counting down. The middle of a lake then costs
+         nothing at all until something reaches it from the edge. */
+      if (st && type[i - 1] === t && type[i + 1] === t && type[i + W] === t && type[i - W] === t) {
+        if ((tk + x + y) & 3) { return 0; }
+        inner = 1;
+      }
+      var r = rnd(), r8 = r & 255, j = i, nx = x, ny = y, moved = 0, n, tn, dx, m, k, tgt, far, keep = 0;
+      var edge = (x & 15) === 0 || (x & 15) === 15 || (y & 15) === 0 || (y & 15) === 15;
+      if (inner) {
+      } else if (st === 1) {
+        n = i + W; tn = type[n];
+        if (tn === EMPTY) { moveTo(i, n); j = n; ny = y + 1; moved = 1; }
+        else if (ST[tn] >= 2 && DENS[tn] < DENS[t] && (ST[tn] === 3 || r8 < 140)) { swap(i, n); j = n; ny = y + 1; moved = 1; }
+        else {
+          dx = (r & 256) ? 1 : -1;
+          n = i + W + dx; tn = type[n];
+          if (tn === EMPTY) { moveTo(i, n); j = n; nx = x + dx; ny = y + 1; moved = 1; }
+          else if (ST[tn] >= 2 && DENS[tn] < DENS[t] && r8 < 80) { swap(i, n); j = n; nx = x + dx; ny = y + 1; moved = 1; }
+          else {
+            n = i + W - dx; tn = type[n];
+            if (tn === EMPTY) { moveTo(i, n); j = n; nx = x - dx; ny = y + 1; moved = 1; }
+            else if (ST[tn] >= 2 && DENS[tn] < DENS[t] && r8 < 80) { swap(i, n); j = n; nx = x - dx; ny = y + 1; moved = 1; }
+          }
+        }
+      } else if (st === 2) {
+        n = i + W; tn = type[n];
+        if (tn === EMPTY) { moveTo(i, n); j = n; ny = y + 1; moved = 1; }
+        else if (ST[tn] >= 2 && DENS[tn] < DENS[t] && (ST[tn] === 3 || r8 < 128)) { swap(i, n); j = n; ny = y + 1; moved = 1; }
+        else {
+          dx = (r & 256) ? 1 : -1;
+          n = i + W + dx; tn = type[n];
+          if (tn === EMPTY) { moveTo(i, n); j = n; nx = x + dx; ny = y + 1; moved = 1; }
+          else {
+            n = i + W - dx; tn = type[n];
+            if (tn === EMPTY) { moveTo(i, n); j = n; nx = x - dx; ny = y + 1; moved = 1; }
+            else if (t !== LAVA || r8 < 96) {
+              var fl = FLOW[t];
+              tgt = 0; far = 0;
+              for (k = 1; k <= fl; k++) {
+                m = i + dx * k; tn = type[m];
+                if (tn === EMPTY) { tgt = m; far = k; }
+                else {
+                  if (k === 1 && ST[tn] === 2 && DENS[tn] < DENS[t] && r8 < 40) { swap(i, m); j = m; nx = x + dx; moved = 1; }
+                  break;
+                }
+              }
+              if (!tgt && !moved) {
+                dx = -dx;
+                for (k = 1; k <= fl; k++) {
+                  m = i + dx * k;
+                  if (type[m] === EMPTY) { tgt = m; far = k; } else { break; }
+                }
+              }
+              if (tgt && !moved) { moveTo(i, tgt); j = tgt; nx = x + dx * far; moved = 1; }
+            }
+          }
+        }
+      }
+
+      /* heat: one random neighbour a tick, then a drift back to room
+         temperature; a stochastic diffusion that costs one read per cell */
+      var ct = COND[t], cn, d;
+      if (ct) {
+        var pick = (r >>> 9) & 3;
+        if (ct >= 200) {
+          /* metal: every metal neighbour every tick, one other neighbour at
+             random, and a reach of up to nine cells along the metal itself,
+             which is what makes a bar carry heat rather than merely hold it */
+          for (k = 0; k < 4; k++) {
+            n = j + NB[k]; tn = type[n]; cn = COND[tn];
+            if (!cn || (cn < 200 && k !== pick)) { continue; }
+            d = ((temp[n] - temp[j]) * (ct < cn ? ct : cn)) >> 9;
+            if (d) { temp[j] += d >> CAP[t]; temp[n] -= d >> CAP[tn]; if (edge) { wakeAt(n); } else { keep = 1; } }
+          }
+          var dir = NB[(r >>> 12) & 3], reach = 2 + ((r >>> 14) & 7), m2 = j;
+          for (k = 0; k < reach; k++) { if (COND[type[m2 + dir]] < 200) { break; } m2 += dir; }
+          if (m2 !== j) { d = (temp[m2] - temp[j]) >> 1; if (d) { temp[j] += d; temp[m2] -= d; wakeAt(m2); } }
+        } else {
+          n = j + NB[pick]; tn = type[n]; cn = COND[tn];
+          if (cn && !(t === ICE && (tn === WATER || tn === BRINE))) {
+            d = ((temp[n] - temp[j]) * (ct < cn ? ct : cn)) >> 9;
+            if (d) { temp[j] += d >> CAP[t]; temp[n] -= d >> CAP[tn]; if (edge) { wakeAt(n); } else { keep = 1; } }
+          }
+        }
+        var rl = RELAX[t];
+        if (rl) {
+          var tp0 = temp[j];
+          if (tp0 !== AMB) {
+            var dd = (AMB - tp0) * rl;
+            dd = dd < 0 ? -((-dd) >> 11) : dd >> 11;
+            if (!dd && r8 < 48) { dd = tp0 > AMB ? -1 : 1; }
+            temp[j] = tp0 + dd;
+          }
+        }
+      }
+
+      var fl0 = FLAM[t];
+      if (fl0 && temp[j] >= IGN[t] && ((r >>> 24) & 255) < fl0 && ignite(j)) { return 0; }
+
+      var tp, lf, r3 = (r >>> 16) & 255;
+      switch (t) {
+        case WATER:
+          tp = temp[j];
+          if (tp >= 100) { if (r8 < 128) { set(j, STEAM); temp[j] = tp > 140 ? tp : 140; } break; }
+          if (tp <= -2) { if (r8 < 24) { set(j, ICE); temp[j] = tp - 10; } break; }
+          n = j + NB[(r >>> 11) & 3]; tn = type[n];
+          if (tn === SALT) { if (r8 < 100) { type[j] = BRINE; set(n, EMPTY); } }
+          else if (tn === FIRE) { set(n, r8 < 60 ? STEAM : EMPTY); if (r8 < 60) { temp[n] = 120; } }
+          else if (tn === EMBER) { if (r8 < 90) { type[n] = WOOD; temp[n] = 80; life[n] = 0; wakeAt(n); if (r8 < 40) { set(j, STEAM); temp[j] = 130; } } }
+          else if (tn === LAVA) { if (r8 < 128) { set(j, STEAM); temp[j] = 140; temp[n] -= 150; wakeAt(n); } }
+          else if (tn === OIL && life[n]) { if (r8 < 60) { life[n] = 0; temp[n] = 60; wakeAt(n); } }
+          else if (tn === ICE) { temp[j] -= 8; }
+          break;
+        case BRINE:
+          tp = temp[j];
+          if (tp >= 102) { if (r8 < 128) { if (r8 < 30) { set(j, SALT); temp[j] = 80; } else { set(j, STEAM); temp[j] = 140; } } break; }
+          if (tp <= -15) { if (r8 < 20) { set(j, ICE); temp[j] = tp - 10; } break; }
+          n = j + NB[(r >>> 11) & 3]; tn = type[n];
+          if (tn === FIRE) { set(n, r8 < 60 ? STEAM : EMPTY); if (r8 < 60) { temp[n] = 120; } }
+          else if (tn === EMBER) { if (r8 < 90) { type[n] = WOOD; temp[n] = 80; life[n] = 0; wakeAt(n); } }
+          else if (tn === LAVA) { if (r8 < 128) { set(j, STEAM); temp[j] = 140; temp[n] -= 150; wakeAt(n); } }
+          else if (tn === ICE) { temp[j] -= 8; }
+          break;
+        case LAVA:
+          tp = temp[j];
+          if (tp < 800) { if (r8 < 24) { set(j, STONE); temp[j] = tp; } break; }
+          n = j + NB[(r >>> 11) & 3]; tn = type[n];
+          if (tn === WATER || tn === BRINE) { set(n, STEAM); temp[n] = 140; temp[j] = tp - 120; }
+          else if (tn === ICE) { set(n, WATER); temp[n] = 30; temp[j] = tp - 100; }
+          else if (FLAM[tn]) { if (r8 < FLAM[tn]) { ignite(n); } }
+          else if (tn === SAND) { if (r8 < 30) { set(n, GLASS); temp[n] = 1000; } }
+          break;
+        case FIRE:
+          lf = life[j] - 1;
+          if (lf <= 0) { set(j, r8 < 70 ? SMOKE : EMPTY); break; }
+          life[j] = lf;
+          for (k = 0; k < 4; k++) {
+            n = j + NB[k]; tn = type[n];
+            if (tn === EMPTY) { continue; }
+            if (FLAM[tn]) { if ((rnd() & 255) < FLAM[tn]) { ignite(n); } }
+            else if (tn === WATER || tn === BRINE) { set(j, r8 < 60 ? STEAM : EMPTY); if (r8 < 60) { temp[j] = 120; } break; }
+            else if (COND[tn] && !KEEP[tn]) { var dh = (temp[j] - temp[n]) >> 4; if (dh > 0) { temp[n] += dh; wakeAt(n); } }
+          }
+          break;
+        case OIL:
+          lf = life[j];
+          if (lf) {
+            lf--;
+            if (!lf) { set(j, r8 < 90 ? SMOKE : EMPTY); break; }
+            life[j] = lf; temp[j] = 600;
+            n = j - W;
+            if (type[n] === EMPTY && r8 < 170) { set(n, FIRE); }
+            n = j + NB[(r >>> 11) & 3]; tn = type[n];
+            if (FLAM[tn]) { if (r3 < FLAM[tn]) { ignite(n); } }
+            else if (tn === WATER || tn === BRINE) { if (r3 < 40) { life[j] = 0; temp[j] = 60; } }
+          }
+          break;
+        case SMOKE:
+          lf = life[j] - 1;
+          if (lf <= 0) { set(j, EMPTY); } else { life[j] = lf; }
+          break;
+        case STEAM:
+          if (temp[j] < 100 && r8 < 5) { set(j, WATER); temp[j] = 60; }
+          break;
+        case EMBER:
+          lf = life[j] - 1;
+          if (lf <= 0) { set(j, r8 < 50 ? ASH : (r8 < 130 ? SMOKE : EMPTY)); break; }
+          life[j] = lf;
+          if (temp[j] < 650) { temp[j] = 650; }
+          n = j - W;
+          if (type[n] === EMPTY) { if (r8 < 150) { set(n, FIRE); } }
+          if (r3 < 8) { m = j - W + ((r & 256) ? 1 : -1); if (type[m] === EMPTY) { set(m, SMOKE); } }
+          n = j + NB[(r >>> 11) & 3]; tn = type[n];
+          if (FLAM[tn] && r3 < FLAM[tn]) { ignite(n); }
+          n = j + NB[(r >>> 13) & 3]; tn = type[n];
+          if (FLAM[tn] && ((r >>> 24) & 255) < FLAM[tn]) { ignite(n); }
+          break;
+        case PLANT:
+          if (r8 < 6) {
+            n = (r & 256) ? j - W : j + NB[(r >>> 11) & 3]; tn = type[n];
+            if (tn === WATER) { set(n, PLANT); }
+            else if (tn === EMPTY && n === j - W && r3 < 20 &&
+                     (type[j - 1] === WATER || type[j + 1] === WATER || type[j + W] === WATER)) { set(n, PLANT); }
+          }
+          break;
+        case SEED:
+          n = j + NB[(r >>> 11) & 3];
+          if (type[n] === WATER && r8 < 30) { set(j, PLANT); }
+          break;
+        case ACID:
+          n = j + NB[(r >>> 11) & 3]; tn = type[n];
+          var ea = EAT[tn];
+          if (ea && r8 < ea) {
+            if (tn === METAL && (r & 256)) { set(n, GAS); } else { set(n, EMPTY); }
+            lf = life[j];
+            if (lf > 45) { life[j] = lf - 45; } else { set(j, EMPTY); }
+          }
+          break;
+        case POWDER:
+          lf = life[j];
+          if (lf) { lf--; if (!lf) { explode(j, 5); break; } life[j] = lf; wakeXY(x, y); }
+          break;
+        case ICE:
+          if (temp[j] > 0 && r8 < 30) { set(j, WATER); temp[j] = 4; break; }
+          n = j + NB[(r >>> 11) & 3]; tn = type[n];
+          if (tn === WATER && r8 < 6 && temp[n] < 30) { set(n, ICE); temp[n] = -12; }
+          break;
+        case SAND:
+          if (temp[j] >= 1100 && r8 < 60) { tp = temp[j]; set(j, GLASS); temp[j] = tp; }
+          break;
+        case METAL:
+          if (temp[j] >= 1400 && r8 < 4) { set(j, LAVA); }
+          break;
+        case FUSE:
+          lf = life[j];
+          if (lf) {
+            lf--;
+            if (!lf) {
+              for (k = 0; k < 4; k++) {
+                n = j + NB[k]; tn = type[n];
+                if (tn === FUSE) { if (!life[n]) { life[n] = FUSE_T; wakeAt(n); } }
+                else if (FLAM[tn]) { ignite(n); }
+              }
+              set(j, FIRE); life[j] = 8; temp[j] = 900;
+            } else {
+              life[j] = lf; temp[j] = 600;
+              if (type[j - W] === EMPTY && r8 < 70) { set(j - W, FIRE); }
+            }
+          }
+          break;
+        case TORCH:
+          temp[j] = 800;
+          n = j - W;
+          if (type[n] === EMPTY && r8 < 60) { set(n, FIRE); }
+          n = j + NB[(r >>> 11) & 3]; tn = type[n];
+          if (tn === EMPTY) { if (r3 < 10) { set(n, FIRE); } }
+          else if (FLAM[tn] && r3 < FLAM[tn]) { ignite(n); }
+          break;
+        case TAP:
+          n = j + W;
+          if (type[n] === EMPTY) { set(n, WATER); }
+          break;
+        case CLOUD:
+          n = j + W;
+          if (type[n] === EMPTY && r8 < 4) { set(n, WATER); }
+          break;
+        case VENT:
+          if (r8 < 80) { emitUp(j, LAVA, H); }
+          for (k = 0; k < 4; k++) { n = j + NB[k]; if (type[n] === LAVA) { temp[n] = 1500; } }
+          break;
+        case VOID:
+          for (k = 0; k < 4; k++) { n = j + NB[k]; tn = type[n]; if (tn !== EMPTY && !KEEP[tn]) { set(n, EMPTY); } }
+          break;
+      }
+      /* gases move after they have reacted, so a flame that lands beside
+         gunpowder lights it before it floats off */
+      t = type[j];
+      if (!inner && t > BOUND && ST[t] === 3) {
+        st = 3;
+        n = i - W; tn = type[n];
+        var r2 = (r >>> 16) & 255;
+        if (tn === EMPTY && r8 < RISE[t]) { moveTo(i, n); j = n; ny = y - 1; moved = 1; }
+        else if (tn > BOUND && ST[tn] === 3 && DENS[tn] > DENS[t] && r8 < 100) { swap(i, n); j = n; ny = y - 1; moved = 1; }
+        else {
+          dx = (r & 256) ? 1 : -1;
+          n = i - W + dx; tn = type[n];
+          if (tn === EMPTY && r2 < RISE[t]) { moveTo(i, n); j = n; nx = x + dx; ny = y - 1; moved = 1; }
+          else {
+            tgt = 0; far = 0;
+            for (k = 1; k <= FLOW[t]; k++) {
+              m = i + dx * k;
+              if (type[m] === EMPTY) { tgt = m; far = k; } else { break; }
+            }
+            if (tgt && r2 < 200) { moveTo(i, tgt); j = tgt; nx = x + dx * far; moved = 1; }
+          }
+        }
+      }
+      if (moved) {
+        /* the chunk being scanned stays awake through the return; only a
+           move across a chunk edge, or from one, has to reach further */
+        if (edge) { wakeXY(x, y); }
+        if ((nx >> 4) !== (x >> 4) || (ny >> 4) !== (y >> 4) ||
+            (nx & 15) === 0 || (nx & 15) === 15 || (ny & 15) === 0 || (ny & 15) === 15) { wakeXY(nx, ny); }
+        return 1;
+      }
+      if (inner) { return (life[j] || temp[j] > 60 || temp[j] < 0 || t === STEAM) ? 1 : keep; }
+      if (ACTIVE[t] || temp[j] > 60 || (temp[j] < 0 && t !== ICE) || (st === 1 && ST[type[j + W]] >= 2)) {
+        if (edge) { wakeXY(x, y); }
+        return 1;
+      }
+      return keep;
+    }
+
+    function tick() {
+      tk = tk === 255 ? 1 : tk + 1;
+      var tmp = cur; cur = wakeA; wakeA = tmp; wakeA.fill(0);
+      var y, cb, row, cx, x0, x1, x, keep;
+      for (y = H - 2; y >= 1; y--) {
+        cb = (y >> 4) * CW; row = y * W;
+        if ((y + tk) & 1) {
+          for (cx = 0; cx < CW; cx++) {
+            if (!cur[cb + cx]) { continue; }
+            x0 = cx << 4; x1 = x0 + 15;
+            if (x0 < 1) { x0 = 1; }
+            if (x1 > W - 2) { x1 = W - 2; }
+            keep = 0;
+            for (x = x0; x <= x1; x++) { keep |= cell(x, y, row + x); }
+            if (keep) { wakeA[cb + cx] = 1; }
+          }
+        } else {
+          for (cx = CW - 1; cx >= 0; cx--) {
+            if (!cur[cb + cx]) { continue; }
+            x0 = cx << 4; x1 = x0 + 15;
+            if (x0 < 1) { x0 = 1; }
+            if (x1 > W - 2) { x1 = W - 2; }
+            keep = 0;
+            for (x = x1; x >= x0; x--) { keep |= cell(x, y, row + x); }
+            if (keep) { wakeA[cb + cx] = 1; }
+          }
+        }
+      }
+      ctl[3]++;
+      if ((ctl[3] & 31) === 0) {
+        var c = 0;
+        for (var i = 0; i < N; i++) { if (type[i] > BOUND) { c++; } }
+        ctl[4] = c;
+      }
+    }
+
+    function border() {
+      for (var x = 0; x < W; x++) { type[x] = BOUND; type[(H - 1) * W + x] = BOUND; }
+      for (var y = 0; y < H; y++) { type[y * W] = BOUND; type[y * W + W - 1] = BOUND; }
+    }
+    function clear() {
+      type.fill(EMPTY); temp.fill(AMB); life.fill(0); stamp.fill(0);
+      border(); wakeAll();
+    }
+    /* Painting puts material into air and gases; a solid also goes over
+       powder and liquid, so a dam can be built through a pond and a block of
+       ice dropped into it, but a stroke dragged across a tank never eats its
+       wall. The eraser takes anything. */
+    function disc(cx, cy, r, t) {
+      var r2 = r * r + r, erase = t === EMPTY, solid = ST[t] === 0;
+      var y0 = cy - r, y1 = cy + r, x0 = cx - r, x1 = cx + r;
+      if (y0 < 1) { y0 = 1; } if (y1 > H - 2) { y1 = H - 2; }
+      if (x0 < 1) { x0 = 1; } if (x1 > W - 2) { x1 = W - 2; }
+      for (var y = y0; y <= y1; y++) {
+        var dy = y - cy, row = y * W;
+        for (var x = x0; x <= x1; x++) {
+          var dx = x - cx;
+          if (dx * dx + dy * dy > r2) { continue; }
+          var k = row + x, tk2 = type[k];
+          if (erase) { if (tk2 !== EMPTY) { set(k, EMPTY); } }
+          else if (tk2 === EMPTY || ST[tk2] === 3 || (solid && ST[tk2] > 0 && !KEEP[tk2])) { set(k, t); }
+        }
+      }
+    }
+    function stroke(x0, y0, x1, y1, r, t) {
+      var dx = x1 - x0, dy = y1 - y0, steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
+      for (var s = 0; s <= steps; s++) { disc(Math.round(x0 + dx * s / steps), Math.round(y0 + dy * s / steps), r, t); }
+    }
+    function fill(x, y, t) {
+      if (x < 1 || x >= W - 1 || y < 1 || y >= H - 1) { return; }
+      var k0 = y * W + x, target = type[k0];
+      if (target === BOUND || target === t) { return; }
+      if (!stack) { stack = new Int32Array(N); }
+      var sp = 0, k, nb;
+      stack[sp++] = k0; set(k0, t);
+      while (sp) {
+        k = stack[--sp];
+        nb = k - 1; if (type[nb] === target) { set(nb, t); stack[sp++] = nb; }
+        nb = k + 1; if (type[nb] === target) { set(nb, t); stack[sp++] = nb; }
+        nb = k - W; if (type[nb] === target) { set(nb, t); stack[sp++] = nb; }
+        nb = k + W; if (type[nb] === target) { set(nb, t); stack[sp++] = nb; }
+      }
+    }
+    function load(o) {
+      var src = o.type, sw = o.w, sh = o.h, k;
+      if (sw === W && sh === H) {
+        type.set(src);
+        if (o.temp) { temp.set(o.temp); } else { for (k = 0; k < N; k++) { temp[k] = T0[type[k]]; } }
+        if (o.life) { life.set(o.life); } else { for (k = 0; k < N; k++) { var t = type[k]; life[k] = LM[t] ? L0[t] + (rnd() & LM[t]) : L0[t]; } }
+        if (o.shade) { shade.set(o.shade); } else { for (k = 0; k < N; k++) { shade[k] = rnd() & 7; } }
+      } else {
+        for (var y = 0; y < H; y++) {
+          var sy = Math.min(sh - 1, Math.floor(y * sh / H));
+          for (var x = 0; x < W; x++) {
+            var sx = Math.min(sw - 1, Math.floor(x * sw / W)), si = sy * sw + sx;
+            k = y * W + x;
+            var tt = src[si];
+            type[k] = tt;
+            temp[k] = o.temp ? o.temp[si] : T0[tt];
+            life[k] = o.life ? o.life[si] : (LM[tt] ? L0[tt] + (rnd() & LM[tt]) : L0[tt]);
+            shade[k] = rnd() & 7;
+          }
+        }
+      }
+      border(); stamp.fill(0); wakeAll();
+    }
+    function op(o) {
+      switch (o.k) {
+        case "stroke": stroke(o.x0, o.y0, o.x1, o.y1, o.r, o.t); break;
+        case "fill": fill(o.x, o.y, o.t); break;
+        case "clear": clear(); break;
+        case "load": load(o); break;
+      }
+    }
+    clear();
+    return { tick: tick, op: op, ID: ID };
+  }
+
+  /* ---------- where it runs ----------
+     The site sets no isolation headers, so in practice the core runs here on
+     the main thread; when a host does isolate the page the same source goes
+     into a Worker over shared memory and the page only reads. */
+  var iso = !!(window.crossOriginIsolated && typeof SharedArrayBuffer === "function" && typeof Worker === "function");
+  var WORKER_SRC = "var ELDEF=" + ELDEF.toString() + ";var simCore=" + simCore.toString() + ";" +
+    "var core=null,CTL=null,f=0;" +
+    "self.onmessage=function(e){var d=e.data;if(d.k==='init'){CTL=new Int32Array(d.ctl);" +
+    "core=simCore(d.W,d.H,{type:new Uint8Array(d.type),temp:new Int16Array(d.temp),life:new Uint8Array(d.life),shade:new Uint8Array(d.shade),ctl:CTL});" +
+    "setInterval(frame,1000/60);return;}if(core){core.op(d);}};" +
+    "function frame(){var s=CTL[1];f=(f+1)&1023;var n=(((f+1)*s)>>2)-((f*s)>>2);" +
+    "if(CTL[0]){for(var i=0;i<n;i++){core.tick();}}else if(CTL[2]>0){CTL[2]--;core.tick();}}";
+
+  /* ---------- one grain, one size ----------
+     The old page put a cell on a CSS pixel on a phone and on one and a half
+     on a desktop, so the same sand read as fine grit on one screen and as
+     gravel on the other. The rule now is a cell two CSS pixels across
+     everywhere, which is the same physical size on any screen, rounded to a
+     whole number of device pixels off the ratio the shell backs its canvases
+     at so the picture is scaled by an integer and never resampled. The grid
+     comes out of the frame at that size and the frame is then set to exactly
+     the grid's width, so the picture fills it edge to edge. */
+  var stage = document.getElementById("stage"), cv = document.getElementById("c");
+  var shellW = stage.parentElement ? stage.parentElement.clientWidth : 1120;
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);   /* the cap Shell.canvas backs at */
+  var CELL_CSS = 2;
+  var CELL_DEV = Math.max(1, Math.round(CELL_CSS * DPR));
+  var CELL = CELL_DEV / DPR;
+  var phone = window.innerWidth <= 640;
+  var frameW, frameH;
+  if (phone) {
+    frameW = window.innerWidth;
+    frameH = Math.min(Math.max(Math.round(window.innerHeight * 0.40), 250), 460);
+  } else {
+    frameH = Math.min(Math.max(window.innerHeight - 400, 300), 560);
+    frameW = Math.min(shellW, Math.round(frameH * 1.85));
+  }
+  var W = Math.max(140, Math.round(frameW / CELL));
+  var H = Math.max(100, Math.round(frameH / CELL));
+  var N = W * H;
+  if (!phone) { stage.style.setProperty("--stage-w", (W * CELL) + "px"); }
+
+  function mk(Ctor, n) {
+    var bytes = n * Ctor.BYTES_PER_ELEMENT;
+    return new Ctor(iso ? new SharedArrayBuffer(bytes) : new ArrayBuffer(bytes));
+  }
+  var type = mk(Uint8Array, N), temp = mk(Int16Array, N), life = mk(Uint8Array, N), shade = mk(Uint8Array, N), ctl = mk(Int32Array, 16);
+  var RUN = 0, SPEED = 1, STEP = 2, TICK = 3, CELLS = 4, BOOM = 5, IGN = 6;
+  ctl[RUN] = 1; ctl[SPEED] = 4;
+
+  var core = null, worker = null;
+  if (iso) {
+    try {
+      worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" })));
+      worker.postMessage({ k: "init", W: W, H: H, type: type.buffer, temp: temp.buffer, life: life.buffer, shade: shade.buffer, ctl: ctl.buffer });
+    } catch (e) { worker = null; }
+  }
+  if (!worker) { core = simCore(W, H, { type: type, temp: temp, life: life, shade: shade, ctl: ctl }); }
+  function send(o, transfer) {
+    if (worker) { worker.postMessage(o, transfer || []); } else { core.op(o); }
+  }
+
+  /* ---------- element lookups for the page ---------- */
+  var DEFS = ELDEF(), ID = {}, BYID = [];
+  DEFS.forEach(function (d, i) { ID[d.k] = i; BYID[i] = d; });
+  var NE = DEFS.length;
+  var EMPTY = ID.empty, BOUND = ID.bound;
+
+  /* ---------- the picture ----------
+     Eight shades an element, picked per grain when it is made, with a warm
+     and a cool lean alternating through them so a heap reads as grains and
+     not as a flat fill. Over that goes the light. A depth buffer is filled in
+     the same pass as the colour, one row at a time from the top: air is zero
+     and everything under air counts up, so the first cell under open sky is
+     lit, the second a little less, and every cell below that darkens on its
+     own curve until it hits that material's floor. A cell with air to its
+     left or right takes a little off again, which is the shade where a solid
+     meets air. Anything hot enough is drawn off a ramp and also summed into a
+     small buffer that is blurred and added back over the whole picture, so a
+     flame lights what is round it instead of sitting on the black as a dot.
+     A vignette goes on last so the frame's edge does not cut hard. */
+  var TBL = new Uint32Array(NE * 8);
+  var LIT1 = new Uint16Array(NE), LIT2 = new Uint16Array(NE), DEPK = new Uint8Array(NE), MOT = new Uint8Array(NE),
+      FLOORV = new Uint16Array(NE), ALP = new Uint8Array(NE), KIND = new Uint8Array(NE),
+      STV = new Uint8Array(NE), SW = [];
+  function pack(r, g, b) {
+    r = r < 0 ? 0 : r > 255 ? 255 : r | 0; g = g < 0 ? 0 : g > 255 ? 255 : g | 0; b = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+    return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+  }
+  /* The icon for an element is a patch of the element itself: nine by nine of
+     the shades the renderer draws it in, laid out the way it behaves. Loose
+     grains for a powder, a lit surface for a liquid, a thin haze for a gas,
+     a glow from below for fire and lava, close grain for a solid. */
+  var tileCache = {};
+  function tileFor(d, t) {
+    if (tileCache[t]) { return tileCache[t]; }
+    var N = 9, c = document.createElement("canvas"); c.width = c.height = N;
+    var g = c.getContext("2d"), im = g.createImageData(N, N), D = im.data, seed = t * 977 + 13;
+    function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+    var hot = /fire|ember|lava|torch|fuse/i.test(d.n || d.k || "");
+    for (var y = 0; y < N; y++) {
+      for (var x = 0; x < N; x++) {
+        var sh = (rnd() * 8) | 0, a = 255;
+        if (d.st === 2) { sh = y === 1 ? 7 : y === 2 ? 6 : Math.min(7, ((x + y * 2) % 5) + ((rnd() * 2) | 0)); if (y === 0) { a = 0; } }
+        else if (d.st === 3) { a = rnd() < 0.45 ? 150 + ((rnd() * 80) | 0) : 0; }
+        else if (d.st === 1) { if (y < 2 || (y === 2 && rnd() < 0.5)) { a = 0; } }
+        if (hot) { sh = Math.max(0, Math.min(7, 7 - ((N - 1 - y) * 0.6 + rnd() * 2) | 0)); if (d.st !== 0 && y < 2 && rnd() < 0.6) { a = 0; } }
+        var v = TBL[(t << 3) | sh], o = (y * N + x) * 4;
+        D[o] = v & 255; D[o + 1] = (v >>> 8) & 255; D[o + 2] = (v >>> 16) & 255; D[o + 3] = a;
+      }
+    }
+    g.putImageData(im, 0, 0);
+    return (tileCache[t] = c.toDataURL());
+  }
+
+  DEFS.forEach(function (d, t) {
+    STV[t] = d.st | 0;
+    KIND[t] = d.kind | 0;
+    ALP[t] = d.alp == null ? 255 : d.alp;
+    LIT1[t] = d.lit || 292;
+    LIT2[t] = d.lit2 || 272;
+    DEPK[t] = d.dep == null ? 3 : d.dep;
+    MOT[t] = d.mot == null ? 55 : d.mot;
+    FLOORV[t] = 256 - (d.dmax == null ? 66 : d.dmax);
+    SW[t] = "rgb(" + d.c[0] + "," + d.c[1] + "," + d.c[2] + ")";
+    for (var s = 0; s < 8; s++) {
+      var f = (s - 3.5) / 3.5 * d.a, warm = (s & 1) ? d.a * 0.35 : -d.a * 0.35;
+      TBL[(t << 3) | s] = pack(d.c[0] + f + warm, d.c[1] + f, d.c[2] + f - warm);
+    }
+  });
+  function ramp(stops, n) {
+    var out = new Uint32Array(n);
+    for (var i = 0; i < n; i++) {
+      var p = i / (n - 1) * (stops.length - 1), a = Math.floor(p), b = Math.min(stops.length - 1, a + 1), u = p - a;
+      out[i] = pack(stops[a][0] + (stops[b][0] - stops[a][0]) * u, stops[a][1] + (stops[b][1] - stops[a][1]) * u, stops[a][2] + (stops[b][2] - stops[a][2]) * u);
+    }
+    return out;
+  }
+  var FIRE_R = ramp([[96, 20, 10], [184, 58, 20], [248, 132, 38], [255, 198, 102], [255, 238, 186]], 48);
+  var EMBER_R = ramp([[150, 36, 10], [214, 80, 22], [248, 142, 52]], 24);
+  var LAVA_R = ramp([[96, 20, 8], [168, 50, 14], [226, 104, 26], [250, 164, 66]], 32);
+  var HOT_R = ramp([[0, 0, 0], [160, 36, 10], [246, 116, 30], [255, 214, 140]], 32);
+
+  /* Rock the colour of rock all the way through is asphalt. Over the per
+     grain speckle goes one slow field of light and shade, three octaves of
+     value noise on a hundred and twenty eight cell tile, so a face of stone
+     has patches in it and a bank of sand has drifts. Each material says how
+     much of it to take: a lot for rock and sand and ash, next to none for
+     metal, glass and oil, which are the same all through and would only look
+     dirty. It is one lookup and one multiply a cell. */
+  var NB = 128, NBM = NB - 1;
+  var NOISE = new Int8Array(NB * NB);
+  (function () {
+    function lat(n) { var g = new Float32Array(n * n); for (var i = 0; i < n * n; i++) { g[i] = Math.random() * 2 - 1; } return g; }
+    function at(g, n, u, v) {
+      var x0 = Math.floor(u) % n, y0 = Math.floor(v) % n, fx = u - Math.floor(u), fy = v - Math.floor(v);
+      var x1 = (x0 + 1) % n, y1 = (y0 + 1) % n;
+      fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+      var a = g[y0 * n + x0] + (g[y0 * n + x1] - g[y0 * n + x0]) * fx;
+      var b = g[y1 * n + x0] + (g[y1 * n + x1] - g[y1 * n + x0]) * fx;
+      return a + (b - a) * fy;
+    }
+    var g1 = lat(4), g2 = lat(11), g3 = lat(29), x, y, v;
+    for (y = 0; y < NB; y++) {
+      for (x = 0; x < NB; x++) {
+        v = at(g1, 4, x / NB * 4, y / NB * 4) + at(g2, 11, x / NB * 11, y / NB * 11) * 0.55 +
+            at(g3, 29, x / NB * 29, y / NB * 29) * 0.26;
+        v = Math.round(v * 15);
+        NOISE[y * NB + x] = v < -30 ? -30 : v > 30 ? 30 : v;
+      }
+    }
+  })();
+
+  /* the air: not flat black, a shade of night that is lighter at the top,
+     inside a couple of steps of the panel behind it so the frame's own edge
+     does not show as a change of colour */
+  var SKY = new Uint32Array(H);
+  for (var sy = 0; sy < H; sy++) {
+    var su = sy / (H - 1);
+    SKY[sy] = pack(13 - 9 * su, 14 - 10 * su, 18 - 13 * su);
+  }
+
+  /* ---------- canvas ---------- */
+  var view = Shell.canvas(cv, W, H);
+  var ctx = view.ctx;
+  var fs = Shell.fullscreen(stage);
+  var bar = Shell.bar(stage);
+  var off = document.createElement("canvas");
+  off.width = W; off.height = H;
+  var octx = off.getContext("2d", { alpha: false });
+  var img = octx.createImageData(W, H);
+  var px = new Uint32Array(img.data.buffer);
+  var dep = new Uint8Array(N);
+
+  var GW = Math.max(1, W >> 2), GH = Math.max(1, H >> 2), HW = Math.max(1, GW >> 2), HH = Math.max(1, GH >> 2);
+  var glow = document.createElement("canvas"), halo = document.createElement("canvas");
+  glow.width = GW; glow.height = GH; halo.width = HW; halo.height = HH;
+  var gctx = glow.getContext("2d"), hctx = halo.getContext("2d");
+  var gimg = gctx.createImageData(GW, GH), himg = hctx.createImageData(HW, HH);
+  var gpx = new Uint32Array(gimg.data.buffer), hpx = new Uint32Array(himg.data.buffer);
+  var gacc = new Uint16Array(GW * GH * 3), gtmp = new Uint16Array(GW * GH * 3);
+  /* Last frame's light, read back in the next one so a hot cell actually
+     lights the cells around it rather than only blooming over them. A blur
+     is the wrong shape for this: it is energy preserving, so spreading the
+     light two cells further also halves it at the source and the pool of
+     light round a flame comes out too faint to see. This is the propagation
+     a tile game uses instead, one pass each way along each axis carrying the
+     brightest value it has seen so far and losing a fixed fraction of it per
+     step, which keeps the source at full strength and gives a long, even
+     falloff. It runs at a quarter of the field's resolution on a grid of
+     seven thousand, and one blur pass at the end rounds the diamond off. */
+  var lite = new Uint16Array(GW * GH * 3), lany = new Uint8Array(GW * GH);
+  var ltmp = new Uint16Array(GW * GH * 3);
+  var liteOn = 0, LGAIN = 10, LDECAY = 186, LCAP = 2600;
+  var hacc = new Uint32Array(HW * HH * 3);
+
+  /* the vignette, drawn once at a size nobody can see the steps in and
+     stretched over the picture every frame */
+  var vig = document.createElement("canvas");
+  vig.width = 128; vig.height = Math.max(16, Math.round(128 * H / W));
+  (function () {
+    var g = vig.getContext("2d"), w = vig.width, h = vig.height;
+    var r = g.createRadialGradient(w * 0.5, h * 0.46, 0, w * 0.5, h * 0.46, Math.max(w, h) * 0.78);
+    r.addColorStop(0, "rgba(0,0,0,0)");
+    r.addColorStop(0.62, "rgba(0,0,0,0)");
+    r.addColorStop(0.87, "rgba(0,0,0,.11)");
+    r.addColorStop(1, "rgba(0,0,0,.34)");
+    g.fillStyle = r; g.fillRect(0, 0, w, h);
+  })();
+
+  var rs = 12345;
+  function blurG() {
+    var pass, y, x, b, i3, l3, r3, o;
+    for (pass = 0; pass < 3; pass++) {
+      for (y = 0; y < GH; y++) {
+        b = y * GW;
+        for (x = 0; x < GW; x++) {
+          i3 = (b + x) * 3;
+          l3 = (b + (x > 0 ? x - 1 : x)) * 3;
+          r3 = (b + (x < GW - 1 ? x + 1 : x)) * 3;
+          gtmp[i3] = (gacc[l3] + gacc[i3] * 2 + gacc[r3]) >> 2;
+          gtmp[i3 + 1] = (gacc[l3 + 1] + gacc[i3 + 1] * 2 + gacc[r3 + 1]) >> 2;
+          gtmp[i3 + 2] = (gacc[l3 + 2] + gacc[i3 + 2] * 2 + gacc[r3 + 2]) >> 2;
+        }
+      }
+      for (y = 0; y < GH; y++) {
+        b = y * GW;
+        o = y > 0 ? -GW * 3 : 0;
+        var dn = y < GH - 1 ? GW * 3 : 0;
+        for (x = 0; x < GW; x++) {
+          i3 = (b + x) * 3;
+          gacc[i3] = (gtmp[i3 + o] + gtmp[i3] * 2 + gtmp[i3 + dn]) >> 2;
+          gacc[i3 + 1] = (gtmp[i3 + o + 1] + gtmp[i3 + 1] * 2 + gtmp[i3 + dn + 1]) >> 2;
+          gacc[i3 + 2] = (gtmp[i3 + o + 2] + gtmp[i3 + 2] * 2 + gtmp[i3 + dn + 2]) >> 2;
+        }
+      }
+    }
+  }
+
+  function propagate() {
+    var x, y, b, i3, ch, v, n = GW * GH;
+    for (i3 = 0; i3 < n * 3; i3++) { v = gacc[i3]; ltmp[i3] = v > LCAP ? LCAP : v; }
+    for (y = 0; y < GH; y++) {
+      b = y * GW;
+      for (ch = 0; ch < 3; ch++) {
+        v = 0;
+        for (x = 0; x < GW; x++) { i3 = (b + x) * 3 + ch; v = (v * LDECAY) >> 8; if (ltmp[i3] > v) { v = ltmp[i3]; } ltmp[i3] = v; }
+        v = 0;
+        for (x = GW - 1; x >= 0; x--) { i3 = (b + x) * 3 + ch; v = (v * LDECAY) >> 8; if (ltmp[i3] > v) { v = ltmp[i3]; } ltmp[i3] = v; }
+      }
+    }
+    for (x = 0; x < GW; x++) {
+      for (ch = 0; ch < 3; ch++) {
+        v = 0;
+        for (y = 0; y < GH; y++) { i3 = (y * GW + x) * 3 + ch; v = (v * LDECAY) >> 8; if (ltmp[i3] > v) { v = ltmp[i3]; } ltmp[i3] = v; }
+        v = 0;
+        for (y = GH - 1; y >= 0; y--) { i3 = (y * GW + x) * 3 + ch; v = (v * LDECAY) >> 8; if (ltmp[i3] > v) { v = ltmp[i3]; } ltmp[i3] = v; }
+      }
+    }
+    /* one pass of a soft kernel each way, so the pool of light is round */
+    for (y = 0; y < GH; y++) {
+      b = y * GW;
+      for (x = 0; x < GW; x++) {
+        i3 = (b + x) * 3;
+        var l3 = (b + (x > 0 ? x - 1 : x)) * 3, r3 = (b + (x < GW - 1 ? x + 1 : x)) * 3;
+        lite[i3] = (ltmp[l3] + ltmp[i3] * 2 + ltmp[r3]) >> 2;
+        lite[i3 + 1] = (ltmp[l3 + 1] + ltmp[i3 + 1] * 2 + ltmp[r3 + 1]) >> 2;
+        lite[i3 + 2] = (ltmp[l3 + 2] + ltmp[i3 + 2] * 2 + ltmp[r3 + 2]) >> 2;
+      }
+    }
+    for (y = 0; y < GH; y++) {
+      b = y * GW;
+      var up = y > 0 ? -GW * 3 : 0, dn = y < GH - 1 ? GW * 3 : 0;
+      for (x = 0; x < GW; x++) {
+        i3 = (b + x) * 3;
+        var a0 = (lite[i3 + up] + lite[i3] * 2 + lite[i3 + dn]) >> 2;
+        var a1 = (lite[i3 + up + 1] + lite[i3 + 1] * 2 + lite[i3 + dn + 1]) >> 2;
+        var a2 = (lite[i3 + up + 2] + lite[i3 + 2] * 2 + lite[i3 + dn + 2]) >> 2;
+        ltmp[i3] = a0; ltmp[i3 + 1] = a1; ltmp[i3 + 2] = a2;
+        lany[b + x] = (a0 | a1 | a2) ? 1 : 0;
+      }
+    }
+    lite.set(ltmp);
+  }
+
+  function render() {
+    var y, x, i, t, k, c, d, m, a, r0, g0, b0, sr, sg, sb, em, lf, tp, kk, hg, w8, gi, sky, jit, row, gyi, nrow, done, lr, lg, lb;
+    var any = 0;
+    gacc.fill(0);
+    for (y = 0; y < H; y++) {
+      row = y * W; gyi = (y >> 2) * GW; nrow = (y & NBM) << 7;
+      sky = SKY[y]; sr = sky & 255; sg = (sky >>> 8) & 255; sb = (sky >>> 16) & 255;
+      for (x = 0; x < W; x++) {
+        i = row + x;
+        t = type[i];
+        if (t <= BOUND) { dep[i] = 0; px[i] = sky; continue; }
+        k = KIND[t]; em = 0; done = 0;
+        if (k) {
+          rs = (rs * 1103515245 + 12345) | 0; jit = (rs >>> 17) & 7;
+          if (k === 1) {
+            lf = life[i]; if (lf > 40) { lf = 40; }
+            c = FIRE_R[lf + jit];
+            em = 170 + (lf << 1); if (em > 255) { em = 255; }
+            dep[i] = 0; done = 1;
+          } else if (k === 2) {
+            tp = (temp[i] - 840) >> 6; if (tp < 0) { tp = 0; } if (tp > 20) { tp = 20; }
+            d = dep[i - W] + 1; dep[i] = d > 255 ? 255 : d;
+            if (d > 2) { tp -= 3; if (tp < 0) { tp = 0; } }
+            c = LAVA_R[tp + shade[i] + (jit >> 2)];
+            em = 88 + tp * 5; done = 1;
+          } else if (k === 3) {
+            c = EMBER_R[8 + shade[i] + jit];
+            em = 165;
+            d = dep[i - W] + 1; dep[i] = d > 255 ? 255 : d; done = 1;
+          } else if (k === 4) {
+            lf = life[i]; if (lf > 63) { lf = 63; }
+            c = TBL[(t << 3) | shade[i]];
+            a = 34 + lf * 2; if (a > 190) { a = 190; }
+            px[i] = pack(((c & 255) * a + sr * (255 - a)) >> 8,
+                         ((((c >>> 8) & 255) * a + sg * (255 - a))) >> 8,
+                         ((((c >>> 16) & 255) * a + sb * (255 - a))) >> 8);
+            dep[i] = 0;
+            continue;
+          } else if (life[i]) {
+            c = FIRE_R[12 + shade[i] + jit];
+            em = 170;
+            d = dep[i - W] + 1; dep[i] = d > 255 ? 255 : d; done = 1;
+          }
+        }
+        if (!done) {
+          if (STV[t] === 3) { d = 0; dep[i] = 0; m = 256; }
+          else {
+            d = dep[i - W] + 1; if (d > 255) { d = 255; }
+            dep[i] = d;
+            if (d === 1) { m = LIT1[t]; }
+            else if (d === 2) { m = LIT2[t]; }
+            else { m = 256 - (d - 2) * DEPK[t]; if (m < FLOORV[t]) { m = FLOORV[t]; } }
+            if (type[i - 1] <= BOUND || type[i + 1] <= BOUND) { m = (m * 240) >> 8; }
+            m += (NOISE[nrow + (x & NBM)] * MOT[t]) >> 6;
+            if (m < 24) { m = 24; }
+          }
+          c = TBL[(t << 3) | shade[i]];
+          r0 = ((c & 255) * m) >> 8; if (r0 > 255) { r0 = 255; }
+          g0 = (((c >>> 8) & 255) * m) >> 8; if (g0 > 255) { g0 = 255; }
+          b0 = (((c >>> 16) & 255) * m) >> 8; if (b0 > 255) { b0 = 255; }
+          tp = temp[i];
+          if (tp > 380) {
+            kk = tp - 380; if (kk > 950) { kk = 950; }
+            hg = HOT_R[(kk / 30) | 0];
+            w8 = ((kk * 232) / 950 + 20) | 0;
+            r0 += (((hg & 255) - r0) * w8) >> 8;
+            g0 += ((((hg >>> 8) & 255) - g0) * w8) >> 8;
+            b0 += ((((hg >>> 16) & 255) - b0) * w8) >> 8;
+            em = kk >> 2; if (em > 210) { em = 210; }
+          }
+          if (liteOn && lany[gyi + (x >> 2)]) {
+            gi = (gyi + (x >> 2)) * 3;
+            r0 += (lite[gi] * LGAIN) >> 8; if (r0 > 255) { r0 = 255; }
+            g0 += (lite[gi + 1] * LGAIN) >> 8; if (g0 > 255) { g0 = 255; }
+            b0 += (lite[gi + 2] * LGAIN) >> 8; if (b0 > 255) { b0 = 255; }
+          }
+          a = ALP[t];
+          if (a < 255) {
+            r0 = (r0 * a + sr * (255 - a)) >> 8;
+            g0 = (g0 * a + sg * (255 - a)) >> 8;
+            b0 = (b0 * a + sb * (255 - a)) >> 8;
+          }
+          c = ((255 << 24) | (b0 << 16) | (g0 << 8) | r0) >>> 0;
+        }
+        px[i] = c;
+        if (em) {
+          gi = (gyi + (x >> 2)) * 3;
+          gacc[gi] += ((c & 255) * em) >> 8;
+          gacc[gi + 1] += (((c >>> 8) & 255) * em) >> 8;
+          gacc[gi + 2] += (((c >>> 16) & 255) * em) >> 8;
+          any = 1;
+        }
+      }
+    }
+    /* the field carries a border of edge cells the simulation needs and the
+       picture does not: each edge takes the row or column inside it, so the
+       frame has no dark line of its own */
+    var last = (H - 1) * W, w2 = W - 2;
+    px.copyWithin(0, W, W * 2);
+    px.copyWithin(last, last - W, last);
+    for (y = 0; y < H; y++) { i = y * W; px[i] = px[i + 1]; px[i + W - 1] = px[i + w2]; }
+
+    octx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(off, 0, 0, W, H);
+
+    if (any) {
+      propagate(); liteOn = 1;
+      blurG();
+      var n = GW * GH, j;
+      hacc.fill(0);
+      for (i = 0, j = 0; i < n; i++, j += 3) {
+        var ra = gacc[j], ga = gacc[j + 1], ba = gacc[j + 2];
+        if (!(ra | ga | ba)) { gpx[i] = 0; continue; }
+        gpx[i] = pack(ra >> 4, ga >> 4, ba >> 4);
+        var hi = ((((i / GW) | 0) >> 2) * HW + ((i % GW) >> 2)) * 3;
+        hacc[hi] += ra; hacc[hi + 1] += ga; hacc[hi + 2] += ba;
+      }
+      n = HW * HH;
+      for (i = 0, j = 0; i < n; i++, j += 3) {
+        hpx[i] = (hacc[j] | hacc[j + 1] | hacc[j + 2]) ? pack(hacc[j] >> 8, hacc[j + 1] >> 8, hacc[j + 2] >> 8) : 0;
+      }
+      gctx.putImageData(gimg, 0, 0);
+      hctx.putImageData(himg, 0, 0);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = 0.34;
+      ctx.drawImage(halo, -10, -10, W + 20, H + 20);
+      ctx.globalAlpha = 0.44;
+      ctx.drawImage(glow, -1.5, -1.5, W + 3, H + 3);
+      ctx.restore();
+    } else if (liteOn) { lany.fill(0); liteOn = 0; }
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(vig, 0, 0, W, H);
+    ctx.imageSmoothingEnabled = false;
+  }
+
+  /* ---------- the materials ---------- */
+  var GROUPS = [
+    { k: "sol", n: "Solids" }, { k: "pow", n: "Powders" }, { k: "liq", n: "Liquids" },
+    { k: "gas", n: "Gases" }, { k: "nrg", n: "Energy" }, { k: "life", n: "Life" },
+    { k: "src", n: "Sources" }
+  ];
+  var QUICK = [];
+  DEFS.forEach(function (d, t) { if (d.q != null) { QUICK[d.q === 0 ? 9 : d.q - 1] = d.k; } });
+
+  var palHost = document.getElementById("pal");
+  var chips = [];
+  GROUPS.forEach(function (grp) {
+    var box = document.createElement("div");
+    box.className = "fs-grp";
+    var h = document.createElement("h3");
+    h.textContent = grp.n;
+    box.appendChild(h);
+    DEFS.forEach(function (d, t) {
+      if (d.grp !== grp.k) { return; }
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "fs-chip";
+      b.setAttribute("data-el", d.k);
+      b.setAttribute("aria-pressed", "false");
+      b.title = d.d || d.n;
+      var sw = document.createElement("span");
+      sw.className = "fs-sw"; sw.style.setProperty("--c", SW[t]);
+      sw.style.backgroundImage = "url(" + tileFor(d, t) + ")";
+      var nm = document.createElement("span");
+      nm.className = "fs-nm"; nm.textContent = d.n;
+      b.appendChild(sw); b.appendChild(nm);
+      if (d.q != null) { var q = document.createElement("i"); q.textContent = d.q; b.appendChild(q); }
+      b.addEventListener("click", function () { selectEl(d.k, true); });
+      box.appendChild(b);
+      chips.push(b);
+    });
+    palHost.appendChild(box);
+  });
+
+  var current = ID.sand, currentKey = "sand";
+  var nowSw = document.getElementById("nowSw"), nowName = document.getElementById("nowName"),
+      nowDesc = document.getElementById("nowDesc"), nowRead = document.getElementById("nowRead");
+  function selectEl(key, sound) {
+    var t = ID[key];
+    if (t == null) { return; }
+    current = t; currentKey = key;
+    for (var i = 0; i < chips.length; i++) {
+      var on = chips[i].getAttribute("data-el") === key;
+      chips[i].classList.toggle("on", on);
+      chips[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    nowSw.style.setProperty("--c", SW[t]);
+    nowName.textContent = BYID[t].n;
+    nowDesc.textContent = BYID[t].d || "";
+    if (tool === "erase") { setTool("brush"); }
+    if (sound && window.Sfx) { Sfx.play("select", { gain: 0.42 }); }
+  }
+
+  /* ---------- the tools ---------- */
+  var LINE_SVG = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"' +
+                 ' stroke-linecap="round" aria-hidden="true" focusable="false">' +
+                 '<path d="M6.9 17.1 17.1 6.9"/><circle cx="5" cy="19" r="1.7"/><circle cx="19" cy="5" r="1.7"/></svg>';
+  var TOOLS = [
+    { k: "brush", n: "Brush", i: "pencil", key: "B" },
+    { k: "line", n: "Line", i: null, key: "L" },
+    { k: "fill", n: "Fill", i: "fill", key: "G" },
+    { k: "pick", n: "Pick", i: "dropper", key: "I" },
+    { k: "erase", n: "Eraser", i: "eraser", key: "E" }
+  ];
+  var toolHost = document.getElementById("tools"), tool = "brush";
+  TOOLS.forEach(function (T) {
+    var b = document.createElement("button");
+    b.type = "button"; b.setAttribute("data-tool", T.k);
+    b.setAttribute("aria-pressed", T.k === "brush" ? "true" : "false");
+    b.title = T.n + " (" + T.key + ")";
+    b.innerHTML = (T.i ? Shell.icon(T.i) : LINE_SVG) + "<span>" + T.n + "</span>";
+    if (T.k === "brush") { b.className = "on"; }
+    b.addEventListener("click", function () { setTool(T.k, true); });
+    toolHost.appendChild(b);
+  });
+  function setTool(t, sound) {
+    tool = t;
+    var bs = toolHost.querySelectorAll("button");
+    for (var i = 0; i < bs.length; i++) {
+      var on = bs[i].getAttribute("data-tool") === t;
+      bs[i].classList.toggle("on", on);
+      bs[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    if (sound && window.Sfx) { Sfx.play("click", { gain: 0.35 }); }
+  }
+
+  /* ---------- brush ---------- */
+  var brushEl = document.getElementById("brush"), brushVal = document.getElementById("brushVal");
+  var brush = parseInt(brushEl.value, 10);
+  function setBrush(v, sound) {
+    v = Math.max(0, Math.min(30, v | 0));
+    if (v === brush) { return; }
+    brush = v; brushEl.value = String(v); brushVal.textContent = v;
+    if (sound && window.Sfx) { Sfx.play("tick", { gain: 0.2, rate: 0.9 + v / 40 }); }
+  }
+  brushEl.addEventListener("input", function () { setBrush(parseInt(brushEl.value, 10), true); });
+
+  /* ---------- the shell's control row ----------
+     Pause, step, speed and undo go where every other game keeps them, so the
+     row is the same row in fullscreen as it is under the picture. */
+  function ib(iconName, label, cls) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "g-ib" + (cls ? " " + cls : "");
+    b.title = label; b.setAttribute("aria-label", label);
+    b.innerHTML = Shell.icon(iconName);
+    bar.right.insertBefore(b, bar.right.firstChild);
+    return b;
+  }
+  var SPEEDS = [{ v: 1, n: "Quarter speed", s: "1/4" }, { v: 2, n: "Half speed", s: "1/2" },
+                { v: 4, n: "Normal speed", s: "1x" }, { v: 8, n: "Double speed", s: "2x" },
+                { v: 16, n: "Four times speed", s: "4x" }];
+  var spdIx = 2;
+  var matBtn = ib("grid", "Tools and materials", "fs-mat");
+  matBtn.hidden = true;
+  var spdBtn = ib("forward", "Normal speed", "fs-spd");
+  var playBtn = ib("pause", "Pause");
+  var stepBtn = ib("next", "Step one tick");
+  var undoBtn = ib("undo", "Undo the last stroke");
+  undoBtn.disabled = true;
+  function syncSpeed() {
+    var S = SPEEDS[spdIx];
+    ctl[SPEED] = S.v;
+    spdBtn.innerHTML = Shell.icon("forward") + "<i>" + S.s + "</i>";
+    spdBtn.title = S.n; spdBtn.setAttribute("aria-label", S.n);
+  }
+  spdBtn.addEventListener("click", function () {
+    spdIx = (spdIx + 1) % SPEEDS.length; syncSpeed();
+    if (window.Sfx) { Sfx.play("tick", { gain: 0.35, rate: 0.8 + spdIx * 0.12 }); }
+  });
+  syncSpeed();
+  function syncRun() {
+    var on = ctl[RUN] === 1;
+    playBtn.innerHTML = Shell.icon(on ? "pause" : "play");
+    playBtn.title = on ? "Pause" : "Play";
+    playBtn.setAttribute("aria-label", playBtn.title);
+    stepBtn.disabled = on;
+  }
+  function togglePause() {
+    ctl[RUN] = ctl[RUN] ? 0 : 1; syncRun();
+    if (window.Sfx) { Sfx.play("click", { gain: 0.45 }); }
+  }
+  function step() { if (!ctl[RUN]) { ctl[STEP]++; if (window.Sfx) { Sfx.play("tick", { gain: 0.3 }); } } }
+  playBtn.addEventListener("click", togglePause);
+  stepBtn.addEventListener("click", step);
+  syncRun();
+
+  /* ---------- undo ----------
+     A copy of the whole field before every stroke, fill, scene or clear.
+     Twelve deep; on the desktop grid that is a little over half a megabyte
+     each. */
+  var undoStack = [];
+  function pushUndo() {
+    undoStack.push({ type: type.slice(), temp: temp.slice(), life: life.slice(), shade: shade.slice() });
+    if (undoStack.length > 12) { undoStack.shift(); }
+    undoBtn.disabled = false;
+  }
+  function undo() {
+    var s = undoStack.pop();
+    if (!s) { return; }
+    send({ k: "load", w: W, h: H, type: s.type, temp: s.temp, life: s.life, shade: s.shade },
+         [s.type.buffer, s.temp.buffer, s.life.buffer, s.shade.buffer]);
+    undoBtn.disabled = !undoStack.length;
+    if (window.Sfx) { Sfx.play("tock", { gain: 0.5 }); }
+  }
+  undoBtn.addEventListener("click", undo);
+
+  var clearBtn = document.getElementById("clearBtn");
+  function clearAll() {
+    pushUndo();
+    send({ k: "clear" });
+    if (window.Sfx) { Sfx.play("capture", { gain: 0.45 }); }
+  }
+  clearBtn.addEventListener("click", clearAll);
+
+  /* ---------- save and load ----------
+     Run length coded, type and temperature and life, base64 into
+     localStorage. Shade is not kept; it is random again on the way back. The
+     same writer keeps the world across a reload, under its own key. */
+  var SAVE_KEY = "sayer:sand:save", AUTO_KEY = "sayer:sand:auto", VER = 2;
+  var saveBtn = document.getElementById("saveBtn"), loadBtn = document.getElementById("loadBtn");
+  function rle8(a) {
+    var out = [], i = 0, n = a.length;
+    while (i < n) {
+      var v = a[i], c = 1;
+      while (i + c < n && a[i + c] === v && c < 255) { c++; }
+      out.push(v, c); i += c;
+    }
+    return out;
+  }
+  function rle16(a) {
+    var out = [], i = 0, n = a.length;
+    while (i < n) {
+      var v = a[i], c = 1;
+      while (i + c < n && a[i + c] === v && c < 255) { c++; }
+      out.push(v & 255, (v >> 8) & 255, c); i += c;
+    }
+    return out;
+  }
+  function b64(bytes) {
+    var s = "";
+    for (var i = 0; i < bytes.length; i += 8192) { s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192)); }
+    return btoa(s);
+  }
+  function unb64(s) {
+    var bin = atob(s), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) { out[i] = bin.charCodeAt(i); }
+    return out;
+  }
+  function encode() {
+    var t = rle8(type), tp = rle16(temp), lf = rle8(life);
+    var head = [VER, W & 255, W >> 8, H & 255, H >> 8,
+                t.length & 255, (t.length >> 8) & 255, (t.length >> 16) & 255,
+                tp.length & 255, (tp.length >> 8) & 255, (tp.length >> 16) & 255];
+    var all = new Uint8Array(head.length + t.length + tp.length + lf.length);
+    all.set(head, 0); all.set(t, head.length); all.set(tp, head.length + t.length);
+    all.set(lf, head.length + t.length + tp.length);
+    return b64(all);
+  }
+  function decode(s) {
+    var all = unb64(s);
+    if (all[0] !== VER) { throw new Error("version"); }
+    var sw = all[1] | (all[2] << 8), sh = all[3] | (all[4] << 8);
+    var tl = all[5] | (all[6] << 8) | (all[7] << 16), tpl = all[8] | (all[9] << 8) | (all[10] << 16);
+    var n = sw * sh, p = 11, i, k, c, v;
+    if (!n || n > 4e6) { throw new Error("size"); }
+    var T = new Uint8Array(n), TP = new Int16Array(n), LF = new Uint8Array(n);
+    for (i = 0, k = 0; i < tl; i += 2) { v = all[p + i]; c = all[p + i + 1]; T.fill(v, k, k + c); k += c; }
+    p += tl;
+    for (i = 0, k = 0; i < tpl; i += 3) { v = (all[p + i] | (all[p + i + 1] << 8)) << 16 >> 16; c = all[p + i + 2]; TP.fill(v, k, k + c); k += c; }
+    p += tpl;
+    for (i = 0, k = 0; p + i < all.length; i += 2) { v = all[p + i]; c = all[p + i + 1]; LF.fill(v, k, k + c); k += c; }
+    return { w: sw, h: sh, type: T, temp: TP, life: LF };
+  }
+  function save() {
+    try {
+      localStorage.setItem(SAVE_KEY, encode());
+      loadBtn.disabled = false;
+      note("Saved.");
+      if (window.Sfx) { Sfx.play("pop", { gain: 0.45 }); }
+    } catch (e) { note("Could not save: storage is full or blocked."); }
+  }
+  function load() {
+    var s = null;
+    try { s = localStorage.getItem(SAVE_KEY); } catch (e) {}
+    if (!s) { return; }
+    try {
+      var o = decode(s);
+      pushUndo();
+      send({ k: "load", w: o.w, h: o.h, type: o.type, temp: o.temp, life: o.life },
+           [o.type.buffer, o.temp.buffer, o.life.buffer]);
+      note("Loaded.");
+      if (window.Sfx) { Sfx.play("pop", { gain: 0.45, rate: 1.2 }); }
+    } catch (e) { note("That save could not be read."); }
+  }
+  saveBtn.addEventListener("click", save);
+  loadBtn.addEventListener("click", load);
+  try { loadBtn.disabled = !localStorage.getItem(SAVE_KEY); } catch (e) {}
+  var noteTimer = null;
+  function note(s) {
+    nowRead.textContent = s;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(function () { noteTimer = null; if (nowRead.textContent === s) { nowRead.textContent = ""; } }, 1800);
+  }
+  function autosave() {
+    try { localStorage.setItem(AUTO_KEY, encode()); } catch (e) { try { localStorage.removeItem(AUTO_KEY); } catch (e2) {} }
+  }
+  window.addEventListener("pagehide", autosave);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) { autosave(); } });
+  /* ---------- scenes ----------
+     Drawn in fractions of the field so the same scene fits a phone grid and
+     a desktop one. Each is a set piece that plays itself once loaded. */
+  function Scene() {
+    var g = new Uint8Array(N);
+    var s = {
+      g: g,
+      X: function (f) { return Math.round(f * W); },
+      Y: function (f) { return Math.round(f * H); },
+      put: function (x, y, t) { if (x >= 1 && x < W - 1 && y >= 1 && y < H - 1) { g[y * W + x] = t; } },
+      rect: function (x0, y0, x1, y1, t) {
+        for (var y = y0; y <= y1; y++) { for (var x = x0; x <= x1; x++) { s.put(x, y, t); } }
+      },
+      disc: function (cx, cy, r, t) {
+        for (var y = cy - r; y <= cy + r; y++) { for (var x = cx - r; x <= cx + r; x++) {
+          if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r) { s.put(x, y, t); } } }
+      },
+      line: function (x0, y0, x1, y1, w, t) {
+        var dx = x1 - x0, dy = y1 - y0, n = Math.max(Math.abs(dx), Math.abs(dy), 1);
+        for (var i = 0; i <= n; i++) { s.disc(Math.round(x0 + dx * i / n), Math.round(y0 + dy * i / n), w, t); }
+      },
+      /* a box open at the top: a beaker, a tank, a room */
+      cup: function (x0, y0, x1, y1, w, t) {
+        s.rect(x0, y0, x0 + w - 1, y1, t); s.rect(x1 - w + 1, y0, x1, y1, t); s.rect(x0, y1 - w + 1, x1, y1, t);
+      },
+      tree: function (x, ground, h, r) {
+        var w = Math.max(1, Math.round(h / 14));
+        s.rect(x - w, ground - h, x + w, ground, ID.wood);
+        s.disc(x, ground - h - r + 2, r, ID.plant);
+        s.disc(x - r, ground - h + Math.round(r * 0.6), Math.round(r * 0.66), ID.plant);
+        s.disc(x + r, ground - h + Math.round(r * 0.5), Math.round(r * 0.6), ID.plant);
+      }
+    };
+    return s;
+  }
+  var SCENES = {
+    volcano: function (s) {
+      var X = s.X, Y = s.Y, ground = Y(0.93), cx = X(0.52), bw = X(0.34), peak = Y(0.3);
+      s.rect(1, ground, W - 2, H - 2, ID.stone);
+      for (var x = cx - bw; x <= cx + bw; x++) {
+        var u = Math.abs(x - cx) / bw, top = Math.round(peak + Math.pow(u, 1.35) * (ground - peak));
+        s.rect(x, top, x, ground, ID.stone);
+      }
+      var chim = Math.max(2, X(0.008)), cy = ground - Y(0.12), rc = Math.max(8, X(0.06));
+      s.disc(cx, cy, rc, ID.empty);
+      s.disc(cx, cy, rc - 1, ID.lava);
+      s.rect(cx - chim, peak - 2, cx + chim, cy, ID.empty);
+      s.rect(cx - chim, peak + 6, cx + chim, cy, ID.lava);
+      s.disc(cx, peak + 2, chim * 3, ID.empty);
+      s.rect(cx - (rc >> 1), cy + rc - 1, cx + (rc >> 1), cy + rc, ID.vent);
+      /* the lake on the left */
+      var lakeR = cx - bw + X(0.02);
+      s.rect(1, ground - Y(0.07), lakeR, ground - 1, ID.water);
+      /* trees on the far slope and a hut at its foot */
+      for (var k = 0; k < 5; k++) {
+        var tx = cx + Math.round(bw * (0.45 + k * 0.12)), u2 = Math.abs(tx - cx) / bw;
+        var ty = Math.round(peak + Math.pow(u2, 1.35) * (ground - peak));
+        s.tree(tx, ty - 1, Y(0.05) + k, Math.max(3, X(0.012)));
+      }
+      var hx = cx + bw + X(0.03), hw = X(0.06), hh = Y(0.1);
+      s.cup(hx, ground - hh, hx + hw, ground - 1, 2, ID.wood);
+      s.rect(hx, ground - hh - 1, hx + hw, ground - hh, ID.wood);
+      s.line(hx - 2, ground - hh, hx + (hw >> 1), ground - hh - Y(0.05), 1, ID.wood);
+      s.line(hx + hw + 2, ground - hh, hx + (hw >> 1), ground - hh - Y(0.05), 1, ID.wood);
+    },
+    rain: function (s) {
+      var X = s.X, Y = s.Y, ground = Y(0.92);
+      s.rect(1, ground, W - 2, H - 2, ID.stone);
+      for (var x = X(0.04); x <= X(0.96); x++) {
+        var y = Y(0.07) + Math.round(Math.sin(x * 0.09) * Y(0.015) + Math.sin(x * 0.023) * Y(0.02));
+        if (Math.sin(x * 0.31) > -0.6) { s.rect(x, y, x, y + 2 + ((x * 7) % 3), ID.cloud); }
+      }
+      /* dunes either side, a stone basin in the middle */
+      for (x = 1; x < W - 1; x++) {
+        var d = Y(0.05) * (1 + Math.sin(x * 0.02)) + Y(0.02) * Math.sin(x * 0.07);
+        s.rect(x, ground - Math.round(d), x, ground - 1, ID.sand);
+      }
+      var bx0 = X(0.36), bx1 = X(0.64), by = ground - Y(0.16);
+      s.rect(bx0 - 2, by, bx1 + 2, ground - 1, ID.empty);
+      s.cup(bx0 - 2, by, bx1 + 2, ground - 1, 2, ID.stone);
+      s.rect(bx0 + 2, ground - 5, bx1 - 2, ground - 3, ID.water);
+      for (var k = 0; k < 6; k++) { s.put(bx0 + 4 + k * Math.round((bx1 - bx0 - 8) / 5), ground - 6, ID.seed); }
+      s.tree(X(0.15), ground - Y(0.03), Y(0.09), Math.max(3, X(0.014)));
+      s.tree(X(0.84), ground - Y(0.02), Y(0.07), Math.max(3, X(0.012)));
+      s.disc(X(0.24), ground - Y(0.04), Math.max(3, X(0.012)), ID.ice);
+      s.rect(X(0.72), ground - Y(0.05), X(0.78), ground - 1, ID.salt);
+    },
+    house: function (s) {
+      var X = s.X, Y = s.Y, ground = Y(0.9);
+      s.rect(1, ground, W - 2, H - 2, ID.stone);
+      var x0 = X(0.3), x1 = X(0.7), floors = 2, fh = Y(0.17), top = ground - floors * fh, tw = Math.max(3, X(0.007));
+      s.cup(x0, top, x1, ground - 1, tw, ID.wood);
+      s.rect(x0, top, x1, top + tw, ID.wood);
+      s.rect(x0, ground - fh - 1, x1, ground - fh + tw - 1, ID.wood);
+      /* doors in the floors so the fire climbs */
+      s.rect(x0 + 8, ground - fh - 1, x0 + 18, ground - fh + tw - 1, ID.empty);
+      s.rect(x1 - 18, ground - fh - 1, x1 - 8, ground - fh + tw - 1, ID.empty);
+      /* the roof */
+      var apex = top - Y(0.14), mid = (x0 + x1) >> 1;
+      s.line(x0 - 4, top, mid, apex, 2, ID.wood);
+      s.line(x1 + 4, top, mid, apex, 2, ID.wood);
+      for (var rk = 0; rk < 5; rk++) { s.rect(x0 + 6 + rk * Math.round((x1 - x0 - 12) / 4), top - 6, x0 + 7 + rk * Math.round((x1 - x0 - 12) / 4), top, ID.wood); }
+      /* furniture: a table with an oil lamp, a keg of gunpowder in the corner */
+      var tx = mid - X(0.04);
+      s.rect(tx, ground - 8, tx + X(0.08), ground - 6, ID.wood);
+      s.rect(tx + 1, ground - 12, tx + 1, ground - 9, ID.wood); s.rect(tx + X(0.08) - 1, ground - 12, tx + X(0.08) - 1, ground - 9, ID.wood);
+      s.rect(tx + 4, ground - 14, tx + 10, ground - 13, ID.oil);
+      s.disc(x1 - 10, ground - 8, 4, ID.gunpowder);
+      s.rect(x0 + 5, ground - fh - 10, x0 + 14, ground - fh - 2, ID.wood);
+      /* a metal flue from the hearth through the roof */
+      s.rect(mid + X(0.1), apex + 4, mid + X(0.1) + 2, ground - fh - 2, ID.metal);
+      /* a torch at the corner and a tank of water on the roof line */
+      s.rect(x0 - 2, ground - 2, x0 - 1, ground - 1, ID.torch);
+      s.rect(x0 - 12, ground - 4, x0 - 3, ground - 1, ID.wood);
+      s.rect(x0 + tw + 2, ground - 5, x0 + tw + 10, ground - 1, ID.wood);
+      var wx = x1 + X(0.06);
+      s.cup(wx, ground - Y(0.16), wx + X(0.07), ground - Y(0.09), 2, ID.stone);
+      s.rect(wx + 2, ground - Y(0.16) + 2, wx + X(0.07) - 2, ground - Y(0.09) - 2, ID.water);
+      s.rect(wx, ground - Y(0.09), wx + 1, ground - 1, ID.stone); s.rect(wx + X(0.07) - 1, ground - Y(0.09), wx + X(0.07), ground - 1, ID.stone);
+      for (var k = 0; k < 4; k++) { s.put(X(0.1) + k * 5, ground - 2, ID.seed); }
+      s.rect(X(0.06), ground - 4, X(0.2), ground - 1, ID.water);
+    },
+    lab: function (s) {
+      var X = s.X, Y = s.Y, ground = Y(0.92);
+      s.rect(1, ground, W - 2, H - 2, ID.stone);
+      var sy = Y(0.5), sx0 = X(0.22), sx1 = X(0.78);
+      s.rect(sx0, sy, sx1, sy + 1, ID.metal);
+      s.rect(sx0, sy, sx0 + 1, ground - 1, ID.metal); s.rect(sx1 - 1, sy, sx1, ground - 1, ID.metal);
+      /* three beakers on the shelf */
+      var bw = X(0.12), bh = Y(0.16), gap = Math.round((sx1 - sx0 - 3 * bw) / 4);
+      var bx = sx0 + gap;
+      s.cup(bx, sy - bh, bx + bw, sy - 1, 2, ID.glass);
+      s.rect(bx + 2, sy - bh + 3, bx + bw - 2, sy - 3, ID.acid);
+      bx += bw + gap;
+      s.cup(bx, sy - bh, bx + bw, sy - 1, 2, ID.glass);
+      s.rect(bx + 2, sy - bh + 5, bx + bw - 2, sy - 3, ID.water);
+      s.rect(bx + 4, sy - bh + 2, bx + bw - 4, sy - bh + 4, ID.salt);
+      bx += bw + gap;
+      s.cup(bx, sy - bh, bx + bw, sy - 1, 2, ID.glass);
+      s.rect(bx + 2, sy - bh + 3, bx + bw - 2, sy - 3, ID.oil);
+      /* under the shelf: blocks to be eaten, and the charge */
+      var blocks = [ID.wood, ID.stone, ID.sand, ID.metal, ID.ice, ID.glass], bwid = Math.round((sx1 - sx0 - 4) / 6);
+      for (var k = 0; k < 6; k++) {
+        var x = sx0 + 2 + k * bwid;
+        s.rect(x + 2, ground - Y(0.1), x + bwid - 3, ground - 1, blocks[k]);
+      }
+      var cx = (sx0 + sx1) >> 1;
+      s.rect(cx - 8, sy + 2, cx + 8, sy + 7, ID.gunpowder);
+      s.rect(cx - 9, sy + 8, cx + 9, sy + 9, ID.stone);
+      s.rect(cx - 9, sy + 2, cx - 9, sy + 9, ID.stone); s.rect(cx + 9, sy + 2, cx + 9, sy + 9, ID.stone);
+      s.rect(sx0 + 2, sy + 3, cx - 10, sy + 4, ID.fuse);
+      s.rect(sx0 - X(0.08), sy + 3, sx0 + 1, sy + 4, ID.fuse);
+      s.rect(sx0 - X(0.08) - 2, sy + 3, sx0 - X(0.08) - 1, sy + 4, ID.torch);
+      s.rect(sx0 - X(0.08) - 2, sy + 5, sx0 - X(0.08) - 1, ground - 1, ID.stone);
+      /* a drain pool at the bottom right */
+      s.rect(sx1 + 3, ground - Y(0.06), W - 2, ground - 1, ID.water);
+    },
+    beach: function (s) {
+      var X = s.X, Y = s.Y, ground = Y(0.95);
+      s.rect(1, ground, W - 2, H - 2, ID.stone);
+      for (var x = 1; x < W - 1; x++) {
+        var u = x / W, d;
+        if (u < 0.55) { d = Y(0.18) * Math.pow(1 - u / 0.55, 0.7) + Y(0.03) * Math.sin(x * 0.05); }
+        else { d = 0; }
+        s.rect(x, ground - Math.round(d), x, ground - 1, ID.sand);
+      }
+      s.rect(X(0.5), ground - Y(0.08), W - 2, ground - 1, ID.saltwater);
+      for (x = X(0.5); x < W - 1; x++) { s.rect(x, ground - Y(0.08), x, ground - Y(0.02), ID.empty); }
+      for (var k = 0; k < 8; k++) { var lx = X(0.05) + k * X(0.05); s.put(lx, ground - Y(0.18), ID.seed); }
+      s.rect(X(0.5), ground - Y(0.09), X(0.98), ground - Y(0.02), ID.saltwater);
+      s.tree(X(0.12), ground - Y(0.16), Y(0.1), Math.max(4, X(0.02)));
+      s.tree(X(0.3), ground - Y(0.09), Y(0.08), Math.max(3, X(0.016)));
+      for (x = X(0.6); x <= X(0.9); x++) { if (Math.sin(x * 0.5) > 0.3) { s.rect(x, Y(0.1), x, Y(0.1) + 2, ID.cloud); } }
+      s.rect(X(0.02), ground - Y(0.21), X(0.06), ground - Y(0.19), ID.water);
+    }
+  };
+
+  /* The scene the page opens on: ground to build on, a pool with plants
+     already growing in it, a brazier burning quietly in the middle, lava
+     kept molten by a pair of vents throwing light on the rock at the right,
+     and the whole top half of the frame left clear to pour into. */
+  SCENES.opening = function (s) {
+    var X = s.X, Y = s.Y, base = Y(0.76), x, k, u;
+    /* the rock line and the sand over it, both waved, so the horizon is a
+       landscape and not a rule drawn across the frame */
+    function rock(xx) {
+      u = xx / W;
+      return base - Math.round(Y(0.06) * (0.5 + Math.sin(u * 5.1 + 0.6) * 0.5 + Math.sin(u * 13.7) * 0.18));
+    }
+    function dune(xx) {
+      u = xx / W;
+      return rock(xx) - Math.round(Y(0.07) * (0.9 + Math.sin(u * 8.2 + 2.1) * 0.5 + Math.sin(u * 21.4 + 1.2) * 0.2));
+    }
+    for (x = 1; x < W - 1; x++) {
+      s.rect(x, rock(x), x, H - 2, ID.stone);
+      s.rect(x, dune(x), x, rock(x) - 1, ID.sand);
+    }
+
+    /* the pool: a basin scooped out of the ground rather than a tank sunk
+       into it, with reeds rooted in the bed and two seeds afloat */
+    var pm = X(0.17), ph = X(0.13), ptop = dune(pm) + Y(0.02), pd = Y(0.20);
+    function pfloor(xx) { var v = (xx - pm) / ph; return ptop + Math.round(pd * (1 - v * v)); }
+    for (x = pm - ph; x <= pm + ph; x++) {
+      if (pfloor(x) > ptop) { s.rect(x, ptop - Y(0.03), x, pfloor(x), ID.empty); }
+    }
+    var wl = ptop + Math.round(pd * 0.14);
+    for (x = pm - ph; x <= pm + ph; x++) {
+      if (pfloor(x) > wl) { s.rect(x, wl, x, pfloor(x), ID.water); }
+    }
+    for (k = 0; k < 5; k++) {
+      var rx = pm - Math.round(ph * 0.5) + Math.round(k * ph * 0.25);
+      s.rect(rx, pfloor(rx) - Y(0.09), rx, pfloor(rx), ID.plant);
+    }
+    s.put(pm - Math.round(ph * 0.4), wl + 1, ID.seed);
+    s.put(pm + Math.round(ph * 0.35), wl + 1, ID.seed);
+
+    /* a tree on the bank between the pool and the fire */
+    var tx = X(0.40);
+    s.tree(tx, dune(tx) + 2, Y(0.24), Math.max(6, X(0.034)));
+
+    /* the brazier: a stone plinth with a bowl scooped out of the top and a
+       bed of torch in the bottom of it, alight for as long as the page is
+       open and lighting the sand round it. The logs are stacked well clear
+       of it, for whoever wants to carry the fire across. */
+    var bx = X(0.56), by = dune(bx), bw = Math.max(9, X(0.045)), bh = Y(0.13);
+    for (x = bx - bw; x <= bx + bw; x++) {
+      u = (x - bx) / bw;
+      s.rect(x, by - bh + Math.round(bh * 0.3 * u * u * u * u), x, by + Y(0.06), ID.stone);
+    }
+    var bt = by - bh + Math.round(bh * 0.18), bdp = Math.round(bh * 0.55);
+    for (x = bx - Math.round(bw * 0.72); x <= bx + Math.round(bw * 0.72); x++) {
+      u = (x - bx) / (bw * 0.72);
+      s.rect(x, bt - Y(0.04), x, bt + Math.round(bdp * (1 - u * u)), ID.empty);
+    }
+    s.rect(bx - Math.round(bw * 0.22), bt + bdp - 2, bx + Math.round(bw * 0.22), bt + bdp - 1, ID.torch);
+    for (x = X(0.65); x <= X(0.70); x++) { s.rect(x, dune(x) - Y(0.05), x, dune(x) + 1, ID.wood); }
+
+    /* the crucible: a bowl of lava in the top of a rock outcrop at the
+       right. A vent sits low in the pool with a plug of stone over it, so it
+       reheats what is beside it and never pumps, which keeps the bottom
+       molten while the surface crusts over. It throws the light in this
+       picture, across the rock and up the bank of sand beside it. */
+    var cx = X(0.86), cw = Math.max(12, X(0.07)), ct = base - Y(0.24), cb = base + Y(0.10);
+    for (x = cx - cw * 2; x <= cx + cw * 2; x++) {
+      u = (x - cx) / (cw * 2);
+      s.rect(x, ct + Math.round((cb - ct) * u * u), x, cb, ID.stone);
+    }
+    var kt = ct + Math.round(cw * 0.3), kd = Math.round(cw * 1.05);
+    function kfloor(xx) { var v = (xx - cx) / cw; return kt + Math.round(kd * (1 - v * v)); }
+    for (x = cx - cw; x <= cx + cw; x++) { s.rect(x, kt - Y(0.05), x, kfloor(x), ID.empty); }
+    var kl = kt + Math.round(kd * 0.34);
+    for (x = cx - cw; x <= cx + cw; x++) {
+      if (kfloor(x) > kl) { s.rect(x, kl, x, kfloor(x), ID.lava); }
+    }
+    for (k = -1; k <= 1; k += 2) {
+      var vx = cx + k * Math.round(cw * 0.4);
+      s.put(vx, kfloor(vx) - 1, ID.vent);
+      s.put(vx, kfloor(vx) - 2, ID.stone);
+    }
+  };
+
+  var presetEl = document.getElementById("preset");
+  function loadScene(name, quiet) {
+    if (!SCENES[name]) { return; }
+    var s = Scene();
+    SCENES[name](s);
+    if (!quiet) { pushUndo(); }
+    send({ k: "load", w: W, h: H, type: s.g }, [s.g.buffer]);
+    ctl[RUN] = 1; syncRun();
+    if (!quiet && window.Sfx) { Sfx.play("deal", { gain: 0.45 }); }
+  }
+  presetEl.addEventListener("change", function () {
+    var name = presetEl.value;
+    presetEl.value = "";
+    loadScene(name, false);
+  });
+
+  /* the world as it was left, or the opening scene when there is nothing to
+     come back to and when what came back is all but empty */
+  (function boot() {
+    var s = null;
+    try { s = localStorage.getItem(AUTO_KEY); } catch (e) {}
+    if (s) {
+      try {
+        var o = decode(s), live = 0, i;
+        for (i = 0; i < o.type.length; i++) { if (o.type[i] > BOUND) { live++; } }
+        if (live > o.type.length * 0.015) {
+          send({ k: "load", w: o.w, h: o.h, type: o.type, temp: o.temp, life: o.life },
+               [o.type.buffer, o.temp.buffer, o.life.buffer]);
+          return;
+        }
+      } catch (e) {}
+    }
+    loadScene("opening", true);
+  })();
+
+  /* ---------- the panel ----------
+     Under the picture on a desktop. In fullscreen it moves inside the stage
+     and becomes the band down the left of the picture, which is where the
+     phone's turned frame leaves room for it; where the picture fills the
+     frame instead, as it does on a desktop screen, the same panel becomes a
+     drawer off a button in the row and is shut until asked for. On a phone
+     the materials alone lift off into a sheet whose top is set from the
+     bottom of the picture, so it can never lie over it. */
+  var panel = document.getElementById("panel"), scrim = document.getElementById("scrim");
+  var sheetBtn = document.getElementById("sheetBtn");
+  var slot = document.createComment("panel");
+  panel.parentNode.insertBefore(slot, panel);
+  var inFull = false;
+
+  /* In fullscreen the picture is centred and what is left over each side is
+     the band. On a desktop the picture fills the frame at this ratio and
+     there is no band at all, so the panel becomes a drawer off a button in
+     the row and is shut until it is asked for. On a touch screen there is no
+     asking: the picture is told to leave a band wide enough to stand the
+     panel in, and it never covers anything. */
+  var BAND = 116;
+  var canBand = !!(window.CSS && CSS.supports && CSS.supports("width", "1cqw")) &&
+                !!(window.matchMedia && matchMedia("(hover: none)").matches);
+  function measureBand() {
+    if (!inFull) { return; }
+    if (canBand) {
+      cv.style.width = "min(calc(100cqw - " + (BAND * 2) + "px), calc(100cqh * var(--ar)))";
+    }
+    var frame = stage.querySelector(":scope > .g-rot") || stage;
+    var f = frame.getBoundingClientRect(), p = cv.getBoundingClientRect();
+    var band = Math.floor(p.left - f.left) - 2;
+    if (band >= 96) {
+      panel.classList.remove("fs-drawer", "fs-open");
+      panel.style.setProperty("--band", Math.min(band, 210) + "px");
+      matBtn.hidden = true;
+    } else {
+      panel.classList.add("fs-drawer");
+      panel.style.removeProperty("--band");
+      matBtn.hidden = false;
+    }
+  }
+  function syncFull() {
+    var on = stage.classList.contains("g-full");
+    if (on === inFull && !on) { return; }
+    inFull = on;
+    if (on) {
+      sheet(false);
+      var into = stage.querySelector(":scope > .g-rot") || stage;
+      if (panel.parentNode !== into) { into.appendChild(panel); }
+      panel.classList.add("fs-infull");
+      measureBand();
+    } else {
+      if (panel.parentNode !== slot.parentNode) { slot.parentNode.insertBefore(panel, slot.nextSibling); }
+      panel.classList.remove("fs-infull", "fs-drawer", "fs-open");
+      panel.style.removeProperty("--band");
+      cv.style.removeProperty("width");
+      matBtn.hidden = true;
+    }
+  }
+  if (window.MutationObserver) {
+    new MutationObserver(function () { requestAnimationFrame(syncFull); })
+      .observe(stage, { attributes: true, attributeFilter: ["class"] });
+  }
+  matBtn.addEventListener("click", function () {
+    panel.classList.toggle("fs-open");
+    if (window.Sfx) { Sfx.play("slide", { gain: 0.4 }); }
+  });
+
+  function sheet(open) {
+    if (open) {
+      var r = stage.getBoundingClientRect(), vh = window.innerHeight;
+      if (vh - r.bottom < 210) {
+        stage.scrollIntoView({ block: "start" });
+        r = stage.getBoundingClientRect();
+      }
+      var top = Math.max(8, Math.round(r.bottom) + 8);
+      palHost.style.setProperty("--sheet-top", top + "px");
+      palHost.style.setProperty("--sheet-h", Math.max(160, window.innerHeight - top) + "px");
+      scrim.hidden = false;
+      palHost.classList.add("on");
+    } else {
+      palHost.classList.remove("on");
+      scrim.hidden = true;
+    }
+    sheetBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  sheetBtn.addEventListener("click", function () {
+    sheet(!palHost.classList.contains("on"));
+    if (window.Sfx) { Sfx.play("slide", { gain: 0.4 }); }
+  });
+  scrim.addEventListener("click", function () { sheet(false); });
+  window.addEventListener("resize", function () {
+    if (inFull) { requestAnimationFrame(measureBand); }
+    else if (palHost.classList.contains("on")) { sheet(true); }
+  });
+
+  /* ---------- pointer ----------
+     One pointer draws; a second finger is ignored rather than doubled. The
+     right button rubs out. Shift, or the line tool, anchors a straight line
+     that is previewed and laid down on release. Every position the browser
+     coalesced into one move is walked, so a fast drag lays a continuous
+     stroke instead of a row of blobs. */
+  var activeId = null, last = null, anchor = null, lineMode = false, lineEnd = null,
+      hover = null, strokeEl = 0, soundAt = 0;
+  var touchy = !!(window.matchMedia && matchMedia("(hover: none)").matches);
+  function cellOf(e) {
+    var r = cv.getBoundingClientRect();
+    var x = Math.floor((e.clientX - r.left) / r.width * W), y = Math.floor((e.clientY - r.top) / r.height * H);
+    if (x < 1) { x = 1; } if (x > W - 2) { x = W - 2; }
+    if (y < 1) { y = 1; } if (y > H - 2) { y = H - 2; }
+    return { x: x, y: y };
+  }
+  var PLACE = ["click", "tick", "pop", "tock"];
+  function placeSound(el) {
+    if (!window.Sfx) { return; }
+    var now = performance.now();
+    if (now - soundAt < 62) { return; }
+    soundAt = now;
+    if (el === EMPTY) { Sfx.play("tock", { gain: 0.14, rate: 1.5 }); return; }
+    var d = BYID[el], st = d.st | 0;
+    Sfx.play(PLACE[st], { gain: st === 2 ? 0.13 : 0.11, rate: 0.72 + (el % 7) * 0.06 });
+  }
+  function strokeTo(a, b, el) {
+    send({ k: "stroke", x0: a.x, y0: a.y, x1: b.x, y1: b.y, r: brush, t: el });
+    placeSound(el);
+  }
+  cv.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    if (activeId !== null) { return; }
+    var p = cellOf(e);
+    hover = p;
+    if (tool === "pick") {
+      var t = type[p.y * W + p.x];
+      if (t === BOUND) { return; }
+      if (t === EMPTY) { setTool("erase", true); return; }
+      selectEl(BYID[t].k, true);
+      return;
+    }
+    activeId = e.pointerId;
+    if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch (err) {} }
+    strokeEl = (e.button === 2 || tool === "erase") ? EMPTY : current;
+    pushUndo();
+    if (tool === "fill" && e.button !== 2) {
+      send({ k: "fill", x: p.x, y: p.y, t: current });
+      if (window.Sfx) { Sfx.play("pop", { gain: 0.4 }); }
+      activeId = null; return;
+    }
+    lineMode = tool === "line" || e.shiftKey;
+    anchor = p; last = p; lineEnd = p;
+    if (!lineMode) { strokeTo(p, p, strokeEl); }
+  });
+  cv.addEventListener("pointermove", function (e) {
+    var p = cellOf(e);
+    hover = p;
+    if (activeId !== e.pointerId) { return; }
+    e.preventDefault();
+    if (lineMode) { lineEnd = p; return; }
+    var list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+    if (list && list.length > 1) {
+      for (var i = 0; i < list.length; i++) {
+        var q = cellOf(list[i]);
+        if (q.x !== last.x || q.y !== last.y) { strokeTo(last, q, strokeEl); last = q; }
+      }
+      hover = last;
+    } else if (p.x !== last.x || p.y !== last.y) {
+      strokeTo(last, p, strokeEl); last = p;
+    }
+  });
+  function release(e) {
+    if (activeId !== e.pointerId) { return; }
+    if (lineMode && anchor) { strokeTo(anchor, cellOf(e), strokeEl); }
+    activeId = null; lineMode = false; anchor = null; lineEnd = null;
+    if (touchy) { hover = null; }
+  }
+  cv.addEventListener("pointerup", release);
+  cv.addEventListener("pointercancel", release);
+  window.addEventListener("pointerup", release);
+  cv.addEventListener("pointerleave", function () { if (activeId === null) { hover = null; } });
+  cv.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+  /* the ring is the brush, at the size it will actually lay down, in two
+     strokes so it reads on sand as well as on the night behind it */
+  function ring(x, y, r, a) {
+    ctx.beginPath();
+    ctx.arc(x + 0.5, y + 0.5, r, 0, Math.PI * 2);
+    ctx.lineWidth = a.w * 2.4; ctx.strokeStyle = "rgba(0,0,0,.42)"; ctx.stroke();
+    ctx.lineWidth = a.w; ctx.strokeStyle = a.c; ctx.stroke();
+  }
+  function drawOverlay() {
+    var scale = cv.width / W, w = 1.4 / scale;
+    var a = { w: w, c: "rgba(255,255,255,.82)" };
+    if (lineMode && anchor && lineEnd) {
+      ctx.beginPath();
+      ctx.moveTo(anchor.x + 0.5, anchor.y + 0.5); ctx.lineTo(lineEnd.x + 0.5, lineEnd.y + 0.5);
+      ctx.lineCap = "round";
+      ctx.lineWidth = brush * 2 + 1; ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.stroke();
+      ctx.lineWidth = w; ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.stroke();
+      ring(anchor.x, anchor.y, brush + 0.5, a);
+      ring(lineEnd.x, lineEnd.y, brush + 0.5, a);
+      return;
+    }
+    if (hover && (!touchy || activeId !== null)) { ring(hover.x, hover.y, brush + 0.5, a); }
+  }
+
+  /* ---------- keys ---------- */
+  window.addEventListener("keydown", function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) { return; }
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") { return; }
+    var k = e.key;
+    if (tag === "BUTTON" && (k === " " || k === "Enter")) { return; }
+    if (k === "Escape") { if (palHost.classList.contains("on")) { sheet(false); } return; }
+    if (k === " ") { e.preventDefault(); togglePause(); }
+    else if (k === "z" || k === "Z") { undo(); }
+    else if (k === "-" || k === "_") { setBrush(brush - 1, true); }
+    else if (k === "=" || k === "+") { setBrush(brush + 1, true); }
+    else if (k === ".") { step(); }
+    else if (k === "b" || k === "B") { setTool("brush", true); }
+    else if (k === "l" || k === "L") { setTool("line", true); }
+    else if (k === "g" || k === "G") { setTool("fill", true); }
+    else if (k === "i" || k === "I") { setTool("pick", true); }
+    else if (k === "e" || k === "E") { setTool("erase", true); }
+    else if (k.length === 1 && k >= "0" && k <= "9") {
+      var idx = k === "0" ? 9 : k.charCodeAt(0) - 49;
+      if (QUICK[idx]) { selectEl(QUICK[idx], true); }
+    }
+  });
+
+  /* ---------- stats and readout ---------- */
+  var statHost = document.getElementById("stats");
+  var setCells = Shell.stat(statHost, "Cells");
+  var setFps = Shell.stat(statHost, "FPS");
+  var frames = 0, lastBoom = 0, boomAt = 0, lastIgn = 0, ignAt = 0;
+  setInterval(function () {
+    setCells(ctl[CELLS]);
+    setFps(frames * 2); frames = 0;
+  }, 500);
+  function readout() {
+    if (noteTimer) { return; }
+    if (!hover || (touchy && activeId === null)) { if (nowRead.textContent) { nowRead.textContent = ""; } return; }
+    var i = hover.y * W + hover.x, t = type[i];
+    nowRead.textContent = t <= BOUND ? "Air" : BYID[t].n + " " + temp[i] + "°";
+  }
+  if (window.Sfx) { Sfx.use(); }
+  selectEl("sand", false);
+
+  /* ---------- the loop ----------
+     The simulation runs on a clock of its own: whatever the frame took, the
+     right number of ticks are taken for it, with the fraction carried over,
+     so changing speed slides rather than jumps and a slow frame does not
+     slow the world down. The catch up is capped so a tab coming back from
+     the background never tries to run a minute of sand in one go. */
+  var frameTimes = new Float32Array(240), workTimes = new Float32Array(240), fi = 0;
+  var lastT = performance.now(), acc = 0;
+  function frame(now) {
+    var dt = now - lastT; lastT = now;
+    frameTimes[fi] = dt;
+    if (dt > 200) { dt = 200; }
+    if (!worker) {
+      if (ctl[RUN]) {
+        acc += dt * 0.06 * ctl[SPEED] / 4;
+        var n = acc | 0; acc -= n;
+        if (n > 12) { n = 12; acc = 0; }
+        for (var i = 0; i < n; i++) { core.tick(); }
+      } else {
+        acc = 0;
+        if (ctl[STEP] > 0) { ctl[STEP]--; core.tick(); }
+      }
+    }
+    render();
+    drawOverlay();
+    readout();
+    var b = ctl[BOOM];
+    if (b !== lastBoom) {
+      if (window.Sfx && now - boomAt > 130) {
+        Sfx.play("explode", { gain: Math.min(1, 0.4 + (b - lastBoom) * 0.05) });
+        boomAt = now;
+      }
+      lastBoom = b;
+    }
+    var g = ctl[IGN];
+    if (g !== lastIgn) {
+      if (window.Sfx && g - lastIgn > 2 && now - ignAt > 230) {
+        Sfx.play("hit", { gain: Math.min(0.5, 0.14 + (g - lastIgn) * 0.012), rate: 0.62 });
+        ignAt = now;
+      }
+      lastIgn = g;
+    }
+    frames++;
+    workTimes[fi] = performance.now() - now;
+    fi = (fi + 1) % 240;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* ---------- test hook ----------
+     Read and drive surface for headless checks: exact cells, ops without a
+     pointer, and the last 240 frame times. Nothing on the page uses it. */
+  window.SAND = {
+    W: W, H: H, CELL: CELL, ID: ID, type: type, temp: temp, life: life, ctl: ctl,
+    worker: !!worker,
+    op: function (o) { send(o); },
+    tick: function (n) { if (core) { for (var i = 0; i < (n || 1); i++) { core.tick(); } } },
+    at: function (x, y) { return type[y * W + x]; },
+    tempAt: function (x, y) { return temp[y * W + x]; },
+    count: function (t) { var c = 0; for (var i = 0; i < N; i++) { if (type[i] === t) { c++; } } return c; },
+    frames: function () { return Array.prototype.slice.call(frameTimes); },
+    work: function () { return Array.prototype.slice.call(workTimes); },
+    bench: function (n) {
+      n = n || 30;
+      var t0 = performance.now(); for (var i = 0; i < n; i++) { if (core) { core.tick(); } } var t1 = performance.now();
+      for (i = 0; i < n; i++) { render(); } var t2 = performance.now();
+      return { tick: (t1 - t0) / n, render: (t2 - t1) / n };
+    },
+    select: selectEl, setBrush: setBrush, setTool: setTool, undo: undo, save: save, load: load,
+    clear: clearAll, sheet: sheet, autosave: autosave,
+    scene: function (name) { loadScene(name, false); },
+    run: function (v) { ctl[RUN] = v ? 1 : 0; syncRun(); },
+    fullscreen: fs
+  };
+})();
+</script>

@@ -1,0 +1,251 @@
+<!--
+title: Placeholders · sayer
+desc: BlurHash and ThumbHash for one image, side by side: each hash, its length, the blurry placeholder it decodes to, and the CSS.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Placeholders</h1>
+        <p>Open, drop or paste an image to get the short string a page can show as a blur while the real image loads. BlurHash stores the number of colour waves you choose across and down; ThumbHash picks its own detail, keeps transparency and the rough aspect ratio. The data URL and CSS are the decoded placeholder, ready for a background.</p>
+        <p>Engines: <a href="https://github.com/woltapp/blurhash" target="_blank" rel="noopener">BlurHash</a> by Wolt, MIT licence. <a href="https://github.com/evanw/thumbhash" target="_blank" rel="noopener">ThumbHash</a> by Evan Wallace, MIT licence. Example photo: a scarlet macaw by <a href="https://commons.wikimedia.org/wiki/File:Parrot.red.macaw.1.arp.750pix.jpg" target="_blank" rel="noopener">Adrian Pingstone</a>, public domain.</p>
+      </div>
+    </header>
+
+    <style>
+      .ph-drop { border-radius: 16px; padding: 30px 20px; text-align: center; cursor: pointer;
+                 background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+      .ph-drop:hover, .ph-drop.over { background-color: rgba(255,255,255,.09); }
+      .ph-drop b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 14px; }
+      .ph-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .ph-drop .ph-acts { justify-content: center; }
+      .ph-meta { font-size: 13.5px; margin: 12px 0 0; overflow-wrap: anywhere; }
+      .ph-cols { display: grid; gap: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .ph-col { min-width: 0; display: grid; gap: 12px; align-content: start; }
+      .ph-col h2 { margin: 0; font-size: 15px; font-weight: 600; }
+      .ph-pic { width: 100%; border-radius: 12px; overflow: hidden; display: block; object-fit: fill; }
+      .ph-check { background-color: #2a2a2e;
+                  background-image: linear-gradient(45deg, #3d3d42 25%, transparent 25%, transparent 75%, #3d3d42 75%),
+                                    linear-gradient(45deg, #3d3d42 25%, transparent 25%, transparent 75%, #3d3d42 75%);
+                  background-size: 18px 18px; background-position: 0 0, 9px 9px; }
+      .ph-hash { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; font-variant-ligatures: none;
+                 padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.06); overflow-wrap: anywhere; margin: 0; user-select: all; }
+      .ph-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .ph-cell { padding: 10px 12px; border-radius: 11px; background: rgba(255,255,255,.05); min-width: 0; }
+      .ph-cell b { display: block; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .ph-cell span { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+      .ph-sl label { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+      .ph-sl output { font-variant-numeric: tabular-nums; font-size: 13px; }
+      .ph-sl input { display: block; width: 100%; height: 34px; margin: 0; }
+      .ph-ctl { display: grid; gap: 4px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ph-ctl > div { min-width: 0; }
+      .ph-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .ph-seg > button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .ph-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      textarea.ph-css { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; font-variant-ligatures: none;
+                        min-height: 150px; width: 100%; resize: vertical; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 860px) { .ph-cols { grid-template-columns: minmax(0, 1fr); } .ph-col.orig .ph-pic { width: auto; max-width: 100%; max-height: 360px; margin: 0 auto; } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="ph-drop" id="drop" tabindex="0" role="button" aria-label="Open an image">
+          <b>Drop, paste or open an image</b>
+          <div class="ph-acts">
+            <button class="btn btn-primary" type="button" id="open">Open an image</button>
+            <button class="btn" type="button" id="example">Try the example</button>
+          </div>
+        </div>
+        <p class="ph-meta" id="meta" hidden></p>
+        <input type="file" id="file" accept="image/*" hidden>
+        <p class="t-err" id="err" hidden style="margin:12px 0 0"></p>
+      </div>
+
+      <div class="t-panel" id="result" hidden>
+        <div class="ph-cols">
+          <div class="ph-col orig">
+            <h2>Original</h2>
+            <img class="ph-pic ph-check" id="origImg" alt="The original image">
+          </div>
+          <div class="ph-col">
+            <h2>BlurHash</h2>
+            <img class="ph-pic" id="bhImg" alt="The BlurHash placeholder">
+            <p class="ph-hash" id="bhHash"></p>
+            <div class="ph-facts">
+              <div class="ph-cell"><b id="bhLen">0</b><span>characters</span></div>
+              <div class="ph-cell"><b id="bhMs">0</b><span>to encode</span></div>
+            </div>
+            <div class="ph-ctl">
+              <div class="ph-sl">
+                <label for="bx"><span>Across</span><output id="bxOut">4</output></label>
+                <input type="range" id="bx" min="1" max="9" step="1" value="4">
+              </div>
+              <div class="ph-sl">
+                <label for="by"><span>Down</span><output id="byOut">3</output></label>
+                <input type="range" id="by" min="1" max="9" step="1" value="3">
+              </div>
+            </div>
+            <div class="ph-acts">
+              <button class="btn" type="button" id="bhCopy">Copy hash</button>
+              <button class="btn" type="button" id="bhUrl">Copy data URL</button>
+            </div>
+          </div>
+          <div class="ph-col">
+            <h2>ThumbHash</h2>
+            <img class="ph-pic" id="thImg" alt="The ThumbHash placeholder">
+            <p class="ph-hash" id="thHash"></p>
+            <div class="ph-facts">
+              <div class="ph-cell"><b id="thLen">0</b><span>characters</span></div>
+              <div class="ph-cell"><b id="thBytes">0</b><span>bytes</span></div>
+            </div>
+            <p class="ph-meta" id="thAspect" style="margin:0"></p>
+            <div class="ph-acts">
+              <button class="btn" type="button" id="thCopy">Copy hash</button>
+              <button class="btn" type="button" id="thUrl">Copy data URL</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel" id="cssPanel" hidden>
+        <span class="t-label">CSS</span>
+        <div class="ph-seg" role="group" aria-label="CSS for">
+          <button type="button" data-css="th" aria-pressed="true">ThumbHash</button>
+          <button type="button" data-css="bh" aria-pressed="false">BlurHash</button>
+        </div>
+        <textarea class="t-field ph-css" id="css" spellcheck="false" readonly style="margin-top:14px"></textarea>
+        <div class="ph-acts" style="margin-top:12px">
+          <button class="btn btn-primary" type="button" id="cssCopy">Copy CSS</button>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+import { encode as bhEncode, decode as bhDecode } from "/assets/js/vendor/blurhash/blurhash.min.mjs";
+import { rgbaToThumbHash, thumbHashToDataURL, thumbHashToAverageRGBA, thumbHashToApproximateAspectRatio } from "/assets/js/vendor/thumbhash/thumbhash.min.mjs";
+const $ = (id) => document.getElementById(id);
+let img = null, cssFor = "th", bh = null, th = null, origUrl = null;
+
+function say(msg) { $("err").textContent = msg || ""; $("err").hidden = !msg; }
+async function load(blob, name) {
+  let bmp;
+  try { bmp = await createImageBitmap(blob); } catch (e) { say("That file is not an image this browser can open."); return; }
+  say("");
+  if (img) { img.bmp.close(); }
+  img = { bmp, w: bmp.width, h: bmp.height, name };
+  if (origUrl) { URL.revokeObjectURL(origUrl); }
+  origUrl = URL.createObjectURL(blob);
+  $("origImg").src = origUrl;
+  $("meta").hidden = false;
+  $("meta").textContent = `${name}, ${img.w} × ${img.h}`;
+  /* a sensible default: four waves along the long side, fewer along the short */
+  const a = img.w / img.h;
+  const bx = a >= 1 ? 4 : Math.max(1, Math.min(9, Math.round(4 * a)));
+  const by = a >= 1 ? Math.max(1, Math.min(9, Math.round(4 / a))) : 4;
+  $("bx").value = bx; $("by").value = by;
+  ["result", "cssPanel"].forEach((id) => { $(id).hidden = false; });
+  for (const id of ["origImg", "bhImg", "thImg"]) { $(id).style.aspectRatio = `${img.w} / ${img.h}`; }
+  doThumb();
+  doBlur();
+}
+function pixels(maxSide) {
+  const k = Math.min(1, maxSide / Math.max(img.w, img.h));
+  const w = Math.max(1, Math.round(img.w * k)), h = Math.max(1, Math.round(img.h * k));
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d", { willReadFrequently: true });
+  x.drawImage(img.bmp, 0, 0, w, h);
+  return x.getImageData(0, 0, w, h);
+}
+const hex = (r, g, b) => "#" + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
+
+/* ---------- ThumbHash: the image fitted inside 100 × 100 ---------- */
+function doThumb() {
+  const d = pixels(100);
+  const hash = rgbaToThumbHash(d.width, d.height, d.data);
+  const url = thumbHashToDataURL(hash);
+  const avg = thumbHashToAverageRGBA(hash);
+  th = { str: b64(hash), url, avg: hex(avg.r * 255, avg.g * 255, avg.b * 255), alpha: avg.a < 1 };
+  $("thImg").src = url;
+  $("thHash").textContent = th.str;
+  $("thLen").textContent = th.str.length;
+  $("thBytes").textContent = hash.length;
+  const ar = thumbHashToApproximateAspectRatio(hash);
+  $("thAspect").textContent = `Aspect ratio in the hash: ${ar.toFixed(2)}, the image's is ${(img.w / img.h).toFixed(2)}.`;
+  css();
+}
+
+/* ---------- BlurHash: encoded from a small copy, which gives the same
+   waves as the full image at a fraction of the time ---------- */
+function doBlur() {
+  const x = Number($("bx").value), y = Number($("by").value);
+  $("bxOut").textContent = x; $("byOut").textContent = y;
+  const d = pixels(64);
+  const t0 = performance.now();
+  const str = bhEncode(d.data, d.width, d.height, x, y);
+  const ms = performance.now() - t0;
+  /* decoded at 32 px on the long side, which is what a page would do */
+  const k = 32 / Math.max(img.w, img.h);
+  const w = Math.max(1, Math.round(img.w * k)), h = Math.max(1, Math.round(img.h * k));
+  const px = bhDecode(str, w, h);
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  c.getContext("2d").putImageData(new ImageData(px, w, h), 0, 0);
+  const dc = [...str.slice(2, 6)].reduce((n, ch) => n * 83 + B83.indexOf(ch), 0);
+  bh = { str, url: c.toDataURL("image/png"), avg: hex(dc >> 16, (dc >> 8) & 255, dc & 255) };
+  $("bhImg").src = bh.url;
+  $("bhHash").textContent = str;
+  $("bhLen").textContent = str.length;
+  $("bhMs").textContent = ms < 1 ? "under 1 ms" : Math.round(ms) + " ms";
+  css();
+}
+const B83 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~";
+$("bx").addEventListener("input", () => doBlur());
+$("by").addEventListener("input", () => doBlur());
+
+function css() {
+  const h = cssFor === "th" ? th : bh;
+  if (!h || !img) { return; }
+  $("css").value =
+`/* ${cssFor === "th" ? "ThumbHash" : "BlurHash"} ${h.str} */
+.placeholder {
+  aspect-ratio: ${img.w} / ${img.h};
+  background: ${h.alpha ? "" : h.avg + " "}url("${h.url}") center / cover no-repeat;
+}`;
+}
+document.querySelectorAll("[data-css]").forEach((b) => b.addEventListener("click", () => {
+  cssFor = b.dataset.css;
+  document.querySelectorAll("[data-css]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  css();
+}));
+Tool.copy($("bhCopy"), () => bh ? bh.str : "");
+Tool.copy($("bhUrl"), () => bh ? bh.url : "");
+Tool.copy($("thCopy"), () => th ? th.str : "");
+Tool.copy($("thUrl"), () => th ? th.url : "");
+Tool.copy($("cssCopy"), () => $("css").value);
+
+/* ---------- input ---------- */
+$("file").addEventListener("change", () => { const f = $("file").files[0]; if (f) { load(f, f.name); } $("file").value = ""; });
+const pick = () => $("file").click();
+$("open").addEventListener("click", (e) => { e.stopPropagation(); pick(); });
+$("drop").addEventListener("click", pick);
+$("drop").addEventListener("keydown", (e) => { if (e.target === $("drop") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(); } });
+$("drop").addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("over"); });
+$("drop").addEventListener("dragleave", () => $("drop").classList.remove("over"));
+$("drop").addEventListener("drop", (e) => {
+  e.preventDefault(); $("drop").classList.remove("over");
+  const f = [...e.dataTransfer.files].find((x) => x.type.startsWith("image/"));
+  if (f) { load(f, f.name); }
+});
+document.addEventListener("paste", (e) => {
+  if (e.target.closest && e.target.closest("input, textarea, [contenteditable]")) { return; }
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((x) => x.type.startsWith("image/"));
+  if (item) { e.preventDefault(); load(item.getAsFile(), "Pasted image"); }
+});
+$("example").addEventListener("click", async (e) => {
+  e.stopPropagation();
+  const r = await fetch("/assets/img/samples/macaw.jpg");
+  load(await r.blob(), "macaw.jpg");
+});
+</script>

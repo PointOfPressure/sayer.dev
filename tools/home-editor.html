@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit sayer.pages.dev</title>
+<style id="page"></style>
+<style>
+#doc{outline:none;padding-bottom:90px}
+#doc .cur{outline:1px dashed #fff;outline-offset:2px}
+.bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:stretch;background:#121214;border:1px solid #2c2c30;border-radius:999px;overflow:hidden;font:14px/1 system-ui,sans-serif;z-index:9;max-width:calc(100vw - 16px)}
+.bar>*{background:none;border:0;border-left:1px solid #2c2c30;color:#fff;padding:11px 15px;font:inherit;white-space:nowrap}
+.bar>*:first-child{border-left:0}
+.bar button{cursor:pointer}
+.bar button:hover{background:#1e1e22}
+.bar input{width:240px;outline:none}
+.bar input[hidden]{display:none}
+#msg{display:flex;align-items:center;min-width:70px}
+</style>
+</head>
+<body>
+<div id="doc" contenteditable="true" spellcheck="true"></div>
+<div class="bar">
+<button id="save">Save</button>
+<button id="pub">Publish</button>
+<button id="add">+ Row</button>
+<button id="del">&minus; Row</button>
+<button id="link">Link</button>
+<input id="href" placeholder="link address" hidden>
+<span id="msg">Saved</span>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const doc = $("doc"), msg = $("msg"), href = $("href");
+let dirty = false, curA = null, curRow = null;
+const say = t => msg.textContent = t;
+const changed = () => { dirty = true; say("Unsaved"); };
+async function load() {
+  const t = await (await fetch("/page")).text();
+  const d = new DOMParser().parseFromString(t, "text/html");
+  $("page").textContent = [...d.querySelectorAll("style")].map(s => s.textContent).join("\n");
+  doc.innerHTML = d.body.innerHTML;
+}
+load();
+doc.addEventListener("input", changed);
+doc.addEventListener("paste", e => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); });
+doc.addEventListener("click", e => { if (e.target.closest("a")) e.preventDefault(); });
+document.addEventListener("selectionchange", () => {
+  const n = getSelection().anchorNode;
+  if (!n || !doc.contains(n)) return;
+  const el = n.nodeType === 1 ? n : n.parentElement;
+  curA = el.closest("a"); curRow = el.closest("tr");
+  doc.querySelectorAll(".cur").forEach(x => x.classList.remove("cur"));
+  if (curRow) curRow.classList.add("cur");
+  href.hidden = !curA; if (curA) href.value = curA.getAttribute("href") || "";
+  $("link").textContent = curA ? "Unlink" : "Link";
+});
+href.addEventListener("input", () => { if (curA) { curA.setAttribute("href", href.value.trim()); changed(); } });
+for (const b of document.querySelectorAll(".bar button")) b.addEventListener("mousedown", e => e.preventDefault());
+$("link").onclick = () => {
+  if (curA) { curA.replaceWith(...curA.childNodes); curA = null; href.hidden = true; $("link").textContent = "Link"; }
+  else { if (getSelection().isCollapsed) return say("Select text"); const u = prompt("Link address"); if (!u) return; document.execCommand("createLink", false, u.trim()); }
+  changed();
+};
+$("add").onclick = () => {
+  const table = doc.querySelector("table"); if (!table) return;
+  const tr = document.createElement("tr");
+  tr.innerHTML = '<td><a href="https://">Name</a></td><td>What it is</td><td>Type</td>';
+  if (curRow && !curRow.querySelector("th")) curRow.after(tr); else (table.tBodies[0] || table).appendChild(tr);
+  changed();
+};
+$("del").onclick = () => {
+  if (!curRow || curRow.querySelector("th")) return say("Click a row");
+  curRow.remove(); curRow = null; changed();
+};
+function clean() {
+  const c = doc.cloneNode(true);
+  c.querySelectorAll(".cur").forEach(x => { x.classList.remove("cur"); if (!x.className) x.removeAttribute("class"); });
+  return c.innerHTML.replace(/&nbsp;/g, " ");
+}
+async function save() {
+  say("Saving");
+  const r = await fetch("/save", { method: "POST", body: JSON.stringify({ html: clean() }) }).then(r => r.json()).catch(e => ({ error: String(e) }));
+  if (r.ok) { dirty = false; say("Saved"); return true; }
+  say("Not saved: " + (r.error || "error")); return false;
+}
+$("save").onclick = save;
+$("pub").onclick = async () => {
+  if (dirty && !(await save())) return;
+  say("Publishing, about 2 min");
+  const r = await fetch("/publish", { method: "POST" }).then(r => r.json()).catch(e => ({ error: String(e) }));
+  say(r.ok ? "Live" : "Publish failed: " + (r.error || r.tail));
+};
+addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
+addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+</script>
+</body>
+</html>

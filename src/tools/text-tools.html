@@ -1,0 +1,212 @@
+<!--
+title: Text Tools · sayer
+desc: Detect a text’s language, pull out names, places, dates and numbers, and rewrite its tense or turn it negative.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Text Tools</h1>
+        <p>Paste some text. The language check compares its letter patterns with 178 languages and needs a sentence or so to be sure; the scores are relative to the best match. Everything else reads English only, and works by grammar rules rather than a dictionary of every name, so it misses some and guesses at others. Dates are worked out from today.</p>
+        <p>Engines: <a href="https://github.com/wooorm/franc" target="_blank" rel="noopener">franc</a> by Titus Wormer, MIT licence. <a href="https://github.com/spencermountain/compromise" target="_blank" rel="noopener">compromise</a> and compromise-dates by Spencer Kelly, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      textarea.tx-in { font-family: inherit; font-size: 15.5px; line-height: 1.55; min-height: 170px; }
+      .tx-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+      .tx-stat { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+      .tx-langs { display: grid; gap: 8px; }
+      .tx-lang { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
+      .tx-lang b { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+      .tx-lang span { font-size: 13px; font-variant-numeric: tabular-nums; }
+      .tx-lang .tx-meter { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+      .tx-meter i { display: block; height: 100%; background: #f5f5f7; border-radius: 3px; }
+      .tx-ents { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+      .tx-ent { padding: 14px 16px; border-radius: 16px; background: rgba(255,255,255,.05); min-width: 0; display: grid; grid-template-rows: auto 1fr; }
+      .tx-ent header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+      .tx-ent h3 { margin: 0; font-size: 13px; font-weight: 600; }
+      .tx-ent h3 em { font-style: normal; font-variant-numeric: tabular-nums; margin-left: 4px; }
+      .tx-ent ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; align-content: start; font-size: 14.5px; }
+      .tx-ent li { overflow-wrap: anywhere; line-height: 1.45; }
+      .tx-ent li small { display: block; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+      .tx-none { font-size: 14px; margin: 0; }
+      .tx-modes { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); }
+      @media (max-width: 420px) { .tx-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      .tx-modes .btn { justify-content: center; }
+      .btn[aria-pressed="true"] { color: #000; background-color: #f5f5f7; }
+      .btn[aria-pressed="true"]:hover { background-color: #fff; }
+      .tx-out { margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.06); font-size: 15.5px; line-height: 1.6;
+                white-space: pre-wrap; overflow-wrap: anywhere; min-height: 3em; }
+      .tx-out mark { background: rgba(10,132,255,.32); color: inherit; border-radius: 4px; padding: 0 1px; }
+      .tx-wait { font-size: 14px; margin: 0; }
+      .t-wrap [hidden] { display: none !important; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label" for="in">Text</label>
+        <textarea class="t-field tx-in" id="in" spellcheck="false" placeholder="Paste or type some text"></textarea>
+        <div class="tx-acts">
+          <button class="btn" id="example" type="button">Try an example</button>
+          <button class="btn" id="clear" type="button">Clear</button>
+          <span class="tx-stat" id="stat"></span>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Language</span>
+        <div class="tx-langs" id="langs"><p class="tx-wait">Waiting for some text.</p></div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Found in the text</span>
+        <div class="tx-ents" id="ents"><p class="tx-wait">Waiting for some text.</p></div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Rewrite</span>
+        <div class="tx-modes" role="group" aria-label="Rewrite" id="modes">
+          <button class="btn" type="button" data-m="past" aria-pressed="true">Past tense</button>
+          <button class="btn" type="button" data-m="present" aria-pressed="false">Present tense</button>
+          <button class="btn" type="button" data-m="future" aria-pressed="false">Future tense</button>
+          <button class="btn" type="button" data-m="negative" aria-pressed="false">Negative</button>
+          <button class="btn" type="button" data-m="positive" aria-pressed="false">Positive</button>
+          <button class="btn" type="button" data-m="words" aria-pressed="false">Numbers in words</button>
+          <button class="btn" type="button" data-m="digits" aria-pressed="false">Numbers in digits</button>
+        </div>
+        <div class="tx-out" id="out" aria-live="polite"></div>
+        <div class="tx-acts"><button class="btn" id="copyOut" type="button">Copy</button></div>
+      </div>
+    </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const EXAMPLE = "Sarah Jones met Tom Hughes in Derby last Friday. She paid £250 for twenty two tickets and emailed the receipts to sarah.jones@example.co.uk on 3 March. The BBC says the new station near Exeter will open in 2027 and will employ 1,400 people. They do not expect any delays.";
+let nlp = null, franc = null, loading = null, mode = "past";
+
+function engines() {
+  if (!loading) {
+    loading = Promise.all([import("/assets/js/vendor/compromise/compromise.min.mjs"), import("/assets/js/vendor/franc/franc.min.mjs")])
+      .then(([a, b]) => { nlp = a.default; franc = b; });
+  }
+  return loading;
+}
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const tidy = (s) => s.trim().replace(/^[\s,;:(“"'‘]+|[\s.,;:!?)”"'’]+$/g, "");
+const fmtNum = (n) => Number.isFinite(n) ? n.toLocaleString("en-GB", { maximumFractionDigits: 6 }) : "";
+
+/* ---------- language ---------- */
+function languages(text) {
+  const host = $("langs");
+  if (text.replace(/\s+/g, "").length < 10) { host.innerHTML = '<p class="tx-wait">Too short to tell: a sentence or so is needed.</p>'; return; }
+  const all = franc.francAll(text, { minLength: 10 }).slice(0, 3);
+  if (!all.length || all[0][0] === "und") { host.innerHTML = '<p class="tx-wait">Not sure what language this is.</p>'; return; }
+  host.innerHTML = all.map(([code, score]) => `<div class="tx-lang"><b>${esc(franc.names[code] || code)}</b><span>${code}, ${score.toFixed(3)}</span>` +
+    `<div class="tx-meter"><i style="width:${(score * 100).toFixed(1)}%"></i></div></div>`).join("");
+}
+
+/* ---------- entities ---------- */
+const GROUPS = [
+  ["People", (d) => d.people().out("array").map((t) => [tidy(t)])],
+  ["Places", (d) => d.places().out("array").map((t) => [tidy(t)])],
+  ["Organisations", (d) => d.organizations().out("array").map((t) => [tidy(t)])],
+  ["Dates", (d) => {
+    const today = new Date().toISOString().slice(0, 10);
+    /* the dates plugin now and then takes a plain noun for a date; a real one has a number or a time word in it */
+    const timely = /\d|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun)|today|tomorrow|yesterday|tonight|noon|midnight|morning|afternoon|evening|night|week|month|year|day|hour|minute|spring|summer|autumn|fall|winter|christmas|easter|now|ago/i;
+    return d.dates({ today, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }).json().filter((x) => timely.test(x.text)).map((x) => {
+      const s = x.dates && x.dates.start, e = x.dates && x.dates.end;
+      const day = (iso) => { const dt = new Date(iso); return isNaN(dt) ? "" : dt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }); };
+      const a = s ? day(s) : "", b = e ? day(e) : "";
+      return [tidy(x.text), a && b && a !== b ? a + " to " + b : a];
+    });
+  }],
+  ["Numbers", (d) => d.numbers().json().map((x) => {
+    const n = x.number && typeof x.number === "object" ? x.number.num : x.number;
+    const t = tidy(x.text), v = fmtNum(n);
+    return [t, v && v.replace(/,/g, "") !== t.replace(/,/g, "") ? v : ""];
+  })],
+  ["Money", (d) => d.money().out("array").map((t) => [tidy(t)])],
+  ["Emails", (d) => d.emails().out("array").map((t) => [tidy(t)])]
+];
+function entities(doc) {
+  $("ents").innerHTML = GROUPS.map(([name, get], i) => {
+    let items = [];
+    try { items = get(doc).filter((x) => x[0]); } catch (e) { items = []; }
+    const seen = new Set();
+    items = items.filter((x) => { const k = x.join("|").toLowerCase(); if (seen.has(k)) { return false; } seen.add(k); return true; });
+    return `<section class="tx-ent"><header><h3>${name}<em>${items.length || ""}</em></h3>` +
+      (items.length ? `<button class="t-copy" type="button" data-copy="${i}">Copy</button>` : "") + `</header>` +
+      (items.length ? "<ul>" + items.map(([t, sub]) => `<li data-v="${esc(t)}">${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ""}</li>`).join("") + "</ul>"
+        : '<p class="tx-none">None found</p>') + "</section>";
+  }).join("");
+}
+$("ents").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-copy]");
+  if (!b) { return; }
+  const text = [...b.closest(".tx-ent").querySelectorAll("li")].map((li) => li.dataset.v + (li.querySelector("small") ? " (" + li.querySelector("small").textContent + ")" : "")).join("\n");
+  const done = () => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1100); };
+  navigator.clipboard ? navigator.clipboard.writeText(text).then(done, done) : done();
+});
+
+/* ---------- rewriting ---------- */
+function rewrite(text) {
+  if (!text.trim()) { $("out").textContent = ""; return; }
+  const d = nlp(text);
+  try {
+    if (mode === "past") { d.sentences().toPastTense(); }
+    else if (mode === "present") { d.sentences().toPresentTense(); }
+    else if (mode === "future") { d.sentences().toFutureTense(); }
+    else if (mode === "negative") { d.sentences().toNegative(); }
+    else if (mode === "positive") { d.sentences().toPositive(); }
+    else if (mode === "words") { d.numbers().toText(); }
+    else if (mode === "digits") { d.numbers().toNumber(); }
+  } catch (e) {}
+  const out = d.text();
+  $("out").innerHTML = mark(text, out);
+}
+/* the words that changed, lit: a plain word-level comparison of before and after */
+function mark(a, b) {
+  const A = a.split(/(\s+)/), B = b.split(/(\s+)/);
+  const n = A.length, m = B.length;
+  if (n * m > 4e6) { return esc(b); }
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) { for (let j = m - 1; j >= 0; j--) { L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]); } }
+  let i = 0, j = 0, html = "";
+  while (j < m) {
+    if (i < n && A[i] === B[j]) { html += esc(B[j]); i++; j++; }
+    else if (i < n && L[i + 1][j] >= L[i][j + 1]) { i++; }
+    else { html += /^\s+$/.test(B[j]) ? B[j] : "<mark>" + esc(B[j]) + "</mark>"; j++; }
+  }
+  return html.replace(/<\/mark>(\s+)<mark>/g, "$1");
+}
+$("modes").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-m]");
+  if (!b) { return; }
+  mode = b.dataset.m;
+  $("modes").querySelectorAll("[data-m]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  if (nlp) { rewrite($("in").value); }
+});
+Tool.copy($("copyOut"), () => $("out").textContent);
+
+/* ---------- input ---------- */
+async function go() {
+  const text = $("in").value;
+  const words = (text.match(/\S+/g) || []).length;
+  $("stat").textContent = words ? words.toLocaleString("en-GB") + " word" + (words > 1 ? "s" : "") + ", " + text.length.toLocaleString("en-GB") + " characters" : "";
+  if (!text.trim()) {
+    $("langs").innerHTML = $("ents").innerHTML = '<p class="tx-wait">Waiting for some text.</p>';
+    $("out").textContent = ""; return;
+  }
+  if (!nlp) { $("langs").innerHTML = $("ents").innerHTML = '<p class="tx-wait">Loading</p>'; }
+  try { await engines(); } catch (e) { $("langs").innerHTML = '<p class="tx-wait">The text engines did not load. Try again.</p>'; loading = null; return; }
+  if (text !== $("in").value) { return; }
+  languages(text);
+  entities(nlp(text));
+  rewrite(text);
+}
+$("in").addEventListener("input", Tool.debounce(go, 250));
+$("example").addEventListener("click", () => { $("in").value = EXAMPLE; go(); });
+$("clear").addEventListener("click", () => { $("in").value = ""; go(); $("in").focus(); });
+if ($("in").value) { go(); }
+</script>

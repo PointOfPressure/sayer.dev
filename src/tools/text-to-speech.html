@@ -1,0 +1,277 @@
+<!--
+title: Text to Speech · sayer
+desc: Type or paste text and hear it read aloud in one of 28 English voices, then save it as a WAV.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Text to Speech</h1>
+        <p>The voice model downloads once, about 90 MB, and is kept for next time. Long text is read a sentence at a time, so it starts talking before the rest is done. Save WAV keeps everything read so far, joined into one file.</p>
+        <p>Model: <a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noopener">Kokoro</a> by hexgrad, Apache licence 2.0, run by <a href="https://github.com/hexgrad/kokoro" target="_blank" rel="noopener">kokoro-js</a> and <a href="https://github.com/huggingface/transformers.js" target="_blank" rel="noopener">Transformers.js</a>, both Apache licence 2.0. Pronunciation by <a href="https://github.com/espeak-ng/espeak-ng" target="_blank" rel="noopener">eSpeak NG</a>, GPL 3.0, through <a href="https://github.com/xenova/phonemizer.js" target="_blank" rel="noopener">phonemizer.js</a>.</p>
+      </div>
+    </header>
+
+    <style>
+      textarea.ts-text { font-family: inherit; font-size: 16px; line-height: 1.55; min-height: 200px; }
+      .ts-opts { display: grid; gap: 16px 22px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 16px; align-items: start; }
+      .ts-opts > div { min-width: 0; }
+      .ts-sp { display: flex; justify-content: space-between; gap: 10px; }
+      .ts-sp output { font-variant-numeric: tabular-nums; font-size: 12px; letter-spacing: 0; text-transform: none; }
+      input[type="range"].t-field { display: block; width: 100%; height: 44px; }
+      .ts-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; }
+      .ts-status { font-size: 14px; font-variant-numeric: tabular-nums; margin: 14px 0 0; min-height: 1.5em; }
+      .ts-prog { height: 6px; margin-top: 10px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+      .ts-prog div { height: 100%; width: 0; background: #f5f5f7; transition: width .2s linear; }
+      .ts-count { font-size: 13px; font-variant-numeric: tabular-nums; }
+      .ts-lines { display: grid; gap: 2px; max-height: 320px; overflow: auto; margin-top: 4px; }
+      .ts-line { padding: 7px 10px; border-radius: 10px; font-size: 14.5px; line-height: 1.5; }
+      .ts-line.on { background: rgba(255,255,255,.1); }
+      .ts-line.wait { opacity: 1; }
+      .ts-line i { font-style: normal; font-size: 12px; font-variant-numeric: tabular-nums; margin-right: 8px; }
+      .t-wrap [hidden] { display: none !important; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label" for="text">Text</label>
+        <textarea class="t-field ts-text" id="text" spellcheck="true">Good evening. The kettle has boiled, the rain has stopped, and the last train to Exeter leaves at ten past eleven. If you miss it, there is always the bus.</textarea>
+        <div class="ts-opts">
+          <div>
+            <label class="t-label" for="voice">Voice</label>
+            <select class="t-field" id="voice">
+              <optgroup label="British">
+                <option value="bf_emma" selected>Emma, female</option>
+                <option value="bf_isabella">Isabella, female</option>
+                <option value="bm_george">George, male</option>
+                <option value="bm_fable">Fable, male</option>
+                <option value="bm_lewis">Lewis, male</option>
+                <option value="bf_alice">Alice, female</option>
+                <option value="bf_lily">Lily, female</option>
+                <option value="bm_daniel">Daniel, male</option>
+              </optgroup>
+              <optgroup label="American">
+                <option value="af_heart">Heart, female</option>
+                <option value="af_bella">Bella, female</option>
+                <option value="af_nicole">Nicole, female</option>
+                <option value="af_aoede">Aoede, female</option>
+                <option value="af_kore">Kore, female</option>
+                <option value="af_sarah">Sarah, female</option>
+                <option value="am_fenrir">Fenrir, male</option>
+                <option value="am_michael">Michael, male</option>
+                <option value="am_puck">Puck, male</option>
+                <option value="af_alloy">Alloy, female</option>
+                <option value="af_nova">Nova, female</option>
+                <option value="af_sky">Sky, female</option>
+                <option value="am_echo">Echo, male</option>
+                <option value="am_eric">Eric, male</option>
+                <option value="am_liam">Liam, male</option>
+                <option value="am_onyx">Onyx, male</option>
+                <option value="am_santa">Santa, male</option>
+                <option value="af_jessica">Jessica, female</option>
+                <option value="af_river">River, female</option>
+                <option value="am_adam">Adam, male</option>
+              </optgroup>
+            </select>
+          </div>
+          <div>
+            <label class="t-label ts-sp" for="speed"><span>Speed</span><output id="speedOut">1.00×</output></label>
+            <input class="t-field" type="range" id="speed" min="0.5" max="2" step="0.05" value="1" />
+          </div>
+        </div>
+        <div class="ts-acts">
+          <button class="btn btn-primary" id="speak" type="button">Speak</button>
+          <button class="btn" id="stop" type="button" disabled>Stop</button>
+          <button class="btn" id="save" type="button" disabled>Save WAV</button>
+        </div>
+        <p class="ts-status" id="status" aria-live="polite"></p>
+        <div class="ts-prog" id="prog" hidden><div id="progBar"></div></div>
+      </div>
+
+      <div class="t-panel" id="linesPanel" hidden>
+        <span class="t-label">Sentences <span class="ts-count" id="count"></span></span>
+        <div class="ts-lines" id="lines"></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var statusEl = $("status");
+  var worker = null, job = 0, ac = null, head = 0, sources = [], chunks = [], key = "", complete = false, ready = false, making = false;
+  var GAP = 0.12, PARA = 0.35;
+
+  try {
+    var saved = JSON.parse(localStorage.getItem("sayer:tts") || "{}");
+    if (saved.voice) { $("voice").value = saved.voice; }
+    if (saved.speed) { $("speed").value = saved.speed; }
+  } catch (e) {}
+  function remember() {
+    try { localStorage.setItem("sayer:tts", JSON.stringify({ voice: $("voice").value, speed: $("speed").value })); } catch (e) {}
+  }
+  function speedText() { $("speedOut").textContent = Number($("speed").value).toFixed(2) + "×"; }
+  speedText();
+  $("speed").addEventListener("input", speedText);
+
+  function bar(p) {
+    $("prog").hidden = p === null;
+    if (p !== null) { $("progBar").style.width = (p * 100).toFixed(1) + "%"; }
+  }
+  var mb = function (n) { return Math.round(n / 1048576); };
+
+  function ensureWorker() {
+    if (worker) { return worker; }
+    worker = new Worker("/assets/js/tts-worker.js", { type: "module" });
+    worker.onmessage = function (e) {
+      var m = e.data;
+      if (m.id !== undefined && m.id !== job) { return; }
+      if (m.type === "download") {
+        bar(m.got / m.all);
+        statusEl.textContent = "Downloading the voice model, " + mb(m.got) + " of " + mb(m.all) + " MB";
+      } else if (m.type === "stage") { statusEl.textContent = m.text; }
+      else if (m.type === "ready") { ready = true; bar(null); }
+      else if (m.type === "plan") { ready = true; bar(null); plan(m.total); }
+      else if (m.type === "chunk") { chunk(m); }
+      else if (m.type === "done") { finish(m.stopped); }
+      else if (m.type === "error") { fail("That did not work: " + m.text); }
+    };
+    worker.onerror = function () { fail("The voice engine could not start in this browser."); worker = null; };
+    return worker;
+  }
+  function fail(text) {
+    statusEl.textContent = text; bar(null); making = false;
+    $("speak").disabled = false; $("stop").disabled = true;
+    $("save").disabled = !chunks.length;
+  }
+
+  /* ---------- playing ---------- */
+  function audio() {
+    if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); }
+    if (ac.state === "suspended") { ac.resume(); }
+    return ac;
+  }
+  function silence() {
+    sources.forEach(function (s) { try { s.stop(); } catch (e) {} });
+    sources = [];
+  }
+  function schedule(c, i) {
+    var a = audio();
+    var buf = a.createBuffer(1, c.audio.length, c.rate);
+    buf.copyToChannel(c.audio, 0);
+    var src = a.createBufferSource();
+    src.buffer = buf; src.connect(a.destination);
+    if (i > 0) { head += c.para ? PARA : GAP; }
+    var at = Math.max(head, a.currentTime + 0.05);
+    src.start(at);
+    head = at + buf.duration;
+    var row = $("lines").children[i];
+    var t1 = (at - a.currentTime) * 1000, t2 = (head - a.currentTime) * 1000;
+    setTimeout(function () { if (row) { row.classList.add("on"); } }, t1);
+    setTimeout(function () { if (row) { row.classList.remove("on"); } }, t2);
+    src.onended = function () {
+      var k = sources.indexOf(src); if (k >= 0) { sources.splice(k, 1); }
+      idle();
+    };
+    sources.push(src);
+  }
+  function idle() {
+    if (sources.length || making) { return; }
+    $("stop").disabled = true; $("speak").disabled = false;
+  }
+
+  function rows(list) {
+    var host = $("lines"); host.textContent = "";
+    list.forEach(function (t, i) {
+      var d = document.createElement("div"); d.className = "ts-line";
+      var n = document.createElement("i"); n.textContent = String(i + 1);
+      d.append(n, document.createTextNode(t || "…"));
+      host.appendChild(d);
+    });
+    $("linesPanel").hidden = !list.length;
+  }
+  function plan(total) {
+    rows(new Array(total).fill(""));
+    $("count").textContent = "0 of " + total;
+    statusEl.textContent = total ? "Reading" : "There is nothing to read.";
+  }
+  function chunk(m) {
+    chunks.push({ audio: m.audio, rate: m.rate, para: m.para, text: m.text });
+    var row = $("lines").children[m.index];
+    if (row) { row.lastChild.textContent = m.text; }
+    $("count").textContent = (m.index + 1) + " of " + m.total;
+    statusEl.textContent = m.index + 1 < m.total ? "Reading, sentence " + (m.index + 1) + " of " + m.total + " made" : "Reading";
+    schedule(chunks[chunks.length - 1], chunks.length - 1);
+    $("save").disabled = false;
+  }
+  function finish(stopped) {
+    complete = !stopped; making = false;
+    var secs = chunks.reduce(function (s, c) { return s + c.audio.length / c.rate; }, 0);
+    statusEl.textContent = (stopped ? "Stopped. " : "") + (chunks.length ? fmt(secs) + " of speech" : "");
+    idle();
+  }
+  function fmt(t) {
+    var m = Math.floor(t / 60), s = Math.round(t % 60);
+    return m ? m + " min " + s + " s" : (Math.round(t * 10) / 10) + " s";
+  }
+
+  $("speak").addEventListener("click", function () {
+    var text = $("text").value.trim();
+    if (!text) { statusEl.textContent = "Type something to read first."; return; }
+    remember();
+    audio();
+    silence();
+    var k = $("voice").value + "|" + $("speed").value + "|" + text;
+    $("speak").disabled = true; $("stop").disabled = false;
+    head = 0;
+    if (k === key && complete && chunks.length) {
+      /* the same words, voice and speed: play what was made last time */
+      chunks.forEach(schedule);
+      statusEl.textContent = "Playing";
+      return;
+    }
+    key = k; complete = false; chunks = []; making = true;
+    $("save").disabled = true;
+    job++;
+    statusEl.textContent = ready ? "Reading" : "Starting the voice engine";
+    ensureWorker().postMessage({ type: "speak", id: job, text: text, voice: $("voice").value, speed: Number($("speed").value) });
+  });
+  $("stop").addEventListener("click", function () {
+    silence();
+    if (worker && making) { worker.postMessage({ type: "stop", id: job }); job++; }
+    $("lines").querySelectorAll(".on").forEach(function (r) { r.classList.remove("on"); });
+    $("stop").disabled = true; $("speak").disabled = false; bar(null);
+    if (making) {
+      making = false; key = "";
+      statusEl.textContent = chunks.length ? "Stopped. Save WAV keeps the " + chunks.length + " sentence" + (chunks.length > 1 ? "s" : "") + " made so far." : "Stopped.";
+    } else { statusEl.textContent = "Stopped."; }
+  });
+
+  /* ---------- saving ---------- */
+  function wav() {
+    var rate = chunks[0].rate, n = 0, i, j;
+    var gaps = chunks.map(function (c, k) { return k ? Math.round((c.para ? PARA : GAP) * rate) : 0; });
+    chunks.forEach(function (c, k) { n += c.audio.length + gaps[k]; });
+    var buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    var str = function (o, s) { for (var q = 0; q < s.length; q++) { v.setUint8(o + q, s.charCodeAt(q)); } };
+    str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, "data"); v.setUint32(40, n * 2, true);
+    var o = 44;
+    for (i = 0; i < chunks.length; i++) {
+      o += gaps[i] * 2;
+      var a = chunks[i].audio;
+      for (j = 0; j < a.length; j++) {
+        var s = Math.max(-1, Math.min(1, a[j]));
+        v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true); o += 2;
+      }
+    }
+    return new Blob([buf], { type: "audio/wav" });
+  }
+  $("save").addEventListener("click", function () {
+    if (!chunks.length) { return; }
+    var words = $("text").value.trim().split(/\s+/).slice(0, 5).join(" ").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-").toLowerCase();
+    OSFS.saveFile(wav(), (words || "speech") + ".wav", "/Music");
+  });
+})();
+</script>

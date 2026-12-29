@@ -1,0 +1,244 @@
+<!--
+title: Contrast Checker · sayer
+desc: WCAG 2 contrast ratio and APCA lightness contrast for any two CSS colours, with AA and AAA checks and passing colours nearby.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/vendor/colorjs/color.global.min.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Contrast Checker</h1>
+        <p>AA needs 4.5:1 for normal text and 3:1 for large text. AAA needs 7:1 and 4.5:1. Large text is 18pt (24px) and up, or 14pt (18.66px) bold. Any CSS colour can be typed, transparent text included.</p>
+        <p>Colour maths: <a href="https://github.com/color-js/color.js" target="_blank" rel="noopener">Color.js</a> by Lea Verou and Chris Lilley, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .cc-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+      .cc-row .t-field { flex: 1; min-width: 120px; }
+      .cc-ratio { font-size: clamp(2.1rem, 6vw, 3rem); font-weight: 600; letter-spacing: -.03em;
+                  font-variant-numeric: tabular-nums; margin-top: 2px; }
+      .cc-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+      .cc-badge { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: 999px;
+                  font-size: 12.5px; font-weight: 560; border: 1px solid transparent; }
+      .cc-pass { background: rgba(48,209,88,.14); color: #30d158; border-color: rgba(48,209,88,.3); }
+      .cc-fail { background: rgba(255,69,58,.14); color: #ff453a; border-color: rgba(255,69,58,.3); }
+      .cc-outs { display: grid; gap: 8px; margin-top: 16px; }
+      .cc-preview { border-radius: var(--r-md); padding: 28px 24px; margin-top: 4px;
+                    border: 1px solid transparent; overflow: hidden; }
+      .cc-large { margin: 0 0 14px; font-size: clamp(21px, 4vw, 27px); font-weight: 700; line-height: 1.25; }
+      .cc-normal { margin: 0; font-size: 16px; line-height: 1.65; }
+      .cc-suggest { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+      .cc-sw { display: flex; flex-direction: column; align-items: center; gap: 7px;
+               padding: 0; border: none; background: none; cursor: pointer; font: inherit; width: 92px; }
+      .cc-sw-chip { width: 92px; height: 48px; border-radius: 12px; border: 1px solid var(--mat-edge);
+                    display: grid; place-items: center; font-size: 15px; font-weight: 700; }
+      .cc-sw-label { font-size: 10.5px; line-height: 1.4; text-align: center; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="t-grid2">
+          <div>
+            <label class="t-label" for="fgHex">Foreground (text)</label>
+            <div class="cc-row">
+              <input type="color" id="fgColor" aria-label="Foreground colour" value="#f5f5f7">
+              <input class="t-field t-mono" id="fgHex" type="text" value="#f5f5f7" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+          <div>
+            <label class="t-label" for="bgHex">Background</label>
+            <div class="cc-row">
+              <input type="color" id="bgColor" aria-label="Background colour" value="#000000">
+              <input class="t-field t-mono" id="bgHex" type="text" value="#000000" autocomplete="off" spellcheck="false">
+            </div>
+          </div>
+        </div>
+        <div class="t-row" style="margin-top:14px">
+          <button class="btn" id="swapBtn" type="button">Swap foreground / background</button>
+        </div>
+        <p class="t-note" id="parseNote" style="margin-top:10px"></p>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label">Contrast ratio</label>
+        <div class="cc-ratio" id="ratioOut">21.00:1</div>
+        <div class="cc-badges" id="badges"></div>
+        <label class="t-label" style="margin-top:22px">APCA</label>
+        <div class="cc-ratio" id="apcaOut">Lc 0</div>
+        <div class="cc-badges" id="apcaBadges"></div>
+        <p class="t-note" id="apcaNote" style="margin-top:12px"></p>
+        <div class="cc-outs">
+          <div class="t-out"><span class="v t-mono" id="hexPairOut"></span><button class="t-copy" type="button" id="copyHexBtn">Copy</button></div>
+          <div class="t-out"><span class="v t-mono" id="cssOut"></span><button class="t-copy" type="button" id="copyCssBtn">Copy</button></div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label">Preview</label>
+        <div class="cc-preview" id="preview">
+          <p class="cc-large" id="previewLarge">The quick brown fox</p>
+          <p class="cc-normal" id="previewNormal">The quick brown fox jumps over the lazy dog. Normal text size.</p>
+        </div>
+      </div>
+
+      <div class="t-panel" id="suggestPanel" hidden>
+        <label class="t-label">Nearby colours that would pass AA (4.5:1)</label>
+        <div class="cc-suggest" id="suggestOut"></div>
+      </div>
+    </div>
+
+<script>
+/* Contrast on Color.js (assets/js/vendor/colorjs): it reads any CSS colour,
+   works out the WCAG 2 ratio and the APCA lightness contrast, and finds the
+   nearest passing colours. The page is the inputs and what is shown. */
+(function () {
+  "use strict";
+  var Color = window.Color;
+
+  var THRESHOLDS = [
+    { label: "AA normal", ratio: 4.5 },
+    { label: "AA large", ratio: 3 },
+    { label: "AAA normal", ratio: 7 },
+    { label: "AAA large", ratio: 4.5 }
+  ];
+  /* APCA's own guide, simplified: the Lc a use needs at the very least */
+  var APCA = [
+    { label: "Body text", lc: 75 },
+    { label: "Other text", lc: 60 },
+    { label: "Large text", lc: 45 },
+    { label: "Icons, placeholder", lc: 30 }
+  ];
+
+  var el = {};
+  ["fgColor", "fgHex", "bgColor", "bgHex", "swapBtn", "parseNote", "ratioOut", "badges", "apcaOut", "apcaBadges", "apcaNote",
+   "preview", "previewLarge", "previewNormal", "hexPairOut", "copyHexBtn", "cssOut", "copyCssBtn",
+   "suggestPanel", "suggestOut"].forEach(function (id) { el[id] = document.getElementById(id); });
+
+  function parse(s) { try { return new Color(String(s).trim()); } catch (e) { return null; } }
+  var hex = function (c) { return c.clone().to("srgb").toGamut({ space: "srgb" }).toString({ format: "hex", collapse: false, alpha: false }); };
+
+  var fgIn = parse(el.fgHex.value), bg = parse(el.bgHex.value);
+
+  /* a see-through foreground is judged as it lands on the background */
+  function solidFg() {
+    var a = fgIn.alpha === undefined ? 1 : +fgIn.alpha;
+    var opaque = fgIn.clone(); opaque.alpha = 1;
+    var b = bg.clone(); b.alpha = 1;
+    return a >= 1 ? opaque : b.mix(opaque, a, { space: "srgb" });
+  }
+  var opaqueBg = function () { var b = bg.clone(); b.alpha = 1; return b; };
+  /* the site's picker draws its own swatch and listens for change, not for a set value */
+  function swatch(input, h) { input.value = h; input.dispatchEvent(new Event("change", { bubbles: true })); }
+
+  function badge(host, pass, text) {
+    var b = document.createElement("span");
+    b.className = "cc-badge " + (pass ? "cc-pass" : "cc-fail");
+    b.textContent = text;
+    host.appendChild(b);
+  }
+
+  /* the nearest colours that clear 4.5:1, found by walking OKLCH lightness
+     with the hue and chroma held, so a suggestion still looks like the colour
+     it replaces */
+  function findPassing(base, other, target) {
+    var o = base.to("oklch"), L = o.coords[0], C = o.coords[1] || 0, H = isNaN(o.coords[2]) ? 0 : o.coords[2], out = [];
+    [-1, 1].forEach(function (dir) {
+      for (var l = L; l >= 0 && l <= 1; l += dir * 0.005) {
+        var c = new Color("oklch", [l, C, H]).toGamut({ space: "srgb" });
+        if (Color.contrast(c, other, "WCAG21") >= target) { out.push({ dir: dir < 0 ? "darker" : "lighter", hex: hex(c) }); break; }
+      }
+    });
+    return out;
+  }
+
+  function renderSuggestions(ratio, fg) {
+    el.suggestOut.innerHTML = "";
+    if (ratio >= 4.5) { el.suggestPanel.hidden = true; return; }
+    var opts = [];
+    findPassing(opaqueBg(), fg, 4.5).forEach(function (o) { opts.push({ role: "bg", dir: o.dir, hex: o.hex }); });
+    findPassing(fg, opaqueBg(), 4.5).forEach(function (o) { opts.push({ role: "fg", dir: o.dir, hex: o.hex }); });
+    el.suggestPanel.hidden = !opts.length;
+    opts.forEach(function (o) {
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "cc-sw";
+      var chip = document.createElement("span");
+      chip.className = "cc-sw-chip";
+      chip.style.background = o.role === "bg" ? o.hex : hex(opaqueBg());
+      chip.style.color = o.role === "fg" ? o.hex : hex(fg);
+      chip.textContent = "Aa";
+      var label = document.createElement("span");
+      label.className = "cc-sw-label";
+      label.textContent = (o.role === "bg" ? "Background, " : "Foreground, ") + o.dir + "\n" + o.hex;
+      label.style.whiteSpace = "pre-line";
+      btn.appendChild(chip); btn.appendChild(label);
+      btn.addEventListener("click", function () {
+        if (o.role === "bg") { bg = parse(o.hex); el.bgHex.value = o.hex; swatch(el.bgColor, o.hex); }
+        else { fgIn = parse(o.hex); el.fgHex.value = o.hex; swatch(el.fgColor, o.hex); }
+        el.parseNote.textContent = "";
+        refresh();
+      });
+      el.suggestOut.appendChild(btn);
+    });
+  }
+
+  function refresh() {
+    var fg = solidFg(), b = opaqueBg();
+    var fgHex = hex(fg), bgHex = hex(b);
+    var ratio = Color.contrast(fg, b, "WCAG21");
+    /* APCA is not symmetric: it is asked about text on a background, and
+       comes out negative for light text on a dark one */
+    var lc = b.contrast(fg, "APCA");
+
+    el.ratioOut.textContent = (Math.floor(ratio * 100) / 100).toFixed(2) + ":1";
+    el.badges.innerHTML = "";
+    THRESHOLDS.forEach(function (t) { badge(el.badges, ratio >= t.ratio, t.label + " " + (ratio >= t.ratio ? "pass" : "fail") + " (" + t.ratio + ":1)"); });
+
+    el.apcaOut.textContent = "Lc " + Math.abs(lc).toFixed(1);
+    el.apcaBadges.innerHTML = "";
+    APCA.forEach(function (t) { badge(el.apcaBadges, Math.abs(lc) >= t.lc, t.label + " " + (Math.abs(lc) >= t.lc ? "pass" : "fail") + " (Lc " + t.lc + ")"); });
+    el.apcaNote.textContent = (lc < 0 ? "Light text on a dark background. " : lc > 0 ? "Dark text on a light background. " : "") +
+      "APCA is the contrast measure drafted for WCAG 3. It weighs dark and light text differently, which the WCAG 2 ratio does not.";
+
+    el.preview.style.background = bgHex;
+    el.previewLarge.style.color = el.previewNormal.style.color = fgIn.display().toString();
+
+    var alpha = fgIn.alpha !== undefined && +fgIn.alpha < 1;
+    el.hexPairOut.textContent = fgHex + " on " + bgHex + (alpha ? " (the text colour as it lands)" : "");
+    el.cssOut.textContent = "color: " + (alpha ? fgIn.toString() : fgHex) + "; background: " + bgHex + ";";
+
+    renderSuggestions(ratio, fg);
+
+    window.__contrastCheckerDebug = { fg: fgHex, bg: bgHex, ratio: ratio, apca: lc };
+  }
+
+  function bindPair(colorInput, textInput, set) {
+    colorInput.addEventListener("input", function () {
+      var c = parse(colorInput.value);
+      if (!c) { return; }
+      set(c); textInput.value = colorInput.value;
+      el.parseNote.textContent = "";
+      refresh();
+    });
+    textInput.addEventListener("input", function () {
+      var c = parse(textInput.value);
+      if (!c) { el.parseNote.textContent = "That is not a colour. Any CSS colour works: #336699, rgb(), hsl(), oklch(), lab() or a name like teal."; return; }
+      el.parseNote.textContent = c.alpha !== undefined && +c.alpha < 1 && textInput === el.bgHex ? "A background is taken as solid." : "";
+      set(c); swatch(colorInput, hex(c));
+      refresh();
+    });
+  }
+  bindPair(el.fgColor, el.fgHex, function (c) { fgIn = c; });
+  bindPair(el.bgColor, el.bgHex, function (c) { bg = c; });
+
+  el.swapBtn.addEventListener("click", function () {
+    var t = fgIn; fgIn = bg; bg = t;
+    var a = el.fgHex.value; el.fgHex.value = el.bgHex.value; el.bgHex.value = a;
+    swatch(el.fgColor, hex(fgIn)); swatch(el.bgColor, hex(bg));
+    refresh();
+  });
+
+  Tool.copy(el.copyHexBtn, function () { return el.hexPairOut.textContent; });
+  Tool.copy(el.copyCssBtn, function () { return el.cssOut.textContent; });
+
+  refresh();
+})();
+</script>

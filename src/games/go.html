@@ -1,0 +1,554 @@
+<!--
+title: Go · sayer
+desc: Go on a 9×9, 13×13 or 19×19 board, against a simple computer or a friend on the same screen, with area scoring at the end.
+scripts: <script src="/assets/js/game.js"></script>
+keys: none
+-->
+    <header class="g-head">
+      <div>
+        <h1>Go</h1>
+        <p>Black plays first. Tap a point to place a stone; a group with no empty point next to it is taken off. Retaking a single stone straight back (ko) and playing where your own stone would have no liberties are not allowed. When both sides pass in a row the game ends: tap any group the scorer has wrong to mark it dead or alive, then press Done. Scoring is by area: stones on the board plus the empty points they surround, with 7.5 points of komi to White.</p>
+        <p>The computer plays a few thousand random games to the end from each move and picks the one that wins most often. That is roughly beginner strength on 9×9 and weaker on the bigger boards.</p>
+        <p>Rules: <a href="https://github.com/SabakiHQ/go-board" target="_blank" rel="noopener">@sabaki/go-board</a> by Yichuan Shen, MIT licence.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <p class="go-status" id="status"></p>
+    <div class="g-stage go-stage" id="stage" data-fit-self>
+      <canvas id="board" aria-label="Go board"></canvas>
+    </div>
+
+    <div class="g-controls go-controls">
+      <div class="go-acts" role="toolbar" aria-label="Game">
+        <button class="btn" id="passBtn" type="button">Pass</button>
+        <button class="btn" id="undoBtn" type="button">Undo</button>
+        <button class="btn" id="resignBtn" type="button">Resign</button>
+        <button class="btn btn-primary" id="doneBtn" type="button" hidden>Done</button>
+        <button class="btn" id="resumeBtn" type="button" hidden>Play on</button>
+        <button class="btn" id="newBtn" type="button">New game</button>
+      </div>
+      <div class="go-seg" role="group" aria-label="Board">
+        <span class="go-lab">Board</span>
+        <button class="btn" type="button" data-size="9">9×9</button>
+        <button class="btn" type="button" data-size="13">13×13</button>
+        <button class="btn" type="button" data-size="19">19×19</button>
+      </div>
+      <div class="go-seg" role="group" aria-label="Opponent">
+        <span class="go-lab">Opponent</span>
+        <button class="btn" type="button" data-mode="cpu">Computer</button>
+        <button class="btn" type="button" data-mode="two">Two players</button>
+      </div>
+      <div class="go-seg" role="group" aria-label="Play as">
+        <span class="go-lab">Play as</span>
+        <button class="btn" type="button" data-side="1">Black</button>
+        <button class="btn" type="button" data-side="-1">White</button>
+      </div>
+    </div>
+
+    <div class="t-panel go-moves-panel">
+      <div class="go-moves-head">
+        <span class="t-label">Moves</span>
+        <span class="go-sgf">
+          <button class="btn" id="saveBtn" type="button">Save SGF</button>
+          <label class="btn" for="sgfIn">Open SGF</label>
+          <input id="sgfIn" type="file" accept=".sgf,application/x-go-sgf,text/plain" hidden>
+        </span>
+      </div>
+      <ol class="go-moves" id="moves"></ol>
+    </div>
+
+<style>
+  .g-stage.go-stage { --stage-w: none; height: clamp(380px, calc(100vh - 250px), 900px); display: block; position: relative; background: transparent; }
+  .go-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; touch-action: manipulation; }
+  .g-stage.go-stage.g-full, .g-stage.go-stage.g-full-css { height: 100%; }
+  .go-status { margin: 0 0 10px; font-size: 15px; font-weight: 550; min-height: 1.4em; }
+  .go-controls { gap: 8px; }
+  .go-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .go-acts [hidden] { display: none; }
+  .go-seg { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .go-lab { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; margin-right: 2px; }
+  .go-seg .btn.on { background-color: #f5f5f7; color: #000; }
+  .go-moves-panel { margin-top: 14px; }
+  .go-moves-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  .go-moves-head .t-label { margin: 0; }
+  .go-sgf { display: flex; gap: 8px; flex-wrap: wrap; }
+  .go-moves { margin: 12px 0 0; padding-left: 34px; columns: 4 130px; column-gap: 24px; max-height: 240px; overflow: auto; font-variant-numeric: tabular-nums; font-size: 14px; line-height: 1.7; }
+  .go-moves:empty { display: none; }
+  .go-moves li { white-space: pre; }
+  @media (max-width: 620px) { .g-stage.go-stage { height: min(calc(100vw - 8px), 560px); } }
+</style>
+
+<script type="module">
+import { Board } from "/assets/js/vendor/go-board/go-board.mjs";
+
+const $ = id => document.getElementById(id);
+const canvas = $("board"), ctx = canvas.getContext("2d"), statusEl = $("status"), movesEl = $("moves");
+const KOMI = 7.5, LETTERS = "ABCDEFGHJKLMNOPQRST";
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("sayer:go:" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("sayer:go:" + k, JSON.stringify(v)); } catch (e) {} }
+};
+const stats = $("stats");
+const setMove = Shell.stat(stats, "Move"), setBTook = Shell.stat(stats, "Black took"), setWTook = Shell.stat(stats, "White took");
+Shell.fullscreen($("stage"));
+
+let size = store.get("size", 9), mode = store.get("mode", "cpu"), side = store.get("side", 1);
+/* history[i] is the board after i moves; moves[i] is the move that made it */
+let history = [], moves = [], phase = "play", dead = new Set(), result = null, thinking = false, ghost = null, pending = null, own = null;
+const coarse = () => matchMedia("(pointer: coarse)").matches;
+
+const board = () => history[history.length - 1];
+const toPlay = () => (moves.length % 2 === 0 ? 1 : -1) * (moves.handicapWhiteFirst ? -1 : 1);
+const humansTurn = () => mode === "two" || toPlay() === side;
+const name = v => LETTERS[v[0]] + (size - v[1]);
+const colourName = s => s > 0 ? "Black" : "White";
+
+/* ---------- the computer, in a worker ---------- */
+let worker = null, jobId = 0;
+const waiting = new Map();
+function ask(msg) {
+  if (!worker) {
+    worker = new Worker("/assets/js/go-ai-worker.js");
+    worker.onmessage = e => { const f = waiting.get(e.data.id); if (f) { waiting.delete(e.data.id); f(e.data); } };
+  }
+  const id = ++jobId;
+  return new Promise(ok => { waiting.set(id, ok); worker.postMessage(Object.assign({ id }, msg)); });
+}
+function cells(b) { const out = new Int8Array(size * size); for (let y = 0; y < size; y++) { for (let x = 0; x < size; x++) { out[y * size + x] = b.get([x, y]); } } return out; }
+function koIndex(b) { const k = b._koInfo; return k && k.sign === toPlay() && k.vertex[0] >= 0 ? k.vertex[1] * size + k.vertex[0] : -1; }
+
+async function computer() {
+  if (mode !== "cpu" || phase !== "play" || humansTurn() || thinking) { return; }
+  thinking = true; setStatus();
+  const want = moves.length, b = board();
+  const ms = { 9: 1400, 13: 1800, 19: 2400 }[size];
+  const lastPass = moves.length > 0 && moves[moves.length - 1].pass;
+  const r = await Shell.think(() => ask({ kind: "move", n: size, cells: cells(b), toPlay: toPlay(), ko: koIndex(b), komi: KOMI, ms, moveNo: moves.length }), { min: 200, max: 400 });
+  thinking = false;
+  if (want !== moves.length || phase !== "play" || mode !== "cpu") { setStatus(); return; }
+  /* after a pass, it passes too when the count already favours it */
+  if (lastPass && r.move >= 0) {
+    const est = estimate(r.own);
+    if (est * toPlay() > 0) { pass(); return; }
+  }
+  if (r.move === -2) { resign(toPlay()); return; }
+  if (r.move === -1) { pass(); return; }
+  play([r.move % size, Math.floor(r.move / size)]);
+}
+/* area count with every point given to whoever owns it in most playouts */
+function estimate(o) { let s = 0; for (let i = 0; i < o.length; i++) { s += o[i] > 0.2 ? 1 : o[i] < -0.2 ? -1 : 0; } return s - KOMI; }
+
+/* ---------- moves ---------- */
+function play(v) {
+  const b = board(), s = toPlay();
+  if (b.get(v) !== 0) { return false; }
+  const a = b.analyzeMove(s, v);
+  if (a.suicide) { flash("No liberties there: that stone would be taken at once."); return false; }
+  if (a.ko) { flash("Ko: play somewhere else first, then take back."); return false; }
+  history.push(b.makeMove(s, v));
+  moves.push({ sign: s, v });
+  after();
+  return true;
+}
+function pass() {
+  history.push(board().clone());
+  moves.push({ sign: toPlay(), pass: true });
+  const n = moves.length;
+  if (n >= 2 && moves[n - 1].pass && moves[n - 2].pass) { startScoring(); }
+  after();
+}
+function resign(sign) {
+  phase = "over";
+  result = colourName(-sign) + " wins: " + colourName(sign) + " resigned.";
+  moves.push({ sign, resign: true });
+  history.push(board().clone());
+  after();
+}
+function after() {
+  ghost = null; pending = null;
+  save(); listMoves(); setStatus(); draw();
+  if (phase === "play") { computer(); }
+}
+let flashTimer = 0;
+function flash(t) { statusEl.textContent = t; clearTimeout(flashTimer); flashTimer = setTimeout(setStatus, 2200); }
+
+/* ---------- the end ---------- */
+async function startScoring() {
+  phase = "score"; dead = new Set(); own = null; result = null;
+  syncButtons(); setStatus("Counting");
+  const b = board();
+  const r = await ask({ kind: "own", n: size, cells: cells(b), toPlay: toPlay(), ms: { 9: 500, 13: 800, 19: 1200 }[size] });
+  if (phase !== "score" || board() !== b) { return; }
+  own = r.own;
+  /* a group is dead when the playouts mostly hand its points to the other side */
+  const seen = new Set();
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const s = b.get([x, y]), k = x + "," + y;
+      if (!s || seen.has(k)) { continue; }
+      const chain = b.getChain([x, y]);
+      let t = 0;
+      chain.forEach(v => { seen.add(v + ""); t += own[v[1] * size + v[0]]; });
+      if ((t / chain.length) * s < -0.05) { chain.forEach(v => dead.add(v + "")); }
+    }
+  }
+  count(); draw(); setStatus();
+}
+let area = null;
+function count() {
+  const b = board(), owner = new Int8Array(size * size);
+  const at = (x, y) => { const s = b.get([x, y]); return s && !dead.has(x + "," + y) ? s : 0; };
+  let black = 0, white = 0;
+  const done = new Uint8Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const s = at(x, y);
+      if (s) { owner[y * size + x] = s; s > 0 ? black++ : white++; continue; }
+      if (done[y * size + x]) { continue; }
+      /* flood an empty region (dead stones count as empty) and see who borders it */
+      const region = [], stack = [[x, y]]; let touchB = false, touchW = false;
+      done[y * size + x] = 1;
+      while (stack.length) {
+        const [px, py] = stack.pop(); region.push(py * size + px);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const qx = px + dx, qy = py + dy;
+          if (qx < 0 || qy < 0 || qx >= size || qy >= size) { continue; }
+          const q = at(qx, qy);
+          if (q > 0) { touchB = true; } else if (q < 0) { touchW = true; }
+          else if (!done[qy * size + qx]) { done[qy * size + qx] = 1; stack.push([qx, qy]); }
+        }
+      }
+      const o = touchB && !touchW ? 1 : touchW && !touchB ? -1 : 0;
+      region.forEach(i => { owner[i] = o; });
+      if (o > 0) { black += region.length; } else if (o < 0) { white += region.length; }
+    }
+  }
+  area = { owner, black, white };
+}
+function finish() {
+  if (!area) { return; }
+  const w = area.white + KOMI, diff = area.black - w;
+  phase = "over";
+  result = "Black " + area.black + ", White " + area.white + " + " + KOMI + " = " + w + ". " +
+    (diff > 0 ? "Black wins by " + diff + "." : "White wins by " + (-diff) + ".");
+  save(); setStatus(); draw();
+}
+
+/* ---------- geometry and drawing ---------- */
+let W = 0, H = 0, cell = 0, ox = 0, oy = 0, DPR = 1;
+function layout() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const span = size - 1 + 2.3;   /* the lines plus a margin for the letters */
+  cell = Math.min(W, H) / span;
+  ox = (W - cell * (size - 1)) / 2; oy = (H - cell * (size - 1)) / 2;
+  draw();
+}
+const px = v => [ox + v[0] * cell, oy + v[1] * cell];
+function pointAt(x, y) {
+  const vx = Math.round((x - ox) / cell), vy = Math.round((y - oy) / cell);
+  if (vx < 0 || vy < 0 || vx >= size || vy >= size) { return null; }
+  const [cx, cy] = px([vx, vy]);
+  return Math.hypot(x - cx, y - cy) < cell * 0.6 ? [vx, vy] : null;
+}
+const STARS = { 9: [2, 4, 6], 13: [3, 6, 9], 19: [3, 9, 15] };
+function stone(x, y, s, alpha) {
+  const r = cell * 0.47;
+  ctx.globalAlpha = alpha || 1;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  if (s > 0) {
+    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+    g.addColorStop(0, "#4a4a50"); g.addColorStop(1, "#0b0b0d");
+    ctx.fillStyle = g; ctx.fill();
+  } else {
+    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+    g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#d9d9de");
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 1; ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function draw() {
+  if (!W) { return; }
+  ctx.clearRect(0, 0, W, H);
+  const b = board(), span = cell * (size - 1), m = cell * 1.12;
+  ctx.fillStyle = "#d8b47c";
+  ctx.beginPath(); ctx.roundRect(ox - m, oy - m, span + m * 2, span + m * 2, 10); ctx.fill();
+  ctx.strokeStyle = "#4a3418"; ctx.lineWidth = Math.max(1, cell / 28);
+  for (let i = 0; i < size; i++) {
+    ctx.beginPath(); ctx.moveTo(ox + i * cell, oy); ctx.lineTo(ox + i * cell, oy + span); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ox, oy + i * cell); ctx.lineTo(ox + span, oy + i * cell); ctx.stroke();
+  }
+  ctx.fillStyle = "#4a3418";
+  for (const a of STARS[size]) {
+    for (const c of STARS[size]) {
+      if (size === 9 && ((a === 4) !== (c === 4))) { continue; }
+      ctx.beginPath(); ctx.arc(ox + a * cell, oy + c * cell, Math.max(2, cell * 0.09), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  /* coordinates in the margin, only when there is room for them */
+  if (cell >= 16) {
+    ctx.font = "600 " + Math.round(Math.min(13, cell * 0.36)) + "px " + getComputedStyle(document.body).fontFamily;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#4a3418";
+    for (let i = 0; i < size; i++) {
+      ctx.fillText(LETTERS[i], ox + i * cell, oy - m * 0.62); ctx.fillText(LETTERS[i], ox + i * cell, oy + span + m * 0.62);
+      ctx.fillText(String(size - i), ox - m * 0.62, oy + i * cell); ctx.fillText(String(size - i), ox + span + m * 0.62, oy + i * cell);
+    }
+  }
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const s = b.get([x, y]);
+      if (s) { const [cx, cy] = px([x, y]); stone(cx, cy, s, dead.has(x + "," + y) && phase !== "play" ? 0.45 : 1); }
+    }
+  }
+  /* territory: a small square of the owner's colour */
+  if (phase !== "play" && area) {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const o = area.owner[y * size + x];
+        if (!o || (b.get([x, y]) && !dead.has(x + "," + y))) { continue; }
+        const [cx, cy] = px([x, y]), r = cell * 0.17;
+        ctx.fillStyle = o > 0 ? "#0b0b0d" : "#ffffff";
+        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+        ctx.strokeStyle = o > 0 ? "#ffffff" : "#0b0b0d"; ctx.lineWidth = 1; ctx.strokeRect(cx - r, cy - r, r * 2, r * 2);
+      }
+    }
+  }
+  /* the last stone played */
+  const last = [...moves].reverse().find(mv => mv.v || mv.resign);
+  if (last && last.v && b.get(last.v)) {
+    const [cx, cy] = px(last.v);
+    ctx.strokeStyle = b.get(last.v) > 0 ? "#ffffff" : "#0b0b0d"; ctx.lineWidth = Math.max(1.5, cell / 16);
+    ctx.beginPath(); ctx.arc(cx, cy, cell * 0.2, 0, Math.PI * 2); ctx.stroke();
+  }
+  const g = pending || ghost;
+  if (g && phase === "play" && !b.get(g)) { const [cx, cy] = px(g); stone(cx, cy, toPlay(), pending ? 0.75 : 0.45); }
+}
+
+/* ---------- status ---------- */
+function setStatus(t) {
+  setMove(moves.filter(m => !m.resign).length);
+  setBTook(board().getCaptures(1)); setWTook(board().getCaptures(-1));
+  syncButtons();
+  if (t) { statusEl.textContent = t; return; }
+  if (phase === "over") { statusEl.textContent = result || ""; return; }
+  if (phase === "score") { statusEl.textContent = area ? "Tap a group to mark it dead or alive. Black " + area.black + ", White " + area.white + " + " + KOMI + "." : "Counting"; return; }
+  if (thinking) { statusEl.textContent = "The computer is thinking."; return; }
+  const lastPass = moves.length && moves[moves.length - 1].pass;
+  const who = colourName(toPlay());
+  let s = mode === "two" ? who + " to play." : humansTurn() ? "Your move, " + who.toLowerCase() + "." : "The computer's move.";
+  if (lastPass) { s = colourName(-toPlay()) + " passed. " + s; }
+  if (pending) { s = "Tap again to play there."; }
+  statusEl.textContent = s;
+}
+function syncButtons() {
+  const scoring = phase === "score";
+  $("doneBtn").hidden = !scoring; $("resumeBtn").hidden = !scoring;
+  $("passBtn").hidden = scoring; $("resignBtn").hidden = scoring;
+  $("passBtn").disabled = phase !== "play" || !humansTurn() || thinking;
+  $("resignBtn").disabled = phase !== "play" || thinking;
+  $("undoBtn").disabled = !moves.length || thinking;
+}
+function listMoves() {
+  movesEl.textContent = "";
+  moves.forEach((m, i) => {
+    const li = document.createElement("li");
+    li.textContent = (m.sign > 0 ? "B " : "W ") + (m.resign ? "resigns" : m.pass ? "pass" : name(m.v));
+    movesEl.appendChild(li);
+  });
+  movesEl.scrollTop = movesEl.scrollHeight;
+}
+
+/* ---------- saving ---------- */
+function save() {
+  store.set("game", { size, setup: setupStones, moves: moves.map(m => m.resign ? "R" : m.pass ? "P" : m.v.join(",")), phase: phase === "score" ? "play" : phase, result });
+}
+let setupStones = [];
+function fresh() {
+  let b = Board.fromDimensions(size);
+  for (const [x, y, s] of setupStones) { b = b.set([x, y], s); }
+  history = [b]; moves = []; phase = "play"; dead = new Set(); result = null; area = null; own = null; ghost = null; pending = null;
+  moves.handicapWhiteFirst = setupStones.some(s => s[2] > 0) && !setupStones.some(s => s[2] < 0);
+}
+function replay(list) {
+  fresh();
+  for (const m of list) {
+    const s = toPlay();
+    if (m === "R") { moves.push({ sign: s, resign: true }); history.push(board().clone()); phase = "over"; continue; }
+    if (m === "P") { history.push(board().clone()); moves.push({ sign: s, pass: true }); continue; }
+    const v = m.split(",").map(Number);
+    const a = board().analyzeMove(s, v);
+    if (a.overwrite || a.suicide || a.ko || v.some(n => !(n >= 0 && n < size))) { break; }
+    history.push(board().makeMove(s, v)); moves.push({ sign: s, v });
+  }
+}
+
+/* SGF: the main line only, plus any setup stones */
+function toSGF() {
+  const c = v => String.fromCharCode(97 + v[0]) + String.fromCharCode(97 + v[1]);
+  let s = "(;GM[1]FF[4]CA[UTF-8]AP[sayer]SZ[" + size + "]KM[" + KOMI + "]RU[Chinese]";
+  const ab = setupStones.filter(t => t[2] > 0), aw = setupStones.filter(t => t[2] < 0);
+  if (ab.length) { s += "AB" + ab.map(t => "[" + c(t) + "]").join(""); }
+  if (aw.length) { s += "AW" + aw.map(t => "[" + c(t) + "]").join(""); }
+  const r = moves.find(m => m.resign);
+  if (r) { s += "RE[" + (r.sign > 0 ? "W" : "B") + "+R]"; }
+  else if (phase === "over" && area) { const d = area.black - area.white - KOMI; s += "RE[" + (d > 0 ? "B+" + d : "W+" + (-d)) + "]"; }
+  for (const m of moves) { if (m.resign) { continue; } s += "\n;" + (m.sign > 0 ? "B" : "W") + "[" + (m.pass ? "" : c(m.v)) + "]"; }
+  return s + ")\n";
+}
+function parseSGF(text) {
+  let i = 0;
+  const nodes = [];
+  function tree(main) {
+    /* at "(": a sequence of nodes, then child trees; only the first child is the main line */
+    i++;
+    let first = true;
+    while (i < text.length) {
+      const ch = text[i];
+      if (ch === ";") { i++; const n = {}; if (main) { nodes.push(n); } props(n); }
+      else if (ch === "(") { tree(main && first); first = false; }
+      else if (ch === ")") { i++; return; }
+      else { i++; }
+    }
+  }
+  function props(n) {
+    for (;;) {
+      while (/\s/.test(text[i] || "")) { i++; }
+      const m = /^[A-Za-z]+/.exec(text.slice(i, i + 12));
+      if (!m) { return; }
+      const key = m[0].replace(/[a-z]/g, ""); i += m[0].length;
+      while (/\s/.test(text[i] || "")) { i++; }
+      if (text[i] !== "[") { return; }
+      const vals = [];
+      while (text[i] === "[") {
+        let v = ""; i++;
+        while (i < text.length && text[i] !== "]") { if (text[i] === "\\") { i++; } v += text[i++]; }
+        i++; vals.push(v);
+        while (/\s/.test(text[i] || "")) { i++; }
+      }
+      (n[key] = n[key] || []).push(...vals);
+    }
+  }
+  const start = text.indexOf("(");
+  if (start < 0) { throw new Error("not an SGF file"); }
+  i = start; tree(true);
+  if (!nodes.length) { throw new Error("no game in the file"); }
+  const root = nodes[0];
+  const sz = parseInt((root.SZ || ["19"])[0], 10);
+  if (![9, 13, 19].includes(sz)) { throw new Error("only 9, 13 and 19 boards are supported, and this one is " + sz); }
+  const pt = s => (!s || s === "tt" && sz <= 19) ? null : [s.charCodeAt(0) - 97, s.charCodeAt(1) - 97];
+  const setup = [];
+  (root.AB || []).forEach(s => { const v = pt(s); if (v) { setup.push([v[0], v[1], 1]); } });
+  (root.AW || []).forEach(s => { const v = pt(s); if (v) { setup.push([v[0], v[1], -1]); } });
+  const list = [];
+  for (const n of nodes) {
+    const k = n.B ? "B" : n.W ? "W" : null;
+    if (!k) { continue; }
+    const v = pt(n[k][0]);
+    list.push(v ? v.join(",") : "P");
+  }
+  return { size: sz, setup, list };
+}
+
+/* ---------- input ---------- */
+function where(e) { const r = canvas.getBoundingClientRect(); return pointAt(e.clientX - r.left, e.clientY - r.top); }
+canvas.addEventListener("pointermove", e => {
+  if (e.pointerType !== "mouse" || phase !== "play" || !humansTurn() || thinking) { return; }
+  const v = where(e), same = v && ghost && v[0] === ghost[0] && v[1] === ghost[1];
+  if (!same) { ghost = v; draw(); }
+});
+canvas.addEventListener("pointerleave", () => { if (ghost) { ghost = null; draw(); } });
+canvas.addEventListener("click", e => {
+  const v = where(e);
+  if (!v) { return; }
+  if (phase === "score") {
+    const b = board();
+    if (!b.get(v)) { return; }
+    const chain = b.getChain(v), k = v + "", on = !dead.has(k);
+    chain.forEach(p => on ? dead.add(p + "") : dead.delete(p + ""));
+    count(); setStatus(); draw();
+    return;
+  }
+  if (phase !== "play" || !humansTurn() || thinking) { return; }
+  /* small points on a phone take two taps: one to place, one to confirm */
+  if (coarse() && cell < 30) {
+    if (!pending || pending[0] !== v[0] || pending[1] !== v[1]) {
+      if (board().get(v)) { return; }
+      pending = v; setStatus(); draw(); return;
+    }
+  }
+  pending = null;
+  play(v);
+});
+
+$("passBtn").addEventListener("click", () => { if (phase === "play" && humansTurn() && !thinking) { pass(); } });
+$("resignBtn").addEventListener("click", () => { if (phase === "play" && !thinking) { resign(mode === "two" ? toPlay() : side); } });
+$("doneBtn").addEventListener("click", finish);
+$("resumeBtn").addEventListener("click", () => {
+  /* back to play: the two passes stay on the record, the side to move plays on */
+  phase = "play"; dead = new Set(); area = null; result = null; save(); setStatus(); draw(); computer();
+});
+$("undoBtn").addEventListener("click", () => {
+  if (thinking || !moves.length) { return; }
+  let back = 1;
+  if (mode === "cpu") {
+    /* take back to the last position where it was the human's move */
+    back = 0;
+    do { back++; } while (back < moves.length && moves[moves.length - back].sign !== side);
+    if (moves[moves.length - back].sign !== side) { back = moves.length; }
+  }
+  const keep = moves.slice(0, moves.length - back).map(m => m.resign ? "R" : m.pass ? "P" : m.v.join(","));
+  replay(keep.filter(m => m !== "R"));
+  save(); listMoves(); setStatus(); draw(); computer();
+});
+$("newBtn").addEventListener("click", () => { setupStones = []; fresh(); after(); });
+$("saveBtn").addEventListener("click", () => Shell.saveFile(new Blob([toSGF()], { type: "application/x-go-sgf" }), "go-" + size + "x" + size + ".sgf"));
+$("sgfIn").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) { return; }
+  try {
+    const g = parseSGF(await f.text());
+    size = g.size; store.set("size", size); setupStones = g.setup;
+    mode = "two"; store.set("mode", mode); lightAll();
+    replay(g.list);
+    layout(); save(); listMoves(); setStatus(); draw();
+    flash("Opened " + f.name + ": " + moves.length + " moves, two players.");
+  } catch (err) { flash("Could not read that file: " + err.message + "."); }
+});
+
+function lightAll() {
+  document.querySelectorAll("[data-size]").forEach(x => x.classList.toggle("on", +x.dataset.size === size));
+  document.querySelectorAll("[data-mode]").forEach(x => x.classList.toggle("on", x.dataset.mode === mode));
+  document.querySelectorAll("[data-side]").forEach(x => x.classList.toggle("on", +x.dataset.side === side));
+}
+document.querySelectorAll("[data-size]").forEach(b => b.addEventListener("click", () => {
+  if (thinking) { return; }
+  size = +b.dataset.size; store.set("size", size); setupStones = []; lightAll(); fresh(); layout(); after();
+}));
+document.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => {
+  mode = b.dataset.mode; store.set("mode", mode); lightAll(); save(); setStatus(); draw(); computer();
+}));
+document.querySelectorAll("[data-side]").forEach(b => b.addEventListener("click", () => {
+  if (thinking) { return; }
+  side = +b.dataset.side; store.set("side", side); mode = "cpu"; store.set("mode", mode); lightAll(); setupStones = []; fresh(); after();
+}));
+
+/* ---------- start ---------- */
+const saved = store.get("game", null);
+if (saved && saved.size === size && Array.isArray(saved.moves)) {
+  setupStones = saved.setup || [];
+  replay(saved.moves);
+  if (saved.phase === "over") { phase = "over"; result = saved.result; }
+  const n = moves.length;
+  if (phase === "play" && n >= 2 && moves[n - 1].pass && moves[n - 2].pass) { startScoring(); }
+} else { fresh(); }
+lightAll(); listMoves(); setStatus();
+new ResizeObserver(layout).observe(canvas);
+layout();
+computer();
+
+window.__go = { board, moves: () => moves, play, pass, phase: () => phase, area: () => area, dead: () => dead, own: () => own, toSGF, parseSGF, state: () => ({ thinking, mode, side, size, result }) };
+</script>

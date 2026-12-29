@@ -1,0 +1,1929 @@
+<!--
+title: Noise Machine · sayer
+desc: One tap to sleep: a brown and pink noise that fades in, plays for 90 minutes, fades out over half an hour and goes silent. Rain, fire and six noise colours too.
+scripts: <script src="/assets/js/tool.js"></script>
+keys: none
+-->
+    <header class="g-head">
+      <div>
+        <h1>Noise Machine</h1>
+      </div>
+      <div class="g-stats" id="stats" hidden></div>
+    </header>
+
+    <div class="nm-card nm-main">
+      <div class="g-bar-slot nm-tr">
+        <div class="g-bar">
+          <div class="g-bar-l" id="transport">
+            <button class="nm-play" id="play" type="button" aria-label="Play"></button>
+          </div>
+        </div>
+      </div>
+      <p class="nm-what" id="what" aria-live="polite">Sleep</p>
+      <p class="nm-off" id="fallback" hidden>This browser can't run it. It needs AudioWorklet.</p>
+
+      <div class="nm-vol">
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-sound-off"></use></svg>
+        <input type="range" id="vol" min="0" max="100" value="58" step="1" aria-label="Volume" />
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-sound-on"></use></svg>
+        <span id="volV" hidden>-9.0 dB</span>
+      </div>
+
+      <div class="nm-sleep">
+        <div class="nm-sleep-h">
+          <svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-timer"></use></svg>
+          <span>Plays for</span>
+          <span class="nm-count" id="timerV" aria-live="off"></span>
+        </div>
+        <div class="nm-seg" id="timerSeg" role="group" aria-label="Sleep timer">
+          <button type="button" data-v="30" aria-label="30 minutes">30m</button>
+          <button type="button" data-v="60" aria-label="1 hour">1h</button>
+          <button type="button" data-v="90" aria-label="90 minutes">90m</button>
+          <button type="button" data-v="480" aria-label="8 hours">8h</button>
+        </div>
+        <input type="hidden" id="timer" value="90" />
+      </div>
+      <p class="nm-hint" id="hint">Leave the phone unlocked, face down. The screen goes black while it plays, and the phone locks itself once the sound has gone.</p>
+    </div>
+
+    <details class="nm-card nm-more" id="more">
+      <summary class="nm-sum">
+        <svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-sliders"></use></svg>
+        <span>Other sounds and settings</span>
+      </summary>
+      <div class="nm-more-in">
+
+        <section class="nm-blk nm-first">
+          <h3 class="nm-h">Sounds</h3>
+          <div class="nm-scroll" id="presetPanel" role="group" aria-label="Presets">
+            <div class="nm-pills" id="presets"></div>
+            <div class="nm-pills nm-saved" id="saved"></div>
+          </div>
+        </section>
+
+        <section class="nm-blk" id="recPanel">
+          <h3 class="nm-h">Recordings</h3>
+          <div class="nm-beds" id="recs"></div>
+        </section>
+
+        <section class="nm-blk">
+          <h3 class="nm-h">Music</h3>
+          <div class="nm-s">
+            <label class="nm-lab" for="music">Slow chords <span class="nm-v" id="musicV">off</span></label>
+            <input type="range" id="music" min="0" max="100" value="0" step="1" />
+          </div>
+        </section>
+
+        <section class="nm-blk">
+          <h3 class="nm-h">Colour</h3>
+          <div class="nm-pills nm-wrap" id="colours"></div>
+          <div class="nm-s">
+            <label class="nm-lab" for="level">Noise level <span class="nm-v" id="levelV">72</span></label>
+            <input type="range" id="level" min="0" max="100" value="72" step="1" />
+          </div>
+          <div class="nm-s">
+            <label class="nm-lab" for="blend">Pink layer <span class="nm-v" id="blendV">off</span></label>
+            <input type="range" id="blend" min="0" max="100" value="0" step="1" />
+          </div>
+        </section>
+
+        <section class="nm-blk" id="bedPanel">
+          <h3 class="nm-h">Synthesised</h3>
+          <div class="nm-beds" id="beds"></div>
+          <div class="nm-row">
+            <button class="btn nm-mini" id="bedsOff" type="button">Silence these</button>
+            <span id="bedNote" hidden></span>
+          </div>
+        </section>
+
+        <section class="nm-blk">
+          <h3 class="nm-h">Fades</h3>
+          <div class="nm-grid nm-two">
+            <div class="nm-s">
+              <label class="nm-lab" for="fadeIn">Fade in <span class="nm-v" id="fadeInV" hidden>1 minute</span></label>
+              <select id="fadeIn">
+                <option value="0">Straight in</option>
+                <option value="3">3 seconds</option>
+                <option value="6">6 seconds</option>
+                <option value="20">20 seconds</option>
+                <option value="60" selected>1 minute</option>
+                <option value="300">5 minutes</option>
+              </select>
+            </div>
+            <div class="nm-s">
+              <label class="nm-lab" for="fadeOut">Fade out <span class="nm-v" id="fadeOutV" hidden>The last third</span></label>
+              <select id="fadeOut">
+                <option value="-1" selected>The last third</option>
+                <option value="10">10 seconds</option>
+                <option value="60">1 minute</option>
+                <option value="180">3 minutes</option>
+                <option value="600">10 minutes</option>
+                <option value="1800">30 minutes</option>
+              </select>
+            </div>
+            <div class="nm-s">
+              <label class="nm-lab" for="dusk">Wind down</label>
+              <select id="dusk">
+                <option value="1" selected>Darken as it fades</option>
+                <option value="0">Keep the tone</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="nm-blk">
+          <details class="nm-shape" id="shapePanel">
+            <summary class="t-h" id="shapeSum" data-state="flat">Shaping</summary>
+            <div class="nm-shape-in">
+              <div class="nm-scope">
+                <canvas id="scope" aria-label="The spectrum of what is playing, with the shaping curve drawn over it and a peak and average meter along the bottom."></canvas>
+              </div>
+              <div id="shape"></div>
+              <div class="nm-row">
+                <button class="btn nm-mini" id="flat" type="button">Flat</button>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <section class="nm-blk">
+          <h3 class="nm-h">Breathing light</h3>
+          <p class="nm-p">A dim warm light on black that swells for four seconds and falls for six, for ten minutes, then goes out.</p>
+          <div class="nm-row">
+            <button class="btn nm-mini" id="nightBtn" type="button">Start it</button>
+          </div>
+        </section>
+
+        <section class="nm-blk">
+          <h3 class="nm-h">Save and share</h3>
+          <div class="nm-row nm-saverow">
+            <input class="t-field nm-name" type="text" id="saveName" placeholder="Name this one" maxlength="28" aria-label="Name for a saved setting" />
+            <button class="btn nm-mini" id="save" type="button">Save</button>
+          </div>
+          <div class="nm-list" id="savedList"></div>
+          <div class="nm-row">
+            <button class="btn nm-mini" id="link" type="button">Copy link</button>
+          </div>
+        </section>
+
+      </div>
+    </details>
+
+    <div class="nm-colour">
+      <p id="colNote"></p>
+    </div>
+
+    <div class="nm-notes">
+      <p><b>Why Sleep sounds like this.</b> Steady sound helps you sleep mostly by masking. What wakes you is a change in sound, not the sound: in a sleep lab, a bed of broadband noise under recorded hospital noise kept arousals near the quiet-night rate, because the jump from the background to the peak got smaller (Stanchina, 2005). Broadband sound also cut the time to fall asleep by a median 38% in a small trial (Messineo, 2017). Sleep is brown noise for depth with a quieter layer of pink over it. The pink carries the middle frequencies where doors, voices and phone speakers are, and the hiss above 6 kHz is rolled off. It is generated as it plays, so it never repeats and never loops.</p>
+      <p><b>Why it stops.</b> In a 2026 sleep lab study (Basner and colleagues, <i>Sleep</i>), pink noise at 50 dB played all night cut about 19 minutes of REM sleep. Most REM comes late in the night, so the default is 90 minutes, about one sleep cycle: an hour at full level, then half an hour fading so slowly that there is no moment to notice. It also gets darker as it fades, then goes silent. Pick 8h only if something would otherwise wake you all night. For a loud night, the same study found earplugs did better than noise.</p>
+      <p><b>How sure is any of this.</b> Not very. A 2021 systematic review of 38 studies rated the evidence that continuous noise improves sleep as very low (Riedy, <i>Sleep Medicine Reviews</i>). Slow, quiet music without words has better evidence for insomnia (Cochrane, 2022), which is what Slow music under Other sounds is for. Binaural beats have not reliably shown the brainwave effect they are sold on (Ingendoh, 2023), so there are none here. Pink noise bursts timed to deep sleep waves do work in labs, but only with an EEG reading your brain in real time; played blind they do nothing useful, so there are none of those either.</p>
+      <p><b>Keep it quiet.</b> Under about 50 dB at the pillow, about the level of a quiet conversation across the room. If you can hear it clearly over your breathing, it is too loud.</p>
+    </div>
+    <div class="nm-credits">
+      <p><b>Recordings.</b> Rain, waves and stream are from <a href="https://github.com/rafaelmardojai/blanket">Blanket</a>: rain by alex36917 (CC BY), waves by Luftrum (CC BY), stream by gluckose (CC0), summer night by Lisa Redfern (public domain). Rain on a window by Metadex, rain on a roof by richwise, river by askeseverin, fireplace by visionear, wind by felix.blume, all CC0 on Freesound. Each is cut to its most even stretch, levelled and looped without a seam.</p>
+    </div>
+
+    <div class="nm-night" id="night" hidden>
+      <div class="nm-orb" id="orb"></div>
+      <p class="nm-cue" id="cue"></p>
+      <p class="nm-left" id="nightLeft"></p>
+    </div>
+
+    <div class="g-keys"><kbd>Space</kbd> plays and pauses &middot; <kbd>N</kbd> breathing light &middot; while it plays the screen goes black by itself</div>
+
+<style>
+  /* ===== the shape of the page =====
+     One card with what you reach for at night: play, the presets, the volume
+     and the sleep timer. Everything else is folded under Adjust. One column,
+     centred, so it reads as one thing on a desktop as well as a phone. */
+  .g-head, .nm-main, .nm-more, #pageInfo { max-width: 620px; margin-inline: auto; }
+  #pageInfo { margin-top: 0; margin-bottom: 14px; }
+  /* the shared rule above gave it 620px on a 390px phone, and the notes ran off the side */
+  #pageInfo { max-width: min(620px, calc(100vw - 32px)); }
+  /* the strip of readouts is kept for a window's bar, never shown here */
+  #stats { display: none; }
+
+  .nm-card { background: var(--mat); border: 1px solid var(--mat-edge);
+             border-radius: var(--r-lg); box-shadow: none; }
+  @supports (corner-shape: squircle) { .nm-card { corner-shape: squircle; border-radius: 30px; } }
+  .nm-card .btn { box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+  .nm-main { display: grid; gap: 26px; padding: 30px 22px 26px; }
+
+  /* ---- play ---- */
+  .nm-tr .g-bar { margin: 0; min-height: 0; justify-content: center; }
+  .nm-tr .g-bar-l { justify-content: center; }
+  .nm-play {
+    flex: none; width: 128px; height: 128px; border-radius: 50%; cursor: pointer; padding: 0;
+    display: grid; place-items: center; color: var(--text);
+    background-color: rgba(255,255,255,.08); border: 1px solid transparent;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color .25s var(--ease), color .25s var(--ease), transform .2s var(--ease);
+  }
+  .nm-play:hover { background-color: rgba(255,255,255,.13); }
+  .nm-play:active { transform: scale(.96); }
+  .nm-play:focus-visible { outline: 2px solid #0a84ff; outline-offset: 4px; }
+  .nm-play .ic { width: 44px; height: 44px; }
+  .nm-play:not(.on) .ic { transform: translateX(3px); }
+  .nm-play.on { background-color: #f5f5f7; color: #000; border-color: transparent; }
+  .nm-play.on:hover { background-color: #ffffff; }
+  .nm-play.busy { opacity: .55; pointer-events: none; }
+
+  .nm-what { margin: -12px 0 0; text-align: center; font-size: 17px; font-weight: 600;
+             letter-spacing: -.02em; color: var(--text); }
+  .nm-hint { margin: -6px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--text); text-align: center; }
+  @media (hover: hover) and (pointer: fine) { .nm-hint { display: none; } }
+  .nm-p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); }
+
+  /* the night screen: black, with one warm light that breathes. Warm because
+     blue light is what keeps you up; dim because it is two in the morning. */
+  .nm-night { position: fixed; inset: 0; z-index: 9000; background: #000; cursor: none;
+              display: grid; place-items: center; animation: nmIn 1.6s var(--ease) both; }
+  .nm-night[hidden] { display: none; }
+  .nm-night.out { animation: nmOut .6s var(--ease) both; }
+  @keyframes nmIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes nmOut { from { opacity: 1; } to { opacity: 0; } }
+  .nm-orb { width: min(46vmin, 300px); aspect-ratio: 1; border-radius: 50%;
+            background: radial-gradient(closest-side, rgba(255,170,90,.55), rgba(255,140,60,.22) 55%, rgba(255,120,40,0) 100%);
+            transform: scale(.55); opacity: .5; will-change: transform, opacity;
+            transition: opacity 6s ease; }
+  .nm-night.breathe .nm-orb { animation: nmBreath 10s ease-in-out infinite; }
+  .nm-night.rest .nm-orb { opacity: 0; animation: none; transition: opacity 30s ease; }
+  /* four in, six out */
+  @keyframes nmBreath {
+    0% { transform: scale(.55); opacity: .35; }
+    40% { transform: scale(1); opacity: .8; }
+    100% { transform: scale(.55); opacity: .35; }
+  }
+  .nm-cue, .nm-left { position: absolute; left: 0; right: 0; margin: 0; text-align: center;
+                      color: #c98a4e; font-size: 15px; letter-spacing: .02em; transition: opacity 2s ease; }
+  .nm-cue { top: calc(50% + min(23vmin, 150px) + 28px); }
+  .nm-left { bottom: calc(28px + env(safe-area-inset-bottom)); font-variant-numeric: tabular-nums; opacity: .7; }
+  .nm-night.rest .nm-cue { opacity: 0; }
+  .nm-night.rest .nm-left { opacity: .35; }
+  /* Sleep's own screen: nothing at all once the one line telling you how to
+     get back has gone */
+  .nm-night.dark .nm-orb { display: none; }
+  .nm-night.dark .nm-cue { top: auto; bottom: calc(40px + env(safe-area-inset-bottom)); opacity: .8; }
+  .nm-night.dark.quiet .nm-cue, .nm-night.dark .nm-left { opacity: 0; transition: opacity 3s ease; }
+
+  .nm-bed.ld .nm-v::after { content: " loading"; }
+
+  .nm-off[hidden] { display: none; }
+  .nm-off { margin: -10px 0 0; text-align: center; font-size: 14px; line-height: 1.5; color: var(--text); }
+
+  /* ---- pills ---- */
+  .nm-pills { display: flex; gap: 8px; }
+  .nm-five { display: contents; }
+  .nm-pills .btn {
+    flex: none; min-height: 40px; padding: 0 16px; border-radius: 999px;
+    font-size: 14px; font-weight: 500; white-space: nowrap; justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nm-pills .btn:hover { transform: none; }
+  .nm-pills .btn.on { background-color: #f5f5f7; color: #000; border-color: transparent; }
+  .nm-pills .btn.on:hover { background-color: #ffffff; }
+  .nm-wrap { flex-wrap: wrap; }
+
+  /* the presets: one row. On a desktop it wraps and centres; on a phone it
+     is a single row that scrolls sideways out to the card's edges. */
+  .nm-scroll { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .nm-scroll > .nm-pills { display: contents; }
+  @media (max-width: 699px) {
+    .nm-scroll {
+      flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overflow-y: hidden;
+      margin-inline: -22px; padding: 2px 0 2px 22px; scroll-padding-inline: 22px;
+      scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+    }
+    .nm-scroll::-webkit-scrollbar { display: none; }
+    /* padding at the far end of a scrolling flex row is dropped by some
+       engines, so the end gap is a spacer */
+    .nm-scroll::after { content: ""; flex: none; width: 14px; }
+  }
+
+  /* ---- volume ---- */
+  .nm-vol { display: flex; align-items: center; gap: 12px; color: var(--text); }
+  .nm-vol .ic { flex: none; width: 20px; height: 20px; }
+  .nm-vol input[type="range"] { flex: 1 1 auto; min-width: 0; height: 36px; }
+  .nm-vol input[type="range"]::-webkit-slider-runnable-track { height: 6px; }
+  .nm-vol input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; }
+  .nm-vol input[type="range"]::-moz-range-track { height: 6px; }
+  .nm-vol input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; }
+
+  /* ---- sleep ---- */
+  .nm-sleep { display: grid; gap: 12px; }
+  .nm-sleep-h { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600;
+                letter-spacing: -.015em; color: var(--text); }
+  .nm-sleep-h .ic { width: 18px; height: 18px; }
+  .nm-count { margin-left: auto; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .nm-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px;
+            border-radius: 999px; background-color: rgba(255,255,255,.07); border: 1px solid transparent; }
+  .nm-seg button { min-height: 40px; padding: 0; border: 0; border-radius: 999px; cursor: pointer;
+                   background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 500;
+                   -webkit-tap-highlight-color: transparent;
+                   transition: background-color .2s var(--ease), color .2s var(--ease); }
+  .nm-seg button:hover { background-color: rgba(255,255,255,.07); }
+  .nm-seg button.on { background-color: #f5f5f7; color: #000; }
+  .nm-seg button:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
+
+  /* ---- the fold ---- */
+  .nm-more { margin-top: 12px; }
+  .nm-sum { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 0 22px;
+            cursor: pointer; list-style: none; font-size: 16px; font-weight: 600; letter-spacing: -.02em;
+            color: var(--text); -webkit-tap-highlight-color: transparent; }
+  .nm-sum .ic { width: 18px; height: 18px; }
+  .nm-sum::-webkit-details-marker { display: none; }
+  .nm-sum::after, .nm-shape > summary::after {
+    content: ""; flex: none; margin-left: auto; width: 8px; height: 8px;
+    border-right: 1.6px solid var(--text); border-bottom: 1.6px solid var(--text);
+    transform: rotate(45deg) translate(-2px, -2px); transition: transform .22s var(--ease); }
+  .nm-more[open] > .nm-sum::after, .nm-shape[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px); }
+  .nm-sum:focus-visible { outline: 2px solid #0a84ff; outline-offset: -2px; border-radius: var(--r-lg); }
+  .nm-more-in { display: grid; gap: 22px; padding: 0 22px 24px; }
+  .nm-blk { display: grid; gap: 14px; min-width: 0; padding-top: 20px; border-top: 1px solid transparent; }
+  .nm-h { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.015em; color: var(--text); }
+
+  .nm-lab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+            font-size: 14px; color: var(--text-2); }
+  .nm-v { color: var(--text); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  .nm-s { display: grid; gap: 4px; min-width: 0; }
+  .nm-s select { width: 100%; padding: 11px 34px 11px 13px; font-size: 14px; }
+  .nm-grid { display: grid; gap: 12px 22px; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); }
+  .nm-two { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .nm-two .nm-s { gap: 8px; }
+  .nm-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn.nm-mini { min-height: 40px; padding: 0 18px; font-size: 14px; font-weight: 500; }
+  .btn.nm-mini:hover { transform: none; }
+
+  .nm-beds { display: grid; gap: 4px 24px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .nm-bed .nm-lab { transition: color .25s var(--ease); }
+  .nm-bed.on .nm-lab { color: var(--text); font-weight: 500; }
+
+  /* shaping: its own fold inside the fold, with what it is set to on the right */
+  .nm-shape > summary { display: flex; align-items: center; gap: 12px; min-height: 40px; cursor: pointer;
+                        list-style: none; font-size: 15px; font-weight: 600; letter-spacing: -.015em;
+                        color: var(--text); -webkit-tap-highlight-color: transparent; }
+  .nm-shape > summary::-webkit-details-marker { display: none; }
+  .nm-shape > summary::before { content: attr(data-state); order: 1; margin-left: auto;
+                                font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--text-2); }
+  .nm-shape > summary::after { order: 2; margin-left: 0; }
+  .nm-shape > summary:focus-visible { outline: 2px solid #0a84ff; outline-offset: 3px; border-radius: 8px; }
+  .nm-shape-in { display: grid; gap: 18px; margin-top: 14px; }
+  .nm-sec { display: grid; gap: 8px; }
+  .nm-sec .nm-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+  .nm-sec.nm-pairs .nm-grid { grid-template-columns: 1fr; }
+  @media (min-width: 560px) { .nm-sec.nm-pairs .nm-grid { grid-template-columns: 1fr 1fr; } }
+  .nm-sec + .nm-sec { margin-top: 10px; }
+  .nm-sub { font-size: 14px; font-weight: 600; letter-spacing: -.01em; color: var(--text); }
+
+  .nm-scope { position: relative; border-radius: var(--r-md); overflow: hidden;
+              background-color: rgba(0,0,0,.35); border: 1px solid var(--mat-edge); }
+  .nm-scope canvas { display: block; width: 100%; aspect-ratio: 5 / 2; }
+  @media (max-width: 640px) { .nm-scope canvas { aspect-ratio: 3 / 2; } }
+
+  .nm-saverow .nm-name { flex: 1 1 160px; min-width: 0; padding: 10px 14px; font-size: 14px; }
+  .nm-list:empty { display: none; }
+  .nm-list { display: grid; }
+  .nm-li { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+           min-height: 48px; font-size: 14.5px; color: var(--text); border-bottom: 1px solid var(--mat-edge); }
+  .nm-li:first-child { border-top: 1px solid var(--mat-edge); }
+  .nm-li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nm-li .g-ib { width: 40px; height: 40px; flex: none; color: var(--text); }
+
+  /* touch: thumb-sized sliders */
+  @media (hover: none) {
+    .nm-card input[type="range"] { height: 38px; }
+    .nm-more input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -10.5px; }
+    .nm-sum { min-height: 60px; }
+    .nm-shape > summary { min-height: 48px; }
+  }
+  @media (max-width: 420px) {
+    .nm-main { padding: 26px 18px 22px; gap: 24px; }
+    .nm-sum { padding: 0 18px; }
+    .nm-more-in { padding: 0 18px 22px; }
+  }
+  @media (max-width: 420px) {
+    .nm-scroll { margin-inline: -18px; padding-left: 18px; scroll-padding-inline: 18px; }
+    .nm-scroll::after { width: 10px; }
+  }
+
+  .nm-colour { max-width: 620px; margin: 14px auto 0; }
+  .nm-colour p { margin: 0; font-size: 14px; line-height: 1.55; }
+  .nm-colour p:empty { display: none; }
+
+  /* In a window every control goes to the window's own bar and menu, so the
+     cards are hidden and the readout, moved out by the script, is the page. */
+  html.os-frame .nm-main, html.os-frame .nm-more, html.os-frame .nm-colour { display: none; }
+  html.os-frame main.shell > .nm-scope { margin-top: 14px; }
+  html.os-tool, html.os-tool body, html.os-tool .page { height: 100%; }
+  html.os-tool main.shell { height: 100%; display: flex; flex-direction: column; padding: 12px; }
+  html.os-tool main.shell > .nm-scope { flex: 1 1 auto; min-height: 160px; margin: 0; }
+  html.os-tool main.shell > .nm-scope canvas { height: 100%; aspect-ratio: auto; }
+
+  /* a machine on for eight hours in a dark room steps down twice on its own
+     and comes back on any input */
+  .page { transition: opacity .7s var(--ease); }
+  body.nm-dim1 .page { opacity: .78; }
+  body.nm-dim2 .page { opacity: .55; }
+  body.nm-dim2 .nm-scope { opacity: .8; }
+  </style>
+
+<script>
+/* The page around the machine. All of the sound is in
+   /assets/js/noise-dsp.js, which runs as one AudioWorklet processor; what is
+   here is the graph after it, the drawing, and the state.
+
+   The graph, in order: the worklet, then the shaping, which is a high pass and
+   a low pass with resonance, a tilt built from a matched pair of shelves about
+   a kilohertz, and two parametric bands; then the volume; then a fade, which
+   is a separate gain so that the sleep timer can own it without touching the
+   volume the user set; then a soft ceiling; then the meter tap; then out.
+
+   The shaping sits after the beds rather than only across the noise, because
+   the thing somebody actually wants at two in the morning is to take out the
+   frequency that is bothering them, and it does not bother them any less for
+   having come from the rain.
+
+   Nothing on this page is scheduled with a page timer that matters. The fade
+   in, the sleep timer's fade out and the moment it reaches silence are all
+   scheduled on the audio clock, ahead of time, because a phone that has
+   stopped giving a background page its timers will still play out an
+   automation curve that was already booked. */
+(function () {
+  "use strict";
+
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var COLOURS = ["white", "pink", "brown", "blue", "violet", "grey"];
+  var COLOUR_NAMES = ["White", "Pink", "Brown", "Blue", "Violet", "Grey"];
+  var COLOUR_NOTES = [
+    "White is flat. Equal power in every hertz, so each octave up carries twice the energy of the one below. That is the hiss. Useful for masking, tiring to sleep under.",
+    "Pink is down three decibels an octave, so every octave carries the same power. It is the noise most people mean when they say white noise. A ladder of ten filter sections fitted against the line, within a hundredth of a decibel of it.",
+    "Brown is down 6 dB an octave, the same ladder run twice. All bottom and no top: rain heard from inside, or a long way off. The gentlest of the six, and the usual one for sleeping.",
+    "Blue is up three an octave, the pink ladder with its poles and zeros exchanged, so it is exactly pink upside down. Thin and airy. Some people use it for tinnitus.",
+    "Violet is up six, the blue ladder twice. Almost all treble. For masking a high pitched whine, not for eight hours.",
+    "Grey is weighted by the inverse of the ear's own sensitivity, so it sounds flat instead of measuring flat. That means a great deal of bass and a lift at the top, and a dip where the ear is most sensitive around three kilohertz."
+  ];
+  var BEDS = [
+    ["rain-glass", "Rain on glass", "Fine and bright, sixty separate impacts a second over a band of hiss."],
+    ["rain-roof", "Rain on a roof", "Lower and thicker, a hundred and fifty softer impacts a second, and the sheet of water under them."],
+    ["wind", "Wind", "Three slow processes crossed, so the gusting never comes round again. The whistle only speaks in a gust."],
+    ["river", "A river", "A broad band of moving water with thirty bubbles a second over it, each a sine rising as it collapses."],
+    ["surf", "Surf", "Waves around nine and a half seconds, gathered into sets, and a real semi-diurnal tide underneath."],
+    ["fire", "A fire", "A roar, a hiss, and crackles that arrive in bursts rather than one at a time."],
+    ["fan", "A fan", "Blade pass and two harmonics as very narrow bands of noise, not oscillators, and the speed hunts slightly."],
+    ["train", "A train carriage", "Rolling noise, air, a sway, and four impacts at every rail joint, jittered so it never becomes a metronome."],
+    ["motorway", "A distant motorway", "A floor with everything above eight hundred hertz taken out by the distance, and single vehicles passing over it."],
+    ["room-rain", "A room, rain outside", "The same rain through a pane and a cavity, with two room modes under it and a gust at the glass now and then."]
+  ];
+
+  /* Recorded beds, each a seamless loop baked by tools/mkloop.py: the loop
+     with a second of its own end before it and a second of its start after
+     it, levelled to -26 LUFS. The length is the loop's, in seconds. */
+  var REC = [
+    ["rain", "Rain", 124.5778],
+    ["window", "Rain on a window", 80],
+    ["roof", "Rain on a roof", 120],
+    ["river", "River", 120],
+    ["stream", "Stream", 145.5288],
+    ["waves", "Waves", 118.0343],
+    ["fire", "Fireplace", 90],
+    ["wind", "Wind", 90],
+    ["night", "Summer night", 49.3207]
+  ];
+  var NREC = REC.length;
+
+  var SHAPE = [
+    { g: "Filters", k: "hp", lab: "High pass", lo: 20, hi: 2000, log: 1, fmt: "hz" },
+    /* a biquad's Q on a high or low pass is decibels of peak at the corner,
+       not a traditional Q, so zero here is flat and the slider says decibels */
+    { g: "Filters", k: "hq", lab: "Resonance", lo: 0, hi: 18, log: 0, fmt: "db" },
+    { g: "Filters", k: "lp", lab: "Low pass", lo: 200, hi: 20000, log: 1, fmt: "hz" },
+    { g: "Filters", k: "lq", lab: "Resonance", lo: 0, hi: 18, log: 0, fmt: "db" },
+    { g: "Tilt", k: "tilt", lab: "Dark to bright", lo: -12, hi: 12, log: 0, fmt: "db" },
+    { g: "Band one", k: "p1f", lab: "Frequency", lo: 40, hi: 16000, log: 1, fmt: "hz" },
+    { g: "Band one", k: "p1g", lab: "Gain", lo: -24, hi: 12, log: 0, fmt: "db" },
+    { g: "Band one", k: "p1q", lab: "Width", lo: 0.3, hi: 12, log: 1, fmt: "q" },
+    { g: "Band two", k: "p2f", lab: "Frequency", lo: 40, hi: 16000, log: 1, fmt: "hz" },
+    { g: "Band two", k: "p2g", lab: "Gain", lo: -24, hi: 12, log: 0, fmt: "db" },
+    { g: "Band two", k: "p2q", lab: "Width", lo: 0.3, hi: 12, log: 1, fmt: "q" }
+  ];
+
+  var D = {
+    colour: 1, level: 72, blend: 0,
+    hp: 20, hq: 0, lp: 20000, lq: 0, tilt: 0,
+    p1f: 2500, p1g: 0, p1q: 1.4,
+    p2f: 300, p2g: 0, p2q: 1.4,
+    vol: 58, fadeIn: 60, fadeOut: -1, timer: 90, music: 0, dusk: 1,
+    beds: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    rec: [0, 0, 0, 0, 0, 0, 0, 0, 0]
+  };
+
+  /* Sleep first: real recordings with a little noise under them to fill the
+     gaps between drops, then the synthesised ones for the jobs a recording
+     cannot do. Levels are out of a hundred. Nothing here has a sudden event in
+     it, which is why there is no thunder. */
+  var Z = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  /* Sleep, the default, and the one the big button is for. Brown for the
+     depth, with pink about eight decibels under it: brown alone puts almost
+     nothing above a kilohertz, which is where a door, a voice and the whole of
+     a phone's speaker are, and pink alone is a hiss. Measured in octaves, the
+     pink takes over from the brown at about 500 Hz. The high pass at 30 Hz
+     takes out what is felt rather than heard, and the low pass at 6 kHz takes
+     off the hiss. No recordings, so nothing loops, and no events, so nothing
+     in it can wake you. */
+  var PRESETS = [
+    { n: "Sleep", s: { colour: 2, level: 80, blend: 32, hp: 30, lp: 6000, beds: Z, vol: 58 } },
+    { n: "Rain", s: { colour: 2, level: 22, beds: Z, rec: [72, 0, 0, 0, 0, 0, 0, 0, 0], vol: 56 } },
+    { n: "Rain on the window", s: { colour: 2, level: 18, beds: Z, rec: [26, 70, 0, 0, 0, 0, 0, 0, 0], vol: 56 } },
+    { n: "Under the roof", s: { colour: 2, level: 26, beds: Z, rec: [0, 0, 74, 0, 0, 0, 0, 0, 0], vol: 58 } },
+    { n: "Slow music", s: { colour: 2, level: 14, beds: Z, rec: [30, 0, 0, 0, 0, 0, 0, 0, 0], music: 62, vol: 54 } },
+    { n: "River", s: { colour: 1, level: 0, beds: Z, rec: [0, 0, 0, 72, 0, 0, 0, 0, 0], vol: 56 } },
+    { n: "Sea at night", s: { colour: 2, level: 16, beds: Z, rec: [0, 0, 0, 0, 0, 72, 0, 22, 0], vol: 56 } },
+    { n: "Fireside", s: { colour: 2, level: 12, beds: Z, rec: [36, 0, 0, 0, 0, 0, 78, 0, 0], vol: 56 } },
+    { n: "Summer night", s: { colour: 2, level: 0, beds: Z, rec: [0, 0, 0, 0, 36, 0, 0, 0, 84], vol: 56 } },
+    { n: "Deep brown", s: { colour: 2, level: 82, lp: 1400, tilt: -2, beds: [0, 26, 0, 0, 0, 0, 0, 0, 0, 0], vol: 55 } },
+    { n: "Night train", s: { colour: 2, level: 52, lp: 4500, beds: [0, 0, 0, 0, 0, 0, 0, 74, 0, 0], vol: 58 } },
+    { n: "Desk fan", s: { colour: 5, level: 30, beds: [0, 0, 0, 0, 0, 0, 74, 0, 0, 0], vol: 55 } },
+    { n: "Speech blanket", s: { colour: 1, level: 88, hp: 140, lp: 8000, p1f: 2200, p1g: 5, p1q: 0.8, beds: Z, vol: 62 } }
+  ];
+
+  /* the second key: everybody starts once on Sleep, the new default, whatever
+     they left it on before. Saved settings are under their own key and stay. */
+  var KEY = "sayer:noise-machine:state2";
+  var SAVED = "sayer:noise-machine:saved";
+
+  var st = {};
+  for (var d in D) { st[d] = D[d]; }
+  st.beds = D.beds.slice();
+  st.rec = D.rec.slice();
+  /* which preset the machine is currently sitting on, or "" once anything has
+     been moved off it. It is the name, so a saved setting marks itself too. */
+  var onPreset = "";
+
+  /* ---------- numbers to words ---------- */
+  function hz(v) { return v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(/\.0$/, "") + " kHz" : Math.round(v) + " Hz"; }
+  function db(v) { return (v > 0 ? "+" : "") + v.toFixed(1) + " dB"; }
+  function fmt(spec, v) {
+    if (spec.fmt === "hz") {
+      if (spec.k === "hp" && v <= spec.lo * 1.001) { return "off"; }
+      if (spec.k === "lp" && v >= spec.hi * 0.999) { return "off"; }
+      return hz(v);
+    }
+    if (spec.fmt === "db") { return db(v); }
+    return "Q " + v.toFixed(2);
+  }
+  function toSlider(spec, v) {
+    return spec.log ? Math.round(1000 * Math.log(v / spec.lo) / Math.log(spec.hi / spec.lo))
+      : Math.round(1000 * (v - spec.lo) / (spec.hi - spec.lo));
+  }
+  function fromSlider(spec, s) {
+    return spec.log ? spec.lo * Math.pow(spec.hi / spec.lo, s / 1000)
+      : spec.lo + (spec.hi - spec.lo) * s / 1000;
+  }
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function volGain(v) { var x = v / 100; return x * x * 2; }
+  /* the volume says the same kind of number the shaping says, sign and all:
+     it read "2.1 dB" beside a band reading "+5.0 dB" */
+  function volLabel(v) { var g = volGain(v); return g <= 0.0005 ? "silent" : db(20 * Math.log10(g)); }
+  function mins(v) {
+    if (v < 60) { return v + " minutes"; }
+    var h = Math.floor(v / 60), m = v % 60;
+    return h + (h === 1 ? " hour" : " hours") + (m ? " " + m : "");
+  }
+  function secs(v) { return v < 0 ? "The last third" : v === 0 ? "Straight in" : v < 60 ? v + " seconds" : mins(v / 60); }
+  function clock(s) {
+    s = Math.max(0, Math.round(s));
+    var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60;
+    return (h ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(ss).padStart(2, "0");
+  }
+
+  /* ---------- the address bar is the state ---------- */
+  var URLKEYS = { c: "colour", lv: "level", bl: "blend", hp: "hp", hq: "hq", lp: "lp", lq: "lq", ti: "tilt",
+                  f1: "p1f", g1: "p1g", q1: "p1q", f2: "p2f", g2: "p2g", q2: "p2q",
+                  vol: "vol", fi: "fadeIn", fo: "fadeOut", tm: "timer", mu: "music", dk: "dusk" };
+  function encode(s) {
+    var out = [];
+    for (var k in URLKEYS) {
+      var f = URLKEYS[k], v = s[f];
+      if (f === "colour") { if (v !== D.colour) { out.push("c=" + COLOURS[v]); } continue; }
+      if (Math.abs(v - D[f]) < 1e-9) { continue; }
+      out.push(k + "=" + (Math.round(v * 100) / 100));
+    }
+    var any = s.beds.some(function (b) { return b > 0; });
+    if (any) { out.push("b=" + s.beds.map(function (b) { return Math.round(b); }).join(",")); }
+    if (s.rec.some(function (b) { return b > 0; })) { out.push("r=" + s.rec.map(function (b) { return Math.round(b); }).join(",")); }
+    return out.join("&");
+  }
+  function decode(str, into) {
+    var parts = String(str).replace(/^[#?]/, "").split("&");
+    var got = false;
+    for (var i = 0; i < parts.length; i++) {
+      var eq = parts[i].indexOf("=");
+      if (eq < 0) { continue; }
+      var k = parts[i].slice(0, eq), v = decodeURIComponent(parts[i].slice(eq + 1));
+      if (k === "b") {
+        var bs = v.split(",");
+        for (var j = 0; j < 10; j++) { into.beds[j] = clamp(parseFloat(bs[j]) || 0, 0, 100); }
+        got = true; continue;
+      }
+      if (k === "r") {
+        var rs = v.split(",");
+        for (var q = 0; q < NREC; q++) { into.rec[q] = clamp(parseFloat(rs[q]) || 0, 0, 100); }
+        got = true; continue;
+      }
+      var f = URLKEYS[k];
+      if (!f) { continue; }
+      if (f === "colour") { var ci = COLOURS.indexOf(v); if (ci >= 0) { into.colour = ci; got = true; } continue; }
+      var n = parseFloat(v);
+      if (!isFinite(n)) { continue; }
+      into[f] = n; got = true;
+    }
+    return got;
+  }
+  function sane(s) {
+    s.colour = clamp(s.colour | 0, 0, 5);
+    s.level = clamp(s.level, 0, 100);
+    s.blend = clamp(s.blend || 0, 0, 100);
+    s.vol = clamp(s.vol, 0, 100);
+    for (var i = 0; i < SHAPE.length; i++) { var sp = SHAPE[i]; s[sp.k] = clamp(s[sp.k], sp.lo, sp.hi); }
+    for (i = 0; i < 10; i++) { s.beds[i] = clamp(s.beds[i] || 0, 0, 100); }
+    if (!s.rec) { s.rec = D.rec.slice(); }
+    for (i = 0; i < NREC; i++) { s.rec[i] = clamp(s.rec[i] || 0, 0, 100); }
+    s.music = clamp(s.music || 0, 0, 100);
+    s.dusk = s.dusk ? 1 : 0;
+    if ([0, 15, 30, 45, 60, 90, 120, 240, 480].indexOf(s.timer) < 0) { s.timer = 0; }
+    if ([0, 3, 6, 20, 60, 300].indexOf(s.fadeIn) < 0) { s.fadeIn = D.fadeIn; }
+    if ([-1, 10, 60, 180, 600, 1800].indexOf(s.fadeOut) < 0) { s.fadeOut = D.fadeOut; }
+    return s;
+  }
+
+  /* ---------- the audio ---------- */
+  var G = null, ctx = null, node = null, node2 = null, hp, lp, tl, th, p1, p2, dusk, recBus, vol, fade, pre, post, shaper, an, anR, streamEl = null;
+  var ready = false, booting = false, playing = false, deadline = 0, tickTimer = 0;
+  var src = { peak: 0, rms: 0, frames: 0 };
+  var meter = { peak: 0, rms: 0, hold: 0, holdAt: 0 };
+
+  /* A soft ceiling rather than a limiter with a time constant, because
+     anything with a time constant is a level that moves on its own and this
+     page is not allowed to do that. Nothing below -2.9 dBFS is touched at all;
+     above it the curve bends and can never reach full scale. With every bed
+     and the loudest colour at once the mix peaks around -0.3 dBFS, which is
+     the only case where this does anything, and on noise the few tenths of a
+     decibel it takes off the top are inaudible. The halving before and the
+     doubling after are there because a WaveShaper's curve only covers an input
+     of plus or minus one and the signal can be louder than that. */
+  function ceiling() {
+    var n = 4096, c = new Float32Array(n), a = 0.72;
+    for (var i = 0; i < n; i++) {
+      var x = (i / (n - 1)) * 2 - 1, s = x < 0 ? -1 : 1, m = Math.abs(x) * 2;
+      var y = m <= a ? m : a + (1 - a) * Math.tanh((m - a) / (1 - a));
+      c[i] = s * y * 0.5;
+    }
+    return c;
+  }
+  /* the short fade for a pause; the long ones are booked in scheduleOn */
+  var FLOOR = 1e-4;                 /* -80 dB, which an exponential can reach */
+  function rampTo(t0, from, to, secs) {
+    var a = Math.max(from, FLOOR), b = Math.max(to, FLOOR);
+    try {
+      fade.gain.setValueAtTime(a, t0);
+      if (secs > 0.005) { fade.gain.exponentialRampToValueAtTime(b, t0 + secs); }
+      else { fade.gain.setValueAtTime(b, t0 + 0.005); }
+      if (to <= FLOOR) { fade.gain.setValueAtTime(0, t0 + Math.max(secs, 0.005) + 0.001); }
+    } catch (e) { fade.gain.value = to; }
+  }
+
+  /* Six biquads on a one sample offline context, kept in step with the state,
+     purely so getFrequencyResponse has something to answer with before the
+     machine has ever been started. Drawing the shaping curve only after the
+     first press left the readout empty on arrival, which is the one moment the
+     page has to say what it is. */
+  var mir = null;
+  (function () {
+    try {
+      var oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 48000);
+      var mk = function (type) { var n = oc.createBiquadFilter(); n.type = type; return n; };
+      mir = { hp: mk("highpass"), lp: mk("lowpass"), tl: mk("lowshelf"), th: mk("highshelf"), p1: mk("peaking"), p2: mk("peaking") };
+      mir.tl.frequency.value = 1000; mir.th.frequency.value = 1000;
+      mir.list = [mir.hp, mir.lp, mir.tl, mir.th, mir.p1, mir.p2];
+    } catch (e) { mir = null; }
+  })();
+
+  /* The whole chain from the generators to the soft ceiling, on any context
+     that already has the processor loaded. The page builds it once on its own
+     context; the test builds it again on an offline one and renders a timer's
+     worth of it to a file, so what is checked for clicks and fade shapes is
+     this code and not a copy of it. */
+  function seed() { return (Math.random() * 4294967296) >>> 0; }
+  function buildGraph(c) {
+    var g = {};
+    g.node = new AudioWorkletNode(c, "sayer-noise", {
+      numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+      processorOptions: { seed: seed(), colour: st.colour, level: st.level / 100,
+                          beds: st.beds.map(function (b) { return b / 100; }), music: st.music / 100 }
+    });
+    /* the pink layer: a second copy of the same processor, on pink and
+       nothing else, summed in before the shaping. A second instance rather
+       than a change to the processor, which the radio shares. At zero it
+       renders nothing and costs nothing. */
+    g.node2 = new AudioWorkletNode(c, "sayer-noise", {
+      numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+      processorOptions: { seed: seed(), colour: 1, level: st.blend / 100 }
+    });
+    var bq = function (type) { var n = c.createBiquadFilter(); n.type = type; return n; };
+    g.hp = bq("highpass"); g.lp = bq("lowpass");
+    g.tl = bq("lowshelf"); g.tl.frequency.value = 1000;
+    g.th = bq("highshelf"); g.th.frequency.value = 1000;
+    g.p1 = bq("peaking"); g.p2 = bq("peaking");
+    /* the wind down: a low pass of its own, wide open, that the sleep timer
+       slides down as the sound fades, so the room seems to go dark with it.
+       Its own node, so the user's low pass is never touched. */
+    g.dusk = bq("lowpass"); g.dusk.frequency.value = 20000; g.dusk.Q.value = 0;
+    g.recBus = c.createGain();
+    g.vol = c.createGain(); g.vol.gain.value = volGain(st.vol);
+    g.fade = c.createGain(); g.fade.gain.value = 0;
+    g.shaper = c.createWaveShaper(); g.shaper.curve = ceiling(); g.shaper.oversample = "none";
+    g.pre = c.createGain(); g.pre.gain.value = 0.5;
+    g.post = c.createGain(); g.post.gain.value = 2;
+    g.recBus.connect(g.hp);
+    g.node2.connect(g.hp);
+    g.node.connect(g.hp).connect(g.lp).connect(g.tl).connect(g.th).connect(g.p1).connect(g.p2)
+      .connect(g.dusk).connect(g.vol).connect(g.fade).connect(g.pre).connect(g.shaper).connect(g.post);
+    setShape(g, null);
+    return g;
+  }
+  /* the shaping onto a graph: eased on the live one, set outright on a new one */
+  function setShape(g, t) {
+    var v = [[g.hp.frequency, st.hp], [g.hp.Q, st.hq], [g.lp.frequency, st.lp], [g.lp.Q, st.lq],
+             [g.tl.gain, -st.tilt / 2], [g.th.gain, st.tilt / 2],
+             [g.p1.frequency, st.p1f], [g.p1.gain, st.p1g], [g.p1.Q, st.p1q],
+             [g.p2.frequency, st.p2f], [g.p2.gain, st.p2g], [g.p2.Q, st.p2q]];
+    for (var i = 0; i < v.length; i++) {
+      if (t === null) { v[i][0].value = v[i][1]; } else { v[i][0].setTargetAtTime(v[i][1], t, 0.01); }
+    }
+  }
+
+  function boot() {
+    if (ctx) { return Promise.resolve(); }
+    /* playback latency asks the browser for the biggest buffer it is willing
+       to give, which over eight hours is many fewer wakeups and a lot more
+       room before an underrun */
+    ctx = new AC({ latencyHint: "playback" });
+    if (!ctx.audioWorklet) { return Promise.reject(new Error("no worklet")); }
+    return ctx.audioWorklet.addModule("/assets/js/noise-dsp.js").then(function () {
+      var g = buildGraph(ctx);
+      G = g;
+      node = g.node; node2 = g.node2; hp = g.hp; lp = g.lp; tl = g.tl; th = g.th; p1 = g.p1; p2 = g.p2;
+      dusk = g.dusk; recBus = g.recBus; vol = g.vol; fade = g.fade; pre = g.pre; shaper = g.shaper; post = g.post;
+      node.port.onmessage = function (e) {
+        var m = e.data;
+        if (m && m.t === "m") { src.peak = m.peak; src.rms = m.rms; src.frames = m.frames; }
+      };
+      /* Two analysers behind a splitter rather than one across the pair. An
+         AnalyserNode down-mixes what it is given to mono, and the two channels
+         here are separate noise, so the mono sum of them reads three decibels
+         low: a meter that under-reports by three decibels is worse than no
+         meter. The left one does the spectrum, both do the level. */
+      an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0.8;
+      anR = ctx.createAnalyser(); anR.fftSize = 16384; anR.smoothingTimeConstant = 0.8;
+      var split = ctx.createChannelSplitter(2);
+      post.connect(split);
+      split.connect(an, 0);
+      split.connect(anR, 1);
+      /* On a touch screen the output goes out through a media element, because
+         that is what keeps a page audible with the screen locked; a bare graph
+         on ctx.destination is suspended the moment an iPhone locks. On a
+         desktop, where a background tab keeps its audio anyway, the graph goes
+         straight out, which is one fewer thing between the machine and the
+         speakers. */
+      var coarse = window.matchMedia && matchMedia("(hover: none)").matches;
+      var done = false;
+      if (coarse && ctx.createMediaStreamDestination) {
+        try {
+          var dest = ctx.createMediaStreamDestination();
+          post.connect(dest);
+          streamEl = new Audio();
+          streamEl.srcObject = dest.stream;
+          streamEl.setAttribute("playsinline", "");
+          done = true;
+        } catch (e) { streamEl = null; }
+      }
+      if (!done) { post.connect(ctx.destination); }
+      /* a phone call, Siri or another app's audio suspends the context
+         (Safari calls it interrupted); bring it back when it is let go */
+      ctx.onstatechange = function () { if (playing && ctx.state !== "running") { revive(); } };
+      ready = true;
+      pushAll();
+      applyShape();
+    });
+  }
+
+  /* ---------- recordings ----------
+     Fetched the first time one is raised, decoded at 32 kHz (the files stop
+     at 16 kHz anyway, and it is a third less memory than decoding at the
+     context's rate), and looped on the audio thread between the one second
+     marks, so a locked phone keeps them going with no page timers at all.
+     A bed taken to zero is stopped and let go after its fade. */
+  var recs = [];
+  for (var ri = 0; ri < NREC; ri++) { recs.push({ buf: null, loading: null, src: null, gain: null, ttl: 0 }); }
+  function recGain(v) { var x = v / 100; return x * x * 1.6; }
+  function recLoad(i) {
+    var r = recs[i];
+    if (r.buf) { return Promise.resolve(r.buf); }
+    if (r.loading) { return r.loading; }
+    paintRec(i, true);
+    r.loading = fetch("/assets/audio/beds/" + REC[i][0] + ".m4a").then(function (res) {
+      if (!res.ok) { throw new Error(res.status); }
+      return res.arrayBuffer();
+    }).then(function (ab) {
+      var OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      var oc = null;
+      try { oc = new OC(2, 1, 32000); } catch (e) { oc = null; }
+      var dc = oc || ctx;
+      return new Promise(function (ok, no) { dc.decodeAudioData(ab, ok, no); });
+    }).then(function (b) { r.buf = b; r.loading = null; paintRec(i, false); return b; },
+      function (e) { r.loading = null; paintRec(i, false); throw e; });
+    return r.loading;
+  }
+  function recSet(i) {
+    if (!ready) { return; }
+    var r = recs[i], v = st.rec[i], t = ctx.currentTime;
+    if (v > 0) {
+      if (!r.gain) { r.gain = ctx.createGain(); r.gain.gain.value = 0; r.gain.connect(recBus); }
+      clearTimeout(r.ttl);
+      recLoad(i).then(function (b) {
+        if (st.rec[i] <= 0) { return; }
+        if (!r.src) {
+          var sNode = ctx.createBufferSource();
+          sNode.buffer = b; sNode.loop = true;
+          sNode.loopStart = 1; sNode.loopEnd = 1 + REC[i][2];
+          sNode.connect(r.gain);
+          /* from a random place in the loop, so two nights do not start alike */
+          sNode.start(0, 1 + Math.random() * REC[i][2]);
+          r.src = sNode;
+        }
+        r.gain.gain.setTargetAtTime(recGain(st.rec[i]), ctx.currentTime, 0.25);
+      }).catch(function () {});
+    } else if (r.gain) {
+      r.gain.gain.setTargetAtTime(0, t, 0.2);
+      clearTimeout(r.ttl);
+      r.ttl = setTimeout(function () {
+        if (st.rec[i] > 0 || !r.src) { return; }
+        try { r.src.stop(); } catch (e) {}
+        r.src.disconnect(); r.src = null;
+      }, 2000);
+    }
+  }
+  function recAll() { for (var i = 0; i < NREC; i++) { recSet(i); } }
+  function send(m) { if (node) { node.port.postMessage(m); } }
+  function pushAll() {
+    if (!node) { return; }
+    send({ t: "colour", v: st.colour });
+    send({ t: "level", v: st.level / 100 });
+    if (node2) { node2.port.postMessage({ t: "level", v: st.blend / 100 }); }
+    send({ t: "beds", v: st.beds.map(function (b) { return b / 100; }) });
+    /* the tide is taken from the clock, so the sea is where the sea is */
+    send({ t: "tide", v: (Date.now() / 1000 % 44700) / 44700 });
+    send({ t: "music", v: st.music / 100 });
+    recAll();
+    if (vol) { vol.gain.setTargetAtTime(volGain(st.vol), ctx.currentTime, 0.02); }
+  }
+  function applyShape() {
+    if (mir) {
+      mir.hp.frequency.value = st.hp; mir.hp.Q.value = st.hq;
+      mir.lp.frequency.value = st.lp; mir.lp.Q.value = st.lq;
+      mir.tl.gain.value = -st.tilt / 2; mir.th.gain.value = st.tilt / 2;
+      mir.p1.frequency.value = st.p1f; mir.p1.gain.value = st.p1g; mir.p1.Q.value = st.p1q;
+      mir.p2.frequency.value = st.p2f; mir.p2.gain.value = st.p2g; mir.p2.Q.value = st.p2q;
+      shapeDirty = true;
+    }
+    paintShapeSummary();
+    if (!ready) { return; }
+    setShape(G, ctx.currentTime);
+    shapeDirty = true;
+  }
+
+  /* ---------- transport ---------- */
+  var playBtn = document.getElementById("play");
+  var fallbackEl = document.getElementById("fallback");
+  function soundName() { return onPreset || "Your mix"; }
+  var whatEl = document.getElementById("what");
+  function setPlayIcon() {
+    playBtn.innerHTML = Tool.icon(playing ? "pause" : "play");
+    playBtn.setAttribute("aria-label", (playing ? "Pause " : "Play ") + soundName());
+    playBtn.classList.toggle("on", playing);
+    whatEl.textContent = soundName();
+    paintStats();
+  }
+  /* Stop whatever automation is running and hold where it is.
+     cancelScheduledValues on its own does not touch a curve that has already
+     started, so pausing during a fade in would have left the fade running
+     underneath the pause. cancelAndHoldAtTime is the one that truncates it. */
+  function hold() {
+    var t = ctx.currentTime, v = fade.gain.value;
+    try {
+      if (fade.gain.cancelAndHoldAtTime) { fade.gain.cancelAndHoldAtTime(t); }
+      else { fade.gain.cancelScheduledValues(0); }
+    } catch (e) { try { fade.gain.cancelScheduledValues(0); } catch (e2) {} }
+    try { fade.gain.setValueAtTime(v, t); } catch (e3) {}
+    return { t: t, v: v };
+  }
+
+  /* What the timer means in seconds: how long it all lasts, how long the
+     fade in takes and how long the fade out takes. The default fade out is
+     the last third of the timer, up to half an hour, so ninety minutes is an
+     hour at full level and thirty minutes going. A fade that long has no
+     moment in it to notice, which is the point: you wake to a change. */
+  var testPlan = null;
+  function plan(s) {
+    if (testPlan) { return testPlan; }
+    var total = s.timer > 0 ? s.timer * 60 : 0, fo = 0, fi = s.fadeIn;
+    if (total) { fo = s.fadeOut < 0 ? Math.min(1800, total / 3) : Math.min(s.fadeOut, total * 0.85); }
+    /* the fade in has to be finished before the fade out starts */
+    if (total && fi > total - fo - 1) { fi = Math.max(0, total - fo - 1); }
+    return { total: total, fi: fi, fo: fo };
+  }
+
+  /* The fades. Both run in decibels, which in amplitude is an exponential, so
+     each is a single exponentialRamp rather than a sampled curve. (They were
+     setValueCurveAtTime once, and WebKit threw "Events are overlapping" when
+     a second fade was booked over a running one, because Safari has no
+     cancelAndHoldAtTime.) An exponential cannot start or end at zero, so the
+     fade in begins with a quarter second from nothing to -40 dB, which is
+     just audible, and climbs from there; the fade out comes down to -60 dB
+     and takes the last second from there to nothing in a straight line.
+     Both are booked on the audio clock ahead of time, so they play out on a
+     phone that has stopped running the page's timers. */
+  var START = 0.01, END = 0.001, fadeAt = 0;
+  function scheduleOn(g, t, from, p, duskOn) {
+    var fg = g.fade.gain, df = g.dusk.frequency;
+    from = Math.max(0, from);
+    fg.setValueAtTime(from, t);
+    if (from < 0.999) {
+      if (p.fi > 0.05) {
+        var t1 = t;
+        if (from < START) { t1 = t + 0.25; fg.linearRampToValueAtTime(START, t1); from = START; }
+        /* a fade in picked up halfway climbs at the same rate, not over the
+           whole length again */
+        fg.exponentialRampToValueAtTime(1, t1 + p.fi * Math.log(1 / from) / Math.log(1 / START));
+      } else {
+        fg.linearRampToValueAtTime(1, t + 0.03);
+      }
+    }
+    try { df.cancelScheduledValues(0); } catch (e) {}
+    df.setValueAtTime(20000, t);
+    if (!p.total) { return 0; }
+    var end = t + p.total;
+    fg.setValueAtTime(1, end - p.fo);
+    fg.exponentialRampToValueAtTime(END, end - 1);
+    fg.linearRampToValueAtTime(0, end);
+    /* the last half of the timer, or the fade if that is longer, slides the
+       top of the sound down from open to 700 Hz: rain heard from deeper and
+       deeper in the house */
+    if (duskOn) {
+      var span = Math.min(p.total - 1, Math.max(p.fo, p.total * 0.5));
+      df.setValueAtTime(20000, end - span);
+      df.exponentialRampToValueAtTime(700, end);
+    }
+    return end;
+  }
+  function schedule() {
+    var h = hold(), p = plan(st);
+    deadline = scheduleOn(G, h.t + 0.005, h.v, p, st.dusk);
+    fadeAt = deadline ? deadline - p.fo : 0;
+  }
+
+  /* ---------- staying alive with the screen off ----------
+     Four things, because no one of them is enough on an iPhone.
+     The audio session goes to playback: Safari's default is ambient, which
+     the ringer switch silences and which is the first thing suspended when
+     the phone locks, and a phone at night is on silent.
+     On a touch screen the sound leaves through a media element (see boot).
+     The screen is kept awake, black, while it plays, so the phone never
+     locks in the first place, and is let go when the sound has gone, so the
+     phone then locks itself.
+     And anything that knocks the context over, a call or Siri or a lock that
+     got through anyway, is picked up again when it lets go. */
+  function audioSession() {
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== "playback") { navigator.audioSession.type = "playback"; }
+    } catch (e) {}
+  }
+  var wl = null, wlAsk = false;
+  function lock() {
+    if (!navigator.wakeLock || wl || wlAsk || document.visibilityState !== "visible") { return; }
+    wlAsk = true;
+    navigator.wakeLock.request("screen").then(function (l) {
+      wlAsk = false;
+      if (!playing) { l.release().catch(function () {}); return; }
+      wl = l;
+      l.addEventListener("release", function () { if (wl === l) { wl = null; } });
+    }, function () { wlAsk = false; });
+  }
+  function unlock() {
+    if (!wl) { return; }
+    var l = wl; wl = null;
+    try { l.release().catch(function () {}); } catch (e) {}
+  }
+  function startEl() {
+    if (!streamEl || !streamEl.paused) { return; }
+    var pr = streamEl.play();
+    if (pr && pr.catch) {
+      pr.catch(function () {
+        /* the element would not start, so fall back to the plain output
+           rather than leaving the page silent */
+        if (!streamEl) { return; }
+        try { streamEl.srcObject = null; } catch (e) {}
+        streamEl = null; post.connect(ctx.destination);
+      });
+    }
+  }
+  function revive() {
+    if (!playing || !ctx) { return; }
+    if (ctx.state !== "running" && ctx.state !== "closed") {
+      try { var r = ctx.resume(); if (r && r.catch) { r.catch(function () {}); } } catch (e) {}
+    }
+    startEl();
+    lock();
+  }
+  var ART = [{ src: "/icon-512.png", sizes: "512x512", type: "image/png" }, { src: "/icon-1024.png", sizes: "1024x1024", type: "image/png" }];
+  function media(state) {
+    if (!("mediaSession" in navigator)) { return; }
+    try { navigator.mediaSession.playbackState = state; } catch (e) {}
+    try {
+      if (window.MediaMetadata) { navigator.mediaSession.metadata = new MediaMetadata({ title: soundName(), artist: "Noise Machine", album: "sayer.dev", artwork: ART }); }
+    } catch (e) {}
+  }
+
+  function play() {
+    if (booting) { return; }
+    if (!AC) { fallbackEl.hidden = false; return; }
+    booting = true;
+    playBtn.classList.add("busy");
+    audioSession();
+    boot().then(function () {
+      return ctx.state !== "running" ? ctx.resume() : null;
+    }).then(function () {
+      startEl();
+      playing = true;
+      schedule();
+      setPlayIcon();
+      startTick();
+      startDraw();
+      booting = false;
+      playBtn.classList.remove("busy");
+      note();
+      lock();
+      media("playing");
+      darkSoon();
+    }).catch(function () {
+      booting = false;
+      playBtn.classList.remove("busy");
+      fallbackEl.hidden = false;
+    });
+  }
+  function stop(quick) {
+    if (!ready || !playing) { return; }
+    playing = false;
+    deadline = 0; fadeAt = 0;
+    var h = hold(), t = h.t, cur = h.v;
+    var dd = quick ? 0.02 : 0.35;
+    rampTo(t + 0.002, cur, 0, dd);
+    setPlayIcon();
+    stopTick();
+    unlock();
+    media("paused");
+    setTimeout(function () {
+      if (!playing && ctx && ctx.state === "running") { ctx.suspend(); }
+      if (!playing && streamEl) { streamEl.pause(); }
+      stopDraw();
+      draw();
+    }, (dd + 0.15) * 1000);
+    wake();
+  }
+  function toggle() { if (playing) { stop(false); } else { play(); } }
+  playBtn.addEventListener("click", toggle);
+
+  /* Six seconds after it starts, the page goes black, unless the hands are
+     still on it or the settings are open. */
+  var moreEl = document.getElementById("more");
+  function darkSoon() {
+    setTimeout(function () {
+      if (playing && !nightOn && !moreEl.open && Date.now() - lastAct > 5000) { nightShow("dark"); }
+    }, 6000);
+  }
+
+  var timerV = document.getElementById("timerV");
+  /* What the timer says when it is not counting anything down. The lit
+     segment already says which timer is set, so at rest this only names a
+     length the segments do not have (one that came in on a link). */
+  var SEG = [30, 60, 90, 480];
+  function restTimer() {
+    timerV.textContent = !st.timer ? "No timer" : SEG.indexOf(st.timer) < 0 ? mins(st.timer) : "";
+  }
+  function startTick() {
+    stopTick();
+    tickTimer = setInterval(function () {
+      if (!playing) { return; }
+      if (deadline) {
+        var left = deadline - ctx.currentTime;
+        /* the sound is already at nothing by now, on the audio clock; this
+           only tidies up. The timer stays as it was, so tomorrow night is the
+           same one tap. (It used to set itself to off once it had run.) */
+        if (left <= 0.05) { stop(true); return; }
+        timerV.textContent = (ctx.currentTime >= fadeAt ? "Fading, " : "") + clock(left);
+      }
+    }, 1000);
+  }
+  function stopTick() {
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = 0; }
+    restTimer();
+  }
+
+  if ("mediaSession" in navigator) {
+    try {
+      navigator.mediaSession.setActionHandler("play", function () { if (!playing) { play(); } });
+      navigator.mediaSession.setActionHandler("pause", function () { if (playing) { stop(false); } });
+      try { navigator.mediaSession.setActionHandler("stop", function () { if (playing) { stop(false); } }); } catch (e2) {}
+    } catch (e) { /* an engine without the actions */ }
+  }
+
+  /* ---------- the controls ---------- */
+  function slider(host, label, min, max, step, val) {
+    var wrap = document.createElement("div");
+    wrap.className = "nm-s";
+    var lab = document.createElement("label");
+    lab.className = "nm-lab";
+    var v = document.createElement("span");
+    v.className = "nm-v";
+    lab.appendChild(document.createTextNode(label + " "));
+    lab.appendChild(v);
+    var r = document.createElement("input");
+    r.type = "range"; r.min = min; r.max = max; r.step = step; r.value = val;
+    var id = "nm-" + Math.random().toString(36).slice(2, 8);
+    r.id = id; lab.htmlFor = id;
+    wrap.appendChild(lab); wrap.appendChild(r);
+    host.appendChild(wrap);
+    return { row: wrap, range: r, val: v };
+  }
+
+  /* the six colours live under Adjust */
+  var transport = document.getElementById("colours");
+  var colNote = document.getElementById("colNote");
+  var colBtns = [];
+  COLOUR_NAMES.forEach(function (name, i) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "btn nm-col"; b.textContent = name;
+    b.addEventListener("click", function () {
+      st.colour = i; send({ t: "colour", v: i }); offPreset(); paintColour(); save();
+    });
+    transport.appendChild(b); colBtns.push(b);
+  });
+  var SLEEP_NOTE = "Sleep is brown noise with pink about eight decibels under it: the brown for depth, the pink for the middle, where doors, voices and phone speakers are. Above 6 kHz it is rolled off, below 30 Hz it is cut. It fades in over a minute, then fades out over the last third of the timer, half an hour at most, darkening as it goes, and stops.";
+  function paintColNote() { colNote.textContent = onPreset === "Sleep" ? SLEEP_NOTE : COLOUR_NOTES[st.colour]; }
+  function paintColour() {
+    for (var i = 0; i < colBtns.length; i++) {
+      var on = i === st.colour;
+      colBtns[i].classList.toggle("on", on);
+      colBtns[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    paintColNote();
+    paintStats();
+  }
+
+  var levelR = document.getElementById("level"), levelV = document.getElementById("levelV");
+  var blendR = document.getElementById("blend"), blendV = document.getElementById("blendV");
+  blendR.addEventListener("input", function () {
+    st.blend = +blendR.value; blendV.textContent = st.blend ? st.blend : "off";
+    if (node2) { node2.port.postMessage({ t: "level", v: st.blend / 100 }); }
+    offPreset(); save();
+  });
+  levelR.addEventListener("input", function () {
+    st.level = +levelR.value; levelV.textContent = st.level;
+    send({ t: "level", v: st.level / 100 }); offPreset(); save();
+  });
+
+  var shapeHost = document.getElementById("shape");
+  var shapeCtl = {};
+  var secHost = {};
+  SHAPE.forEach(function (sp) {
+    if (!secHost[sp.g]) {
+      var sec = document.createElement("div");
+      sec.className = "nm-sec" + (sp.g === "Filters" ? " nm-pairs" : "");
+      var hd = document.createElement("span");
+      hd.className = "nm-sub"; hd.textContent = sp.g;
+      var gr = document.createElement("div");
+      gr.className = "nm-grid";
+      sec.appendChild(hd); sec.appendChild(gr);
+      shapeHost.appendChild(sec);
+      secHost[sp.g] = gr;
+    }
+    var c = slider(secHost[sp.g], sp.lab, 0, 1000, 1, toSlider(sp, st[sp.k]));
+    c.range.addEventListener("input", function () {
+      st[sp.k] = fromSlider(sp, +c.range.value);
+      c.val.textContent = fmt(sp, st[sp.k]);
+      applyShape(); offPreset(); save();
+    });
+    shapeCtl[sp.k] = c;
+  });
+  document.getElementById("flat").addEventListener("click", function () {
+    SHAPE.forEach(function (sp) { st[sp.k] = D[sp.k]; });
+    paintShape(); applyShape(); offPreset(); save();
+  });
+  function paintShape() {
+    SHAPE.forEach(function (sp) {
+      var c = shapeCtl[sp.k];
+      c.range.value = toSlider(sp, st[sp.k]);
+      c.val.textContent = fmt(sp, st[sp.k]);
+    });
+    paintShapeSummary();
+  }
+  /* the folded panel says in three words whether there is anything under it */
+  var shapeSum = document.getElementById("shapeSum");
+  function paintShapeSummary() {
+    var parts = [];
+    if (st.hp > D.hp * 1.001) { parts.push("high pass " + hz(st.hp)); }
+    if (st.lp < D.lp * 0.999) { parts.push("low pass " + hz(st.lp)); }
+    if (Math.abs(st.tilt) > 0.05) { parts.push("tilt " + db(st.tilt)); }
+    if (Math.abs(st.p1g) > 0.05) { parts.push("band at " + hz(st.p1f)); }
+    if (Math.abs(st.p2g) > 0.05) { parts.push("band at " + hz(st.p2f)); }
+    shapeSum.setAttribute("data-state", parts.length
+      ? parts.slice(0, 2).join(", ") + (parts.length > 2 ? " and more" : "") : "flat");
+  }
+
+  var bedsHost = document.getElementById("beds");
+  var bedCtl = [];
+  BEDS.forEach(function (b, i) {
+    var c = slider(bedsHost, b[1], 0, 100, 1, st.beds[i]);
+    c.row.classList.add("nm-bed");
+    c.range.title = b[2];
+    c.range.setAttribute("aria-label", b[1] + ". " + b[2]);
+    c.range.addEventListener("input", function () {
+      st.beds[i] = +c.range.value;
+      paintBed(i);
+      send({ t: "bed", i: i, v: st.beds[i] / 100 });
+      offPreset(); save();
+    });
+    bedCtl.push(c);
+  });
+  function paintBed(i) {
+    var c = bedCtl[i];
+    c.val.textContent = st.beds[i] ? st.beds[i] : "off";
+    c.row.classList.toggle("on", st.beds[i] > 0);
+  }
+  document.getElementById("bedsOff").addEventListener("click", function () {
+    for (var i = 0; i < 10; i++) { st.beds[i] = 0; bedCtl[i].range.value = 0; paintBed(i); }
+    send({ t: "beds", v: st.beds.map(function () { return 0; }) });
+    offPreset(); save();
+  });
+
+  var recHost = document.getElementById("recs");
+  var recCtl = [];
+  REC.forEach(function (b, i) {
+    var c = slider(recHost, b[1], 0, 100, 1, st.rec[i]);
+    c.row.classList.add("nm-bed");
+    c.range.addEventListener("input", function () {
+      st.rec[i] = +c.range.value;
+      paintRec(i);
+      recSet(i);
+      offPreset(); save();
+    });
+    recCtl.push(c);
+  });
+  function paintRec(i, loading) {
+    var c = recCtl[i];
+    if (!c) { return; }
+    c.val.textContent = st.rec[i] ? st.rec[i] : "off";
+    c.row.classList.toggle("on", st.rec[i] > 0);
+    if (loading !== undefined) { c.row.classList.toggle("ld", loading); }
+  }
+  var musicR = document.getElementById("music"), musicV = document.getElementById("musicV");
+  musicR.addEventListener("input", function () {
+    st.music = +musicR.value; musicV.textContent = st.music ? st.music : "off";
+    send({ t: "music", v: st.music / 100 }); offPreset(); save();
+  });
+  var duskSel = document.getElementById("dusk");
+  duskSel.addEventListener("change", function () {
+    st.dusk = +duskSel.value;
+    if (playing && st.timer) { schedule(); }
+    save();
+  });
+
+  var volR = document.getElementById("vol"), volV = document.getElementById("volV");
+  volR.addEventListener("input", function () {
+    st.vol = +volR.value; volV.textContent = volLabel(st.vol);
+    if (ready) { vol.gain.setTargetAtTime(volGain(st.vol), ctx.currentTime, 0.02); }
+    offPreset(); save();
+  });
+  var timerSel = document.getElementById("timer");
+  timerSel.addEventListener("change", function () {
+    st.timer = +timerSel.value;
+    if (playing) { schedule(); } else { restTimer(); }
+    if (!st.timer) { restTimer(); }
+    paintStats();
+    save();
+  });
+  /* the sleep timer is a row of segments that write the hidden field */
+  var segBtns = Array.prototype.slice.call(document.querySelectorAll("#timerSeg button"));
+  segBtns.forEach(function (b) {
+    b.addEventListener("click", function () {
+      timerSel.value = b.getAttribute("data-v");
+      timerSel.dispatchEvent(new Event("change"));
+    });
+  });
+  function paintSeg() {
+    for (var i = 0; i < segBtns.length; i++) {
+      var on = +segBtns[i].getAttribute("data-v") === st.timer;
+      segBtns[i].classList.toggle("on", on);
+      segBtns[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+  var fadeInSel = document.getElementById("fadeIn"), fadeInV = document.getElementById("fadeInV");
+  fadeInSel.addEventListener("change", function () { st.fadeIn = +fadeInSel.value; fadeInV.textContent = secs(st.fadeIn); save(); });
+  var fadeOutSel = document.getElementById("fadeOut"), fadeOutV = document.getElementById("fadeOutV");
+  fadeOutSel.addEventListener("change", function () {
+    st.fadeOut = +fadeOutSel.value; fadeOutV.textContent = secs(st.fadeOut);
+    if (playing && st.timer) { schedule(); }
+    save();
+  });
+
+  var bedNote = document.getElementById("bedNote");
+  function note() {
+    if (!ctx) { return; }
+    bedNote.textContent = "Synthesised here and now at " + (ctx.sampleRate / 1000) +
+      " kHz, so they never repeat.";
+  }
+
+  /* ---------- what the title strip shows ----------
+     The strip is hidden on the page and kept for a window's bar. */
+  var statsHost = document.getElementById("stats");
+  function paintStats() {
+    if (segBtns) { paintSeg(); }
+    if (!statsHost) { return; }
+    var rows = [["Sound", playing ? "Playing" : "Paused"],
+                ["Colour", COLOUR_NAMES[st.colour]],
+                ["Sleep", st.timer ? mins(st.timer) : "Off"]];
+    if (!statsHost.children.length) {
+      statsHost.innerHTML = rows.map(function () { return '<div class="g-stat"><span></span><b></b></div>'; }).join("");
+    }
+    for (var i = 0; i < rows.length; i++) {
+      var s = statsHost.children[i].querySelector("span"), b = statsHost.children[i].querySelector("b");
+      if (s.textContent !== rows[i][0]) { s.textContent = rows[i][0]; }
+      if (b.textContent !== rows[i][1]) { b.textContent = rows[i][1]; }
+    }
+  }
+
+  /* ---------- presets ----------
+     Chips, in boxes of five. Five is the most controls a window takes out of
+     one box on a page with no stage, and a box a window will not take is a box
+     whose chips never reach the window's menu; the boxes are display:contents,
+     so on the page they are one wrapping row and nothing shows for it. */
+  var presetHost = document.getElementById("presets");
+  var savedHost = document.getElementById("saved");
+  var presetBtns = [];
+  function fives(host) {
+    var last = host.lastElementChild;
+    if (!last || last.children.length >= 5) {
+      last = document.createElement("div");
+      last.className = "nm-five";
+      host.appendChild(last);
+    }
+    return last;
+  }
+  PRESETS.forEach(function (p) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "btn"; b.textContent = p.n;
+    b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", function () { applyPreset(p.s, false, p.n); });
+    fives(presetHost).appendChild(b);
+    presetBtns.push(b);
+  });
+  /* which chip is lit. A preset is the machine as it stands until something is
+     moved, and then it is not: the page used to light nothing at all. */
+  function paintPresets() {
+    for (var i = 0; i < presetBtns.length; i++) {
+      var on = onPreset === PRESETS[i].n;
+      presetBtns[i].classList.toggle("on", on);
+      presetBtns[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    var chips = savedHost.querySelectorAll(".btn");
+    for (var j = 0; j < chips.length; j++) {
+      var on2 = onPreset === chips[j].textContent;
+      chips[j].classList.toggle("on", on2);
+      chips[j].setAttribute("aria-pressed", on2 ? "true" : "false");
+    }
+    revealPreset();
+    if (whatEl) { whatEl.textContent = soundName(); }
+    paintColNote();
+    if (playing) { media("playing"); }
+  }
+  /* On a phone the presets are one row that scrolls sideways, so the lit one
+     is brought into view: centred if it is off screen, left alone if not. */
+  var presetRow = document.getElementById("presetPanel");
+  var revealed = false;
+  function revealPreset() {
+    if (!presetRow || presetRow.scrollWidth <= presetRow.clientWidth + 1) { return; }
+    var on = presetRow.querySelector(".btn.on");
+    if (!on) { return; }
+    var l = on.offsetLeft, r = l + on.offsetWidth;
+    var vl = presetRow.scrollLeft, vr = vl + presetRow.clientWidth;
+    if (l >= vl + 8 && r <= vr - 8) { return; }
+    var to = Math.max(0, l - (presetRow.clientWidth - on.offsetWidth) / 2);
+    try { presetRow.scrollTo({ left: to, behavior: revealed ? "smooth" : "auto" }); }
+    catch (e) { presetRow.scrollLeft = to; }
+    revealed = true;
+  }
+  function offPreset() {
+    if (!onPreset) { return; }
+    onPreset = "";
+    paintPresets();
+  }
+  /* The built in presets are a sound and nothing else, so they leave the timer
+     and the fades where the session put them: picking Deep sleep at midnight
+     must not cancel the hour somebody just set. A link or a saved setting is
+     the whole machine, timer included, so those come through as they are. */
+  function applyPreset(s, whole, name) {
+    for (var k in D) { if (k !== "beds" && k !== "rec") { st[k] = D[k]; } }
+    st.beds = D.beds.slice();
+    st.rec = D.rec.slice();
+    if (!whole) { st.timer = +timerSel.value; st.fadeIn = +fadeInSel.value; st.fadeOut = +fadeOutSel.value; st.dusk = +duskSel.value; }
+    for (k in s) {
+      if (k === "beds" || k === "rec") { st[k] = s[k].slice(); }
+      else { st[k] = s[k]; }
+    }
+    sane(st);
+    onPreset = name || "";
+    paintAll();
+    pushAll();
+    applyShape();
+    save();
+  }
+  function readSaved() {
+    try { var v = JSON.parse(localStorage.getItem(SAVED) || "[]"); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }
+  }
+  function writeSaved(list) { try { localStorage.setItem(SAVED, JSON.stringify(list.slice(0, 24))); } catch (e) {} }
+  /* A saved setting is a pill in the preset row like the built in ones; the
+     delete for it lives under Adjust, beside the save, so the row stays one
+     tap per pill. */
+  var savedList = document.getElementById("savedList");
+  function paintSaved() {
+    var list = readSaved();
+    savedHost.textContent = "";
+    savedList.textContent = "";
+    list.forEach(function (item, i) {
+      var row = document.createElement("div");
+      row.className = "nm-li";
+      var nm = document.createElement("span");
+      nm.textContent = item.n;
+      var x = document.createElement("button");
+      x.type = "button"; x.className = "g-ib nm-x"; x.innerHTML = Tool.icon("trash");
+      x.setAttribute("aria-label", "Delete " + item.n);
+      x.addEventListener("click", function () { var l = readSaved(); l.splice(i, 1); writeSaved(l); paintSaved(); });
+      row.appendChild(nm); row.appendChild(x);
+      savedList.appendChild(row);
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "btn"; b.textContent = item.n;
+      b.setAttribute("aria-pressed", "false");
+      /* seeded with no beds, not with the beds that happen to be up: a saved
+         setting with none of them is a setting with none of them, and the
+         encoder leaves the list out precisely when they are all at zero */
+      b.addEventListener("click", function () {
+        var into = { beds: D.beds.slice(), rec: D.rec.slice() };
+        decode(item.u, into);
+        applyPreset(into, true, item.n);
+      });
+      fives(savedHost).appendChild(b);
+    });
+    paintPresets();
+  }
+  var nameEl = document.getElementById("saveName");
+  document.getElementById("save").addEventListener("click", function () {
+    var n = (nameEl.value || "").trim();
+    if (!n) { nameEl.focus(); return; }
+    var list = readSaved();
+    list = list.filter(function (x) { return x.n !== n; });
+    list.unshift({ n: n, u: encode(st) });
+    writeSaved(list);
+    nameEl.value = "";
+    onPreset = n;
+    paintSaved();
+  });
+  /* a text button, so Tool.copy's "Copied" and back is all it needs */
+  var linkBtn = document.getElementById("link");
+  Tool.copy(linkBtn, function () {
+    return location.origin + location.pathname + "#" + encode(st);
+  });
+
+  /* ---------- persistence ---------- */
+  var saveT = 0;
+  function save() {
+    clearTimeout(saveT);
+    saveT = setTimeout(function () {
+      var q = encode(st);
+      try { localStorage.setItem(KEY, q); } catch (e) {}
+      /* replace rather than push, so a night of small adjustments does not
+         leave a hundred entries in the back button */
+      try { history.replaceState(null, "", location.pathname + (q ? "#" + q : "")); } catch (e) {}
+    }, 350);
+  }
+  function paintAll() {
+    paintColour();
+    levelR.value = st.level; levelV.textContent = st.level;
+    blendR.value = st.blend; blendV.textContent = st.blend ? st.blend : "off";
+    paintShape();
+    for (var i = 0; i < 10; i++) { bedCtl[i].range.value = st.beds[i]; paintBed(i); }
+    for (i = 0; i < NREC; i++) { recCtl[i].range.value = st.rec[i]; paintRec(i); }
+    musicR.value = st.music; musicV.textContent = st.music ? st.music : "off";
+    duskSel.value = String(st.dusk);
+    volR.value = st.vol; volV.textContent = volLabel(st.vol);
+    timerSel.value = String(st.timer);
+    fadeInSel.value = String(st.fadeIn); fadeInV.textContent = secs(st.fadeIn);
+    fadeOutSel.value = String(st.fadeOut); fadeOutV.textContent = secs(st.fadeOut);
+    if (!deadline || !playing) { restTimer(); }
+    paintPresets();
+    paintStats();
+    shapeDirty = true;
+  }
+
+  /* ---------- the picture ----------
+     A log frequency spectrum of what is actually leaving, the shaping curve
+     drawn over it against its own zero line, and a peak and average meter.
+     Nothing here is decoration: a man setting a level at midnight for the next
+     eight hours wants to see what he has set. */
+  var cvs = document.getElementById("scope");
+  /* in a window the controls go to the window's bar and the readout is the
+     page, so it comes out of the folds */
+  if (document.documentElement.classList.contains("os-frame")) {
+    var mainEl = document.querySelector("main.shell");
+    if (mainEl && cvs.parentNode) { mainEl.appendChild(cvs.parentNode); }
+  }
+  var g = cvs.getContext("2d");
+  var cw = 0, ch = 0, dpr = 1;
+  var freqData = null, timeData = null, timeR = null, curveF = null, curveM = null, curveP = null, shapeDb = null;
+  var shapeDirty = true, raf = 0, lastDraw = 0, lastMeter = 0;
+  var cs = getComputedStyle(document.documentElement);
+  var C = {
+    line: (cs.getPropertyValue("--text") || "#f5f5f7").trim(),
+    faint: (cs.getPropertyValue("--text-3") || "#6e6e73").trim(),
+    edge: (cs.getPropertyValue("--mat-edge") || "rgba(255,255,255,.09)").trim()
+  };
+  var FLO = 20, FHI = 20000, DBLO = -96, DBHI = 0;
+  function fx(f, w) { return w * Math.log(f / FLO) / Math.log(FHI / FLO); }
+  function xf(x, w) { return FLO * Math.pow(FHI / FLO, x / w); }
+
+  function resize() {
+    var r = cvs.getBoundingClientRect();
+    if (!r.width) { return; }
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cw = Math.round(r.width); ch = Math.round(r.height);
+    cvs.width = Math.round(cw * dpr); cvs.height = Math.round(ch * dpr);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var n = Math.min(Math.max(64, cw), 512);
+    curveF = new Float32Array(n); curveM = new Float32Array(n); curveP = new Float32Array(n);
+    shapeDb = new Float32Array(n);
+    for (var i = 0; i < n; i++) { curveF[i] = xf((i + 0.5) * cw / n, cw); }
+    shapeDirty = true;
+  }
+  function shapeCurve() {
+    if (!mir || !curveF) { return; }
+    var n = curveF.length, i;
+    for (i = 0; i < n; i++) { shapeDb[i] = 0; }
+    mir.list.forEach(function (nd) {
+      nd.getFrequencyResponse(curveF, curveM, curveP);
+      for (var j = 0; j < n; j++) { shapeDb[j] += 20 * Math.log10(Math.max(curveM[j], 1e-7)); }
+    });
+    shapeDirty = false;
+  }
+
+  var PAD = 9;                 /* type does not touch the frame; the picture does */
+  function grid(h) {
+    g.lineWidth = 1;
+    g.strokeStyle = C.edge;
+    g.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    g.fillStyle = C.faint;
+    g.textAlign = "center"; g.textBaseline = "alphabetic";
+    var marks = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+    for (var i = 0; i < marks.length; i++) {
+      var x = Math.round(fx(marks[i], cw)) + 0.5;
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+      var lab = marks[i] >= 1000 ? (marks[i] / 1000) + "k" : String(marks[i]);
+      if (cw > 420 || i % 2 === 1) {
+        var lx = Math.min(cw - PAD - 13, Math.max(PAD + 13, x));
+        g.fillText(lab, lx, h - 5);
+      }
+    }
+    for (var d2 = -20; d2 >= -80; d2 -= 20) {
+      var y = Math.round(h * (DBHI - d2) / (DBHI - DBLO)) + 0.5;
+      g.beginPath(); g.moveTo(0, y); g.lineTo(cw, y); g.stroke();
+    }
+  }
+  function spectrum(h) {
+    if (!freqData || freqData.length !== an.frequencyBinCount) { freqData = new Float32Array(an.frequencyBinCount); }
+    an.getFloatFrequencyData(freqData);
+    var bin = ctx.sampleRate / an.fftSize;
+    g.beginPath();
+    g.moveTo(0, h);
+    for (var x = 0; x <= cw; x++) {
+      var f0 = xf(x, cw), f1 = xf(x + 1, cw);
+      var k0 = Math.max(1, Math.floor(f0 / bin)), k1 = Math.min(freqData.length - 1, Math.ceil(f1 / bin));
+      var best = -200;
+      for (var k = k0; k <= k1; k++) { if (freqData[k] > best) { best = freqData[k]; } }
+      if (best === -200) { best = freqData[Math.min(freqData.length - 1, k0)]; }
+      var y = h * (DBHI - Math.max(DBLO, Math.min(DBHI, best))) / (DBHI - DBLO);
+      if (!isFinite(y)) { y = h; }
+      g.lineTo(x, y);
+    }
+    g.lineTo(cw, h);
+    g.closePath();
+    g.fillStyle = "rgba(245,245,247,.10)";
+    g.fill();
+    g.strokeStyle = "rgba(245,245,247,.62)";
+    g.lineWidth = 1.2;
+    g.stroke();
+  }
+  function shapeLine(h) {
+    if (shapeDirty) { shapeCurve(); }
+    if (!shapeDb) { return; }
+    /* the shaping has its own zero, drawn as a dotted line, because it is a
+       response and not a level and putting it on the spectrum's scale would be
+       two meanings on one axis */
+    var zero = h * 0.66, span = 2.4;   /* pixels per decibel */
+    g.setLineDash([2, 4]);
+    g.strokeStyle = "rgba(245,245,247,.14)";
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, Math.round(zero) + 0.5); g.lineTo(cw, Math.round(zero) + 0.5); g.stroke();
+    g.setLineDash([]);
+    g.beginPath();
+    var n = shapeDb.length;
+    for (var i = 0; i < n; i++) {
+      var x = (i + 0.5) * cw / n;
+      var y = zero - Math.max(-40, Math.min(40, shapeDb[i])) * span;
+      if (i === 0) { g.moveTo(x, y); } else { g.lineTo(x, y); }
+    }
+    g.strokeStyle = "rgba(10,132,255,.85)";
+    g.lineWidth = 1.4;
+    g.stroke();
+  }
+  function readMeter(now) {
+    if (!timeData || timeData.length !== an.fftSize) { timeData = new Float32Array(an.fftSize); timeR = new Float32Array(an.fftSize); }
+    an.getFloatTimeDomainData(timeData);
+    anR.getFloatTimeDomainData(timeR);
+    /* the analyser is long, for resolution at the bottom of the spectrum; the
+       meter only reads the newest eighty milliseconds of it, because a meter
+       averaged over a third of a second is a mood, not a level */
+    var pk = 0, s = 0, from = Math.max(0, timeData.length - 4096);
+    for (var i = from; i < timeData.length; i++) {
+      var v = timeData[i], a = v < 0 ? -v : v;
+      var w = timeR[i], b = w < 0 ? -w : w;
+      if (a > pk) { pk = a; }
+      if (b > pk) { pk = b; }
+      s += v * v + w * w;
+    }
+    meter.peak = pk;
+    meter.rms = Math.sqrt(s / (2 * (timeData.length - from)));
+    decayHold(pk, now);
+  }
+  /* The peak hold has to fall, at fourteen decibels a second, once it has sat
+     still for a second and a bit. It was falling by the time since lastDraw,
+     which the drawing sets to now immediately before this runs, so the factor
+     was always one and the mark never moved for the whole night. */
+  function decayHold(pk, now) {
+    if (pk >= meter.hold) { meter.hold = pk; meter.holdAt = now; return; }
+    var dt = lastMeter ? (now - lastMeter) / 1000 : 0;
+    lastMeter = now;
+    if (now - meter.holdAt > 1400 && dt > 0) {
+      meter.hold *= Math.pow(10, -14 / 20 * dt);
+    }
+  }
+  function meterStrip(top) {
+    var MLO = -60, h = 8, y = top + 10;
+    var pos = function (v) {
+      var d2 = v <= 1e-5 ? MLO : 20 * Math.log10(v);
+      return cw * Math.max(0, Math.min(1, (d2 - MLO) / (0 - MLO)));
+    };
+    g.fillStyle = "rgba(255,255,255,.06)";
+    g.fillRect(0, y, cw, h);
+    g.fillStyle = "rgba(245,245,247,.5)";
+    g.fillRect(0, y, pos(meter.rms), h);
+    var px = pos(meter.hold);
+    g.fillStyle = meter.hold > 0.94 ? "#ff6b60" : C.line;
+    g.fillRect(Math.max(0, px - 1.5), y - 2, 3, h + 4);
+    g.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    g.fillStyle = C.faint;
+    g.textAlign = "left"; g.textBaseline = "top";
+    var quiet = meter.hold <= 1e-5 && meter.rms <= 1e-5;
+    g.fillText(quiet ? "silent" :
+      "peak " + (20 * Math.log10(Math.max(meter.hold, 1e-5))).toFixed(1) +
+      "   rms " + (20 * Math.log10(Math.max(meter.rms, 1e-5))).toFixed(1) + " dBFS", PAD, y + h + 5);
+    g.textAlign = "right";
+    g.fillText("-60 to 0 dBFS", cw - PAD, y + h + 5);
+  }
+  function draw(now) {
+    if (!cw) { resize(); }
+    if (!cw) { return; }
+    var strip = 40;
+    var h = Math.max(40, ch - strip);
+    g.clearRect(0, 0, cw, ch);
+    g.globalAlpha = dimLevel === 2 ? 0.45 : (dimLevel === 1 ? 0.72 : 1);
+    grid(h);
+    if (ready && playing) { spectrum(h); readMeter(now || performance.now()); }
+    shapeLine(h);
+    meterStrip(h);
+    g.globalAlpha = 1;
+  }
+  function frame(ts) {
+    raf = requestAnimationFrame(frame);
+    var gap = dimLevel === 2 ? 220 : (dimLevel === 1 ? 70 : 0);
+    if (ts - lastDraw < gap) { return; }
+    /* folded away under Adjust, so nothing to paint */
+    if (!cvs.getClientRects().length) { return; }
+    lastDraw = ts;
+    draw(ts);
+  }
+  function startDraw() { if (!raf) { lastDraw = 0; lastMeter = 0; raf = requestAnimationFrame(frame); } }
+  function stopDraw() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+
+  /* ---------- the night screen ----------
+     Two of them. Sleep's own is black and nothing else: one line saying how
+     to get back, which goes after five seconds, and then no light at all,
+     because any light in a dark room is a light. It comes on by itself six
+     seconds after the sound starts, or after twenty seconds of nobody
+     touching anything.
+
+     The breathing light, under the settings or on N, is black with one warm
+     light breathing four seconds in and six out, which is six breaths a
+     minute: slow breathing with the long half on the way out is the one
+     breathing pattern with decent evidence for settling the heart before
+     sleep. It guides for ten minutes, then the light fades out and the screen
+     is simply black, with the time left at the bottom.
+
+     Any tap, click or key brings the page back. When the timer runs out the
+     screen stays black: the end of the sound is not a reason to light the
+     room. */
+  var nightEl = document.getElementById("night"), cueEl = document.getElementById("cue");
+  var nightLeft = document.getElementById("nightLeft");
+  var nightOn = false, nightMode = "", nightT0 = 0, nightTick = 0;
+  function nightPaint() {
+    if (!nightOn) { return; }
+    var el = (Date.now() - nightT0) / 1000;
+    if (nightMode === "dark") {
+      if (el > 5) { nightEl.classList.add("quiet"); }
+      return;
+    }
+    if (el > 600) { nightEl.classList.remove("breathe"); nightEl.classList.add("rest"); }
+    else { cueEl.textContent = (el % 10) < 4 ? "Breathe in" : "Breathe out"; }
+    nightLeft.textContent = playing && deadline ? clock(deadline - ctx.currentTime) : "";
+  }
+  function nightShow(mode) {
+    mode = mode === "dark" ? "dark" : "breathe";
+    if (nightOn && nightMode === mode) { return; }
+    var was = nightOn;
+    nightOn = true; nightMode = mode; nightT0 = Date.now();
+    nightEl.classList.remove("out", "rest", "quiet", "breathe", "dark");
+    nightEl.classList.add(mode);
+    cueEl.textContent = mode === "dark" ? "Tap to bring the page back" : "";
+    nightLeft.textContent = "";
+    nightEl.hidden = false;
+    nightPaint();
+    if (!was) { nightTick = setInterval(nightPaint, 500); }
+    stopDraw();
+  }
+  function nightHide() {
+    if (!nightOn) { return; }
+    nightOn = false; nightMode = "";
+    clearInterval(nightTick);
+    nightEl.classList.add("out");
+    setTimeout(function () { if (!nightOn) { nightEl.hidden = true; nightEl.classList.remove("out", "breathe", "rest", "dark", "quiet"); } }, 600);
+    if (playing) { startDraw(); }
+  }
+  document.getElementById("nightBtn").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!playing) { play(); }
+    nightShow("breathe");
+  });
+  nightEl.addEventListener("click", function () { lastAct = Date.now(); nightHide(); });
+
+  /* ---------- dimming ----------
+     Two steps, on their own, and any input brings it back. Only while it is
+     playing: somebody setting the thing up is not idle. The first step used to
+     do nothing anybody could see, because only the second had a class. */
+  var dimLevel = 0, lastAct = Date.now();
+  function setDim(l) {
+    if (l === dimLevel) { return; }
+    dimLevel = l;
+    document.body.classList.toggle("nm-dim1", l === 1);
+    document.body.classList.toggle("nm-dim2", l === 2);
+    draw();
+  }
+  function wake(e) {
+    /* moving the mouse is not waking up; only a press or a key leaves the night screen */
+    if (nightOn && e && (e.type === "pointermove" || e.type === "wheel")) { return; }
+    lastAct = Date.now(); setDim(0);
+    if (nightOn && e && e.type === "keydown" && e.key !== "n" && e.key !== "N") { nightHide(); }
+  }
+  ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach(function (e) {
+    window.addEventListener(e, wake, { passive: true });
+  });
+  function idleCheck() {
+    if (!playing) { setDim(0); return; }
+    var idle = Date.now() - lastAct;
+    setDim(idle > 180000 ? 2 : (idle > 60000 ? 1 : 0));
+    if (idle > (moreEl.open ? 120000 : 20000) && !nightOn) { nightShow("dark"); }
+  }
+  setInterval(idleCheck, 2000);
+
+  window.addEventListener("resize", function () { resize(); draw(); });
+  /* the readout sits in two folds, and has no size until both are open */
+  ["more", "shapePanel"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) { el.addEventListener("toggle", function () { if (el.open) { resize(); draw(); } }); }
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") {
+      /* a wake lock is dropped whenever the page is hidden, and has to be
+         asked for again; the context may have been suspended meanwhile */
+      if (playing) { revive(); if (!nightOn) { startDraw(); } } else { draw(); }
+    }
+    else { stopDraw(); }
+  });
+  /* Space is the transport, unless something that answers to space already has
+     the keyboard. It did not check for a button, so picking a colour and then
+     pressing space pressed the colour again and stopped the machine. */
+  window.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) { return; }
+    var t = e.target;
+    /* N is nobody else's key, so it works from a focused button too */
+    if ((e.key === "n" || e.key === "N") && !(t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable))) {
+      e.preventDefault(); if (nightOn) { nightHide(); } else { if (!playing) { play(); } nightShow("breathe"); } return;
+    }
+    if (t && /^(INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY|A)$/.test(t.tagName)) { return; }
+    if (t && t.isContentEditable) { return; }
+    if (e.code === "Space" || e.key === " ") { e.preventDefault(); toggle(); }
+  });
+
+  /* ---------- start ---------- */
+  var fromUrl = decode(location.hash, st);
+  if (!fromUrl) {
+    var stored = null;
+    try { stored = localStorage.getItem(KEY); } catch (e) {}
+    if (stored) { decode(stored, st); }
+    else { applyPresetSilently(PRESETS[0]); }
+  }
+  function applyPresetSilently(p) {
+    var s = p.s;
+    for (var k in s) { if (k === "beds" || k === "rec") { st[k] = s[k].slice(); } else { st[k] = s[k]; } }
+    onPreset = p.n;
+  }
+  sane(st);
+  paintSaved();
+  paintAll();
+  setPlayIcon();
+  applyShape();
+  resize();
+  draw();
+  save();
+  if (!AC || !(window.AudioWorkletNode)) { fallbackEl.hidden = false; }
+  window.addEventListener("hashchange", function () {
+    var into = { beds: D.beds.slice(), rec: D.rec.slice() };
+    if (decode(location.hash, into)) { applyPreset(into, true, ""); }
+  });
+
+  /* what the test harness reads */
+  window.addEventListener("pageshow", function () { if (playing) { revive(); } });
+
+  /* The offline render the test uses: the real chain, built by buildGraph on
+     an OfflineAudioContext, with the real scheduleOn booked at time zero and
+     the plan given in seconds, so a timer's whole shape can be checked in a
+     few seconds of rendering. The result is left on window for the test to
+     read out. */
+  function renderOffline(secs, p, duskOn, rate) {
+    var OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    rate = rate || 48000;
+    var oc = new OC(2, Math.round(secs * rate), rate);
+    return oc.audioWorklet.addModule("/assets/js/noise-dsp.js").then(function () {
+      var g = buildGraph(oc);
+      g.post.connect(oc.destination);
+      scheduleOn(g, 0, 0, p, duskOn);
+      return oc.startRendering();
+    }).then(function (buf) { window.__nmBuf = buf; return { n: buf.length, rate: buf.sampleRate }; });
+  }
+
+  window.__nm = {
+    state: st,
+    ctx: function () { return ctx; },
+    nodes: function () { return { node: node, an: an, vol: vol, fade: fade }; },
+    src: src, meter: meter,
+    playing: function () { return playing; },
+    element: function () { return streamEl; },
+    preset: function () { return onPreset; },
+    dim: function () { return dimLevel; },
+    idle: function (ms) { lastAct = Date.now() - ms; idleCheck(); return dimLevel; },
+    play: play, stop: stop, apply: applyPreset, encode: function () { return encode(st); },
+    night: function () { return nightOn ? nightMode : ""; }, recs: recs, dusk: function () { return dusk; },
+    plan: plan, setTestPlan: function (p) { testPlan = p; }, renderOffline: renderOffline,
+    wakeLock: function () { return !!wl; }, deadline: function () { return deadline; },
+    node2: function () { return node2; }
+  };
+})();
+</script>

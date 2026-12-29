@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>harness</title>
+<style>html,body{margin:0;background:#000;height:100%}iframe{border:0;width:980px;height:620px;display:block}</style>
+<iframe id="f"></iframe>
+<script>
+/* Stands in for the shell agent's half while it does not exist: frames one app
+   with ?os=1 and answers the four messages this area defines. */
+window.__log = [];
+var f = document.getElementById("f");
+f.src = new URLSearchParams(location.search).get("app") + "?os=1";
+var TASKS = [
+  { id: "w1", app: "/fractals/", path: "/fractals/", title: "Fractals", fps: 60, memoryMB: 84.2, minimised: false, loaded: true },
+  { id: "w2", app: "/chess/", path: "/chess/", title: "Chess", fps: 0, memoryMB: 12.5, minimised: true, loaded: true },
+  { id: "w3", app: "/files/", path: "/files/", title: "Files", fps: 60, memoryMB: 9.1, minimised: false, loaded: true }
+];
+var SETTINGS = { sound: true, shellSfx: true, anim: true, barLabels: "both", iconSize: "medium", radio: true };
+function down(m) { f.contentWindow.postMessage(m, location.origin); }
+addEventListener("message", function (e) {
+  if (e.origin !== location.origin) { return; }
+  var d = e.data;
+  if (!d || !d.os) { return; }
+  window.__log.push(JSON.parse(JSON.stringify(d, function (k, v) { return v instanceof Blob ? "[blob]" : v; })));
+  if (d.os === "tasks") { down({ os: "tasks", list: TASKS }); }
+  else if (d.os === "close") { TASKS = TASKS.filter(function (t) { return t.id !== d.id; }); down({ os: "tasks", list: TASKS }); }
+  else if (d.os === "settings") {
+    if (d.set) { Object.keys(d.set).forEach(function (k) { SETTINGS[k] = d.set[k]; }); }
+    down({ os: "settings", values: SETTINGS, said: d["do"] ? "did " + d["do"] : "" });
+  } else if (d.os === "screenshot" && d.target) {
+    var c = document.createElement("canvas");
+    c.width = 320; c.height = 200;
+    var g = c.getContext("2d");
+    g.fillStyle = "#123"; g.fillRect(0, 0, 320, 200);
+    g.fillStyle = "#f5f5f7"; g.font = "18px sans-serif"; g.fillText(d.target, 20, 40);
+    c.toBlob(function (b) { down({ os: "screenshot", ok: true, blob: b, width: 320, height: 200, target: d.target }); }, "image/png");
+  }
+});
+</script>

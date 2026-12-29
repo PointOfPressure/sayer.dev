@@ -1,0 +1,66 @@
+<!--
+title: Jazz Jackrabbit · sayer
+desc: Jazz Jackrabbit (1994), shareware episode Turtle Terror, in DOSBox.
+keys: arrows
+scripts: <link rel="stylesheet" href="/assets/css/dos.css"><script src="/assets/js/game.js"></script><script src="/assets/js/dos.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Jazz Jackrabbit</h1>
+      </div>
+    </header>
+
+    <div class="dz-stage" id="stage">
+      <div class="dz-host" id="host" aria-label="Jazz Jackrabbit running in DOSBox"></div>
+      <div class="dz-veil" id="veil">
+        <div>
+          <h2 id="veilTitle">Jazz Jackrabbit</h2>
+          <p id="veilText">About 1.5&nbsp;MB, cached after the first load.</p>
+          <div class="dz-choice">
+            <button class="btn btn-primary" id="play" type="button">Play</button>
+          </div>
+          <div class="dz-bar" id="bar" hidden><i></i></div>
+          <p class="dz-note" id="note">It opens on its options screen: pick Done, then Start New Game.</p>
+        </div>
+      </div>
+      <div class="dz-aim" id="aim" hidden></div>
+    </div>
+
+    <dl class="dz-keys">
+      <dt><kbd>W</kbd> <kbd>S</kbd> <kbd>A</kbd> <kbd>D</kbd> or the arrows</dt><dd>run, and duck with down</dd>
+      <dt><kbd>Alt</kbd></dt><dd>jump</dd>
+      <dt><kbd>Space</kbd></dt><dd>shoot</dd>
+      <dt><kbd>Ctrl</kbd></dt><dd>change weapon</dd>
+      <dt><kbd>Esc</kbd></dt><dd>the menu</dd>
+      <dt><kbd>F</kbd></dt><dd>fullscreen</dd>
+    </dl>
+
+    <p class="dz-src">
+      Jazz Jackrabbit is Epic MegaGames', copyright 1994. This is the
+      shareware episode as Epic released it, whose license.doc allows and
+      encourages online services to distribute the game as long as no files are
+      altered or removed; every file is in the bundle unchanged, and beside them
+      sit the two its own setup program writes, so it starts without being asked
+      for a sound card. The full game is sold by Epic today. Where every game in the arcade comes from, with its terms, is on
+      <a href="/arcade/#terms">the arcade page</a>.
+    </p>
+
+<script>
+(function () {
+  "use strict";
+  Arcade.boot({
+    stage: document.getElementById("stage"),
+    host: document.getElementById("host"),
+    veil: document.getElementById("veil"),
+    veilTitle: document.getElementById("veilTitle"),
+    veilText: document.getElementById("veilText"),
+    play: document.getElementById("play"),
+    bar: document.getElementById("bar"),
+    note: document.getElementById("note"),
+    aim: document.getElementById("aim"),
+    bundle: "/dos/jazz.jsdos",
+    aspect: "4/3",
+    mouse: false
+  });
+})();
+</script>

@@ -1,0 +1,292 @@
+<!--
+title: OS Grid Reference · sayer
+desc: Convert between Ordnance Survey grid references, eastings and northings, and latitude and longitude.
+scripts: <script src="/assets/js/tool.js"></script><link rel="stylesheet" href="/assets/js/vendor/leaflet/leaflet.css" /><script src="/assets/js/vendor/leaflet/leaflet.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>OS Grid Reference</h1>
+        <p>Type a grid reference (SX 92190 92560, SX921925, SX92), an easting and northing (292190, 92560), or a latitude and longitude in decimal or degrees, minutes and seconds. Tap the map to pick a point. A short grid reference means a square, so it is converted from the middle of that square.</p>
+        <p>Grid references are on OSGB36, the datum of Ordnance Survey maps; latitude and longitude are WGS84, the datum of GPS and web maps. The two differ by up to 120 m. The quick conversion uses the standard seven-number Helmert transform, which is good to about 5 m across Great Britain. OSTN15, Ordnance Survey's own transformation grid, is good to about 10 cm, and is a 15 MB download.</p>
+        <p>Engine: <a href="https://github.com/proj4js/proj4js" target="_blank" rel="noopener">proj4js</a> by the proj4js contributors, MIT licence. Transformation grid: OSTN15, © Copyright and database rights Ordnance Survey Limited 2016, BSD licence. Map: <a href="https://github.com/Leaflet/Leaflet" target="_blank" rel="noopener">Leaflet</a> by Volodymyr Agafonkin, BSD 2-Clause licence; map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</p>
+      </div>
+    </header>
+
+    <style>
+      .gr-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); max-width: 100%; }
+      .gr-seg > button { height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .gr-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      input.gr-in { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 17px; height: 54px; }
+      .gr-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+      .gr-what { font-size: 14px; margin: 12px 0 0; }
+      .gr-out { display: grid; gap: 14px 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+      .gr-out > div { min-width: 0; }
+      .gr-out .t-out { margin: 0; }
+      .gr-out .v { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; overflow-wrap: normal; }
+      .gr-out .gr-any .v { overflow-wrap: anywhere; }
+      .gr-big .v { font-size: 22px; font-weight: 600; letter-spacing: .01em; }
+      .gr-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+      .gr-head .t-label { margin: 0; }
+      .gr-acc { font-size: 14px; margin: 14px 0 0; }
+      .gr-map { height: 420px; border-radius: 14px; overflow: hidden; background: #000; }
+      .gr-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg); }
+      .gr-map .leaflet-control-attribution { background: rgba(0,0,0,.75); color: #fff; font-size: 11px; }
+      .gr-map .leaflet-control-attribution a { color: #fff; }
+      .gr-map .leaflet-bar a { background: #1c1c1e; color: #fff; border-color: #333; }
+      .gr-pin { width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #000, 0 0 0 5px #fff; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 620px) {
+        .gr-map { height: 320px; }
+        .gr-seg > button { padding: 0 12px; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label" for="in">Grid reference, easting and northing, or latitude and longitude</label>
+        <input class="t-field gr-in" id="in" type="text" value="SX 92190 92560" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+        <p class="gr-what" id="what"></p>
+        <p class="t-err" id="err" hidden style="margin:10px 0 0"></p>
+        <div class="gr-acts">
+          <button class="btn" type="button" id="here">Use my location</button>
+          <a class="btn" id="osm" href="https://www.openstreetmap.org/" target="_blank" rel="noopener">Open in OpenStreetMap</a>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="gr-head">
+          <span class="t-label">Results</span>
+          <div class="gr-seg" role="group" aria-label="Grid reference digits" id="digits">
+            <button type="button" data-d="2" aria-pressed="false">4 fig</button>
+            <button type="button" data-d="3" aria-pressed="false">6 fig</button>
+            <button type="button" data-d="4" aria-pressed="false">8 fig</button>
+            <button type="button" data-d="5" aria-pressed="true">10 fig</button>
+          </div>
+        </div>
+        <div class="gr-out" id="out"></div>
+        <p class="gr-acc" id="acc"></p>
+        <div class="gr-acts">
+          <span class="t-label" style="margin:0 6px 0 0">Transform</span>
+          <div class="gr-seg" role="group" aria-label="Transform" id="how">
+            <button type="button" data-how="helmert" aria-pressed="true">Helmert, 5 m</button>
+            <button type="button" data-how="ostn" aria-pressed="false">OSTN15, 10 cm</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="gr-map" id="map" aria-label="Map. Tap to pick a point."></div>
+      </div>
+    </div>
+
+<script type="module">
+import proj4 from "/assets/js/vendor/proj4/proj4.min.mjs";
+
+const $ = (id) => document.getElementById(id);
+const TM = "+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +units=m +no_defs";
+/* OSGB36 to WGS84, the Ordnance Survey's published seven parameters */
+const HELMERT = "+towgs84=446.448,-125.157,542.06,0.15,0.247,0.842,-20.489";
+proj4.defs("OSGB-H", TM + " " + HELMERT);
+proj4.defs("OSGB-LL", "+proj=longlat +ellps=airy " + HELMERT + " +no_defs");
+const WGS = "EPSG:4326";
+let how = "helmert", ostnReady = false;
+let digits = 5, point = null, geoNote = null; /* { E, N } on the grid, the one truth everything else is drawn from */
+
+/* ---------- grid letters, as in the Ordnance Survey's guide ---------- */
+function toGrid(E, N, d) {
+  const e100 = Math.floor(E / 1e5), n100 = Math.floor(N / 1e5);
+  if (e100 < 0 || e100 > 6 || n100 < 0 || n100 > 12) { return null; }
+  let l1 = (19 - n100) - (19 - n100) % 5 + Math.floor((e100 + 10) / 5);
+  let l2 = (19 - n100) * 5 % 25 + e100 % 5;
+  if (l1 > 7) { l1++; } if (l2 > 7) { l2++; }
+  const div = 10 ** (5 - d);
+  const e = String(Math.floor((E % 1e5) / div)).padStart(d, "0"), n = String(Math.floor((N % 1e5) / div)).padStart(d, "0");
+  return `${String.fromCharCode(65 + l1, 65 + l2)} ${e} ${n}`;
+}
+function fromGrid(s) {
+  const m = /^([A-HJ-Z])([A-HJ-Z])\s*(\d*)\s*(\d*)$/.exec(s.toUpperCase().replace(/[\s,]+/g, " ").trim().replace(/^([A-Z]{2})\s/, "$1"));
+  if (!m) { return null; }
+  let l1 = m[1].charCodeAt(0) - 65, l2 = m[2].charCodeAt(0) - 65;
+  if (l1 > 7) { l1--; } if (l2 > 7) { l2--; }
+  const e100 = (((l1 - 2) % 5) + 5) % 5 * 5 + (l2 % 5), n100 = (19 - Math.floor(l1 / 5) * 5) - Math.floor(l2 / 5);
+  if (e100 < 0 || e100 > 6 || n100 < 0 || n100 > 12) { return { bad: "Those two letters are not a square on the National Grid." }; }
+  let ds = m[3] + m[4];
+  if (m[4] && m[3].length !== m[4].length) { return { bad: "The easting and northing need the same number of digits." }; }
+  if (ds.length % 2 || ds.length > 10) { return { bad: "A grid reference has an even number of digits, up to ten." }; }
+  const k = ds.length / 2, size = 10 ** (5 - k);
+  const e = k ? +ds.slice(0, k) * size : 0, n = k ? +ds.slice(k) * size : 0;
+  const half = k < 5 ? size / 2 : 0;
+  return { E: e100 * 1e5 + e + half, N: n100 * 1e5 + n + half, square: size, letters: m[1] + m[2] };
+}
+
+/* ---------- reading whatever was typed ---------- */
+function parseAngle(s) {
+  const neg = /^-/.test(s.trim()) || /[SW]/i.test(s);
+  const nums = s.replace(/[NSEW]/gi, " ").match(/\d+(?:\.\d+)?/g);
+  if (!nums || nums.length > 3) { return null; }
+  const [d, m = 0, sec = 0] = nums.map(Number);
+  if (m >= 60 || sec >= 60) { return null; }
+  const v = d + m / 60 + sec / 3600;
+  return neg ? -v : v;
+}
+function parse(raw) {
+  const s = raw.trim();
+  if (!s) { return null; }
+  if (/^[A-Za-z]{2}[\s\d]*$/.test(s)) {
+    const g = fromGrid(s);
+    if (!g || g.bad) { return { bad: (g && g.bad) || "That doesn't read as a grid reference." }; }
+    return { E: g.E, N: g.N, what: g.square === 1 ? "A ten-figure grid reference, to the metre." : `A grid reference for a ${g.square >= 1000 ? g.square / 1000 + " km" : g.square + " m"} square, taken from its middle.` };
+  }
+  /* two plain numbers: big ones are eastings and northings, small ones degrees */
+  const plain = /^\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(s);
+  if (plain) {
+    const a = +plain[1], b = +plain[2];
+    if (Math.abs(a) > 180 || Math.abs(b) > 180) {
+      if (a < 0 || a > 7e5 || b < 0 || b > 1.3e6) { return { bad: "Eastings run from 0 to 700,000 and northings from 0 to 1,300,000." }; }
+      return { E: a, N: b, what: "An easting and northing, in metres." };
+    }
+    if (Math.abs(a) > 90) { return { bad: "A latitude is between −90 and 90." }; }
+    return { lat: a, lon: b, what: "A latitude and longitude, WGS84." };
+  }
+  /* degrees with letters or symbols: split at the N/S, or at a comma */
+  const parts = s.match(/^(.*?[NS])\s*,?\s*(.*[EW])$/i) || s.match(/^([NS].*?)\s*,?\s*([EW].*)$/i) || s.split(/\s*,\s*/);
+  if (parts) {
+    const [x, y] = parts.length === 3 ? [parts[1], parts[2]] : parts;
+    if (x && y) {
+      let lat = parseAngle(x), lon = parseAngle(y);
+      if (/[EW]/i.test(x) && /[NS]/i.test(y)) { [lat, lon] = [parseAngle(y), parseAngle(x)]; }
+      if (lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { return { lat, lon, what: "A latitude and longitude, WGS84." }; }
+    }
+  }
+  return { bad: "That doesn't read as a grid reference, an easting and northing, or a latitude and longitude." };
+}
+
+/* ---------- the two directions ---------- */
+const inGrid = (lon, lat) => lat >= 49 && lat <= 61 && lon >= -9 && lon <= 2;
+const gridDef = (lon, lat) => (how === "ostn" && ostnReady && inGrid(lon, lat) ? "OSGB-O" : "OSGB-H");
+function enToWgs(E, N) {
+  const [lon0, lat0] = proj4("OSGB-H", WGS, [E, N]);
+  return proj4(gridDef(lon0, lat0), WGS, [E, N]);
+}
+function wgsToEn(lon, lat) { return proj4(WGS, gridDef(lon, lat), [lon, lat]); }
+
+/* ---------- formatting ---------- */
+const dms = (v, pos, neg) => {
+  const a = Math.abs(v);
+  let d = Math.floor(a), m = Math.floor((a - d) * 60), s = ((a - d) * 60 - m) * 60;
+  s = Math.round(s * 10) / 10; if (s >= 60) { s = 0; m++; } if (m >= 60) { m = 0; d++; }
+  return `${d}°${String(m).padStart(2, "0")}′${s.toFixed(1).padStart(4, "0")}″${v < 0 ? neg : pos}`;
+};
+const comma = (n) => Math.round(n).toString();
+function cell(label, value, big) {
+  const box = document.createElement("div"); if (big) { box.className = big === "any" ? "gr-any" : "gr-big"; }
+  const l = document.createElement("span"); l.className = "t-label"; l.textContent = label;
+  const out = document.createElement("div"); out.className = "t-out";
+  const v = document.createElement("span"); v.className = "v"; v.textContent = value;
+  const c = document.createElement("button"); c.className = "t-copy"; c.type = "button"; c.textContent = "Copy";
+  Tool.copy(c, () => value);
+  out.append(v, c); box.append(l, out); return box;
+}
+
+function show() {
+  const res = parse($("in").value);
+  $("err").hidden = true;
+  if (!res) { $("what").textContent = ""; $("out").replaceChildren(); return; }
+  if (res.bad) { $("err").textContent = res.bad; $("err").hidden = false; $("what").textContent = ""; return; }
+  let E, N, lat, lon;
+  if ("E" in res) { E = res.E; N = res.N; [lon, lat] = enToWgs(E, N); } else { lat = res.lat; lon = res.lon; [E, N] = wgsToEn(lon, lat); }
+  point = { E, N, lat, lon };
+  $("what").textContent = geoNote && geoNote.v === $("in").value ? geoNote.t : res.what;
+  render();
+}
+function render() {
+  if (!point) { return; }
+  const { E, N, lat, lon } = point;
+  const g = toGrid(E, N, digits);
+  const [olon, olat] = proj4("OSGB-H", "OSGB-LL", [E, N]);
+  const rows = [
+    ["Grid reference", g || "Off the National Grid", true],
+    ["Easting, northing", `${comma(E)}, ${comma(N)}`],
+    ["Latitude, longitude", `${lat.toFixed(6)}, ${lon.toFixed(6)}`],
+    ["Degrees, minutes, seconds", `${dms(lat, "N", "S")} ${dms(lon, "E", "W")}`],
+    ["OSGB36 latitude, longitude", `${olat.toFixed(6)}, ${olon.toFixed(6)}`],
+    ["Link", `geo:${lat.toFixed(6)},${lon.toFixed(6)}`, "any"],
+  ];
+  $("out").replaceChildren(...rows.map(([a, b, c]) => cell(a, b, c)));
+  const usedOstn = how === "ostn" && ostnReady && inGrid(lon, lat);
+  $("acc").textContent = !g ? "This point is outside the National Grid, which covers Great Britain and its islands; the numbers are an extrapolation."
+    : usedOstn ? "Converted with OSTN15: within about 10 cm of Ordnance Survey's own answer."
+    : how === "ostn" && ostnReady ? "Outside the OSTN15 grid, so this used the Helmert transform: good to about 5 m."
+    : "Converted with the Helmert transform: good to about 5 m.";
+  $("osm").href = `https://www.openstreetmap.org/?mlat=${lat.toFixed(6)}&mlon=${lon.toFixed(6)}#map=16/${lat.toFixed(5)}/${lon.toFixed(5)}`;
+  pin(lat, lon);
+}
+
+/* ---------- OSTN15, fetched once when asked for ---------- */
+async function loadOstn() {
+  const b = document.querySelector('[data-how="ostn"]');
+  b.textContent = "Loading 15 MB…";
+  try {
+    const r = await fetch("/assets/js/vendor/proj4/ostn15/OSTN15_NTv2_OSGBtoETRS.gsb");
+    if (!r.ok) { throw new Error(r.status); }
+    proj4.nadgrid("OSTN15", await r.arrayBuffer());
+    proj4.defs("OSGB-O", TM + " +nadgrids=@OSTN15");
+    ostnReady = true;
+  } catch (e) {
+    $("acc").textContent = "OSTN15 could not be loaded (" + (e.message || e) + "), so the Helmert transform is in use.";
+    how = "helmert";
+  }
+  b.textContent = "OSTN15, 10 cm";
+  press();
+}
+function press() { document.querySelectorAll("[data-how]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.how === how))); }
+document.querySelectorAll("[data-how]").forEach((b) => b.addEventListener("click", async () => {
+  how = b.dataset.how; press();
+  if (how === "ostn" && !ostnReady) { await loadOstn(); }
+  show();
+}));
+document.querySelectorAll("[data-d]").forEach((b) => b.addEventListener("click", () => {
+  digits = +b.dataset.d;
+  document.querySelectorAll("[data-d]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  render();
+}));
+
+/* ---------- the map ---------- */
+const map = L.map("map", { zoomControl: true, attributionControl: true, worldCopyJump: true }).setView([50.72, -3.53], 13);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, crossOrigin: true, attribution: "© OpenStreetMap" }).addTo(map);
+map.attributionControl.setPrefix(false);
+const marker = L.marker([50.72, -3.53], { icon: L.divIcon({ className: "", html: '<div class="gr-pin"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(map);
+let fromMap = false;
+function pin(lat, lon) {
+  marker.setLatLng([lat, lon]);
+  if (!fromMap) { map.setView([lat, lon], Math.max(map.getZoom(), 13)); }
+  fromMap = false;
+}
+map.on("click", (e) => {
+  fromMap = true;
+  $("in").value = `${e.latlng.lat.toFixed(6)}, ${L.Util.wrapNum(e.latlng.lng, [-180, 180], true).toFixed(6)}`;
+  show();
+});
+
+/* ---------- my location ---------- */
+$("here").addEventListener("click", () => {
+  if (!navigator.geolocation) { $("err").textContent = "This browser can't give a location."; $("err").hidden = false; return; }
+  $("here").textContent = "Finding you…";
+  navigator.geolocation.getCurrentPosition((p) => {
+    $("here").textContent = "Use my location";
+    $("in").value = `${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`;
+    geoNote = { v: $("in").value, t: `Your location, to within about ${Math.round(p.coords.accuracy)} m.` };
+    show();
+  }, (e) => {
+    $("here").textContent = "Use my location";
+    $("err").textContent = e.code === 1 ? "Location was not allowed." : "No location came back.";
+    $("err").hidden = false;
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+});
+
+$("in").addEventListener("input", Tool.debounce(show, 200));
+$("in").addEventListener("keydown", (e) => { if (e.key === "Enter") { show(); } });
+show();
+</script>

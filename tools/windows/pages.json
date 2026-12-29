@@ -1,0 +1,786 @@
+[
+ {
+  "slug": "ambient",
+  "kind": "tool",
+  "title": "Ambient",
+  "desc": "A generative ambient soundscape, synthesized live. It never repeats.",
+  "tag": "audio"
+ },
+ {
+  "slug": "ascii-art",
+  "kind": "tool",
+  "title": "ASCII Art",
+  "desc": "Turn text or an image into a grid of monospaced characters, shaded by brightness.",
+  "tag": "image"
+ },
+ {
+  "slug": "attractors",
+  "kind": "tool",
+  "title": "Attractors",
+  "desc": "Two lines of arithmetic run millions of times and a shape appears.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "audio-visualizer",
+  "kind": "tool",
+  "title": "Audio Visualizer",
+  "desc": "Real-time frequency bars from your microphone, with a test-tone fallback.",
+  "tag": "audio"
+ },
+ {
+  "slug": "backgammon",
+  "kind": "game",
+  "title": "Backgammon",
+  "desc": "Backgammon in matches to three, five or seven points, with gammons counted.",
+  "tag": "board"
+ },
+ {
+  "slug": "barcode-generator",
+  "kind": "tool",
+  "title": "Barcode Generator",
+  "desc": "Code 128 and EAN-13 barcodes from text or 12 digits, exported as PNG.",
+  "tag": "encoding"
+ },
+ {
+  "slug": "base-converter",
+  "kind": "tool",
+  "title": "Base Converter",
+  "desc": "Numbers between binary, hex, decimal, octal and any radix from 2 to 36.",
+  "tag": "maths"
+ },
+ {
+  "slug": "big-o",
+  "kind": "tool",
+  "title": "Big O",
+  "desc": "Plot the standard growth classes against n and find where each one overtakes.",
+  "tag": "algorithm"
+ },
+ {
+  "slug": "blackjack",
+  "kind": "game",
+  "title": "Blackjack",
+  "desc": "Six decks, a dealer who stands on soft 17, insurance, doubles, splits and surrender.",
+  "tag": "cards"
+ },
+ {
+  "slug": "brine",
+  "kind": "game",
+  "title": "Brine",
+  "desc": "A salt mine in Cheshire, shut since 1986. The pumps stopped at ten past two this morning.",
+  "tag": "adventure"
+ },
+ {
+  "slug": "calc",
+  "kind": "tool",
+  "title": "Calculator",
+  "desc": "Scientific and RPN calculator with memory, history, trig, log and constants.",
+  "tag": "maths"
+ },
+ {
+  "slug": "checkers",
+  "kind": "game",
+  "title": "Checkers",
+  "desc": "English draughts against the computer: forced captures, multiple jumps, three levels.",
+  "tag": "board"
+ },
+ {
+  "slug": "chess",
+  "kind": "game",
+  "title": "Chess",
+  "desc": "Chess against the computer on three levels, with castling, en passant and promotion.",
+  "tag": "board"
+ },
+ {
+  "slug": "chord-finder",
+  "kind": "tool",
+  "title": "Chord & Scale Finder",
+  "desc": "A piano keyboard that highlights any scale or chord, with audio for every key.",
+  "tag": "music"
+ },
+ {
+  "slug": "cipher",
+  "kind": "tool",
+  "title": "Cipher",
+  "desc": "Caesar, Atbash, Vigenère, ROT13 and Base64, encode or decode.",
+  "tag": "utility"
+ },
+ {
+  "slug": "clicker",
+  "kind": "game",
+  "title": "Clicker",
+  "desc": "An incremental where every machine runs on what the one below it makes.",
+  "tag": "incremental"
+ },
+ {
+  "slug": "clocks",
+  "kind": "tool",
+  "title": "Clocks",
+  "desc": "A wall of clocks across timezones, analogue and digital.",
+  "tag": "time"
+ },
+ {
+  "slug": "cloth",
+  "kind": "game",
+  "title": "Cloth",
+  "desc": "A hanging sheet that sways under gravity and wind. Drag to pull it, cut to tear it.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "code-runner",
+  "kind": "tool",
+  "title": "Code Runner",
+  "desc": "Pick a language, type code, press Run. Eighteen languages, all running in the tab.",
+  "tag": "dev"
+ },
+ {
+  "slug": "color-blind",
+  "kind": "tool",
+  "title": "Colour Blind Sim",
+  "desc": "Simulate protanopia, deuteranopia and tritanopia on a colour or an image.",
+  "tag": "colour"
+ },
+ {
+  "slug": "colour-picker",
+  "kind": "tool",
+  "title": "Colour Picker",
+  "desc": "Pick, type or eyedrop a colour and read it back as HEX, RGB, HSL and OKLCH.",
+  "tag": "utility"
+ },
+ {
+  "slug": "complex-numbers",
+  "kind": "tool",
+  "title": "Complex Numbers",
+  "desc": "Arithmetic, modulus and argument, polar form, powers and nth roots, on an Argand diagram.",
+  "tag": "maths"
+ },
+ {
+  "slug": "connect-four",
+  "kind": "game",
+  "title": "Connect Four",
+  "desc": "Connect Four against the computer on three levels; Hard sees a long way ahead.",
+  "tag": "board"
+ },
+ {
+  "slug": "contrast-checker",
+  "kind": "tool",
+  "title": "Contrast Checker",
+  "desc": "WCAG 2 contrast ratio for any two colours, with AA/AAA pass badges and a live text preview.",
+  "tag": "colour"
+ },
+ {
+  "slug": "conways-life",
+  "kind": "tool",
+  "title": "Conway's Life",
+  "desc": "Cells live or die by how many neighbours they have. Draw a start state, then step it or let it run.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "cosmos",
+  "kind": "game",
+  "title": "Cosmos",
+  "desc": "Six gravity systems, from the solar system to two galaxies colliding.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "cron-builder",
+  "kind": "tool",
+  "title": "Cron Builder",
+  "desc": "Parse a cron expression or build one with pickers, and read the next run times.",
+  "tag": "dev"
+ },
+ {
+  "slug": "crossword",
+  "kind": "game",
+  "title": "Crossword",
+  "desc": "A fresh interlocking crossword every time, generated from its own clue bank.",
+  "tag": "word"
+ },
+ {
+  "slug": "cryptex",
+  "kind": "game",
+  "title": "Cryptex",
+  "desc": "Six ciphers in order: Caesar, Atbash, base64, Vigenère, binary, then all five stacked.",
+  "tag": "puzzle"
+ },
+ {
+  "slug": "csv-json",
+  "kind": "tool",
+  "title": "CSV ↔ JSON",
+  "desc": "CSV to JSON and back, with quoted fields, escaped quotes and newlines inside them.",
+  "tag": "dev"
+ },
+ {
+  "slug": "dendrite",
+  "kind": "tool",
+  "title": "Dendrite",
+  "desc": "Frost, lightning, coral and copper are all the same growth with one dial moved.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "diff-checker",
+  "kind": "tool",
+  "title": "Diff Checker",
+  "desc": "Paste a before and an after. Changed lines are marked and counted.",
+  "tag": "utility"
+ },
+ {
+  "slug": "distributions",
+  "kind": "tool",
+  "title": "Distributions",
+  "desc": "Binomial, Poisson and normal probabilities, exact or cumulative, with the inverse normal.",
+  "tag": "maths"
+ },
+ {
+  "slug": "doom",
+  "kind": "game",
+  "title": "Doom",
+  "desc": "id's Doom engine compiled to WebAssembly, running the Freedoom levels.",
+  "tag": "shooter"
+ },
+ {
+  "slug": "duke3d",
+  "kind": "game",
+  "title": "Duke Nukem 3D",
+  "desc": "3D Realms' Duke Nukem 3D, the 1996 shareware episode L.A. Meltdown, in DOSBox.",
+  "tag": "arcade"
+ },
+ {
+  "slug": "dust",
+  "kind": "game",
+  "title": "Dust",
+  "desc": "Pour coloured grains through heavy poles and watch the cloud fold. Eighty two scenarios.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "easing-editor",
+  "kind": "tool",
+  "title": "Easing Editor",
+  "desc": "A draggable cubic-bezier curve editor with a live preview and one-click CSS.",
+  "tag": "css"
+ },
+ {
+  "slug": "encode",
+  "kind": "tool",
+  "title": "Encode",
+  "desc": "Percent-encoding, HTML entities, base64, hex, binary, octal and decimal, all at once.",
+  "tag": "utility"
+ },
+ {
+  "slug": "equation-solver",
+  "kind": "tool",
+  "title": "Equation Solver",
+  "desc": "Roots of any polynomial, complex ones included, and simultaneous equations in five unknowns.",
+  "tag": "maths"
+ },
+ {
+  "slug": "erosion",
+  "kind": "tool",
+  "title": "Erosion",
+  "desc": "Rain falls on a noise heightmap and cuts it into valleys while you watch.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "evolve",
+  "kind": "game",
+  "title": "Evolve",
+  "desc": "Creatures of bone and muscle, bred to cross five kinds of ground. Nothing is designed.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "falling-sand",
+  "kind": "game",
+  "title": "Falling Sand",
+  "desc": "A side on sandbox. Sand, water, lava, acid and fire, and what each does to the next.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "file-signatures",
+  "kind": "tool",
+  "title": "File Signatures",
+  "desc": "Identify file types by magic bytes. Drop a file or browse the signatures.",
+  "tag": "dev"
+ },
+ {
+  "slug": "flashcards",
+  "kind": "tool",
+  "title": "Flashcards",
+  "desc": "Spaced-repetition study cards. Rate your recall and SM-2 decides when each one comes back.",
+  "tag": "study"
+ },
+ {
+  "slug": "float-visualizer",
+  "kind": "tool",
+  "title": "Float Visualizer",
+  "desc": "Type a decimal or click bits and watch a 32-bit or 64-bit float decode.",
+  "tag": "maths"
+ },
+ {
+  "slug": "flock",
+  "kind": "tool",
+  "title": "Murmuration",
+  "desc": "Thousands of birds follow three rules each and the whole flock finds a shape.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "fluid",
+  "kind": "tool",
+  "title": "Fluid",
+  "desc": "Drag ink through water and the swirls you leave behind keep turning for a while.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "fractals",
+  "kind": "game",
+  "title": "Fractals",
+  "desc": "Mandelbrot, Julia, Burning Ship and Tricorn, sharp down to a zoom of 1e-26.",
+  "tag": "maths"
+ },
+ {
+  "slug": "gradient-gen",
+  "kind": "tool",
+  "title": "CSS Gradient",
+  "desc": "Build a linear, radial or conic gradient and copy the CSS.",
+  "tag": "utility"
+ },
+ {
+  "slug": "graph-layout",
+  "kind": "tool",
+  "title": "Graph Layout",
+  "desc": "Build a graph and watch it settle itself. Nodes repel, edges pull like springs.",
+  "tag": "graph"
+ },
+ {
+  "slug": "graphing-calculator",
+  "kind": "tool",
+  "title": "Graphing Calculator",
+  "desc": "Plot four functions at once, differentiate them, and read off roots, turning points and area.",
+  "tag": "maths"
+ },
+ {
+  "slug": "hash",
+  "kind": "tool",
+  "title": "Hash",
+  "desc": "SHA and MD5 digests for any string.",
+  "tag": "utility"
+ },
+ {
+  "slug": "huffman-coding",
+  "kind": "tool",
+  "title": "Huffman Coding",
+  "desc": "Type text and see the Huffman tree, the code for each character, and the bits saved.",
+  "tag": "algorithm"
+ },
+ {
+  "slug": "image-resizer",
+  "kind": "tool",
+  "title": "Image Resizer",
+  "desc": "Crop and resize an image with draggable handles, then export it as PNG or JPEG. Nothing leaves your browser.",
+  "tag": "image"
+ },
+ {
+  "slug": "jazz",
+  "kind": "game",
+  "title": "Jazz Jackrabbit",
+  "desc": "Epic MegaGames' Jazz Jackrabbit, the 1994 shareware episode Turtle Terror, in DOSBox.",
+  "tag": "arcade"
+ },
+ {
+  "slug": "json-tool",
+  "kind": "tool",
+  "title": "JSON Tool",
+  "desc": "Pretty-print, validate, minify and traverse JSON.",
+  "tag": "utility"
+ },
+ {
+  "slug": "keen",
+  "kind": "game",
+  "title": "Commander Keen",
+  "desc": "id Software's Commander Keen, Marooned on Mars, the 1990 shareware episode, in DOSBox.",
+  "tag": "arcade"
+ },
+ {
+  "slug": "lenia",
+  "kind": "tool",
+  "title": "Lenia",
+  "desc": "Cells hold shades rather than switches, and creatures swim out of the rule.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "levenshtein",
+  "kind": "tool",
+  "title": "Levenshtein Distance",
+  "desc": "Two strings, the edit distance between them, the full table and the edits themselves.",
+  "tag": "algorithm"
+ },
+ {
+  "slug": "loan-calculator",
+  "kind": "tool",
+  "title": "Loan Calculator",
+  "desc": "Monthly payment, total interest and the month-by-month schedule for any loan.",
+  "tag": "finance"
+ },
+ {
+  "slug": "logic",
+  "kind": "game",
+  "title": "Logic",
+  "desc": "Build a processor out of NAND gates. Wire them, seal them into a chip, build the next from that.",
+  "tag": "puzzle"
+ },
+ {
+  "slug": "lsystem",
+  "kind": "tool",
+  "title": "L-System Grower",
+  "desc": "Type a few rules and watch them grow into a fern, a tree or a dragon curve.",
+  "tag": "generative"
+ },
+ {
+  "slug": "markdown-editor",
+  "kind": "tool",
+  "title": "Markdown Editor",
+  "desc": "Write markdown, preview it live in a split pane.",
+  "tag": "dev"
+ },
+ {
+  "slug": "matrices",
+  "kind": "tool",
+  "title": "Matrices",
+  "desc": "Determinant, inverse, eigenvalues and eigenvectors, and simultaneous equations, on matrices up to 5 by 5.",
+  "tag": "maths"
+ },
+ {
+  "slug": "minesweeper",
+  "kind": "game",
+  "title": "Minesweeper",
+  "desc": "Minesweeper with a guaranteed-safe first click, plus a 5×5 wide-scan mode.",
+  "tag": "puzzle"
+ },
+ {
+  "slug": "morse-code",
+  "kind": "tool",
+  "title": "Morse Code",
+  "desc": "Text to Morse and back, with audio playback.",
+  "tag": "utility"
+ },
+ {
+  "slug": "noise",
+  "kind": "tool",
+  "title": "Noise Field",
+  "desc": "Animated fractal value noise: FBM, turbulence and ridged, across six palettes.",
+  "tag": "generative"
+ },
+ {
+  "slug": "noise-machine",
+  "kind": "tool",
+  "title": "Noise Machine",
+  "desc": "Six noise colours, ten synthesised beds and a sleep timer. Nothing here loops.",
+  "tag": "audio"
+ },
+ {
+  "slug": "noom-td",
+  "kind": "game",
+  "title": "noom's td",
+  "desc": "3D tower defence with twelve levels and fourteen towers. You call each wave when you are ready.",
+  "tag": "tower defence"
+ },
+ {
+  "slug": "numerical-methods",
+  "kind": "tool",
+  "title": "Numerical Methods",
+  "desc": "Newton-Raphson, bisection and fixed point iteration, with the trapezium and Simpson rules.",
+  "tag": "maths"
+ },
+ {
+  "slug": "observatory",
+  "kind": "game",
+  "title": "Observatory",
+  "desc": "A 3D star map of 847 stars, each with a spectral class, magnitude and distance.",
+  "tag": "star map"
+ },
+ {
+  "slug": "palette-extract",
+  "kind": "tool",
+  "title": "Palette Extractor",
+  "desc": "Drop an image and pull its dominant colours by median-cut, as swatches or a CSS block.",
+  "tag": "colour"
+ },
+ {
+  "slug": "particles",
+  "kind": "game",
+  "title": "Particles",
+  "desc": "Several thousand particles under one force field: gravity, orbit and flow.",
+  "tag": "sandbox"
+ },
+ {
+  "slug": "password",
+  "kind": "tool",
+  "title": "Password Generator",
+  "desc": "Pick the character sets, exclude the ambiguous ones (Il1O0), and watch the entropy move as you do.",
+  "tag": "utility"
+ },
+ {
+  "slug": "pathfinder",
+  "kind": "game",
+  "title": "Pathfinder",
+  "desc": "A fresh maze every run, with rough ground and shortcuts. Race breadth-first, Dijkstra and A* across it.",
+  "tag": "algorithm"
+ },
+ {
+  "slug": "pendulum",
+  "kind": "game",
+  "title": "Pendulum",
+  "desc": "Two or three rods on hinges, and a fan of hundreds that start a whisker apart.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "pixel-editor",
+  "kind": "tool",
+  "title": "Pixel Editor",
+  "desc": "Paint, erase and bucket-fill a small grid, then export a PNG.",
+  "tag": "image"
+ },
+ {
+  "slug": "pool",
+  "kind": "game",
+  "title": "Pool",
+  "desc": "Eight ball with a cue that follows the pointer, spin, and ball in hand after a foul.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "prime-checker",
+  "kind": "tool",
+  "title": "Prime Checker",
+  "desc": "Check primality, find factors, hunt nearby primes.",
+  "tag": "maths"
+ },
+ {
+  "slug": "qr-code",
+  "kind": "tool",
+  "title": "QR Generator",
+  "desc": "A QR encoder with byte mode, versions 1-10 and EC level L or M.",
+  "tag": "encoding"
+ },
+ {
+  "slug": "radio",
+  "kind": "tool",
+  "title": "Radio",
+  "desc": "Forty one stations, each playing on your own device from music this site hosts.",
+  "tag": "audio"
+ },
+ {
+  "slug": "raptor",
+  "kind": "game",
+  "title": "Raptor",
+  "desc": "Cygnus Studios' Raptor: Call of the Shadows, the 1994 shareware Bravo Sector, in DOSBox.",
+  "tag": "arcade"
+ },
+ {
+  "slug": "reaction-diffusion",
+  "kind": "tool",
+  "title": "Reaction Diffusion",
+  "desc": "Two chemicals on a grid make coral, spots and worms from just two numbers.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "regex",
+  "kind": "tool",
+  "title": "Regex",
+  "desc": "Test regular expressions with live match highlighting.",
+  "tag": "utility"
+ },
+ {
+  "slug": "resonance",
+  "kind": "game",
+  "title": "Resonance",
+  "desc": "A harmonograph. Two damped sine waves drive x and y.",
+  "tag": "visual"
+ },
+ {
+  "slug": "rhythm",
+  "kind": "game",
+  "title": "Rhythm",
+  "desc": "Notes fall down four lanes. Press D, F, J and K on the beat for perfect, good or miss.",
+  "tag": "rhythm"
+ },
+ {
+  "slug": "rott",
+  "kind": "game",
+  "title": "Rise of the Triad",
+  "desc": "Apogee's Rise of the Triad, the 1995 shareware episode The HUNT Begins, in DOSBox.",
+  "tag": "arcade"
+ },
+ {
+  "slug": "rubiks-cube",
+  "kind": "game",
+  "title": "Rubik's Cube",
+  "desc": "A 3×3×3 cube in 3D. Drag to orbit it, and turn any face with standard notation.",
+  "tag": "puzzle"
+ },
+ {
+  "slug": "sandpile",
+  "kind": "tool",
+  "title": "Sandpile",
+  "desc": "Four grains topple to the neighbours, and a million of them make a fractal.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "sequencer",
+  "kind": "tool",
+  "title": "Sequencer",
+  "desc": "A 16-step drum machine with six voices, synthesized live. No samples.",
+  "tag": "audio"
+ },
+ {
+  "slug": "sequences",
+  "kind": "tool",
+  "title": "Sequences",
+  "desc": "Arithmetic and geometric sequences, their sums and sums to infinity, and the binomial expansion term by term.",
+  "tag": "maths"
+ },
+ {
+  "slug": "slime-mould",
+  "kind": "tool",
+  "title": "Slime Mould",
+  "desc": "A million agents follow each other's trails into a network you can feed and fence.",
+  "tag": "simulation"
+ },
+ {
+  "slug": "sokoban",
+  "kind": "game",
+  "title": "Sokoban",
+  "desc": "Eight hand-built levels. Crates only push, so undo is unlimited.",
+  "tag": "puzzle"
+ },
+ {
+  "slug": "solitaire",
+  "kind": "game",
+  "title": "Solitaire",
+  "desc": "Klondike, Spider, FreeCell, Pyramid and Grandfather's Clock, with undo, hints and stats.",
+  "tag": "cards"
+ },
+ {
+  "slug": "sorting",
+  "kind": "game",
+  "title": "Sorting",
+  "desc": "Thirty eight sorts recorded step by step, played back and scrubbed, or write your own.",
+  "tag": "algorithm"
+ },
+ {
+  "slug": "statistics",
+  "kind": "tool",
+  "title": "Statistics",
+  "desc": "Mean, median, quartiles, standard deviation and outliers, with a box plot and a regression line.",
+  "tag": "maths"
+ },
+ {
+  "slug": "subnet-calculator",
+  "kind": "tool",
+  "title": "Subnet Calculator",
+  "desc": "Network, broadcast, host range and mask for any IPv4 address and prefix.",
+  "tag": "dev"
+ },
+ {
+  "slug": "svg-path",
+  "kind": "tool",
+  "title": "SVG Path Editor",
+  "desc": "Draw an SVG path by hand, then copy the d attribute.",
+  "tag": "dev"
+ },
+ {
+  "slug": "terminal",
+  "kind": "tool",
+  "title": "Terminal",
+  "desc": "A shell with pipes and globs, and four systems. The fourth is a real Linux.",
+  "tag": "dev"
+ },
+ {
+  "slug": "timer",
+  "kind": "tool",
+  "title": "Timer",
+  "desc": "A countdown with an alarm, and a stopwatch with laps you can copy out.",
+  "tag": "utility"
+ },
+ {
+  "slug": "timestamp",
+  "kind": "tool",
+  "title": "Timestamp",
+  "desc": "Unix epoch seconds to readable dates and back, across timezones.",
+  "tag": "utility"
+ },
+ {
+  "slug": "triangle-solver",
+  "kind": "tool",
+  "title": "Triangle Solver",
+  "desc": "Sine and cosine rule from any three measurements, drawn to scale, both answers when ambiguous.",
+  "tag": "maths"
+ },
+ {
+  "slug": "type-lab",
+  "kind": "tool",
+  "title": "Type Lab",
+  "desc": "Text effects saved as PNG or SVG, Unicode letter styles, and a reader, converter and subsetter for font files.",
+  "tag": "image"
+ },
+ {
+  "slug": "typing-test",
+  "kind": "game",
+  "title": "Typing Test",
+  "desc": "A typing test with time, words, quote, zen and custom modes. No red or green: mistakes show in weight.",
+  "tag": "typing"
+ },
+ {
+  "slug": "tyrian",
+  "kind": "game",
+  "title": "Tyrian 2000",
+  "desc": "Eclipse Software's Tyrian 2000, the whole game, freeware since 2004, in DOSBox.",
+  "tag": "arcade"
+ },
+ {
+  "slug": "ultimate-tictactoe",
+  "kind": "game",
+  "title": "Ultimate Tic-Tac-Toe",
+  "desc": "Nine tic-tac-toe boards inside one. Win a small board to claim it, three in a row wins it.",
+  "tag": "board"
+ },
+ {
+  "slug": "unit-converter",
+  "kind": "tool",
+  "title": "Unit Converter",
+  "desc": "Length, mass, temperature, speed and volume, metric and imperial.",
+  "tag": "maths"
+ },
+ {
+  "slug": "uuid-generator",
+  "kind": "tool",
+  "title": "UUID Generator",
+  "desc": "Random v4, time-ordered v7, or the nil UUID, in batches, with copy all.",
+  "tag": "utility"
+ },
+ {
+  "slug": "vectors",
+  "kind": "tool",
+  "title": "Vectors",
+  "desc": "Dot and cross products, magnitude, unit vectors, angles, projections and the triple product.",
+  "tag": "maths"
+ },
+ {
+  "slug": "waveform",
+  "kind": "tool",
+  "title": "Waveform",
+  "desc": "An oscilloscope and frequency analyser fed by your mic or a test signal.",
+  "tag": "audio"
+ },
+ {
+  "slug": "wolf3d",
+  "kind": "game",
+  "title": "Wolfenstein 3D",
+  "desc": "id Software's Wolfenstein 3D, the 1992 shareware episode, in DOSBox.",
+  "tag": "arcade"
+ },
+ {
+  "slug": "wordle",
+  "kind": "game",
+  "title": "Wordle",
+  "desc": "Guess the five-letter word in six tries. Endless mode, new word every game.",
+  "tag": "word"
+ }
+]

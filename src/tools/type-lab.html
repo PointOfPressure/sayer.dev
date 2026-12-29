@@ -1,0 +1,373 @@
+<!--
+title: Type Lab · sayer
+desc: Text effects saved as PNG or SVG, Unicode letter styles, and a reader, converter and subsetter for font files.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Type Lab</h1>
+        <p>Set text in a font and an effect and save it as an image, copy text in Unicode letter styles, open a font file to read, convert or cut down, or see every font side by side.</p>
+        <p>Engines: <a href="https://github.com/opentypejs/opentype.js" target="_blank" rel="noopener">opentype.js</a> by Frederik De Bleser and contributors, MIT licence. <a href="https://github.com/harfbuzz/harfbuzzjs" target="_blank" rel="noopener">HarfBuzz</a> (hb-subset) by the HarfBuzz authors, MIT licence. <a href="https://github.com/itskyedo/woff2-encoder" target="_blank" rel="noopener">woff2-encoder</a> by Kyedo, on Google&rsquo;s <a href="https://github.com/google/woff2" target="_blank" rel="noopener">woff2</a>, MIT licence. Fonts: <a href="https://fontsource.org" target="_blank" rel="noopener">Fontsource</a>, which packages Google Fonts and fonts from other foundries, each by its designers and mostly under the SIL Open Font Licence, delivered by <a href="https://www.jsdelivr.com" target="_blank" rel="noopener">jsDelivr</a>. The 31 Picks are kept on this site (<a href="/assets/fonts/type-lab/LICENCES.txt" target="_blank" rel="noopener">their licences</a>).</p>
+      </div>
+    </header>
+
+    <style>
+      .tl-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 999px;
+                 background-color: rgba(255,255,255,.07); max-width: 560px; }
+      .tl-tabs > button { height: 38px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                          font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .tl-tabs > button[aria-selected="true"] { background-color: #f5f5f7; color: #000; }
+      .t-wrap [hidden] { display: none !important; }
+      .tl-pane { display: grid; gap: 14px; min-width: 0; }
+      .tl-pane[hidden] { display: none; }
+      .tl-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+      .tl-pills .btn { min-height: 34px; padding: 6px 13px; font-size: 13.5px; }
+      .btn[aria-pressed="true"] { color: #000; background-color: #f5f5f7; }
+      .btn[aria-pressed="true"]:hover { background-color: #fff; }
+      .tl-ctls { display: grid; gap: 16px 18px; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+      .tl-ctls > div { min-width: 0; }
+      .tl-ctls .t-label { margin-bottom: 9px; }
+      .tl-sec + .tl-sec { margin-top: 20px; }
+      .tl-ctls > .tl-wide { grid-column: 1 / -1; }
+      input[type="range"].t-field { display: block; width: 100%; height: 38px; }
+
+      /* the preview: transparent shows as a faint check, so a dark effect is still visible */
+      /* one height for every effect, so the buttons under it stay put */
+      .tl-stage { display: flex; align-items: center; justify-content: center; height: clamp(240px, 34vw, 420px); padding: 18px; box-sizing: border-box; border-radius: 16px; overflow: hidden;
+                  background-color: #000;
+                  background-image: linear-gradient(45deg, #121214 25%, transparent 25%, transparent 75%, #121214 75%),
+                                    linear-gradient(45deg, #121214 25%, transparent 25%, transparent 75%, #121214 75%);
+                  background-size: 22px 22px; background-position: 0 0, 11px 11px; }
+      .tl-stage canvas { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+      .tl-out { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      .tl-status { font-size: 13.5px; margin: 10px 0 0; }
+      .tl-status:empty { display: none; }
+      textarea.t-field.tl-text { min-height: 84px; font-size: 17px; }
+
+      @media (min-width: 980px) {
+        .tl-fx { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+        .tl-fx > .tl-view { position: sticky; top: 76px; }
+        .t-max .tl-fx > .tl-view { top: 0; }
+        .tl-fx .tl-ctls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (min-width: 1400px) { .t-max .tl-fx { grid-template-columns: minmax(0, 1fr) 420px; } }
+
+      /* fancy text */
+      .tl-fancy { display: grid; gap: 6px; margin-top: 14px; }
+      .tl-row { display: block; width: 100%; text-align: left; padding: 11px 14px 12px; border: 0; border-radius: 13px; cursor: pointer;
+                background-color: rgba(255,255,255,.045); color: var(--text); font: inherit; }
+      .tl-row:hover { background-color: rgba(255,255,255,.09); }
+      .tl-row span { display: block; font-size: 11px; letter-spacing: .13em; text-transform: uppercase; margin-bottom: 5px; }
+      .tl-row b { display: block; font-weight: 400; font-size: 20px; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; }
+      .tl-row.done span::after { content: " · copied"; }
+
+      /* font file */
+      .tl-drop { border-radius: 16px; padding: 34px 20px; text-align: center; cursor: pointer;
+                 background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+      .tl-drop:hover, .tl-drop.over { background-color: rgba(255,255,255,.09); }
+      .tl-drop p { margin: 0; }
+      .tl-drop b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+      .tl-info { display: grid; gap: 2px; margin: 0; }
+      .tl-info > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; padding: 7px 10px; border-radius: 10px; font-size: 14px; }
+      .tl-info > div:nth-child(odd) { background-color: rgba(255,255,255,.035); }
+      .tl-info dt { font-weight: 560; }
+      .tl-info dd { margin: 0; overflow-wrap: anywhere; }
+      @media (max-width: 560px) { .tl-info > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+      .tl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+      .tl-chip { padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.07); font-size: 13px; }
+      .tl-chip b { font-weight: 600; margin-right: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+      .tl-glyphs { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 4px; max-height: 420px; overflow: auto;
+                   padding: 2px; border-radius: 12px; }
+      .tl-glyphs button { aspect-ratio: 1; padding: 0; border: 0; border-radius: 10px; background: rgba(255,255,255,.045); cursor: pointer; }
+      .tl-glyphs button:hover { background: rgba(255,255,255,.1); }
+      .tl-glyphs button[aria-pressed="true"] { outline: 1px solid #f5f5f7; }
+      .tl-glyphs canvas { display: block; width: 100%; height: 100%; }
+      .tl-big { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); margin-top: 14px; }
+      @media (min-width: 760px) { .tl-big { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; } }
+      .tl-big canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; background: #000; }
+      textarea.t-field.tl-tester { min-height: 150px; line-height: 1.25; }
+      .tl-sizes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-top: 14px; }
+      .tl-cell { padding: 14px 16px; border-radius: 13px; background: rgba(255,255,255,.06); }
+      .tl-cell b { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+      .tl-cell span { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; }
+      .tl-proof { margin-top: 14px; font-size: 30px; line-height: 1.3; overflow-wrap: anywhere; }
+      pre.tl-css { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                   font-size: 13px; padding: 14px 15px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid var(--mat-edge); }
+      textarea.t-field.tl-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; min-height: 90px; }
+
+      /* compare */
+      .tl-cmp { display: grid; gap: 6px; margin-top: 4px; }
+      .tl-crow { display: block; width: 100%; text-align: left; padding: 12px 14px 0; border: 0; border-radius: 13px; cursor: pointer;
+                 background: rgba(255,255,255,.045); color: var(--text); font: inherit; overflow: hidden; }
+      .tl-crow:hover { background: rgba(255,255,255,.09); }
+      .tl-crow span, .tl-frow span { display: block; font-size: 11px; letter-spacing: .13em; text-transform: uppercase; margin-bottom: 4px;
+                                     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .tl-crow i { display: block; font-style: normal; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .tl-crow.tl-static { padding-bottom: 12px; }
+
+      /* the virtual lists: a scroller, a spacer as tall as every row, and only the rows in view */
+      .tl-vlist { position: relative; overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; outline: none;
+                  background: rgba(255,255,255,.03); }
+      .tl-vlist:focus-visible { box-shadow: 0 0 0 1px rgba(255,255,255,.5); }
+      .tl-vspace { position: relative; }
+      .tl-vspace > * { position: absolute; left: 0; right: 0; box-sizing: border-box; }
+      .tl-fp-list { height: 380px; margin-top: 12px; }
+      .tl-cmp-list { height: min(70vh, 760px); margin-top: 12px; }
+      .tl-cmp-list .tl-crow { border-radius: 0; background: transparent; border-bottom: 1px solid rgba(255,255,255,.05); }
+      .tl-cmp-list .tl-crow:hover { background: rgba(255,255,255,.06); }
+      .tl-frow { padding: 10px 14px 0; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,.05); }
+      .tl-frow b { display: block; font-weight: 400; font-size: 25px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .tl-frow:hover { background: rgba(255,255,255,.06); }
+      .tl-frow.on { background: #f5f5f7; color: #000; }
+      .tl-fp-top { display: flex; align-items: baseline; gap: 10px; }
+      .tl-fp-top .t-label { margin-bottom: 12px; flex: none; }
+      .tl-fp-now { flex: 1; min-width: 0; font-size: 13px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .tl-cats { margin-top: 12px; }
+      .tl-fp-bar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; margin-top: 12px; }
+      .tl-fp-acts { display: flex; gap: 6px; }
+      .tl-fp-acts .btn { min-height: 34px; padding: 6px 13px; font-size: 13.5px; }
+      .tl-fp-msg { margin: 12px 0 0; font-size: 13.5px; }
+      .tl-fp-count { margin: 8px 0 0; font-size: 12.5px; }
+      .tl-fp-w { margin-top: 16px; }
+      .tl-phone { display: none; }
+      .tl-fontbtn { width: 100%; justify-content: flex-start; }
+
+      /* phones: the font browser is a sheet over the bottom of the screen */
+      @media (max-width: 760px) {
+        .tl-phone { display: revert; }
+        .tl-fp-top .tl-phone { display: inline-flex; flex: none; min-height: 34px; padding: 6px 14px; }
+        .tl-fp-top { align-items: center; margin-bottom: 10px; }
+        .tl-fp-top .t-label { margin: 0; }
+        .tl-fontpanel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1500; height: 60vh; height: 60dvh;
+                        display: flex; flex-direction: column; border-radius: 22px 22px 0 0; padding: 16px 16px max(12px, env(safe-area-inset-bottom));
+                        background-color: #0e0e10; box-shadow: 0 -12px 40px rgba(0,0,0,.6);
+                        transform: translateY(105%); visibility: hidden; transition: transform .28s var(--ease), visibility 0s .28s; }
+        .tl-fontpanel.open { transform: none; visibility: visible; transition: transform .28s var(--ease); }
+        .tl-fontpanel .tl-fp-list { flex: 1; height: auto; min-height: 120px; }
+        .tl-fontpanel .tl-cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; flex: none; }
+        .tl-fontpanel .tl-cats::-webkit-scrollbar { display: none; }
+        .tl-fontpanel .tl-cats .btn, .tl-fontpanel .tl-fp-bar .btn { flex: none; }
+        .tl-fontpanel .tl-fp-w { margin-top: 10px; }
+        .tl-fontpanel .tl-fp-w .tl-pills { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+        .tl-fontpanel .tl-fp-w .btn { flex: none; }
+        .tl-fontpanel .tl-fp-count, .tl-fontpanel #fpMode { display: none; }
+        .tl-fontpanel .tl-fp-bar { flex: none; margin-top: 10px; }
+        html.tl-sheet-on .jb-fab { display: none; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="tl-tabs" role="tablist" aria-label="Type Lab">
+        <button type="button" role="tab" id="tab-fx" aria-controls="pane-fx" aria-selected="true">Effects</button>
+        <button type="button" role="tab" id="tab-fancy" aria-controls="pane-fancy" aria-selected="false">Fancy text</button>
+        <button type="button" role="tab" id="tab-file" aria-controls="pane-file" aria-selected="false">Font file</button>
+        <button type="button" role="tab" id="tab-cmp" aria-controls="pane-cmp" aria-selected="false">Compare</button>
+      </div>
+
+      <!-- ===== Effects ===== -->
+      <div class="tl-pane tl-fx" id="pane-fx" role="tabpanel" aria-labelledby="tab-fx">
+        <div class="t-panel tl-view">
+          <div class="tl-stage" id="stage"></div>
+          <div class="tl-out">
+            <button class="btn btn-primary" id="savePng" type="button">Save PNG</button>
+            <button class="btn" id="copyPng" type="button">Copy image</button>
+            <button class="btn" id="saveSvg" type="button">Save SVG</button>
+          </div>
+          <p class="tl-status" id="fxStatus" aria-live="polite"></p>
+        </div>
+
+        <div class="tl-side" style="display:grid; gap:14px; min-width:0">
+          <div class="t-panel">
+            <div class="tl-sec">
+              <label class="t-label" for="fxText">Text</label>
+              <textarea class="t-field tl-text" id="fxText" rows="2" spellcheck="false">Type Lab</textarea>
+            </div>
+            <div class="tl-sec tl-ctls">
+              <div class="tl-wide tl-phone">
+                <span class="t-label">Font</span>
+                <button class="btn tl-fontbtn" id="fontOpen" type="button" aria-controls="fontPanel">Choose a font</button>
+              </div>
+              <div class="tl-wide">
+                <label class="t-label" for="fxSize">Size</label>
+                <input class="t-field" id="fxSize" type="range" min="48" max="240" value="140">
+              </div>
+              <div class="tl-wide">
+                <span class="t-label">Align</span>
+                <div class="tl-pills" role="group" aria-label="Align" id="fxAlign">
+                  <button class="btn" type="button" data-v="left" aria-pressed="false">Left</button>
+                  <button class="btn" type="button" data-v="center" aria-pressed="true">Centre</button>
+                  <button class="btn" type="button" data-v="right" aria-pressed="false">Right</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="t-panel tl-fontpanel" id="fontPanel" role="dialog" aria-label="Fonts">
+            <div class="tl-fp-top">
+              <label class="t-label" for="fpSearch">Font</label>
+              <span class="tl-fp-now" id="fontNow"></span>
+              <button class="btn btn-primary tl-phone" id="fontDone" type="button">Done</button>
+            </div>
+            <input class="t-field" id="fpSearch" type="search" placeholder="Search fonts" autocomplete="off" spellcheck="false">
+            <div class="tl-pills tl-cats" role="group" aria-label="Kind of font" id="fpCats"></div>
+            <div class="tl-fp-bar">
+              <div class="tl-pills" role="group" aria-label="Rows show" id="fpMode">
+                <button class="btn" type="button" data-v="name">Names</button>
+                <button class="btn" type="button" data-v="text">Your text</button>
+              </div>
+              <div class="tl-fp-acts">
+                <button class="btn" id="fpRandom" type="button">Random</button>
+                <button class="btn" id="ownBtn" type="button">Your own font</button>
+              </div>
+            </div>
+            <p class="tl-fp-msg" id="fpMsg" hidden></p>
+            <div class="tl-fp-list" id="fpList" role="listbox" tabindex="0" aria-label="Fonts"></div>
+            <p class="tl-fp-count" id="fpCount"></p>
+            <div id="fpWeightWrap" class="tl-fp-w">
+              <span class="t-label">Weight</span>
+              <div class="tl-pills" role="group" aria-label="Weight" id="fpWeights"></div>
+            </div>
+            <input type="file" id="ownFont" accept=".ttf,.otf,.woff,.woff2,font/*" hidden>
+          </div>
+
+          <div class="t-panel">
+            <span class="t-label">Effect</span>
+            <div class="tl-pills" role="group" aria-label="Effect" id="fxList"></div>
+            <div class="tl-ctls" id="fxParams" style="margin-top:18px"></div>
+          </div>
+
+          <div class="t-panel">
+            <span class="t-label">Background</span>
+            <div class="tl-pills" role="group" aria-label="Background" id="bgType">
+              <button class="btn" type="button" data-v="none" aria-pressed="true">None</button>
+              <button class="btn" type="button" data-v="colour" aria-pressed="false">Colour</button>
+              <button class="btn" type="button" data-v="gradient" aria-pressed="false">Gradient</button>
+            </div>
+            <div class="tl-ctls" id="bgCtls" style="margin-top:18px" hidden>
+              <div><label class="t-label" for="bgA">Colour</label><input class="tl-col" type="color" id="bgA" value="#14051f"></div>
+              <div id="bgBWrap"><label class="t-label" for="bgB">To</label><input class="tl-col" type="color" id="bgB" value="#3a0d4f"></div>
+              <div id="bgAngWrap"><label class="t-label" for="bgAng">Angle</label><input class="t-field" type="range" id="bgAng" min="0" max="360" value="160"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== Fancy text ===== -->
+      <div class="tl-pane" id="pane-fancy" role="tabpanel" aria-labelledby="tab-fancy" hidden>
+        <div class="t-panel">
+          <label class="t-label" for="fancyIn">Text</label>
+          <textarea class="t-field" id="fancyIn" rows="2" spellcheck="false" style="min-height:70px">Type Lab 2026</textarea>
+          <p class="t-note" style="margin:10px 0 0">Tap a style to copy it. Characters a style lacks are left as they are.</p>
+          <div class="tl-fancy" id="fancyOut"></div>
+          <div class="tl-sec" style="margin-top:16px">
+            <label class="t-label" for="zalgoAmt">Zalgo strength</label>
+            <input class="t-field" type="range" id="zalgoAmt" min="0" max="100" value="30">
+          </div>
+          <div class="tl-fancy" id="zalgoOut"></div>
+        </div>
+      </div>
+
+      <!-- ===== Font file ===== -->
+      <div class="tl-pane" id="pane-file" role="tabpanel" aria-labelledby="tab-file" hidden>
+        <div class="t-panel">
+          <div class="tl-drop" id="fileDrop" role="button" tabindex="0">
+            <p><b>Drop a font here, or click to open one</b>TTF, OTF, WOFF or WOFF2</p>
+          </div>
+          <input type="file" id="fileIn" accept=".ttf,.otf,.woff,.woff2,font/*" hidden>
+          <p class="t-err" id="fileErr" hidden style="margin:12px 0 0"></p>
+        </div>
+        <div id="fileBody" hidden style="display:grid; gap:14px; min-width:0">
+          <div class="t-panel">
+            <span class="t-label">About this font</span>
+            <dl class="tl-info" id="fileInfo"></dl>
+          </div>
+          <div class="t-panel">
+            <span class="t-label">OpenType features</span>
+            <div class="tl-chips" id="fileFeat"></div>
+            <span class="t-label" style="margin-top:20px">Coverage</span>
+            <div class="tl-chips" id="fileBlocks"></div>
+          </div>
+          <div class="t-panel">
+            <span class="t-label" id="glyphTitle">Glyphs</span>
+            <div class="tl-glyphs" id="glyphGrid"></div>
+            <div class="t-row" style="margin-top:10px" id="glyphMoreRow" hidden><button class="btn" id="glyphMore" type="button">Show more</button></div>
+            <div class="tl-big">
+              <canvas id="glyphBig" width="800" height="600" aria-label="The chosen glyph, with its metric lines"></canvas>
+              <dl class="tl-info" id="glyphInfo"></dl>
+            </div>
+          </div>
+          <div class="t-panel">
+            <label class="t-label" for="tester">Type tester</label>
+            <textarea class="t-field tl-tester" id="tester" spellcheck="false">The quick brown fox jumps over the lazy dog. 0123456789 fi fl ffi</textarea>
+            <div class="tl-ctls" style="margin-top:16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr))">
+              <div><label class="t-label" for="testSize">Size</label><input class="t-field" type="range" id="testSize" min="10" max="160" value="44"></div>
+            </div>
+            <span class="t-label" style="margin-top:18px">Features</span>
+            <div class="tl-pills" role="group" aria-label="Features" id="testFeat"></div>
+          </div>
+          <div class="t-panel">
+            <span class="t-label">Convert</span>
+            <div class="t-row" style="gap:8px">
+              <button class="btn" type="button" data-conv="woff2">Save as WOFF2</button>
+              <button class="btn" type="button" data-conv="woff">Save as WOFF</button>
+              <button class="btn" type="button" data-conv="sfnt" id="convSfnt">Save as TTF</button>
+            </div>
+            <p class="tl-status" id="convStatus" aria-live="polite"></p>
+          </div>
+          <div class="t-panel">
+            <label class="t-label" for="subChars">Subset: keep only these characters</label>
+            <textarea class="t-field tl-mono" id="subChars" spellcheck="false"></textarea>
+            <div class="t-row" style="gap:8px; margin-top:12px">
+              <button class="btn" type="button" data-preset="basic">Basic Latin</button>
+              <button class="btn" type="button" data-preset="latin1">Latin-1</button>
+              <button class="btn btn-primary" type="button" id="subGo">Make subset</button>
+            </div>
+            <div id="subOut" hidden>
+              <div class="tl-sizes" id="subSizes"></div>
+              <p class="tl-proof" id="subProof"></p>
+              <div class="t-row" style="gap:8px; margin-top:12px">
+                <button class="btn btn-primary" type="button" data-sub="woff2">Save subset as WOFF2</button>
+                <button class="btn" type="button" data-sub="woff">WOFF</button>
+                <button class="btn" type="button" data-sub="sfnt" id="subSfnt">TTF</button>
+              </div>
+            </div>
+            <p class="tl-status" id="subStatus" aria-live="polite"></p>
+          </div>
+          <div class="t-panel">
+            <span class="t-label">CSS</span>
+            <pre class="tl-css" id="cssOut"></pre>
+            <div class="t-row" style="margin-top:12px"><button class="btn" id="cssCopy" type="button">Copy</button></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== Compare ===== -->
+      <div class="tl-pane" id="pane-cmp" role="tabpanel" aria-labelledby="tab-cmp" hidden>
+        <div class="t-panel">
+          <label class="t-label" for="cmpText">Sample</label>
+          <input class="t-field" id="cmpText" value="Sphinx of black quartz, judge my vow" spellcheck="false">
+          <div class="tl-ctls" style="margin-top:16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr))">
+            <div><label class="t-label" for="cmpSize">Size</label><input class="t-field" type="range" id="cmpSize" min="14" max="120" value="38"></div>
+            <div><label class="t-label" for="cmpCol">Colour</label><input class="tl-col" type="color" id="cmpCol" value="#ffffff"></div>
+          </div>
+          <div class="t-row" style="margin-top:16px" id="localRow" hidden>
+            <button class="btn" id="localBtn" type="button">Your installed fonts</button>
+          </div>
+          <p class="t-note" style="margin:12px 0 0">Click a font to use it in Effects.</p>
+        </div>
+        <div class="t-panel">
+          <label class="t-label" for="cmpSearch">Fonts</label>
+          <input class="t-field" id="cmpSearch" type="search" placeholder="Search fonts" autocomplete="off" spellcheck="false">
+          <div class="tl-pills tl-cats" role="group" aria-label="Kind of font" id="cmpCats"></div>
+          <p class="tl-fp-msg" id="cmpMsg" hidden></p>
+          <div class="tl-cmp-list" id="cmpList"></div>
+          <p class="tl-fp-count" id="cmpCount"></p>
+        </div>
+        <div class="t-panel" id="localPanel" hidden>
+          <span class="t-label" id="localTitle">Installed</span>
+          <div class="tl-cmp tl-static-list" id="localList"></div>
+        </div>
+      </div>
+    </div>
+
+<script type="module" src="/assets/js/type-lab/main.js"></script>

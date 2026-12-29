@@ -1,0 +1,125 @@
+/* /windows/: the frame the desktops run inside, and the picker above it.
+
+   Written against .wn-stage rather than .g-stage for the same reason the
+   console and the arcade have their own: site.css's fullscreen rules match
+   .g-stage and cap it at --stage-w, and this frame holds a whole document
+   at its own size rather than a canvas.
+
+   Nothing here reaches into the frame. The desktop inside is another
+   document on this origin with its own stylesheet, its own reset and its
+   own idea of what a button looks like, and it is left entirely alone;
+   that separation is the reason it can be a foreign single page app and
+   still live on a page that looks like this one. */
+
+/* ---- the picker ---- */
+/* Two builds, so two tabs rather than a dropdown: the choice is the point
+   of the page and hiding it behind a control costs a click to find out
+   there are only two. */
+.wn-pick { display: flex; gap: 8px; margin: 0 0 16px; flex-wrap: wrap; }
+.wn-tab {
+  appearance: none; cursor: pointer; text-align: left;
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 10px 18px 11px; min-width: 148px;
+  border-radius: var(--r-sm);
+  background-color: var(--mat); border: 1px solid var(--mat-edge);
+  box-shadow: inset 0 1px 0 var(--mat-lip);
+  color: var(--text-2); font: inherit;
+  transition: background-color .18s var(--ease), border-color .18s var(--ease),
+              color .18s var(--ease), transform .18s var(--ease);
+}
+.wn-tab b { font-size: 15px; font-weight: 600; letter-spacing: -.02em; color: var(--text); }
+.wn-tab span { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+.wn-tab:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); box-shadow: 0 0 18px -6px rgba(255,255,255,.22); }
+.wn-tab:active { transform: translateY(0); }
+.wn-tab[aria-selected="true"] {
+  background-color: #f5f5f7; border-color: transparent;
+}
+.wn-tab[aria-selected="true"] b { color: #000; }
+.wn-tab[aria-selected="true"] span { color: rgba(0,0,0,.55); }
+
+/* ---- the frame ---- */
+/* 16:10. A desktop is a landscape thing and 4:3 at the shell's full width is
+   840px tall, which is taller than the window under the header, so the frame
+   could never be seen whole. */
+.wn-stage {
+  position: relative; overflow: hidden;
+  border-radius: var(--r-lg); border: 1px solid var(--mat-edge);
+  background-color: #000; box-shadow: inset 0 1px 0 var(--mat-lip);
+  aspect-ratio: 16 / 10;
+}
+.wn-frame { display: block; width: 100%; height: 100%; border: 0; background: #000; }
+
+/* Fullscreen: the frame takes the display. Both of game.js's paths land
+   here, the native one and the CSS stand-in, and .wn-stage's own
+   position:relative would otherwise beat the stand-in. */
+.wn-stage.g-full { aspect-ratio: auto; border-radius: 0; border: 0; margin-inline: 0; }
+.wn-stage.g-full-css { position: fixed; inset: 0; z-index: 90; }
+.wn-stage:hover .g-fs, .wn-stage .g-fs:focus-visible, .wn-stage.g-full .g-fs { opacity: 1; }
+
+/* On a phone the frame is the screen corner to corner. A desktop at 390px
+   is a desktop at 390px, which is what fullscreen is for; 4:3 at least
+   gives a taskbar and a start menu room to open. */
+@media (max-width: 640px) {
+  .wn-stage { margin-inline: calc(50% - 50vw); border-radius: 0; border-inline: 0;
+              aspect-ratio: 4 / 3; }
+  .wn-stage.g-full { margin-inline: 0; }
+  .wn-pick { gap: 6px; }
+  .wn-tab { min-width: 0; flex: 1 1 130px; padding: 9px 14px 10px; }
+}
+
+/* ---- the veil ----
+   Both builds take a few seconds to boot and both start on black, so
+   without this the frame is an empty black box for long enough to read as
+   broken. It fades rather than cuts, because the boot underneath it is the
+   thing worth seeing. */
+.wn-veil {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background-color: rgba(0,0,0,.92);
+  transition: opacity .45s var(--ease);
+}
+.wn-veil[data-off="true"] { opacity: 0; pointer-events: none; }
+.wn-veil-in { text-align: center; padding: 0 24px; max-width: 34ch; }
+.wn-veil-in[hidden] { display: none; }
+.wn-veil-in h2 { margin: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -.03em; }
+.wn-veil-in p { margin: 8px 0 18px; color: var(--text-2); font-size: 13.5px; }
+
+/* the gate: one line, one button, and what the button will do */
+#gate h2 { font-size: clamp(1.15rem, 3vw, 1.5rem); margin-bottom: 22px; }
+.wn-go { min-width: 190px; justify-content: center; }
+.wn-gate-note { margin: 16px 0 0 !important; font-size: 12px !important; color: var(--text-3) !important; }
+.wn-gate-note.warn { color: var(--text-2) !important; }
+.wn-bar { height: 3px; border-radius: 999px; background-color: var(--mat); overflow: hidden; }
+.wn-bar i { display: block; height: 100%; width: 34%; border-radius: 999px;
+            background-color: #0a84ff; animation: wn-slide 1.15s var(--ease) infinite; }
+@keyframes wn-slide {
+  0%   { transform: translateX(-110%); }
+  100% { transform: translateX(330%); }
+}
+
+/* ---- under the frame ---- */
+.wn-credit { margin: 18px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.65; max-width: 76ch; }
+.wn-credit b { color: var(--text); font-weight: 600; }
+
+.wn-notes { margin: clamp(38px,6vw,64px) 0 0; max-width: 74ch; }
+.wn-notes h2 { margin: 0 0 12px; font-size: 1.15rem; font-weight: 600; letter-spacing: -.03em; }
+.wn-notes p { margin: 0 0 14px; color: var(--text-2); font-size: 14px; line-height: 1.7; }
+.wn-notes ul { margin: 0 0 14px; padding-left: 18px; color: var(--text-2); font-size: 14px; line-height: 1.7; }
+.wn-notes li { margin-bottom: 6px; }
+.wn-notes b { color: var(--text); font-weight: 600; }
+.wn-notes code { font-size: 12.5px; padding: 1px 6px; border-radius: 6px;
+                 background-color: var(--mat); border: 1px solid var(--mat-edge); }
+
+/* ---- fullscreen on a phone ----
+   game.js turns the frame rather than the screen when a touch device is
+   held upright, by moving the stage's children into a .g-rot box that is
+   the screen's height by its width and then rotating it. A canvas sizes
+   itself from its picture inside that box; an iframe has no picture, so it
+   is told to fill it. The flex centring in site.css is for a canvas that
+   must not stretch, and a document should.
+
+   Moving an iframe detaches it from the document, which reloads it, so the
+   desktop starts again when the frame turns. There is no way to move an
+   iframe in any engine without that, and what it starts again into is a
+   landscape viewport, which is the shape it wanted. */
+.wn-stage .g-rot { display: block; }
+.wn-stage .g-rot > .wn-frame { width: 100%; height: 100%; }

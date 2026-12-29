@@ -1,0 +1,73 @@
+<!--
+title: Duke Nukem 3D · sayer
+desc: Duke Nukem 3D (1996), shareware episode L.A. Meltdown, in DOSBox.
+keys: none
+scripts: <link rel="stylesheet" href="/assets/css/dos.css"><script src="/assets/js/game.js"></script><script src="/assets/js/dos.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Duke Nukem 3D</h1>
+      </div>
+    </header>
+
+    <div class="dz-stage" id="stage">
+      <div class="dz-host" id="host" aria-label="Duke Nukem 3D running in DOSBox"></div>
+      <div class="dz-veil" id="veil">
+        <div>
+          <h2 id="veilTitle">Duke Nukem 3D</h2>
+          <p id="veilText">About 6&nbsp;MB, cached after the first load.</p>
+          <div class="dz-choice">
+            <button class="btn btn-primary" id="play" type="button">Play</button>
+          </div>
+          <div class="dz-bar" id="bar" hidden><i></i></div>
+          <p class="dz-note" id="note">Click the picture to capture the mouse.</p>
+        </div>
+      </div>
+      <div class="dz-aim" id="aim" hidden></div>
+    </div>
+
+    <dl class="dz-keys">
+      <dt><kbd>W</kbd> <kbd>S</kbd> or <kbd>&uarr;</kbd> <kbd>&darr;</kbd></dt><dd>forward and back</dd>
+      <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>strafe</dd>
+      <dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd>turn</dd>
+      <dt>Mouse</dt><dd>aims, left button fires</dd>
+      <dt><kbd>Ctrl</kbd></dt><dd>fire</dd>
+      <dt><kbd>Space</kbd></dt><dd>open, use, press</dd>
+      <dt><kbd>E</kbd> or <kbd>/</kbd></dt><dd>jump</dd>
+      <dt><kbd>Z</kbd></dt><dd>crouch</dd>
+      <dt><kbd>Shift</kbd></dt><dd>run</dd>
+      <dt><kbd>Alt</kbd> with a turn</dt><dd>strafe</dd>
+      <dt><kbd>1</kbd> to <kbd>0</kbd></dt><dd>weapons</dd>
+      <dt><kbd>Tab</kbd></dt><dd>map</dd>
+      <dt><kbd>Esc</kbd></dt><dd>menu; releases the mouse first</dd>
+      <dt><kbd>F</kbd></dt><dd>fullscreen</dd>
+    </dl>
+
+    <p class="dz-src">
+      Duke Nukem 3D is 3D Realms', copyright 1996. This is the shareware
+      episode from 3D Realms' own ftp site, whose license.txt says individuals
+      can and are encouraged to give away copies without charge and that free
+      web sites may offer it for download; the files are in the bundle
+      unchanged. The full game is sold by 3D Realms' owners today. Where every game in the arcade comes from, with its terms, is on
+      <a href="/arcade/#terms">the arcade page</a>.
+    </p>
+
+<script>
+(function () {
+  "use strict";
+  Arcade.boot({
+    stage: document.getElementById("stage"),
+    host: document.getElementById("host"),
+    veil: document.getElementById("veil"),
+    veilTitle: document.getElementById("veilTitle"),
+    veilText: document.getElementById("veilText"),
+    play: document.getElementById("play"),
+    bar: document.getElementById("bar"),
+    note: document.getElementById("note"),
+    aim: document.getElementById("aim"),
+    bundle: "/dos/duke3d.jsdos",
+    aspect: "4/3",
+    mouse: true
+  });
+})();
+</script>

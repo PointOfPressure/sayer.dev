@@ -1,0 +1,334 @@
+/* SayerOS system apps: Files, Notes, the image viewer, the screenshot tool,
+   the task manager and Settings.
+
+   Six pages that are applications rather than documents, so they share one
+   sheet rather than each carrying a copy of the same panes, rows and rails.
+   Everything here is the site's own material: true black, the flat fill, one
+   hairline, the two greys, the blue for focus. No gradient that is not the
+   site's, no second frame inside the first.
+
+   In a window the app fills it. On its own address it is a tall box on the
+   page like any other tool, which is why the height is set two ways. */
+
+.ap {
+  display: grid;
+  height: min(72vh, 700px);
+  min-height: 420px;
+  border: 1px solid var(--mat-edge);
+  border-radius: var(--r-md);
+  background-color: var(--mat);
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13.5px;
+}
+/* In a window the page draws no chrome, so the application is the window:
+   the shell's own padding goes and the app takes the whole frame. These are
+   the page's own rules about its own root, not changes to the shell.
+
+   The root also carries ap-stage, and that one class is load bearing.
+   os-frame.js reads anything whose class ends in -stage as the page's stage,
+   which means two things at once: the window gives it the whole frame, and
+   the sweep that lifts a tool's controls up into the window's menu bar walks
+   past it. Without it the sweep took the folder rail, the toolbar and the
+   footer of every one of these apps into a menu and hid them down the page,
+   because to that code a small row of buttons on a page with no stage is a
+   form. An application is not a form. */
+html.os-frame main.shell { padding: 0; height: 100dvh; }
+html.os-frame .ap {
+  height: 100%; min-height: 0; flex: 1 1 auto;
+  border: none; border-radius: 0;
+  background-color: transparent;
+}
+
+/* ---------- the panes ---------- */
+.ap-cols { grid-template-columns: 190px minmax(0, 1fr); }
+.ap-cols3 { grid-template-columns: 190px minmax(0, 1fr) 236px; }
+.ap-side {
+  min-width: 0; overflow: auto;
+  border-right: 1px solid var(--mat-edge);
+  padding: 10px 8px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.ap-main { min-width: 0; display: flex; flex-direction: column; }
+.ap-det {
+  min-width: 0; overflow: auto;
+  border-left: 1px solid var(--mat-edge);
+  padding: 14px;
+}
+
+/* ---------- the row of controls at the top of a pane ---------- */
+.ap-bar {
+  flex: none; display: flex; align-items: center; gap: 6px;
+  padding: 8px 10px; min-height: 44px;
+  border-bottom: 1px solid var(--mat-edge);
+}
+.ap-bar.foot { border-bottom: none; border-top: 1px solid var(--mat-edge); }
+.ap-sp { flex: 1 1 auto; min-width: 0; }
+
+.ap-b {
+  flex: none; display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px;
+  border: 1px solid var(--mat-edge); border-radius: 9px;
+  background-color: transparent; color: var(--text-2);
+  font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.ap-b:hover:not(:disabled) { background-color: var(--mat-hover); color: var(--text); }
+.ap-b:disabled { opacity: .38; cursor: default; }
+.ap-b.on { background-color: rgba(255,255,255,.13); color: var(--text); border-color: var(--mat-edge-hi); }
+.ap-b.go { background-color: #f5f5f7; color: #000; border-color: transparent; }
+/* the colour as well as the fill: .ap-b:hover sets a light text colour, and
+   on the one white button that was white on white */
+.ap-b.go:hover:not(:disabled) { background-color: #fff; color: #000; }
+.ap-b.icon { width: 28px; padding: 0; justify-content: center; }
+.ap-b .ic { width: 15px; height: 15px; flex: none; }
+
+.ap-in {
+  min-width: 0; height: 28px; padding: 0 10px;
+  border: 1px solid var(--mat-edge); border-radius: 9px;
+  background-color: rgba(255,255,255,.04); color: var(--text);
+  font: inherit; font-size: 12.5px;
+}
+.ap-in:focus { outline: none; border-color: var(--mat-edge-hi); background-color: rgba(255,255,255,.07); }
+
+/* ---------- the breadcrumb ---------- */
+.ap-crumb { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
+.ap-crumb button {
+  flex: none; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 4px 7px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.ap-crumb button:hover { background-color: var(--mat-hover); color: var(--text); }
+.ap-crumb button:last-child { color: var(--text); }
+.ap-crumb i { flex: none; color: var(--text-3); font-style: normal; }
+
+/* ---------- a list of things ---------- */
+.ap-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; position: relative; }
+.ap-list { display: block; padding: 6px; }
+.ap-list.grid {
+  display: grid; gap: 4px; padding: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+}
+
+.ap-row {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; padding: 6px 9px;
+  border: 1px solid transparent; border-radius: 9px;
+  background: transparent; color: var(--text-2);
+  font: inherit; font-size: 13px; text-align: left; cursor: default;
+  user-select: none;
+}
+.ap-row > b { font-weight: 500; color: var(--text); min-width: 0; flex: 1 1 auto;
+              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-row > i { font-style: normal; flex: none; color: var(--text-3); font-size: 12px;
+              font-variant-numeric: tabular-nums; }
+.ap-row .ic, .ap-row .pi { width: 17px; height: 17px; flex: none; color: var(--text-3); }
+.ap-row:hover { background-color: rgba(255,255,255,.045); }
+.ap-row.on { background-color: rgba(255,255,255,.12); border-color: var(--mat-edge-hi); }
+.ap-row.on > b { color: var(--text); }
+.ap-row.cut { opacity: .5; }
+
+.ap-list.grid .ap-row {
+  flex-direction: column; gap: 7px; padding: 12px 6px; text-align: center;
+}
+.ap-list.grid .ap-row > b { flex: none; width: 100%; font-size: 12px; white-space: normal;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ap-list.grid .ap-row > i { display: none; }
+.ap-list.grid .ap-row .ic, .ap-list.grid .ap-row .pi { width: 30px; height: 30px; }
+.ap-list.grid .ap-thumb { width: 46px; height: 46px; }
+
+.ap-thumb {
+  width: 22px; height: 22px; flex: none; border-radius: 4px;
+  object-fit: cover; background-color: rgba(255,255,255,.06);
+}
+
+/* the folder rail on the left */
+.ap-nav {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 9px; border: 1px solid transparent; border-radius: 9px;
+  background: transparent; color: var(--text-2); font: inherit; font-size: 13px;
+  text-align: left; cursor: pointer; width: 100%;
+}
+.ap-nav:hover { background-color: rgba(255,255,255,.05); color: var(--text); }
+.ap-nav.on { background-color: rgba(255,255,255,.11); color: var(--text); }
+.ap-nav .ic { width: 16px; height: 16px; flex: none; color: var(--text-3); }
+.ap-nav.on .ic { color: var(--text); }
+.ap-nav > b { font-weight: 500; flex: 1 1 auto; min-width: 0;
+              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-nav > i { font-style: normal; font-size: 11px; color: var(--text-3); flex: none; }
+.ap-nav.drop { border-color: var(--mat-edge-hi); background-color: rgba(255,255,255,.09); }
+
+.ap-h {
+  padding: 12px 9px 5px; font-size: 10.5px; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--text-3);
+}
+.ap-h:first-child { padding-top: 4px; }
+
+/* ---------- nothing here ---------- */
+.ap-empty {
+  padding: 34px 20px; text-align: center; color: var(--text-3);
+  font-size: 13px; line-height: 1.6;
+}
+.ap-empty b { display: block; color: var(--text-2); font-weight: 500; margin-bottom: 5px; }
+
+/* ---------- the details pane ---------- */
+.ap-det h3 { margin: 0 0 3px; font-size: 14px; font-weight: 600; color: var(--text);
+             overflow-wrap: anywhere; }
+.ap-det .kind { color: var(--text-3); font-size: 12px; margin: 0 0 14px; }
+.ap-det dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 0 0 14px; font-size: 12.5px; }
+.ap-det dt { color: var(--text-3); }
+.ap-det dd { margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.ap-det .prev {
+  width: 100%; border-radius: 10px; border: 1px solid var(--mat-edge);
+  margin-bottom: 12px; display: block; background-color: rgba(0,0,0,.4);
+}
+.ap-det .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---------- the rubber band ---------- */
+.ap-band {
+  position: absolute; pointer-events: none;
+  border: 1px solid rgba(245,245,247,.55);
+  background-color: rgba(245,245,247,.09);
+  border-radius: 3px;
+}
+/* a drop from the real computer's desktop */
+.ap-scroll.drop::after {
+  content: ""; position: absolute; inset: 6px; pointer-events: none;
+  border: 1px dashed var(--mat-edge-hi); border-radius: 12px;
+  background-color: rgba(255,255,255,.04);
+}
+
+/* ---------- a line of small print under a pane ---------- */
+.ap-note { flex: none; padding: 7px 12px; font-size: 11.5px; color: var(--text-3);
+           border-top: 1px solid var(--mat-edge); display: flex; gap: 10px; align-items: center; }
+.ap-note b { color: var(--text-2); font-weight: 500; }
+
+/* ---------- one field asking for a name ---------- */
+.ap-ask {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background-color: rgba(0,0,0,.55); z-index: 5;
+}
+.ap-ask form {
+  width: min(320px, 84%); padding: 18px;
+  border: 1px solid var(--mat-edge-hi); border-radius: var(--r-sm);
+  background-color: var(--mat-solid);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.ap-ask h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
+.ap-ask .row { display: flex; gap: 6px; justify-content: flex-end; }
+.ap-ask .ap-in { height: 32px; }
+
+/* ---------- a bar that fills ---------- */
+.ap-meter { height: 6px; border-radius: 999px; background-color: rgba(255,255,255,.08); overflow: hidden; }
+.ap-meter > span { display: block; height: 100%; background-color: #f5f5f7; border-radius: 999px; }
+
+/* ---------- Settings ---------- */
+.ap-set { overflow: auto; padding: 16px 18px 22px; display: flex; flex-direction: column; gap: 20px; }
+/* site.css pads every <section> as a section of a document, up to 96px at the
+   top. Inside an application a section is a group of switches, not a chapter,
+   so that padding is given back here. */
+.ap-sec { display: flex; flex-direction: column; gap: 2px; padding: 0; margin: 0; }
+.ap-sec > h2 {
+  margin: 0 0 6px; font-size: 10.5px; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--text-3); font-weight: 600;
+}
+.ap-item {
+  display: flex; align-items: center; gap: 12px; min-height: 40px;
+  padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.05);
+}
+.ap-item:last-child { border-bottom: 0; }
+/* the label takes the room; the control beside it keeps its own width. The
+   :not is load bearing: a segmented control is a <span> too, and without it
+   the switch stretched across the whole right half of the row. */
+.ap-item > span:not(.ap-seg):not(.ap-meter) { flex: 1 1 auto; min-width: 0; }
+.ap-item > .ap-seg { flex: none; }
+.ap-item > span > b { display: block; font-weight: 500; color: var(--text); font-size: 13px; }
+.ap-item > span > i { display: block; font-style: normal; color: var(--text-3); font-size: 12px; margin-top: 1px; }
+.ap-item .ap-b, .ap-item .ap-in, .ap-item select { flex: none; }
+.ap-seg { display: inline-flex; border: 1px solid var(--mat-edge); border-radius: 9px; overflow: hidden; }
+.ap-seg button {
+  border: 0; background: transparent; color: var(--text-2);
+  font: inherit; font-size: 12.5px; padding: 0 11px; height: 28px; cursor: pointer;
+}
+.ap-seg button + button { border-left: 1px solid var(--mat-edge); }
+.ap-seg button.on { background-color: rgba(255,255,255,.13); color: var(--text); }
+.ap-seg button:hover:not(.on) { background-color: var(--mat-hover); }
+
+/* ---------- the viewer ---------- */
+.ap-view {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden;
+  background-color: #000; display: grid; place-items: center;
+  touch-action: none; cursor: grab;
+}
+.ap-view.drag { cursor: grabbing; }
+.ap-view img { position: absolute; transform-origin: 0 0; image-rendering: auto;
+                max-width: none; max-height: none; user-select: none; -webkit-user-drag: none; }
+.ap-view.px img { image-rendering: pixelated; }
+
+/* ---------- Notes ---------- */
+.ap-edit { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.ap-edit.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.ap-edit textarea {
+  width: 100%; height: 100%; resize: none; border: 0; outline: none;
+  padding: 16px 18px; background: transparent; color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; line-height: 1.7;
+}
+.ap-edit .prev { overflow: auto; padding: 12px 18px 22px; border-left: 1px solid var(--mat-edge); }
+.ap-edit.split .prev { display: block; }
+
+/* ---------- the screenshot's own preview ---------- */
+.ap-shot { flex: 1 1 auto; min-height: 0; display: grid; place-items: center; padding: 14px; overflow: auto; }
+.ap-shot img { max-width: 100%; max-height: 100%; border-radius: 10px; border: 1px solid var(--mat-edge); }
+
+/* ---------- a window in the task list ---------- */
+.ap-task { display: grid; grid-template-columns: 22px minmax(0, 1fr) 74px 74px 84px 30px;
+           gap: 10px; align-items: center; padding: 8px 12px;
+           border-bottom: 1px solid rgba(255,255,255,.05); }
+button.ap-task {
+  width: 100%; border-left: 0; border-right: 0; border-top: 0;
+  background: transparent; color: var(--text-2); font: inherit; font-size: 13px;
+  text-align: left; cursor: default;
+}
+button.ap-task:hover { background-color: rgba(255,255,255,.045); }
+button.ap-task.on { background-color: rgba(255,255,255,.1); }
+button.ap-task:focus-visible { outline: 2px solid #0a84ff; outline-offset: -2px; }
+.ap-task.head { color: var(--text-3); font-size: 11px; letter-spacing: .06em;
+                text-transform: uppercase; border-bottom-color: var(--mat-edge); }
+.ap-task > b { font-weight: 500; color: var(--text); min-width: 0;
+               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-task > b > i { font-style: normal; color: var(--text-3); font-size: 11.5px; display: block; }
+.ap-task > span { color: var(--text-2); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.ap-task .ic, .ap-task .pi { width: 18px; height: 18px; color: var(--text-3); }
+
+/* ---------- narrow ----------
+   A window dragged small, and every phone. Two steps rather than one, in the
+   order the panes are worth keeping: the details pane goes first, because it
+   is a description of something you can already see, and the folder rail only
+   goes when the list itself would be squeezed. A window this desktop opens is
+   often about six hundred wide, and a file browser with its folders down the
+   side still works at that; one with no folders is a list.
+
+   The class comes from the app, measured against its own box, because a
+   window is not the viewport. The media query is the same two steps for a
+   page read on a phone, where there is no window to measure. */
+@media (max-width: 900px) {
+  .ap-cols3 { grid-template-columns: 190px minmax(0, 1fr); }
+  .ap-det { display: none; }
+}
+@media (max-width: 560px) {
+  .ap-cols, .ap-cols3 { grid-template-columns: minmax(0, 1fr); }
+  .ap-side { display: none; }
+  .ap-edit.split { grid-template-columns: minmax(0, 1fr); }
+  .ap-edit.split .prev { display: none; }
+}
+.ap.narrow.ap-cols3 { grid-template-columns: 190px minmax(0, 1fr); }
+.ap.narrow .ap-det { display: none; }
+.ap.tiny.ap-cols, .ap.tiny.ap-cols3 { grid-template-columns: minmax(0, 1fr); }
+.ap.tiny .ap-side { display: none; }
+.ap.tiny .ap-edit.split { grid-template-columns: minmax(0, 1fr); }
+.ap.tiny .ap-edit.split .prev { display: none; }
+
+/* the site draws one focus ring and these use it */
+.ap-b:focus-visible, .ap-in:focus-visible, .ap-row:focus-visible,
+.ap-nav:focus-visible, .ap-crumb button:focus-visible, .ap-seg button:focus-visible {
+  outline: 2px solid #0a84ff; outline-offset: 2px;
+}

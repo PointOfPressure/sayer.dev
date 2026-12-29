@@ -1,0 +1,394 @@
+<!--
+title: Settings · sayer
+desc: SayerOS settings: appearance, motion, sound, storage and reset.
+keys: none
+scripts: <link rel="stylesheet" href="/assets/css/os-apps.css" /><script src="/assets/js/os-fs.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Settings</h1>
+      </div>
+    </header>
+
+    <div class="ap ap-stage" id="app" style="grid-template-rows:minmax(0,1fr)">
+      <div class="ap-set" id="set">
+        <section class="ap-sec">
+          <h2>Appearance</h2>
+          <div class="ap-item">
+            <span><b>The bar</b></span>
+            <span class="ap-seg" id="barLabels" role="group" aria-label="The bar">
+              <button type="button" data-v="icon">Icon</button>
+              <button type="button" data-v="both">Icon and name</button>
+            </span>
+          </div>
+          <div class="ap-item">
+            <span><b>Desktop icons</b></span>
+            <span class="ap-seg" id="iconSize" role="group" aria-label="Desktop icons">
+              <button type="button" data-v="small">Small</button>
+              <button type="button" data-v="medium">Medium</button>
+              <button type="button" data-v="large">Large</button>
+            </span>
+          </div>
+        </section>
+
+        <section class="ap-sec">
+          <h2>Motion</h2>
+          <div class="ap-item">
+            <span><b>Animation</b></span>
+            <span class="ap-seg" id="anim" role="group" aria-label="Animation">
+              <button type="button" data-v="1">Normal</button>
+              <button type="button" data-v="0">None</button>
+            </span>
+          </div>
+        </section>
+
+        <section class="ap-sec">
+          <h2>Sound</h2>
+          <div class="ap-item">
+            <span><b>Shell sounds</b></span>
+            <span class="ap-seg" id="shellSfx" role="group" aria-label="Shell sounds">
+              <button type="button" data-v="1">On</button>
+              <button type="button" data-v="0">Off</button>
+            </span>
+          </div>
+          <div class="ap-item">
+            <span><b>Everything else</b><i>Site mute, followed by games and tools.</i></span>
+            <span class="ap-seg" id="sound" role="group" aria-label="Sound">
+              <button type="button" data-v="1">On</button>
+              <button type="button" data-v="0">Off</button>
+            </span>
+          </div>
+          <div class="ap-item">
+            <span><b>Radio</b></span>
+            <span class="ap-seg" id="radio" role="group" aria-label="Radio">
+              <button type="button" data-v="1">In the bar</button>
+              <button type="button" data-v="0">Hidden</button>
+            </span>
+          </div>
+        </section>
+
+        <section class="ap-sec">
+          <h2>Desktop</h2>
+          <div class="ap-item">
+            <span><b>Arrange the icons</b></span>
+            <button class="ap-b" type="button" data-do="arrangeIcons">Arrange</button>
+          </div>
+          <div class="ap-item">
+            <span><b>Reset the layout</b><i>Window sizes, positions and the session. Saves are kept.</i></span>
+            <button class="ap-b" type="button" data-do="resetLayout">Reset</button>
+          </div>
+          <div class="ap-item">
+            <span><b>Reset the icons</b></span>
+            <button class="ap-b" type="button" data-do="resetIcons">Reset</button>
+          </div>
+        </section>
+
+        <section class="ap-sec">
+          <h2>Storage</h2>
+          <div class="ap-item">
+            <span><b>The filesystem</b><i id="fsLine">reading</i>
+              <span class="ap-meter" style="margin-top:8px"><span id="fsBar" style="width:0%"></span></span>
+            </span>
+          </div>
+          <div id="folders"></div>
+          <div class="ap-item">
+            <span><b>Export everything</b></span>
+            <button class="ap-b" type="button" id="zip">Export</button>
+          </div>
+          <div class="ap-item">
+            <span><b>Empty the filesystem</b><i>Skips the Trash.</i></span>
+            <button class="ap-b" type="button" id="wipeFs">Empty it</button>
+          </div>
+        </section>
+
+        <section class="ap-sec">
+          <h2>About</h2>
+          <dl style="display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:12.5px" id="about">
+            <dt style="color:var(--text-3)">Build</dt><dd style="margin:0;color:var(--text-2)" id="aCommit">reading</dd>
+            <dt style="color:var(--text-3)">Written</dt><dd style="margin:0;color:var(--text-2)" id="aBuilt">reading</dd>
+            <dt style="color:var(--text-3)">Apps</dt><dd style="margin:0;color:var(--text-2)" id="aApps">reading</dd>
+            <dt style="color:var(--text-3)">Pages</dt><dd style="margin:0;color:var(--text-2)" id="aPages">reading</dd>
+            <dt style="color:var(--text-3)">Browser</dt><dd style="margin:0;color:var(--text-2)" id="aUA"></dd>
+          </dl>
+        </section>
+
+        <section class="ap-sec">
+          <h2>Reset everything</h2>
+          <div class="ap-item">
+            <span><b>Put SayerOS back to new</b><i>Resets everything, files included. Asks first.</i></span>
+            <button class="ap-b" type="button" id="nuke">Reset everything</button>
+          </div>
+        </section>
+
+        <p class="ap-note" style="border:0;padding:0" id="state"></p>
+      </div>
+    </div>
+
+<script>
+/* Settings: the desktop's own menu, as an application.
+
+   Nothing on this page owns a setting. The shell does, in localStorage, under
+   the keys it has always used, and every switch here is a message:
+
+     up    { os: "settings", get: true }
+     up    { os: "settings", set: { key: value } }
+     up    { os: "settings", do: "arrangeIcons" | "resetLayout"
+                                 | "resetIcons" | "resetAll" }
+     down  { os: "settings", values: { ... }, done: "<action>", said: "one line" }
+
+   The keys, and the store each one is already kept in, so the shell can bind
+   them one to one to what its hamburger holds today:
+
+     sound      the site's own mute, window.Sfx.muted() inverted   (#osSound)
+     shellSfx   sayer:os:sfx                                    (#osShellSfx)
+     anim       sayer:os:anim                                       (#osAnim)
+     barLabels  sayer:os:barlabels    new: "icon" or "both"
+     iconSize   sayer:os:iconsize     new: "small", "medium", "large"
+     radio      sayer:os:radio        new: the bar's radio widget
+
+   The three that already exist keep their names and their stores, so nothing
+   the shell does today changes: this page is another way to press the same
+   switches. The three that are new are named the same way.
+
+   Storage and About need no shell at all: the filesystem is this page's to
+   read, and /build.json is a file. So the page is useful before the shell's
+   half exists, and says plainly which parts are waiting on it. */
+(function () {
+  "use strict";
+
+  var FS = window.OSFS;
+  var app = document.getElementById("app");
+  var stateEl = document.getElementById("state");
+
+  /* the switches, and where the shell already keeps each one */
+  var SWITCHES = {
+    barLabels: { store: "sayer:os:barlabels", fallback: "both" },
+    iconSize: { store: "sayer:os:iconsize", fallback: "medium" },
+    anim: { store: "sayer:os:anim", fallback: "1", bool: true },
+    shellSfx: { store: "sayer:os:sfx", fallback: "1", bool: true },
+    sound: { store: "sayer:mute", fallback: "1", bool: true, invert: true },
+    radio: { store: "sayer:os:radio", fallback: "1", bool: true }
+  };
+
+  var values = {};
+  var heard = false;
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function inFrame() { try { return window.top !== window; } catch (e) { return true; } }
+  function up(m) {
+    if (!inFrame()) { return false; }
+    try { parent.postMessage(m, location.origin); return true; } catch (e) { return false; }
+  }
+  function say(s) { stateEl.textContent = s; }
+
+  /* Before the shell answers, the truth is still readable: these are this
+     origin's own localStorage keys and this page is on this origin. So the
+     switches show where they really stand from the first frame, and the
+     shell's answer only confirms it. Writing still goes through the shell,
+     because the shell has the value in a variable and would not notice. */
+  function seed() {
+    for (var k in SWITCHES) {
+      if (!Object.prototype.hasOwnProperty.call(SWITCHES, k)) { continue; }
+      var s = SWITCHES[k], raw = null;
+      try { raw = localStorage.getItem(s.store); } catch (e) { raw = null; }
+      var v;
+      if (raw === null) { v = s.fallback; }
+      else {
+        try { v = JSON.parse(raw); } catch (e) { v = raw; }
+        if (s.bool) { v = (v === true || v === "true" || v === 1 || v === "1") ? "1" : "0"; }
+        else { v = String(v); }
+      }
+      if (s.bool && s.invert && raw !== null) { v = v === "1" ? "0" : "1"; }
+      values[k] = v;
+    }
+  }
+
+  function paint() {
+    Object.keys(SWITCHES).forEach(function (k) {
+      var host = document.getElementById(k);
+      if (!host) { return; }
+      var want = String(values[k] === undefined ? SWITCHES[k].fallback : values[k]);
+      if (SWITCHES[k].bool) { want = (want === "true" || want === "1") ? "1" : "0"; }
+      var bs = host.querySelectorAll("button");
+      for (var i = 0; i < bs.length; i++) {
+        var on = bs[i].getAttribute("data-v") === want;
+        bs[i].classList.toggle("on", on);
+        bs[i].setAttribute("aria-pressed", on ? "true" : "false");
+      }
+    });
+  }
+
+  function set(key, v) {
+    var was = values[key];
+    values[key] = v;
+    paint();
+    var m = { os: "settings", set: {} };
+    m.set[key] = SWITCHES[key] && SWITCHES[key].bool ? v === "1" : v;
+    if (!up(m)) {
+      values[key] = was;
+      paint();
+      say("No shell here. On its own address this page can show a setting but not change one.");
+      return;
+    }
+    say("");
+  }
+
+  app.addEventListener("click", function (e) {
+    var seg = e.target.closest(".ap-seg button");
+    if (seg) {
+      var host = seg.closest(".ap-seg");
+      set(host.id, seg.getAttribute("data-v"));
+      return;
+    }
+    var act = e.target.closest("[data-do]");
+    if (act) {
+      var name = act.getAttribute("data-do");
+      if (!up({ os: "settings", "do": name })) {
+        say("No shell here. That one is the desktop's to do.");
+        return;
+      }
+      say("asked the shell to " + name.replace(/([A-Z])/g, " $1").toLowerCase());
+    }
+  });
+
+  app.addEventListener("keydown", function (e) {
+    var seg = e.target.closest(".ap-seg");
+    if (!seg || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) { return; }
+    e.preventDefault();
+    var bs = Array.prototype.slice.call(seg.querySelectorAll("button"));
+    var i = bs.indexOf(e.target);
+    var to = bs[Math.max(0, Math.min(bs.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)))];
+    if (to) { to.focus(); to.click(); }
+  });
+
+  window.addEventListener("message", function (e) {
+    if (e.origin !== location.origin) { return; }
+    var d = e.data;
+    if (!d || typeof d !== "object" || d.os !== "settings" || !d.values) { return; }
+    heard = true;
+    Object.keys(d.values).forEach(function (k) {
+      var v = d.values[k];
+      values[k] = typeof v === "boolean" ? (v ? "1" : "0") : String(v);
+    });
+    paint();
+    if (d.said) { say(d.said); }
+  });
+
+  /* ---------- storage, which needs no shell ---------- */
+  function paintStorage() {
+    return FS.usage().then(function (u) {
+      var line = FS.fmtBytes(u.bytes) + " in " + u.files + (u.files === 1 ? " file" : " files") +
+        " across " + u.folders + (u.folders === 1 ? " folder" : " folders");
+      var pct = 0;
+      if (u.estimate && u.estimate.quota) {
+        pct = Math.min(100, (u.estimate.usage / u.estimate.quota) * 100);
+        line += ".  This browser has given the whole site " + FS.fmtBytes(u.estimate.quota) +
+          " and it is using " + FS.fmtBytes(u.estimate.usage) + ", games and models included";
+      }
+      document.getElementById("fsLine").textContent = line;
+      document.getElementById("fsBar").style.width = pct.toFixed(1) + "%";
+
+      var host = document.getElementById("folders");
+      var names = Object.keys(u.byFolder).sort();
+      host.innerHTML = names.map(function (p) {
+        var f = u.byFolder[p];
+        return '<div class="ap-item"><span><b>' + esc(p.slice(1)) + "</b><i>" +
+          f.files + (f.files === 1 ? " file, " : " files, ") + FS.fmtBytes(f.bytes) +
+          '</i></span><button class="ap-b" type="button" data-clear="' + esc(p) + '"' +
+          (f.files ? "" : " disabled") + ">Clear</button></div>";
+      }).join("");
+    });
+  }
+  document.getElementById("folders").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-clear]");
+    if (!b) { return; }
+    var p = b.getAttribute("data-clear");
+    if (!window.confirm("Delete everything in " + p + "? It does not go to the Trash.")) { return; }
+    FS.list(p).then(function (rows) {
+      return rows.reduce(function (chain, r) {
+        return chain.then(function () { return FS.remove(r.path); });
+      }, Promise.resolve());
+    }).then(function () { say(p + " is empty"); return paintStorage(); },
+       function (err) { say(String(err.message || err)); });
+  });
+  document.getElementById("zip").addEventListener("click", function () {
+    say("writing the zip");
+    FS.exportZip("/").then(function (b) {
+      FS.download(b, "sayeros-files-" + new Date().toISOString().slice(0, 10) + ".zip");
+      say(FS.fmtBytes(b.size) + " written");
+    }, function (e) { say(String(e.message || e)); });
+  });
+  document.getElementById("wipeFs").addEventListener("click", function () {
+    if (!window.confirm("Empty the whole filesystem? Every file SayerOS is holding goes, and not to the Trash.")) { return; }
+    FS.reset().then(function () { say("The filesystem is empty"); return paintStorage(); },
+                    function (e) { say(String(e.message || e)); });
+  });
+
+  /* ---------- about ---------- */
+  function paintAbout() {
+    document.getElementById("aUA").textContent =
+      (navigator.userAgentData && navigator.userAgentData.brands
+        ? navigator.userAgentData.brands.map(function (b) { return b.brand + " " + b.version; }).join(", ")
+        : navigator.userAgent.slice(0, 90));
+    return fetch("/build.json").then(function (r) { return r.json(); }).then(function (b) {
+      document.getElementById("aCommit").textContent = b.commit || "not recorded";
+      document.getElementById("aBuilt").textContent =
+        b.built ? new Date(b.built).toLocaleString() : "unknown";
+      document.getElementById("aApps").textContent =
+        (b.apps || 0) + " system apps" + (b.appList && b.appList.length ? ": " + b.appList.join(", ") : "");
+      document.getElementById("aPages").textContent =
+        (b.games || 0) + " games, " + (b.tools || 0) + " tools, " + (b.pages || 0) + " pages in all";
+    }, function () {
+      ["aCommit", "aBuilt", "aApps", "aPages"].forEach(function (id) {
+        document.getElementById(id).textContent = "not available";
+      });
+    });
+  }
+
+  /* ---------- the whole reset ---------- */
+  document.getElementById("nuke").addEventListener("click", function () {
+    if (!window.confirm("Put SayerOS back to new? Windows, icons, the session, every setting here and the whole filesystem.")) { return; }
+    say("resetting");
+    FS.reset().catch(function () {}).then(function () {
+      if (!up({ os: "settings", "do": "resetAll" })) {
+        /* no shell to ask, so what this page can reach itself is cleared and
+           it says which half is left */
+        try {
+          var kill = [];
+          for (var i = 0; i < localStorage.length; i++) {
+            var k = localStorage.key(i);
+            if (k && k.indexOf("sayer:os:") === 0) { kill.push(k); }
+          }
+          kill.forEach(function (k) { localStorage.removeItem(k); });
+          say("The filesystem and " + kill.length + " settings are cleared. The windows are the desktop's to close.");
+        } catch (e) { say(String(e.message || e)); }
+        return paintStorage();
+      }
+      say("Reset. The desktop is doing its half.");
+      return paintStorage();
+    });
+  });
+
+  /* another window wrote a file while this page had the numbers on screen */
+  FS.watch(function () { paintStorage(); });
+
+  seed();
+  paint();
+  FS.ready().then(paintStorage).catch(function (e) {
+    document.getElementById("fsLine").textContent = String(e.message || e);
+  });
+  paintAbout();
+  if (up({ os: "settings", get: true })) {
+    setTimeout(function () {
+      if (!heard) {
+        say("The shell has not answered yet. The switches show what is in the store; changing one needs the shell's half of the settings message.");
+      }
+    }, 2500);
+  } else {
+    say("Open this inside SayerOS to change anything. Storage and About work anywhere.");
+  }
+})();
+</script>

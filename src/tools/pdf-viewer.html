@@ -1,0 +1,986 @@
+<!--
+title: PDF Viewer · sayer
+desc: Open a PDF to read, search, zoom and rotate it, and copy its text out.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>PDF Viewer</h1>
+        <p>Text on the page can be selected, searched and copied. Scanned pages are pictures and have none. A file opens where you left it last time.</p>
+        <p>Renderer: <a href="https://github.com/mozilla/pdf.js" target="_blank" rel="noopener">PDF.js</a> by Mozilla, Apache licence 2.0.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel pv-bar">
+        <div class="t-row">
+          <button class="btn pv-ic" id="side" type="button" data-icon="grid" aria-label="Pages and contents" title="Pages and contents" aria-pressed="false" disabled></button>
+          <button class="btn btn-primary pv-open" id="open" type="button">Open PDF</button>
+          <input id="file" type="file" accept="application/pdf,.pdf" style="display:none" />
+          <span class="pv-grp">
+            <button class="btn pv-ic" id="prev" type="button" data-icon="chevron-up" aria-label="Previous page" title="Previous page" disabled></button>
+            <input class="t-field pv-num" id="pg" inputmode="numeric" autocomplete="off" aria-label="Page" value="" disabled />
+            <span class="pv-of" id="pgN"></span>
+            <button class="btn pv-ic" id="next" type="button" data-icon="chevron-down" aria-label="Next page" title="Next page" disabled></button>
+          </span>
+          <span class="pv-grp">
+            <button class="btn pv-ic" id="zout" type="button" data-icon="zoom-out" aria-label="Zoom out" title="Zoom out (−)" disabled></button>
+            <select class="t-field pv-zoom" id="zsel" aria-label="Zoom" disabled>
+              <option value="width">Fit width</option>
+              <option value="page">Fit page</option>
+              <option value="0.5">50%</option>
+              <option value="0.75">75%</option>
+              <option value="1">100%</option>
+              <option value="1.25">125%</option>
+              <option value="1.5">150%</option>
+              <option value="2">200%</option>
+              <option value="3">300%</option>
+              <option value="4">400%</option>
+              <option value="custom" id="zcustom" hidden></option>
+            </select>
+            <button class="btn pv-ic" id="zin" type="button" data-icon="zoom-in" aria-label="Zoom in" title="Zoom in (+)" disabled></button>
+            <button class="btn pv-ic" id="rot" type="button" data-icon="rotate" aria-label="Rotate" title="Rotate (R)" disabled></button>
+          </span>
+          <span class="pv-gap"></span>
+          <span class="pv-grp pv-find">
+            <input class="t-field" id="q" type="search" placeholder="Find" autocomplete="off" aria-label="Find in document" disabled />
+            <span class="pv-hits" id="hits"></span>
+            <button class="btn pv-ic" id="qprev" type="button" data-icon="up" aria-label="Previous match" title="Previous match" disabled></button>
+            <button class="btn pv-ic" id="qnext" type="button" data-icon="down" aria-label="Next match" title="Next match" disabled></button>
+          </span>
+          <span class="pv-more">
+            <button class="btn pv-ic" id="more" type="button" data-icon="menu" aria-label="More" title="More" aria-expanded="false" disabled></button>
+            <div class="pv-menu" id="menu" role="menu" hidden>
+              <button type="button" role="menuitemcheckbox" id="mSpread" aria-checked="false">Two pages side by side</button>
+              <button type="button" role="menuitemcheckbox" id="mDark" aria-checked="false">Dark pages</button>
+              <hr />
+              <button type="button" role="menuitem" id="mCopy">Copy all text</button>
+              <button type="button" role="menuitem" id="mTxt">Save text as .txt</button>
+              <button type="button" role="menuitem" id="mPng">Save this page as PNG</button>
+              <button type="button" role="menuitem" id="mPrint">Print</button>
+            </div>
+          </span>
+        </div>
+        <form class="t-row pv-pass" id="passRow" hidden>
+          <span id="passMsg">This PDF has a password.</span>
+          <input class="t-field" id="pass" type="password" autocomplete="off" aria-label="Password" />
+          <button class="btn btn-primary" type="submit">Unlock</button>
+        </form>
+      </div>
+
+      <div class="pv-body" id="body">
+        <aside class="pv-side" id="sidebar" hidden>
+          <div class="pv-tabs" id="tabs">
+            <button type="button" class="on" data-tab="thumbs">Pages</button>
+            <button type="button" data-tab="outline" id="tabOutline" hidden>Contents</button>
+          </div>
+          <div class="pv-thumbs" id="thumbs"></div>
+          <div class="pv-outline" id="outline" hidden></div>
+        </aside>
+        <div class="pv-stage" id="stage" tabindex="-1">
+          <div class="pv-drop" id="drop"><p id="dropMsg">Drop a PDF here, or click to choose one</p></div>
+          <div class="pv-pages" id="pages"></div>
+        </div>
+      </div>
+
+      <div class="t-panel" id="infoPanel" hidden>
+        <span class="t-label">Document</span>
+        <div class="pv-info" id="info"></div>
+      </div>
+    </div>
+
+<style>
+  /* the bar: one slim capsule of 36px controls */
+  .t-panel.pv-bar { padding: 6px; border-radius: 26px; }
+  .pv-bar .t-row { gap: 6px; }
+  .pv-bar .btn { min-height: 36px; height: 36px; padding-top: 0; padding-bottom: 0; font-size: 14px; }
+  .pv-bar .t-field { height: 36px; padding-top: 0; padding-bottom: 0; border-radius: 12px; font-size: 14px; }
+  .pv-open { padding-left: 16px; padding-right: 16px; }
+  .pv-grp { display: inline-flex; align-items: center; gap: 4px; }
+  .pv-gap { flex: 1; }
+  .pv-ic { width: 36px; padding: 0 !important; justify-content: center; flex: none; }
+  .pv-ic .ic { width: 19px; height: 19px; }
+  .pv-ic[aria-pressed="true"] { background-color: rgba(255,255,255,.16); }
+  .pv-bar .pv-num { width: 48px; text-align: center; padding-left: 4px; padding-right: 4px; }
+  .pv-of { min-width: 2.8em; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .pv-bar select.pv-zoom { width: auto; min-width: 104px; padding-left: 12px; font-variant-numeric: tabular-nums; }
+  .pv-find .t-field { width: 180px; }
+  .pv-hits { min-width: 4.6em; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .pv-bar .btn:disabled, .pv-bar .t-field:disabled { opacity: .4; pointer-events: none; }
+  .pv-pass { margin: 6px 8px 4px; }
+  .pv-pass .t-field { width: 220px; }
+  .t-wrap [hidden] { display: none !important; }
+
+  .pv-more { position: relative; }
+  .pv-menu { position: absolute; right: 0; top: calc(100% + 10px); z-index: 30; min-width: 240px; padding: 6px;
+             border-radius: 18px; background: #1c1c1e; border: 1px solid var(--mat-edge);
+             box-shadow: 0 16px 40px rgba(0,0,0,.5); display: grid; }
+  .pv-menu button { all: unset; box-sizing: border-box; padding: 9px 12px 9px 34px; border-radius: 12px; font-size: 14px;
+                    cursor: pointer; position: relative; white-space: nowrap; }
+  .pv-menu button:hover, .pv-menu button:focus-visible { background: rgba(255,255,255,.08); }
+  .pv-menu button[aria-checked="true"]::before { content: ""; position: absolute; left: 13px; top: 50%; width: 10px; height: 5px;
+             border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-70%) rotate(-45deg); }
+  .pv-menu hr { border: 0; height: 1px; background: rgba(255,255,255,.1); margin: 5px 8px; }
+
+  .pv-body { display: flex; gap: 14px; height: min(78vh, 980px); min-height: 0; min-width: 0; }
+  .pv-side { flex: none; width: 200px; display: flex; flex-direction: column; min-height: 0;
+             border-radius: var(--r-lg); background: rgba(255,255,255,.05); overflow: hidden; }
+  .pv-tabs { display: flex; gap: 4px; padding: 8px; flex: none; }
+  .pv-tabs button { all: unset; flex: 1; text-align: center; padding: 6px 0; border-radius: 999px; font-size: 13px; cursor: pointer; }
+  .pv-tabs button.on { background: rgba(255,255,255,.12); }
+  .pv-thumbs, .pv-outline { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 12px 14px; }
+  .pv-thumb { all: unset; display: grid; justify-items: center; gap: 5px; width: 100%; padding: 6px 0; border-radius: 12px; cursor: pointer; font-size: 12px; }
+  .pv-thumb:hover { background: rgba(255,255,255,.05); }
+  .pv-thumb .pv-tp { background: #fff; border-radius: 3px; overflow: hidden; outline: 2px solid transparent; outline-offset: 2px; }
+  .pv-thumb.on .pv-tp { outline-color: #f5f5f7; }
+  .pv-thumb canvas { display: block; width: 100%; height: 100%; }
+  .pv-outline ul { list-style: none; margin: 0; padding: 0 0 0 12px; }
+  .pv-outline > ul { padding: 0; }
+  .pv-outline a, .pv-outline button { all: unset; display: block; box-sizing: border-box; width: 100%; padding: 6px 8px; border-radius: 10px;
+             font-size: 13px; line-height: 1.35; cursor: pointer; color: var(--text); }
+  .pv-outline a:hover, .pv-outline button:hover { background: rgba(255,255,255,.07); }
+
+  /* contained, so pages wider than the view scroll inside it instead of
+     widening the page around it */
+  .pv-stage { position: relative; flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; contain: inline-size;
+              border-radius: var(--r-lg); background: rgba(255,255,255,.05); outline: none; }
+  .pv-drop { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center;
+             cursor: pointer; border-radius: inherit; transition: background-color .2s var(--ease); }
+  .pv-drop:hover, .pv-stage.over .pv-drop { background-color: rgba(255,255,255,.04); }
+  .pv-drop p { margin: 0; }
+  .pv-stage.has .pv-drop { display: none; }
+  .pv-stage.has.over { box-shadow: inset 0 0 0 2px rgba(255,255,255,.5); }
+  .pv-pages { padding: 16px; width: max-content; min-width: 100%; box-sizing: border-box; }
+  .pv-page { position: relative; margin: 0 auto 16px; background: #fff; border-radius: 4px; overflow: hidden;
+             --scale-round-x: 1px; --scale-round-y: 1px; }
+  .pv-page:last-child { margin-bottom: 0; }
+  .pv-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .pv-pages.spread { display: flex; flex-wrap: wrap; justify-content: center; align-content: start; gap: 16px; }
+  .pv-pages.spread .pv-page { margin: 0; }
+  .pv-pages.dark .pv-page { background: #1a1a1a; }
+  .pv-pages.dark .pv-page canvas, .pv-side.dark .pv-tp canvas { filter: invert(.9) hue-rotate(180deg); }
+  .pv-side.dark .pv-tp { background: #1a1a1a; }
+  .pv-links { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+  .pv-links a { position: absolute; pointer-events: auto; border-radius: 2px; }
+  .pv-links a:hover { background: rgba(0, 113, 227, .12); }
+
+  /* the selectable text over each page: PDF.js places the spans, these are
+     the rules its own viewer ships for them (web/pdf_viewer.css) */
+  .textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1;
+               letter-spacing: normal; word-spacing: normal; -webkit-text-size-adjust: none; text-size-adjust: none;
+               forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0;
+               --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+               --min-font-size-inv: calc(1 / var(--min-font-size)); }
+  .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text;
+                             transform-origin: 0% 0%; -webkit-user-select: text; user-select: text; }
+  .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) {
+    z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height));
+    --scale-x: 1; --rotate: 0deg;
+    transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+  .textLayer .markedContent { display: contents; }
+  .textLayer span[role="img"] { user-select: none; cursor: default; }
+  .textLayer ::selection { background: rgba(0, 113, 227, .3); color: transparent; }
+  .textLayer br::selection { background: transparent; }
+  .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+  .textLayer.selecting .endOfContent { top: 0; }
+  .textLayer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+  .textLayer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+  .textLayer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+  ::highlight(pv-find) { background-color: rgba(255, 214, 10, .4); }
+  ::highlight(pv-cur) { background-color: rgba(255, 149, 0, .75); }
+
+  .pv-info { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pv-kv { padding: 8px 13px; border-radius: 999px; background: rgba(255,255,255,.07); font-size: 13.5px; }
+  .pv-kv b { font-weight: 600; margin-right: 6px; }
+
+  /* fullscreen and fill-window: the pages take every spare pixel */
+  .t-wrap:is(:fullscreen, .t-max) { display: flex; flex-direction: column; overflow: hidden; }
+  .t-wrap:is(:fullscreen, .t-max) .pv-body { flex: 1; height: auto; }
+  .t-wrap:is(:fullscreen, .t-max) #infoPanel { display: none; }
+
+  @media (max-width: 700px) {
+    .t-panel.pv-bar { border-radius: 22px; }
+    .pv-gap { display: none; }
+    .pv-find { order: 9; width: 100%; }
+    .pv-find .t-field { flex: 1; width: auto; min-width: 0; }
+    .pv-hits { min-width: 0; }
+    .pv-body { height: 72vh; position: relative; }
+    .pv-side { position: absolute; inset: 0 auto 0 0; z-index: 5; width: 180px; background: #161618; box-shadow: 8px 0 30px rgba(0,0,0,.5); }
+    .pv-pages { padding: 10px; }
+    .pv-page { margin-bottom: 10px; }
+    .pv-pages.spread { gap: 10px; }
+  }
+</style>
+
+<script type="module">
+import * as pdfjs from "/assets/js/vendor/pdfjs/pdf.min.mjs";
+
+const V = "/assets/js/vendor/pdfjs/";
+pdfjs.GlobalWorkerOptions.workerSrc = V + "pdf.worker.min.mjs";
+
+const $ = id => document.getElementById(id);
+const stage = $("stage"), pagesEl = $("pages"), fileInput = $("file");
+const pgIn = $("pg"), q = $("q"), hitsEl = $("hits"), zsel = $("zsel");
+const sidebar = $("sidebar"), thumbsEl = $("thumbs"), outlineEl = $("outline");
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem("sayer:pdf:" + k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem("sayer:pdf:" + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* 100% is the printed size: a PDF point is 1/72 inch, a CSS pixel 1/96 */
+const PT = 96 / 72;
+const STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+/* iOS refuses canvases over 16.7 million pixels, so a page drawn bigger
+   than that is drawn at a lower density instead of not at all */
+const MAX_PX = 16e6;
+const THUMB = 150;
+
+let doc = null, task = null, file = null, name = "", gen = 0, key = "";
+let zoom = 1, fit = "width", rotation = 0;
+let pages = [];            // { el, w, h, proxy, shown, job, layer, thumb }
+let texts = null;          // per page: { find, copy }
+let matches = [], cur = -1;
+const prefs = store.get("prefs") || { spread: false, dark: false, side: false };
+
+/* ---------- opening ---------- */
+
+function pick() { fileInput.click(); }
+$("open").addEventListener("click", pick);
+$("drop").addEventListener("click", pick);
+fileInput.addEventListener("change", () => { if (fileInput.files[0]) { load(fileInput.files[0]); } fileInput.value = ""; });
+
+stage.addEventListener("dragover", e => { e.preventDefault(); stage.classList.add("over"); });
+stage.addEventListener("dragleave", e => { if (!stage.contains(e.relatedTarget)) { stage.classList.remove("over"); } });
+stage.addEventListener("drop", e => {
+  e.preventDefault(); stage.classList.remove("over");
+  const f = e.dataTransfer.files[0];
+  if (f) { load(f); }
+});
+
+async function load(f) {
+  const my = ++gen;
+  if (task) { task.destroy(); task = null; }
+  doc = null;
+  reset();
+  file = f; name = f.name;
+  $("dropMsg").textContent = "Opening " + f.name;
+  let data;
+  try { data = new Uint8Array(await f.arrayBuffer()); } catch (e) { return fail("That file could not be read."); }
+  if (my !== gen) { return; }
+  task = pdfjs.getDocument({
+    data,
+    cMapUrl: V + "cmaps/", cMapPacked: true,
+    standardFontDataUrl: V + "standard_fonts/",
+    wasmUrl: V + "wasm/", iccUrl: V + "iccs/",
+    isEvalSupported: false, enableXfa: false
+  });
+  task.onPassword = (answer, reason) => {
+    const row = $("passRow"), input = $("pass");
+    $("passMsg").textContent = reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD
+      ? "That password is wrong." : "This PDF has a password.";
+    $("dropMsg").textContent = "Locked";
+    row.hidden = false; input.value = ""; input.focus();
+    row.onsubmit = e => { e.preventDefault(); row.hidden = true; $("dropMsg").textContent = "Opening " + name; answer(input.value); };
+  };
+  try { doc = await task.promise; }
+  catch (e) {
+    if (my !== gen) { return; }
+    return fail(e && e.name === "InvalidPDFException" ? "That file is not a PDF." : "That PDF could not be opened.");
+  }
+  if (my !== gen) { return; }
+  $("passRow").hidden = true;
+  key = "at:" + (doc.fingerprints[0] || name);
+  await build(my);
+  outline(my);
+  info(my);
+}
+
+function reset() {
+  pages.forEach(p => p.job && p.job.cancel());
+  if (tio) { tio.disconnect(); tio = null; }
+  pages = []; texts = null; matches = []; cur = -1;
+  pagesEl.innerHTML = ""; thumbsEl.innerHTML = ""; outlineEl.innerHTML = "";
+  $("tabOutline").hidden = true; tab("thumbs");
+  stage.classList.remove("has");
+  rotation = 0; fit = "width";
+  q.value = ""; hitsEl.textContent = ""; paintHits();
+  $("infoPanel").hidden = true;
+  setEnabled(false);
+}
+
+function fail(msg) {
+  doc = null;
+  $("dropMsg").textContent = msg + " Drop another, or click to choose one.";
+  $("passRow").hidden = true;
+}
+
+function setEnabled(on) {
+  ["side", "prev", "next", "pg", "zout", "zsel", "zin", "rot", "q", "more"].forEach(id => { $(id).disabled = !on; });
+  $("qprev").disabled = $("qnext").disabled = !on || !matches.length;
+}
+
+/* ---------- layout ----------
+   Every page gets a box at once, sized from its own dimensions, so the
+   scrollbar is right from the start. Only the pages near the view are drawn;
+   one that scrolls far away gives its canvas back. */
+
+async function build(my) {
+  const first = await doc.getPage(1);
+  if (my !== gen) { return; }
+  const base = first.getViewport({ scale: 1 });
+  const n = doc.numPages;
+  pages = [];
+  for (let i = 0; i < n; i++) {
+    const el = document.createElement("div");
+    el.className = "pv-page";
+    el.dataset.i = i;
+    pagesEl.appendChild(el);
+    const t = document.createElement("button");
+    t.type = "button"; t.className = "pv-thumb"; t.dataset.i = i;
+    t.innerHTML = '<span class="pv-tp"></span><span>' + (i + 1) + "</span>";
+    t.addEventListener("click", () => { go(i); if (matchMedia("(max-width: 700px)").matches) { side(false); } });
+    thumbsEl.appendChild(t);
+    pages.push({ el, thumb: t, w: base.width, h: base.height, proxy: i === 0 ? first : null, shown: 0, job: null, layer: null, tshown: 0 });
+  }
+  /* the real sizes, which differ in mixed documents, arrive in the background */
+  (async () => {
+    for (let i = 1; i < n; i++) {
+      if (my !== gen) { return; }
+      const pg = await doc.getPage(i + 1);
+      const vp = pg.getViewport({ scale: 1 });
+      const p = pages[i];
+      p.proxy = pg;
+      if (vp.width !== p.w || vp.height !== p.h) { p.w = vp.width; p.h = vp.height; size(p); sizeThumb(p); }
+    }
+  })();
+  $("pgN").textContent = "/ " + n;
+  stage.classList.add("has");
+  setEnabled(true);
+  pages.forEach(sizeThumb);
+  view();
+  layout(false);
+  observe();
+  const saved = store.get(key);
+  stage.scrollTop = 0;
+  if (saved && saved.p > 0 && saved.p < n) { go(saved.p); }
+  current();
+  stage.focus({ preventScroll: true });
+}
+
+function turned(p) { return rotation % 180 !== 0 ? [p.h, p.w] : [p.w, p.h]; }
+
+function fitZoom(mode) {
+  const p = pages[0];
+  if (!p) { return 1; }
+  const cs = getComputedStyle(pagesEl);
+  const padX = parseFloat(cs.paddingLeft) * 2, padY = parseFloat(cs.paddingTop) * 2;
+  const gap = parseFloat(cs.columnGap) || 0;
+  const [w, h] = turned(p);
+  const across = prefs.spread ? 2 : 1;
+  const zw = (stage.clientWidth - padX - gap * (across - 1)) / (w * PT * across);
+  /* fitting the width stops at 125%: past that a page is bigger than anyone
+     reads it at, and the + button goes further for whoever wants it */
+  if (mode === "width") { return Math.max(0.1, Math.min(1.25, zw)); }
+  return Math.max(0.1, Math.min(zw, (stage.clientHeight - padY) / (h * PT)));
+}
+
+function size(p) {
+  const [w, h] = turned(p);
+  p.el.style.width = Math.floor(w * PT * zoom) + "px";
+  p.el.style.height = Math.floor(h * PT * zoom) + "px";
+}
+
+function sizeThumb(p) {
+  const [w, h] = turned(p);
+  const tp = p.thumb.firstChild;
+  tp.style.width = THUMB * Math.min(1, w / h) * 0.8 + "px";
+  tp.style.height = THUMB * Math.min(1, h / w) * 0.8 + "px";
+  p.tshown = 0;
+}
+
+/* keep the same spot of the same page under the top of the view */
+function layout(keep) {
+  if (fit) { zoom = fitZoom(fit); }
+  let anchor = null;
+  if (keep && pages.length) {
+    const i = currentIndex(), el = pages[i].el;
+    anchor = { i, f: (stage.scrollTop - el.offsetTop) / el.offsetHeight };
+  }
+  pages.forEach(p => { size(p); p.shown = 0; });
+  if (prefs.spread && pages.length) {
+    /* two across: the row is as wide as the two widest neighbours */
+    const cs = getComputedStyle(pagesEl);
+    const pad = parseFloat(cs.paddingLeft) * 2, gap = parseFloat(cs.columnGap) || 0;
+    let widest = 0;
+    for (let i = 0; i < pages.length; i += 2) {
+      widest = Math.max(widest, pages[i].el.offsetWidth + (pages[i + 1] ? pages[i + 1].el.offsetWidth + gap : 0));
+    }
+    pagesEl.style.width = widest + pad + "px";
+  } else { pagesEl.style.width = ""; }
+  showZoom();
+  if (anchor) {
+    const el = pages[anchor.i].el;
+    stage.scrollTop = el.offsetTop + anchor.f * el.offsetHeight;
+  }
+  if (pagesEl.offsetWidth <= stage.clientWidth) { stage.scrollLeft = 0; }
+  redrawVisible();
+}
+
+function showZoom() {
+  const c = $("zcustom");
+  if (fit) { zsel.value = fit; c.hidden = true; return; }
+  const pct = Math.round(zoom * 100);
+  const opt = [...zsel.options].find(o => o.value !== "custom" && Math.round(parseFloat(o.value) * 100) === pct);
+  if (opt) { zsel.value = opt.value; c.hidden = true; }
+  else { c.textContent = pct + "%"; c.hidden = false; zsel.value = "custom"; }
+}
+
+function setZoom(z) {
+  fit = null;
+  zoom = Math.max(0.1, Math.min(5, z));
+  layout(true);
+}
+const zoomIn = () => setZoom(STEPS.find(s => s > zoom + 0.001) || 5);
+const zoomOut = () => setZoom([...STEPS].reverse().find(s => s < zoom - 0.001) || 0.1);
+$("zin").addEventListener("click", zoomIn);
+$("zout").addEventListener("click", zoomOut);
+zsel.addEventListener("change", () => {
+  const v = zsel.value;
+  if (v === "width" || v === "page") { fit = v; layout(true); }
+  else if (v !== "custom") { setZoom(parseFloat(v)); }
+});
+$("rot").addEventListener("click", () => { rotation = (rotation + 90) % 360; pages.forEach(sizeThumb); layout(true); redrawThumbs(); });
+
+stage.addEventListener("wheel", e => {
+  if (!doc || !(e.ctrlKey || e.metaKey)) { return; }
+  e.preventDefault();
+  setZoom(zoom * Math.exp(-e.deltaY * 0.002));
+}, { passive: false });
+
+let lastW = 0, lastH = 0;
+new ResizeObserver(() => {
+  if (!pages.length || (stage.clientWidth === lastW && stage.clientHeight === lastH)) { return; }
+  lastW = stage.clientWidth; lastH = stage.clientHeight;
+  if (fit) { layout(true); }
+}).observe(stage);
+
+/* ---------- view options, kept between visits ---------- */
+
+function view() {
+  pagesEl.classList.toggle("spread", prefs.spread);
+  pagesEl.classList.toggle("dark", prefs.dark);
+  sidebar.classList.toggle("dark", prefs.dark);
+  $("mSpread").setAttribute("aria-checked", prefs.spread);
+  $("mDark").setAttribute("aria-checked", prefs.dark);
+  side(prefs.side && !matchMedia("(max-width: 700px)").matches, true);
+}
+function savePrefs() { store.set("prefs", prefs); }
+
+function side(on, quiet) {
+  sidebar.hidden = !on;
+  $("side").setAttribute("aria-pressed", on);
+  if (!quiet) { prefs.side = on; savePrefs(); }
+  if (on && pages.length) { observeThumbs(); markThumb(currentIndex(), true); }
+}
+$("side").addEventListener("click", () => side(sidebar.hidden));
+
+function tab(which) {
+  [...$("tabs").children].forEach(b => b.classList.toggle("on", b.dataset.tab === which));
+  thumbsEl.hidden = which !== "thumbs";
+  outlineEl.hidden = which !== "outline";
+}
+$("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { tab(b.dataset.tab); } });
+
+/* ---------- the menu ---------- */
+
+const menu = $("menu"), moreBtn = $("more");
+function openMenu(on) {
+  menu.hidden = !on;
+  moreBtn.setAttribute("aria-expanded", on);
+  if (on) { menu.querySelector("button").focus(); }
+}
+moreBtn.addEventListener("click", () => openMenu(menu.hidden));
+document.addEventListener("pointerdown", e => { if (!menu.hidden && !e.target.closest(".pv-more")) { openMenu(false); } });
+menu.addEventListener("keydown", e => {
+  const items = [...menu.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+  if (e.key === "Escape") { e.stopPropagation(); openMenu(false); moreBtn.focus(); }
+  if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+});
+menu.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) { return; }
+  openMenu(false);
+  ({
+    mSpread() { prefs.spread = !prefs.spread; savePrefs(); view(); layout(true); },
+    mDark() { prefs.dark = !prefs.dark; savePrefs(); view(); },
+    mCopy: copyAll, mTxt: saveTxt, mPng: savePng, mPrint: print
+  })[b.id]();
+});
+
+/* ---------- drawing ---------- */
+
+let io = null;
+const near = new Set();
+function observe() {
+  if (io) { io.disconnect(); }
+  near.clear();
+  io = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      const i = +e.target.dataset.i;
+      if (e.isIntersecting) { near.add(i); draw(pages[i]); }
+      else { near.delete(i); release(pages[i]); }
+    }
+  }, { root: stage, rootMargin: "150% 150%" });
+  pages.forEach(p => io.observe(p.el));
+}
+
+function redrawVisible() { near.forEach(i => draw(pages[i])); }
+
+function release(p) {
+  if (!p) { return; }
+  if (p.job) { p.job.cancel(); p.job = null; }
+  const c = p.el.querySelector("canvas");
+  if (c) { c.width = c.height = 0; }
+  p.el.innerHTML = "";
+  p.layer = null; p.shown = 0;
+}
+
+async function proxy(i) { return pages[i].proxy || (pages[i].proxy = await doc.getPage(i + 1)); }
+const viewOf = (pg, scale) => pg.getViewport({ scale, rotation: (pg.rotate + rotation) % 360 });
+
+async function draw(p) {
+  if (!p || !doc) { return; }
+  const k = zoom + ":" + rotation;
+  if (p.shown === k) { return; }
+  p.shown = k;
+  if (p.job) { p.job.cancel(); p.job = null; }
+  const my = gen;
+  const pg = await proxy(+p.el.dataset.i);
+  if (my !== gen || p.shown !== k) { return; }
+  const vp = viewOf(pg, zoom * PT);
+  const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(MAX_PX / (vp.width * vp.height)));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.floor(vp.width * dpr);
+  canvas.height = Math.floor(vp.height * dpr);
+  p.el.style.setProperty("--total-scale-factor", vp.scale);
+  const job = pg.render({ canvas, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined });
+  p.job = job;
+  try { await job.promise; }
+  catch (e) { canvas.width = canvas.height = 0; return; }
+  if (p.shown !== k || my !== gen) { canvas.width = canvas.height = 0; return; }
+  p.job = null;
+  const layer = document.createElement("div");
+  layer.className = "textLayer";
+  const links = document.createElement("div");
+  links.className = "pv-links";
+  const old = p.el.querySelector("canvas");
+  if (old) { old.width = old.height = 0; }
+  p.el.replaceChildren(canvas, layer, links);
+  p.layer = layer;
+  addLinks(pg, vp, links);
+  try {
+    await new pdfjs.TextLayer({ textContentSource: pg.streamTextContent(), container: layer, viewport: vp }).render();
+  } catch (e) { return; }
+  if (p.layer === layer) { paintHits(); }
+}
+
+/* links: the web ones open in a new tab, the ones inside the document scroll there */
+async function addLinks(pg, vp, host) {
+  let annots;
+  try { annots = await pg.getAnnotations({ intent: "display" }); } catch (e) { return; }
+  for (const a of annots) {
+    if (a.subtype !== "Link" || !(a.url || a.dest)) { continue; }
+    const [x1, y1] = vp.convertToViewportPoint(a.rect[0], a.rect[1]);
+    const [x2, y2] = vp.convertToViewportPoint(a.rect[2], a.rect[3]);
+    const el = document.createElement("a");
+    el.style.left = Math.min(x1, x2) + "px"; el.style.top = Math.min(y1, y2) + "px";
+    el.style.width = Math.abs(x2 - x1) + "px"; el.style.height = Math.abs(y2 - y1) + "px";
+    if (a.url) {
+      el.href = a.url; el.target = "_blank"; el.rel = "noopener noreferrer"; el.title = a.url;
+    } else {
+      el.href = "#"; el.addEventListener("click", e => { e.preventDefault(); goDest(a.dest); });
+    }
+    host.appendChild(el);
+  }
+}
+
+async function goDest(dest) {
+  if (!doc) { return; }
+  let d = dest;
+  try { if (typeof d === "string") { d = await doc.getDestination(d); } } catch (e) { return; }
+  if (!Array.isArray(d)) { return; }
+  let i = null;
+  try { i = typeof d[0] === "object" && d[0] ? await doc.getPageIndex(d[0]) : Number.isInteger(d[0]) ? d[0] : null; } catch (e) { return; }
+  if (i === null || !pages[i]) { return; }
+  const kind = d[1] && d[1].name;
+  const y = kind === "XYZ" ? d[3] : kind === "FitH" || kind === "FitBH" ? d[2] : null;
+  let off = 0;
+  if (typeof y === "number") {
+    const pg = await proxy(i);
+    off = Math.max(0, viewOf(pg, zoom * PT).convertToViewportPoint(kind === "XYZ" && typeof d[2] === "number" ? d[2] : 0, y)[1]);
+  }
+  stage.scrollTop = pages[i].el.offsetTop + off - (off ? 12 : parseFloat(getComputedStyle(pagesEl).paddingTop));
+  current();
+}
+
+/* ---------- thumbnails ---------- */
+
+let tio = null;
+function observeThumbs() {
+  if (tio || !pages.length) { return; }
+  tio = new IntersectionObserver(entries => {
+    for (const e of entries) { if (e.isIntersecting) { thumb(pages[+e.target.dataset.i]); } }
+  }, { root: thumbsEl, rootMargin: "200% 0px" });
+  pages.forEach(p => tio.observe(p.thumb));
+}
+function redrawThumbs() {
+  if (sidebar.hidden || !tio) { return; }
+  tio.disconnect(); tio = null; observeThumbs();
+}
+async function thumb(p) {
+  if (!p || p.tshown === rotation + 1) { return; }
+  p.tshown = rotation + 1;
+  const my = gen, pg = await proxy(+p.el.dataset.i);
+  if (my !== gen) { return; }
+  const tp = p.thumb.firstChild;
+  const unit = viewOf(pg, 1);
+  const vp = viewOf(pg, parseFloat(tp.style.width) / unit.width * Math.min(2, window.devicePixelRatio || 1));
+  const c = document.createElement("canvas");
+  c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+  try { await pg.render({ canvas: c, viewport: vp }).promise; } catch (e) { p.tshown = 0; return; }
+  if (my !== gen) { return; }
+  tp.replaceChildren(c);
+}
+function markThumb(i, jump) {
+  const on = thumbsEl.querySelector(".pv-thumb.on");
+  if (on && +on.dataset.i === i && !jump) { return; }
+  if (on) { on.classList.remove("on"); }
+  const t = pages[i] && pages[i].thumb;
+  if (!t) { return; }
+  t.classList.add("on");
+  if (!sidebar.hidden) {
+    const tb = t.getBoundingClientRect(), sb = thumbsEl.getBoundingClientRect();
+    if (tb.top < sb.top || tb.bottom > sb.bottom) { thumbsEl.scrollTop += tb.top - sb.top - sb.height / 2 + tb.height / 2; }
+  }
+}
+
+/* ---------- contents ---------- */
+
+async function outline(my) {
+  let items = null;
+  try { items = await doc.getOutline(); } catch (e) {}
+  if (my !== gen || !items || !items.length) { return; }
+  const list = arr => {
+    const ul = document.createElement("ul");
+    for (const it of arr) {
+      const li = document.createElement("li");
+      let el;
+      if (it.url) { el = document.createElement("a"); el.href = it.url; el.target = "_blank"; el.rel = "noopener noreferrer"; }
+      else { el = document.createElement("button"); el.type = "button"; el.addEventListener("click", () => goDest(it.dest)); }
+      el.textContent = it.title || "Untitled";
+      if (it.bold) { el.style.fontWeight = 600; }
+      li.appendChild(el);
+      if (it.items && it.items.length) { li.appendChild(list(it.items)); }
+      ul.appendChild(li);
+    }
+    return ul;
+  };
+  outlineEl.appendChild(list(items));
+  $("tabOutline").hidden = false;
+}
+
+/* ---------- where we are ---------- */
+
+function currentIndex() {
+  if (!pages.length) { return 0; }
+  const y = stage.scrollTop + stage.clientHeight * 0.3;
+  let lo = 0, hi = pages.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (pages[mid].el.offsetTop <= y) { lo = mid; } else { hi = mid - 1; }
+  }
+  /* side by side, the pair's left page is the one named */
+  if (prefs.spread && lo % 2 === 1 && pages[lo - 1].el.offsetTop === pages[lo].el.offsetTop) { lo--; }
+  return lo;
+}
+const remember = Tool.debounce(() => { if (doc) { store.set(key, { p: currentIndex(), t: Date.now() }); } }, 400);
+function current() {
+  if (!pages.length) { return; }
+  const i = currentIndex();
+  if (document.activeElement !== pgIn) { pgIn.value = i + 1; }
+  $("prev").disabled = i === 0;
+  $("next").disabled = i >= pages.length - (prefs.spread ? 2 : 1);
+  markThumb(i);
+  remember();
+}
+stage.addEventListener("scroll", () => requestAnimationFrame(current), { passive: true });
+
+function go(i) {
+  i = Math.max(0, Math.min(pages.length - 1, i));
+  stage.scrollTop = pages[i].el.offsetTop - parseFloat(getComputedStyle(pagesEl).paddingTop);
+  current();
+}
+const stepPage = d => go(currentIndex() + d * (prefs.spread ? 2 : 1));
+$("prev").addEventListener("click", () => stepPage(-1));
+$("next").addEventListener("click", () => stepPage(1));
+pgIn.addEventListener("change", () => { const n = parseInt(pgIn.value, 10); if (n) { go(n - 1); } pgIn.blur(); });
+pgIn.addEventListener("keydown", e => { if (e.key === "Enter") { pgIn.dispatchEvent(new Event("change")); } });
+pgIn.addEventListener("focus", () => pgIn.select());
+pgIn.addEventListener("blur", current);
+
+/* ---------- text ----------
+   Each page's text two ways: joined the way the text layer lays it out, so a
+   match found here lines up with the spans on screen, and with line breaks
+   kept, for copying out. */
+
+let textJob = null;
+function allText(onProgress) {
+  if (texts) { return Promise.resolve(texts); }
+  if (textJob) { return textJob; }
+  const my = gen;
+  textJob = (async () => {
+    const out = [];
+    for (let i = 0; i < pages.length; i++) {
+      const tc = await (await proxy(i)).getTextContent();
+      if (my !== gen) { throw new Error("stale"); }
+      let find = "", copy = "";
+      for (const it of tc.items) {
+        if (it.str === undefined) { continue; }
+        find += it.str + (it.hasEOL ? " " : "");
+        copy += it.str + (it.hasEOL ? "\n" : "");
+      }
+      out.push({ find, copy: copy.replace(/[ \t]+\n/g, "\n").trim() });
+      if (onProgress) { onProgress(i + 1); }
+    }
+    texts = out;
+    return out;
+  })().finally(() => { textJob = null; });
+  return textJob;
+}
+const plain = () => texts.map(t => t.copy).join("\n\n");
+const base = () => name.replace(/\.pdf$/i, "") || "document";
+
+function flash(msg) {
+  hitsEl.textContent = msg;
+  setTimeout(() => { if (hitsEl.textContent === msg) { hitsEl.textContent = matches.length ? (cur + 1) + " of " + matches.length : ""; } }, 1400);
+}
+
+async function copyAll() {
+  try {
+    /* Safari wants the clipboard written inside the click, so the text goes
+       in as a promise that fills in once every page is read */
+    if (window.ClipboardItem && navigator.clipboard.write) {
+      const blob = allText().then(() => new Blob([plain()], { type: "text/plain" }));
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+    } else {
+      await allText();
+      await navigator.clipboard.writeText(plain());
+    }
+    flash(texts.every(t => !t.copy) ? "No text" : "Copied");
+  } catch (e) { flash("Not copied"); }
+}
+
+function download(blob, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function saveTxt() {
+  await allText();
+  download(new Blob([plain()], { type: "text/plain;charset=utf-8" }), base() + ".txt");
+}
+
+/* the page as a picture at twice its printed size, whatever the zoom */
+async function savePng() {
+  const i = currentIndex(), pg = await proxy(i);
+  const big = viewOf(pg, 2 * PT);
+  const vp = viewOf(pg, 2 * PT * Math.min(1, Math.sqrt(MAX_PX / (big.width * big.height))));
+  const c = document.createElement("canvas");
+  c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+  await pg.render({ canvas: c, viewport: vp }).promise;
+  c.toBlob(b => { download(b, base() + " page " + (i + 1) + ".png"); c.width = c.height = 0; }, "image/png");
+}
+
+/* the browser prints the original file itself, which keeps it sharp */
+function print() {
+  if (!file) { return; }
+  const old = document.getElementById("pvPrint");
+  if (old) { URL.revokeObjectURL(old.src); old.remove(); }
+  const f = document.createElement("iframe");
+  f.id = "pvPrint";
+  f.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;border:0;right:0;bottom:0";
+  f.src = URL.createObjectURL(file);
+  f.onload = () => { setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { window.open(f.src, "_blank"); } }, 300); };
+  document.body.appendChild(f);
+}
+
+/* ---------- find ---------- */
+
+function pattern() {
+  const s = q.value.trim();
+  if (!s) { return null; }
+  return new RegExp(s.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*"), "gi");
+}
+
+const search = Tool.debounce(async () => {
+  const re = pattern();
+  matches = []; cur = -1;
+  if (!re) { hitsEl.textContent = ""; setEnabled(true); paintHits(); return; }
+  const my = gen, asked = q.value;
+  if (!texts) { hitsEl.textContent = "Reading"; }
+  let t;
+  try { t = await allText(n => { if (q.value === asked) { hitsEl.textContent = Math.round(100 * n / pages.length) + "%"; } }); }
+  catch (e) { return; }
+  if (my !== gen || q.value !== asked) { return; }
+  t.forEach((page, p) => {
+    re.lastIndex = 0;
+    let m, k = 0;
+    while ((m = re.exec(page.find))) {
+      if (!m[0].length) { re.lastIndex++; continue; }
+      matches.push({ p, k: k++ });
+    }
+  });
+  setEnabled(true);
+  if (!matches.length) { hitsEl.textContent = "None"; paintHits(); return; }
+  const here = currentIndex();
+  const first = matches.findIndex(m => m.p >= here);
+  show(first < 0 ? 0 : first);
+}, 200);
+q.addEventListener("input", search);
+q.addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+  if (e.key === "Escape") { e.stopPropagation(); q.value = ""; search(); q.blur(); }
+});
+$("qnext").addEventListener("click", () => step(1));
+$("qprev").addEventListener("click", () => step(-1));
+function step(d) { if (matches.length) { show((cur + d + matches.length) % matches.length); } }
+
+let jumpTo = false;
+function show(i) {
+  cur = i;
+  hitsEl.textContent = (i + 1) + " of " + matches.length;
+  const m = matches[i], p = pages[m.p];
+  /* bring the page in first; the exact line is scrolled to once its text is there */
+  const top = stage.scrollTop, bottom = top + stage.clientHeight;
+  if (p.el.offsetTop + p.el.offsetHeight < top || p.el.offsetTop > bottom) { go(m.p); }
+  jumpTo = true;
+  paintHits();
+}
+
+/* the text nodes of one page's layer, in reading order, with a space where
+   the layer has a line break, the same string the search ran over */
+function walk(layer) {
+  const nodes = [];
+  let text = "";
+  const tw = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    acceptNode: n => n.nodeType === 3 || n.nodeName === "BR" ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
+  });
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    if (n.nodeType === 3) { nodes.push({ n, at: text.length }); text += n.data; }
+    else { text += " "; }
+  }
+  return { nodes, text };
+}
+function point(nodes, off, end) {
+  for (let j = nodes.length - 1; j >= 0; j--) {
+    const { n, at } = nodes[j];
+    if (end ? at < off : at <= off) { return [n, Math.min(off - at, n.data.length)]; }
+  }
+  return nodes.length ? [nodes[0].n, 0] : null;
+}
+
+function paintHits() {
+  if (!window.CSS || !CSS.highlights) { return; }
+  const all = new Highlight(), one = new Highlight();
+  const re = matches.length ? pattern() : null;
+  if (re) {
+    const want = new Set(matches.map(m => m.p));
+    pages.forEach((p, pi) => {
+      if (!p.layer || !want.has(pi)) { return; }
+      const { nodes, text } = walk(p.layer);
+      re.lastIndex = 0;
+      let m, k = 0;
+      while ((m = re.exec(text))) {
+        if (!m[0].length) { re.lastIndex++; continue; }
+        const a = point(nodes, m.index, false), b = point(nodes, m.index + m[0].length, true);
+        if (!a || !b) { continue; }
+        const r = new Range();
+        r.setStart(a[0], a[1]); r.setEnd(b[0], b[1]);
+        const isCur = cur >= 0 && matches[cur].p === pi && matches[cur].k === k;
+        (isCur ? one : all).add(r);
+        if (isCur && jumpTo) {
+          jumpTo = false;
+          const box = r.getBoundingClientRect(), sb = stage.getBoundingClientRect();
+          if (box.top < sb.top + 40 || box.bottom > sb.bottom - 40) {
+            stage.scrollTop += box.top - sb.top - stage.clientHeight * 0.35;
+          }
+          if (box.left < sb.left || box.right > sb.right) {
+            stage.scrollLeft += box.left - sb.left - stage.clientWidth * 0.35;
+          }
+        }
+        k++;
+      }
+    });
+  }
+  CSS.highlights.set("pv-find", all);
+  CSS.highlights.set("pv-cur", one);
+}
+
+/* ---------- keys ----------
+   The browser's own find only sees the pages already drawn, so while a
+   document is open its shortcut comes here, and print prints the file. The
+   rest only when no field has the keyboard. */
+document.addEventListener("keydown", e => {
+  if (!doc) { return; }
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === "f") { e.preventDefault(); q.focus(); q.select(); return; }
+  if (mod && e.key.toLowerCase() === "p") { e.preventDefault(); print(); return; }
+  if (mod || e.altKey || (e.target.closest && e.target.closest("input, textarea, select, [contenteditable], .pv-menu"))) { return; }
+  const k = e.key;
+  if (k === "ArrowRight" && stage.scrollWidth <= stage.clientWidth) { e.preventDefault(); stepPage(1); }
+  else if (k === "ArrowLeft" && stage.scrollWidth <= stage.clientWidth) { e.preventDefault(); stepPage(-1); }
+  else if (k === "Home") { e.preventDefault(); go(0); }
+  else if (k === "End") { e.preventDefault(); go(pages.length - 1); }
+  else if (k === "+" || k === "=") { e.preventDefault(); zoomIn(); }
+  else if (k === "-") { e.preventDefault(); zoomOut(); }
+  else if (k === "r" || k === "R") { e.preventDefault(); $("rot").click(); }
+});
+
+/* ---------- details ---------- */
+
+async function info(my) {
+  let meta = {};
+  try { meta = await doc.getMetadata(); } catch (e) {}
+  if (my !== gen) { return; }
+  const d = meta.info || {}, p = pages[0];
+  const mm = v => Math.round(v / 72 * 25.4);
+  const named = [[210, 297, "A4"], [216, 279, "US Letter"], [148, 210, "A5"], [297, 420, "A3"]];
+  const a = p ? [mm(Math.min(p.w, p.h)), mm(Math.max(p.w, p.h))] : null;
+  const hit = a && named.find(n => Math.abs(n[0] - a[0]) <= 1 && Math.abs(n[1] - a[1]) <= 1);
+  const dims = !p ? "" : hit ? hit[2] + (p.w > p.h ? ", landscape" : "") : mm(p.w) + " × " + mm(p.h) + " mm";
+  const date = s => {
+    const m = /^D:(\d{4})(\d{2})?(\d{2})?/.exec(s || "");
+    return m ? new Date(+m[1], (+m[2] || 1) - 1, +m[3] || 1).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+  };
+  const mb = file ? (file.size < 1048576 ? (file.size / 1024).toFixed(0) + " kB" : (file.size / 1048576).toFixed(1) + " MB") : "";
+  const rows = [
+    ["File", name],
+    ["Size", mb],
+    ["Pages", doc.numPages],
+    ["Paper", dims],
+    ["Title", d.Title],
+    ["Author", d.Author],
+    ["Subject", d.Subject],
+    ["Made with", d.Creator || d.Producer],
+    ["Created", date(d.CreationDate)],
+    ["Changed", date(d.ModDate)],
+    ["PDF", d.PDFFormatVersion]
+  ].filter(r => r[1]);
+  $("info").innerHTML = rows.map(r => '<span class="pv-kv"><b>' + r[0] + "</b>" + esc(r[1]) + "</span>").join("");
+  $("infoPanel").hidden = false;
+}
+</script>

@@ -1,0 +1,255 @@
+<!--
+title: Poker Odds · sayer
+desc: Pick your hole cards, any board cards and the number of opponents to see how often you win, tie and lose, and how often each hand comes up.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Poker Odds</h1>
+        <p>Texas Hold’em. Tap a slot, then a card. Your two cards are enough to start; add the flop, turn and river as they come, and set one opponent’s cards if you know them. Everything not picked is dealt at random, many thousands of times, and the share of deals you win, tie and lose is counted. Equity is your share of the pot on average, with ties split.</p>
+        <p>The figures are estimates: with 200,000 deals they are within about 0.2 of a percentage point of the exact answer.</p>
+        <p>Hand ranking: <a href="https://github.com/goldfire/pokersolver" target="_blank" rel="noopener">pokersolver</a> by James Simpson and GoldFire Studios, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .po-slots { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 16px 28px; align-items: start; }
+      .po-slots > div { min-width: 0; }
+      .po-row { display: flex; gap: 6px; flex-wrap: wrap; }
+      .po-slot { width: 46px; height: 64px; border-radius: 9px; border: 1.5px dashed rgba(255,255,255,.3); background: transparent; color: var(--text);
+                 font: 700 19px/1 ui-rounded, system-ui, sans-serif; cursor: pointer; display: grid; place-items: center; padding: 0; }
+      .po-slot.full { border: 0; background: #f5f5f7; color: #000; }
+      .po-slot.red { color: #d70015; }
+      .po-slot.on { outline: 2px solid #0a84ff; outline-offset: 2px; }
+      .po-slot span { display: block; font-size: 17px; margin-top: 2px; }
+      .po-grid { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 5px; margin-top: 18px; max-width: 720px; }
+      .po-card { aspect-ratio: 5 / 7; min-width: 0; border-radius: 7px; border: 0; background: rgba(255,255,255,.09); color: var(--text);
+                 font: 650 15px/1 ui-rounded, system-ui, sans-serif; cursor: pointer; padding: 0; display: grid; place-content: center; gap: 1px; }
+      .po-card.red { color: #ff6961; }
+      .po-card:hover { background: rgba(255,255,255,.16); }
+      .po-card.used { background: transparent; border: 1px solid rgba(255,255,255,.12); cursor: default; }
+      .po-card:focus-visible, .po-slot:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+      .po-opts { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; margin-top: 18px; }
+      .po-opts > div { min-width: 0; }
+      .po-big { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+      .po-big div { border-radius: 14px; padding: 14px 15px; background-color: rgba(255,255,255,.06); min-width: 0; }
+      .po-big b { display: block; font-size: clamp(24px, 4vw, 36px); font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+      .po-big span { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+      .po-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; margin-top: 16px; }
+      .po-bar i { display: block; height: 100%; width: 0; background: #f5f5f7; border-radius: 3px; }
+      .po-prog { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; margin-top: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+      .po-msg { font-size: 15px; margin: 0; }
+      .po-dist { width: 100%; border-collapse: collapse; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+      .po-dist th { text-align: left; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; padding: 0 0 10px; }
+      .po-dist th + th, .po-dist td + td { text-align: right; padding-left: 12px; }
+      .po-dist td { padding: 7px 0; border-top: 1px solid rgba(255,255,255,.08); white-space: nowrap; }
+      .po-dist td { vertical-align: top; }
+      .po-dist td.n { width: 30%; }
+      .po-dist .bars { display: block; height: 5px; margin-top: 5px; min-width: 60px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
+      .po-dist .bars i { display: block; height: 100%; background: #f5f5f7; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 700px) {
+        .po-slots { grid-template-columns: auto minmax(0, 1fr); }
+        .po-slots .po-board { grid-column: 1 / -1; order: 3; }
+        .po-big { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .po-grid { gap: 3px; }
+        .po-card { font-size: 12px; border-radius: 5px; }
+        .po-slot { width: 40px; height: 56px; font-size: 17px; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="po-slots">
+          <div>
+            <span class="t-label">Your hand</span>
+            <div class="po-row" data-group="mine"></div>
+          </div>
+          <div class="po-board">
+            <span class="t-label">Board</span>
+            <div class="po-row" data-group="board"></div>
+          </div>
+          <div>
+            <span class="t-label">Opponent 1, if known</span>
+            <div class="po-row" data-group="opp1"></div>
+          </div>
+        </div>
+        <div class="po-grid" id="grid" aria-label="Cards"></div>
+        <div class="po-opts">
+          <div>
+            <label class="t-label" for="opps">Opponents</label>
+            <select class="t-field" id="opps">
+              <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+              <option>6</option><option>7</option><option>8</option><option>9</option>
+            </select>
+          </div>
+          <div>
+            <label class="t-label" for="samples">Deals</label>
+            <select class="t-field" id="samples">
+              <option value="50000">50,000</option>
+              <option value="200000" selected>200,000</option>
+              <option value="1000000">1,000,000</option>
+            </select>
+          </div>
+          <div class="t-row">
+            <button class="btn" id="randBtn" type="button">Random hand</button>
+            <button class="btn" id="clearBtn" type="button">Clear</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <p class="po-msg" id="msg">Pick your two cards.</p>
+        <div id="out" hidden>
+          <div class="po-big">
+            <div><span>Win</span><b id="win">–</b></div>
+            <div><span>Tie</span><b id="tie">–</b></div>
+            <div><span>Lose</span><b id="lose">–</b></div>
+            <div><span>Equity</span><b id="eq">–</b></div>
+          </div>
+          <div class="po-bar"><i id="bar"></i></div>
+          <div class="po-prog"><span id="count" aria-live="polite"></span><button class="btn" id="stopBtn" type="button">Stop</button></div>
+        </div>
+      </div>
+
+      <div class="t-panel" id="distPanel" hidden>
+        <table class="po-dist">
+          <thead><tr><th>Final hand</th><th>You</th><th>Best opponent</th></tr></thead>
+          <tbody id="dist"></tbody>
+        </table>
+      </div>
+    </div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const RANKS = "AKQJT98765432", SUITS = "shdc", SYM = { s: "♠", h: "♥", d: "♦", c: "♣" };
+const NAMES = ["High card", "Pair", "Two pair", "Three of a kind", "Straight", "Flush", "Full house", "Four of a kind", "Straight flush"];
+const groups = { mine: [null, null], board: [null, null, null, null, null], opp1: [null, null] };
+let active = { g: "mine", i: 0 };
+const red = c => c[1] === "h" || c[1] === "d";
+const face = c => (c[0] === "T" ? "10" : c[0]);
+
+/* the grid: a row per suit, ace high on the left */
+const grid = $("grid");
+for (const s of SUITS) {
+  for (const r of RANKS) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "po-card" + (red(r + s) ? " red" : ""); b.dataset.card = r + s;
+    b.innerHTML = face(r + s) + "<span>" + SYM[s] + "</span>";
+    b.setAttribute("aria-label", (r === "T" ? "10" : r) + " of " + { s: "spades", h: "hearts", d: "diamonds", c: "clubs" }[s]);
+    b.addEventListener("click", () => pick(r + s));
+    grid.appendChild(b);
+  }
+}
+function slots() {
+  for (const g in groups) {
+    const row = document.querySelector('[data-group="' + g + '"]');
+    row.textContent = "";
+    groups[g].forEach((c, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "po-slot" + (c ? " full" + (red(c) ? " red" : "") : "") + (active.g === g && active.i === i ? " on" : "");
+      b.innerHTML = c ? face(c) + "<span>" + SYM[c[1]] + "</span>" : "";
+      b.setAttribute("aria-label", c ? "Remove " + c : "Empty slot");
+      b.addEventListener("click", () => {
+        if (groups[g][i]) { groups[g][i] = null; changed(); }
+        active = { g, i }; slots();
+      });
+      row.appendChild(b);
+    });
+  }
+  const used = new Set(all());
+  /* a card already picked leaves an empty place in the grid */
+  grid.querySelectorAll(".po-card").forEach(b => {
+    const u = used.has(b.dataset.card);
+    b.classList.toggle("used", u); b.disabled = u;
+    b.innerHTML = u ? "" : face(b.dataset.card) + "<span>" + SYM[b.dataset.card[1]] + "</span>";
+  });
+}
+function all() { return [...groups.mine, ...groups.board, ...groups.opp1].filter(Boolean); }
+/* the next empty slot after a pick: the rest of your hand, then the board */
+function nextEmpty() {
+  const order = [["mine", 0], ["mine", 1], ["board", 0], ["board", 1], ["board", 2], ["board", 3], ["board", 4], ["opp1", 0], ["opp1", 1]];
+  const start = order.findIndex(([g, i]) => g === active.g && i === active.i);
+  for (let k = 1; k <= order.length; k++) { const [g, i] = order[(start + k) % order.length]; if (!groups[g][i]) { return { g, i }; } }
+  return active;
+}
+function pick(c) {
+  if (all().includes(c)) { return; }
+  groups[active.g][active.i] = c;
+  active = nextEmpty();
+  changed();
+}
+
+/* ---------- running ---------- */
+let workers = [], runId = 0, timer = 0;
+function stop() { workers.forEach(w => w.terminate()); workers = []; $("stopBtn").hidden = true; }
+function changed() { slots(); clearTimeout(timer); timer = setTimeout(run, 150); }
+function pct(x) { return (x * 100).toFixed(x >= 0.9995 || x < 0.0005 ? 0 : 1) + "%"; }
+function run() {
+  stop();
+  const mine = groups.mine.filter(Boolean), board = groups.board.filter(Boolean), opp1 = groups.opp1.filter(Boolean);
+  const opps = +$("opps").value, samples = +$("samples").value;
+  const msg = $("msg");
+  if (mine.length < 2) { msg.hidden = false; msg.textContent = "Pick your two cards."; $("out").hidden = true; $("distPanel").hidden = true; return; }
+  if (opp1.length === 1) { msg.hidden = false; msg.textContent = "Give opponent 1 a second card, or clear the first."; $("out").hidden = true; return; }
+  msg.hidden = true; $("count").textContent = "Dealing"; $("bar").style.width = "0";
+  $("out").hidden = false; $("distPanel").hidden = false; $("stopBtn").hidden = false;
+  const id = ++runId;
+  const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+  const latest = new Array(n).fill(null);
+  const t0 = performance.now();
+  for (let k = 0; k < n; k++) {
+    const w = new Worker("/assets/js/poker-odds-worker.mjs", { type: "module" });
+    const share = Math.floor(samples / n) + (k < samples % n ? 1 : 0);
+    w.onmessage = e => {
+      if (id !== runId) { return; }
+      latest[k] = e.data;
+      show(latest, samples, t0);
+    };
+    w.onerror = () => { if (id === runId) { $("count").textContent = "The simulation stopped with an error."; } };
+    w.postMessage({ mine, board, opp1, opps, samples: share });
+    workers.push(w);
+  }
+}
+function show(latest, samples, t0) {
+  const t = { n: 0, win: 0, tie: 0, lose: 0, eq: 0, mineDist: new Array(9).fill(0), oppDist: new Array(9).fill(0) };
+  let done = true;
+  for (const s of latest) {
+    if (!s) { done = false; continue; }
+    if (!s.done) { done = false; }
+    for (const k of ["n", "win", "tie", "lose", "eq"]) { t[k] += s[k]; }
+    for (let i = 0; i < 9; i++) { t.mineDist[i] += s.mineDist[i]; t.oppDist[i] += s.oppDist[i]; }
+  }
+  if (!t.n) { return; }
+  $("win").textContent = pct(t.win / t.n); $("tie").textContent = pct(t.tie / t.n);
+  $("lose").textContent = pct(t.lose / t.n); $("eq").textContent = pct(t.eq / t.n);
+  $("bar").style.width = (100 * t.n / samples).toFixed(1) + "%";
+  const secs = (performance.now() - t0) / 1000;
+  $("count").textContent = t.n.toLocaleString("en-GB") + " of " + samples.toLocaleString("en-GB") + " deals" + (done ? ", " + secs.toFixed(1) + " s" : "");
+  if (done) { $("stopBtn").hidden = true; workers.forEach(w => w.terminate()); workers = []; }
+  const body = $("dist"); body.textContent = "";
+  for (let i = 8; i >= 0; i--) {
+    const a = t.mineDist[i] / t.n, b = t.oppDist[i] / t.n;
+    const tr = document.createElement("tr");
+    const cell = x => "<td class=\"n\">" + pct(x) + "<span class=\"bars\"><i style=\"width:" + (x * 100).toFixed(2) + "%\"></i></span></td>";
+    tr.innerHTML = "<td>" + NAMES[i] + "</td>" + cell(a) + cell(b);
+    body.appendChild(tr);
+  }
+}
+$("stopBtn").addEventListener("click", () => { runId++; stop(); $("count").textContent += ", stopped"; });
+$("opps").addEventListener("change", run);
+$("samples").addEventListener("change", run);
+$("clearBtn").addEventListener("click", () => {
+  for (const g in groups) { groups[g].fill(null); }
+  active = { g: "mine", i: 0 }; changed();
+});
+$("randBtn").addEventListener("click", () => {
+  const used = new Set([...groups.board, ...groups.opp1].filter(Boolean));
+  const deck = []; for (const r of RANKS) { for (const s of SUITS) { if (!used.has(r + s)) { deck.push(r + s); } } }
+  for (let i = 0; i < 2; i++) { const j = i + Math.floor(Math.random() * (deck.length - i)); [deck[i], deck[j]] = [deck[j], deck[i]]; groups.mine[i] = deck[i]; }
+  active = nextEmpty(); changed();
+});
+slots();
+window.__poker = { groups, run, pick, set(g, cards) { groups[g].fill(null); cards.forEach((c, i) => { groups[g][i] = c; }); changed(); } };
+</script>

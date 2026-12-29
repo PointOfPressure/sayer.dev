@@ -1,0 +1,243 @@
+<!--
+title: Observatory · sayer
+desc: The 3,081 real stars within 81 light years of the Sun in 3D, coloured by temperature and sized by true brightness.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Observatory</h1>
+        <p>Drag to turn, scroll or pinch to zoom, click a star for its entry. The Sun is in the middle.</p>
+        <p class="ob-credits">Stars: the <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG database</a> v4.1 by David Nash, CC BY-SA 4.0. The star list this page loads is a subset of it under the same licence.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed ob-stage" id="stage">
+      <canvas id="c" aria-label="Map of nearby stars"></canvas>
+      <div class="ob-card" id="card" hidden>
+        <b id="cardName"></b>
+        <dl id="cardFacts"></dl>
+      </div>
+    </div>
+
+    <div class="g-controls ob-controls">
+      <input class="t-field ob-search" id="search" placeholder="Find: Sirius, Vega, Proxima Centauri" autocomplete="off" spellcheck="false">
+      <select class="t-field ob-sel" id="filterSel" aria-label="Spectral class">
+        <option value="">Every class</option>
+        <option value="O">O, blue</option><option value="B">B, blue white</option><option value="A">A, white</option>
+        <option value="F">F, yellow white</option><option value="G">G, yellow</option><option value="K">K, orange</option>
+        <option value="M">M, red</option><option value="D">White dwarfs</option>
+      </select>
+      <button class="btn" id="namesBtn" type="button">Names</button>
+      <button class="btn" id="resetBtn" type="button">Reset view</button>
+    </div>
+
+<style>
+  .g-stage.ob-stage { --stage-w: none; height: clamp(440px, calc(100vh - 280px), 960px); display: block; position: relative; }
+  .ob-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  .g-stage.ob-stage.g-full, .g-stage.ob-stage.g-full-css { height: 100%; }
+  .ob-card { position: absolute; left: 14px; top: 14px; z-index: 3; min-width: 230px; max-width: min(340px, calc(100% - 28px));
+             padding: 14px 16px; border-radius: 16px; background: rgba(14,14,16,.9); }
+  .ob-card b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+  .ob-card dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; }
+  .ob-card dt { font-weight: 600; }
+  .ob-card dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .ob-controls { gap: 8px; }
+  .ob-search { flex: 1 1 240px; width: auto; }
+  .ob-sel { width: auto; }
+  #namesBtn.on { background-color: #f5f5f7; color: #000; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var el = document.getElementById("c");
+  var stage = document.getElementById("stage");
+  var ctx = el.getContext("2d");
+  Shell.fullscreen(stage);
+  var statsEl = document.getElementById("stats");
+  var setShown = Shell.stat(statsEl, "Stars"), setZoom = Shell.stat(statsEl, "Zoom"), setSel = Shell.stat(statsEl, "Selected");
+  var W = 0, H = 0, DPR = 1;
+  function fit() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = el.clientWidth; H = el.clientHeight;
+    el.width = Math.round(W * DPR); el.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", fit);
+  fit();
+
+  /* B-V colour index to the colour the star would look, from Mitchell Charity's
+     blackbody table, coarse steps blended */
+  var BV = [[-0.4, [155, 176, 255]], [0, [202, 215, 255]], [0.3, [248, 247, 255]], [0.6, [255, 244, 234]],
+            [0.9, [255, 222, 180]], [1.2, [255, 204, 140]], [1.6, [255, 180, 107]], [2.0, [255, 160, 90]]];
+  function colourOf(ci) {
+    if (ci === null || ci === undefined) { return [255, 244, 234]; }
+    if (ci <= BV[0][0]) { return BV[0][1]; }
+    for (var i = 1; i < BV.length; i++) {
+      if (ci <= BV[i][0]) {
+        var a = BV[i - 1], b = BV[i], t = (ci - a[0]) / (b[0] - a[0]);
+        return [0, 1, 2].map(function (k) { return Math.round(a[1][k] + (b[1][k] - a[1][k]) * t); });
+      }
+    }
+    return BV[BV.length - 1][1];
+  }
+  var CLASS_TEXT = { O: "O, blue", B: "B, blue white", A: "A, white", F: "F, yellow white", G: "G, yellow", K: "K, orange", M: "M, red", D: "white dwarf" };
+
+  var STARS = [], order = [];
+  var cam = { yaw: 0.7, pitch: 0.35, dist: 160 };
+  var HOME = { yaw: 0.7, pitch: 0.35, dist: 160 };
+  var selected = null, filter = "", names = true;
+
+  fetch("/assets/data/hyg-near.json").then(function (r) { return r.json(); }).then(function (d) {
+    STARS = d.stars.map(function (s) {
+      var cls = (s[6] || "").replace(/^(sd|d|g|c|esd)/, "").charAt(0).toUpperCase();
+      if (/^D/.test(s[6] || "")) { cls = "D"; }
+      var c = colourOf(s[7]);
+      return { name: s[0], x: s[1], y: s[3], z: s[2], mag: s[4], abs: s[5], spect: s[6], ci: s[7], con: s[8], lum: s[9],
+               cls: cls, rgb: c[0] + "," + c[1] + "," + c[2], dist: Math.hypot(s[1], s[2], s[3]),
+               named: !!s[10],
+               sx: 0, sy: 0, sr: 0, depth: 0, on: false };
+    });
+    order = STARS.slice();
+  });
+
+  function project() {
+    var cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    var fov = Math.min(W, H) * 1.1;
+    for (var i = 0; i < STARS.length; i++) {
+      var s = STARS[i];
+      var x1 = s.x * cy + s.z * sy, z1 = -s.x * sy + s.z * cy;
+      var y1 = s.y * cp - z1 * sp, z2 = s.y * sp + z1 * cp;
+      var depth = cam.dist - z2;
+      s.depth = depth;
+      if (depth < 2) { s.on = false; continue; }
+      var k = fov / depth;
+      s.sx = W / 2 + x1 * k; s.sy = H / 2 - y1 * k;
+      /* brightness the way it really is: luminosity, on a log scale */
+      s.sr = Math.max(0.6, (0.9 + 0.75 * Math.log10(1 + s.lum * 4)) * Math.min(2.2, k / 3));
+      s.on = s.sx > -10 && s.sx < W + 10 && s.sy > -10 && s.sy < H + 10;
+    }
+    order.sort(function (a, b) { return b.depth - a.depth; });
+  }
+
+  function draw() {
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    if (!STARS.length) { return; }
+    project();
+    var shown = 0, labels = [];
+    for (var i = 0; i < order.length; i++) {
+      var s = order[i];
+      if (!s.on) { continue; }
+      var dim = filter && s.cls !== filter;
+      if (!dim) { shown++; }
+      var fog = Math.max(0.35, Math.min(1, 300 / (s.depth + 60)));
+      var a = dim ? 0.08 : fog;
+      if (s.name === "Sol") { a = 1; }
+      ctx.fillStyle = "rgba(" + s.rgb + "," + a.toFixed(3) + ")";
+      ctx.beginPath(); ctx.arc(s.sx, s.sy, s === selected ? s.sr + 1.5 : s.sr, 0, Math.PI * 2); ctx.fill();
+      if (s === selected) {
+        ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(s.sx, s.sy, s.sr + 7, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (!dim && names && (s.name === "Sol" || s.named)) { labels.push(s); }
+    }
+    ctx.font = "500 12px -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif";
+    ctx.fillStyle = "#f5f5f7";
+    /* nearest and brightest get their names first; a name that would land on
+       one already drawn is left off, so the middle stays readable */
+    labels.sort(function (a, b) { return (b.name === "Sol") - (a.name === "Sol") || b.lum / (b.depth * b.depth) - a.lum / (a.depth * a.depth); });
+    var taken = [];
+    for (var j = 0; j < labels.length; j++) {
+      var l = labels[j], text = l.name === "Sol" ? "Sun" : l.name;
+      var bx = l.sx + l.sr + 5, by = l.sy - 8, bw = ctx.measureText(text).width, bh = 15, clash = false;
+      for (var t = 0; t < taken.length && !clash; t++) {
+        var o = taken[t];
+        clash = bx < o[0] + o[2] && bx + bw > o[0] && by < o[1] + o[3] && by + bh > o[1];
+      }
+      if (clash) { continue; }
+      taken.push([bx, by, bw, bh]);
+      ctx.fillText(text, bx, l.sy + 4);
+    }
+    setShown(shown.toLocaleString());
+    setZoom((HOME.dist / cam.dist * 100).toFixed(0) + "%");
+  }
+
+  var cardEl = document.getElementById("card");
+  function showCard(s) {
+    selected = s;
+    if (!s) { cardEl.hidden = true; setSel("-"); return; }
+    var rows = [
+      ["Type", s.spect ? s.spect + (CLASS_TEXT[s.cls] ? ", " + CLASS_TEXT[s.cls] : "") : "-"],
+      ["Distance", s.name === "Sol" ? "8.3 light minutes from Earth" : s.dist.toFixed(2) + " light years"],
+      ["Brightness", s.mag.toFixed(2) + " from Earth, " + s.abs.toFixed(2) + " absolute"],
+      ["Luminosity", s.lum >= 0.01 ? s.lum.toLocaleString(undefined, { maximumFractionDigits: 2 }) + " × the Sun" : s.lum.toExponential(1) + " × the Sun"]
+    ];
+    if (s.con) { rows.push(["Constellation", s.con]); }
+    document.getElementById("cardName").textContent = s.name === "Sol" ? "The Sun" : s.name;
+    document.getElementById("cardFacts").innerHTML = rows.map(function (r) {
+      return "<dt>" + r[0] + "</dt><dd>" + String(r[1]).replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</dd>";
+    }).join("");
+    cardEl.hidden = false;
+    setSel(s.name === "Sol" ? "Sun" : s.name);
+  }
+
+  /* drag turns it, two fingers or the wheel zoom it */
+  var pts = new Map(), moved = 0, pinch = 0;
+  el.addEventListener("pointerdown", function (e) {
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0;
+    try { el.setPointerCapture(e.pointerId); } catch (x) {}
+    if (pts.size === 2) { var p = Array.from(pts.values()); pinch = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); }
+  });
+  el.addEventListener("pointermove", function (e) {
+    var last = pts.get(e.pointerId); if (!last) { return; }
+    var dx = e.clientX - last.x, dy = e.clientY - last.y;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (pts.size === 2) {
+      var p = Array.from(pts.values()), d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      if (pinch) { cam.dist = Math.max(8, Math.min(600, cam.dist * pinch / d)); }
+      pinch = d; return;
+    }
+    cam.yaw += dx * 0.006;
+    cam.pitch = Math.max(-1.5, Math.min(1.5, cam.pitch + dy * 0.005));
+  });
+  function lift(e) {
+    var had = pts.has(e.pointerId); pts.delete(e.pointerId); if (pts.size < 2) { pinch = 0; }
+    if (!had || moved > 5 || e.type !== "pointerup") { return; }
+    var r = el.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+    var best = null, bestD = 14;
+    for (var i = 0; i < STARS.length; i++) {
+      var s = STARS[i]; if (!s.on) { continue; }
+      var d = Math.hypot(s.sx - px, s.sy - py);
+      if (d < bestD || (d < bestD + 3 && best && s.depth < best.depth)) { bestD = d; best = s; }
+    }
+    showCard(best);
+  }
+  el.addEventListener("pointerup", lift);
+  el.addEventListener("pointercancel", lift);
+  el.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    cam.dist = Math.max(8, Math.min(600, cam.dist * (e.deltaY > 0 ? 1.12 : 1 / 1.12)));
+  }, { passive: false });
+
+  document.getElementById("search").addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") { return; }
+    var q = this.value.trim().toLowerCase(); if (!q) { return; }
+    if (q === "sun") { q = "sol"; }
+    var hit = STARS.filter(function (s) { return s.name.toLowerCase() === q; })[0] ||
+              STARS.filter(function (s) { return s.name.toLowerCase().indexOf(q) >= 0; })[0];
+    if (hit) { showCard(hit); }
+  });
+  document.getElementById("filterSel").addEventListener("change", function () { filter = this.value; });
+  var namesBtn = document.getElementById("namesBtn");
+  namesBtn.classList.add("on");
+  namesBtn.addEventListener("click", function () { names = !names; namesBtn.classList.toggle("on", names); });
+  document.getElementById("resetBtn").addEventListener("click", function () {
+    cam.yaw = HOME.yaw; cam.pitch = HOME.pitch; cam.dist = HOME.dist;
+  });
+
+  setSel("-");
+  Shell.loop(function () {}, draw);
+})();
+</script>

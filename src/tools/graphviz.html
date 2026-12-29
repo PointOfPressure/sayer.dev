@@ -1,0 +1,353 @@
+<!--
+title: Graphviz · sayer
+desc: Graphviz DOT drawn as you type, with six layout engines, saved as SVG or PNG.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Graphviz</h1>
+        <p>Write a graph in the DOT language on the left and it is laid out on the right as you type. Drag to move the drawing, scroll or pinch to zoom, double-click to fit it back in.</p>
+        <p>dot draws hierarchies top to bottom; neato and fdp pull connected nodes together like springs; circo puts them on circles; twopi rings them round a centre; osage packs clusters into boxes. Site colours swap black for white on black and leave any colour you set alone.</p>
+        <p>Engine: <a href="https://github.com/hpcc-systems/hpcc-js-wasm" target="_blank" rel="noopener">@hpcc-js/wasm</a> by HPCC Systems, Apache 2.0 licence, running <a href="https://graphviz.org" target="_blank" rel="noopener">Graphviz</a> by AT&amp;T Research and the Graphviz authors, Eclipse Public Licence 2.0.</p>
+      </div>
+    </header>
+
+    <style>
+      .gv-layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 14px; align-items: stretch; }
+      @media (max-width: 900px) {
+        .gv-layout { grid-template-columns: minmax(0, 1fr); }
+        .gv-layout > .gv-col { display: contents; }
+        .gv-p1 { order: 1; } .gv-p2 { order: 2; } .gv-p3 { order: 3; } .gv-p4 { order: 4; }
+      }
+      .gv-col { display: grid; gap: 14px; min-width: 0; align-content: start; }
+      textarea.gv-src { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55;
+                        font-variant-ligatures: none; min-height: 420px; tab-size: 2; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+      .gv-eg { display: flex; flex-wrap: wrap; gap: 6px; }
+      .gv-eg button { border: 0; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; padding: 5px 12px;
+                      border-radius: 999px; background: rgba(255,255,255,.08); }
+      .gv-eg button:hover { background: rgba(255,255,255,.14); }
+      .gv-ctl { display: grid; gap: 14px 16px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+      .gv-ctl > div { min-width: 0; }
+      .gv-ctl .t-field { width: 100%; }
+      .gv-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .gv-seg > button { height: 38px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .gv-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .gv-view { position: relative; height: 600px; border-radius: 14px; overflow: hidden; background: #000; touch-action: none; cursor: grab;
+                 user-select: none; -webkit-user-select: none; }
+      .gv-view.light { background: #fff; }
+      .gv-view.drag { cursor: grabbing; }
+      .gv-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+      .gv-stage svg { display: block; }
+      .gv-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .gv-zoom { font-size: 13.5px; font-variant-numeric: tabular-nums; margin-left: auto; }
+      .gv-err { margin: 0; padding: 10px 13px; border-radius: 12px; background: rgba(255,69,58,.14); font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                white-space: pre-wrap; overflow-wrap: anywhere; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 620px) { .gv-view { height: 440px; } textarea.gv-src { min-height: 260px; } .gv-zoom { margin-left: 0; } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="gv-layout">
+        <div class="gv-col">
+          <div class="t-panel gv-p1">
+            <label class="t-label" for="src">DOT</label>
+            <textarea class="t-field gv-src" id="src" rows="18" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+            <p class="gv-err" id="err" hidden style="margin-top:12px"></p>
+          </div>
+          <div class="t-panel gv-p4">
+            <span class="t-label">Examples</span>
+            <div class="gv-eg" id="examples" role="toolbar" aria-label="Examples"></div>
+          </div>
+        </div>
+        <div class="gv-col">
+          <div class="t-panel gv-p3">
+            <div class="gv-ctl">
+              <div>
+                <label class="t-label" for="engine">Layout</label>
+                <select class="t-field" id="engine">
+                  <option value="dot">dot, layered</option><option value="neato">neato, springs</option><option value="fdp">fdp, forces</option>
+                  <option value="circo">circo, circles</option><option value="twopi">twopi, radial</option><option value="osage">osage, packed</option>
+                </select>
+              </div>
+              <div>
+                <span class="t-label">Colours</span>
+                <div class="gv-seg" role="group" aria-label="Colours">
+                  <button type="button" data-theme="site" aria-pressed="true">Site</button>
+                  <button type="button" data-theme="orig" aria-pressed="false">Original</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="t-panel gv-p2">
+            <div class="gv-view" id="view" aria-label="Drawing"><div class="gv-stage" id="stage"></div></div>
+            <div class="gv-acts" style="margin-top:12px">
+              <button class="btn btn-primary" type="button" id="saveSvg">Save SVG</button>
+              <button class="btn" type="button" id="savePng">Save PNG</button>
+              <button class="btn" type="button" id="fit">Fit</button>
+              <span class="gv-zoom" id="zoom"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const EXAMPLES = [
+  ["Flowchart", "dot", `digraph Flow {
+  rankdir=TB;
+  node [shape=box, style=rounded];
+
+  start [label="Kettle on?", shape=diamond, style=""];
+  fill  [label="Fill the kettle"];
+  boil  [label="Boil"];
+  cup   [label="Bag in cup"];
+  pour  [label="Pour"];
+  wait  [label="Wait 3 minutes"];
+  milk  [label="Milk?", shape=diamond, style=""];
+  done  [label="Drink", shape=oval];
+
+  start -> fill [label=" no"];
+  start -> cup  [label=" yes"];
+  fill -> boil -> pour;
+  cup -> pour -> wait -> milk;
+  milk -> done [label=" no"];
+  milk -> done [label=" a dash", style=dashed];
+}`],
+  ["State machine", "dot", `digraph Turnstile {
+  rankdir=LR;
+  node [shape=circle, fixedsize=true, width=1.1];
+  locked [shape=doublecircle];
+
+  start [shape=point, width=0.15];
+  start -> locked;
+  locked -> unlocked [label="coin"];
+  locked -> locked   [label="push"];
+  unlocked -> locked [label="push"];
+  unlocked -> unlocked [label="coin"];
+}`],
+  ["Clusters", "dot", `digraph Build {
+  compound=true;
+  node [shape=box];
+
+  subgraph cluster_src {
+    label="Source";
+    lexer; parser; checker;
+  }
+  subgraph cluster_out {
+    label="Output";
+    ir; optimiser; codegen;
+  }
+  lexer -> parser -> checker -> ir;
+  ir -> optimiser -> codegen;
+  optimiser -> optimiser [label="passes"];
+  codegen -> "a.out" [shape=note];
+}`],
+  ["Records", "dot", `digraph Structs {
+  node [shape=record];
+  list [label="<h> head | <t> tail"];
+  a [label="{ 3 | <n> next }"];
+  b [label="{ 7 | <n> next }"];
+  c [label="{ 12 | <n> null }"];
+  list:h -> a;
+  a:n -> b;
+  b:n -> c;
+  list:t -> c;
+}`],
+  ["Network", "neato", `graph Office {
+  overlap=false;
+  splines=true;
+  node [shape=box, style=rounded];
+
+  router [label="Router", shape=box3d];
+  switch [label="Switch"];
+  router -- switch;
+  router -- wifi;
+  switch -- desk1 -- printer;
+  switch -- desk2;
+  switch -- desk3;
+  switch -- nas [label="10G"];
+  wifi -- phone;
+  wifi -- laptop;
+  wifi -- tv;
+}`],
+  ["Ring", "circo", `graph Ring {
+  node [shape=circle];
+  a -- b -- c -- d -- e -- f -- g -- h -- a;
+  a -- e;
+  c -- g;
+}`],
+  ["Radial", "twopi", `digraph Tree {
+  ranksep=1.1;
+  node [shape=circle, label="", width=0.25];
+  root [width=0.4];
+  root -> { a b c d };
+  a -> { a1 a2 a3 };
+  b -> { b1 b2 };
+  c -> { c1 c2 c3 c4 };
+  d -> { d1 };
+  c2 -> { x y };
+}`],
+  ["Colours", "dot", `digraph Colours {
+  node [style=filled, shape=box, fontname="Helvetica"];
+  red   [fillcolor="#ff453a"];
+  amber [fillcolor="#ffd60a"];
+  green [fillcolor="#30d158"];
+  blue  [fillcolor="#0a84ff", fontcolor=white];
+  red -> amber -> green;
+  amber -> blue [color="#0a84ff", penwidth=2];
+}`]
+];
+
+let gv = null, engine = "dot", theme = "site", svgText = "", rawSvg = "", gen = 0;
+const errEl = $("err");
+const load = () => gv ? Promise.resolve(gv) : import("/assets/js/vendor/graphviz/graphviz.min.mjs").then((m) => m.Graphviz.load()).then((g) => (gv = g));
+
+/* ---------- site colours ----------
+   only plain black and white are swapped; a colour someone chose stays, and
+   text sitting on a filled shape keeps its own colour so it stays readable */
+const FG = "#f5f5f7", BG = "#000000";
+const isBlack = (c) => /^(black|#000000|#000)$/i.test(c || "");
+const isWhite = (c) => /^(white|#ffffff|#fff)$/i.test(c || "");
+function themed(svg) {
+  const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+  const root = doc.documentElement;
+  if (root.nodeName !== "svg") { return svg; }
+  for (const el of root.querySelectorAll("*")) {
+    const f = el.getAttribute("fill"), s = el.getAttribute("stroke");
+    if (isBlack(s)) { el.setAttribute("stroke", FG); }
+    if (el.nodeName === "text") { continue; }
+    if (isBlack(f)) { el.setAttribute("fill", FG); } else if (isWhite(f)) { el.setAttribute("fill", BG); }
+  }
+  for (const t of root.querySelectorAll("text")) {
+    const f = t.getAttribute("fill");
+    if (f && !isBlack(f)) { continue; }
+    /* the shape this label belongs to: the first filled one in its group */
+    const g = t.closest("g.node, g.cluster, g.edge, g.graph") || t.parentNode;
+    const shape = [...g.children].find((c) => c !== t && /^(polygon|ellipse|path|rect)$/.test(c.nodeName) && c.getAttribute("fill") && !/^(none|transparent)$/i.test(c.getAttribute("fill")) && c.getAttribute("fill") !== BG && c.getAttribute("fill") !== FG);
+    const onFill = g.classList && !g.classList.contains("graph") && shape;
+    t.setAttribute("fill", onFill ? "#000000" : FG);
+  }
+  return new XMLSerializer().serializeToString(root);
+}
+
+/* ---------- drawing ---------- */
+async function render() {
+  const my = ++gen, src = $("src").value;
+  await load();
+  if (my !== gen) { return; }
+  let svg;
+  try { svg = gv.layout(src, "svg", engine); }
+  catch (e) {
+    errEl.textContent = String((e && e.message) || e).trim().replace(/^Error: /, "") || "That DOT could not be read.";
+    errEl.hidden = false; return;
+  }
+  errEl.hidden = true;
+  rawSvg = svg;
+  show(true);
+}
+function show(keepView) {
+  if (!rawSvg) { return; }
+  svgText = theme === "site" ? themed(rawSvg) : rawSvg;
+  const first = !$("stage").firstChild;
+  $("stage").innerHTML = svgText.replace(/^[\s\S]*?(<svg)/, "$1");
+  $("view").classList.toggle("light", theme !== "site");
+  if (first || !keepView || !view.touched) { fit(); } else { apply(); }
+}
+
+/* ---------- pan and zoom: one transform on the stage ---------- */
+const view = { x: 0, y: 0, k: 1, touched: false };
+function size() { const s = $("stage").querySelector("svg"); return s ? { w: s.width.baseVal.value || 1, h: s.height.baseVal.value || 1 } : { w: 1, h: 1 }; }
+function apply() {
+  $("stage").style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`;
+  $("zoom").textContent = Math.round(view.k * 100) + "%";
+}
+function fit() {
+  const v = $("view").getBoundingClientRect(), s = size(), pad = 20;
+  view.k = Math.min(2, Math.max(0.05, Math.min((v.width - pad * 2) / s.w, (v.height - pad * 2) / s.h)));
+  view.x = (v.width - s.w * view.k) / 2; view.y = (v.height - s.h * view.k) / 2;
+  view.touched = false; apply();
+}
+function zoomAt(px, py, f) {
+  const k = Math.min(20, Math.max(0.05, view.k * f));
+  view.x = px - (px - view.x) * (k / view.k); view.y = py - (py - view.y) * (k / view.k); view.k = k;
+  view.touched = true; apply();
+}
+const vEl = $("view"), ptrs = new Map();
+let pinch = null;
+vEl.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const r = vEl.getBoundingClientRect();
+  zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0018)));
+}, { passive: false });
+vEl.addEventListener("pointerdown", (e) => {
+  try { vEl.setPointerCapture(e.pointerId); } catch (err) {}
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  vEl.classList.add("drag");
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; }
+});
+vEl.addEventListener("pointermove", (e) => {
+  const p = ptrs.get(e.pointerId); if (!p) { return; }
+  const r = vEl.getBoundingClientRect();
+  if (ptrs.size === 2 && pinch) {
+    p.x = e.clientX; p.y = e.clientY;
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+    zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, d / pinch.d); pinch.d = d; return;
+  }
+  view.x += e.clientX - p.x; view.y += e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  view.touched = true; apply();
+});
+const up = (e) => { ptrs.delete(e.pointerId); if (ptrs.size < 2) { pinch = null; } if (!ptrs.size) { vEl.classList.remove("drag"); } };
+vEl.addEventListener("pointerup", up); vEl.addEventListener("pointercancel", up);
+vEl.addEventListener("dblclick", fit);
+$("fit").addEventListener("click", fit);
+window.addEventListener("resize", Tool.debounce(() => { if (!view.touched) { fit(); } }, 150));
+
+/* ---------- saving ---------- */
+function name() { const m = $("src").value.match(/^\s*(?:strict\s+)?(?:di)?graph\s+("?)([\w.-]+)\1/i); return (m ? m[2] : "graph"); }
+function download(blob, file) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+/* the themed drawing gets a black backing rectangle so it reads the same
+   outside this page */
+function standalone() {
+  if (theme !== "site") { return svgText; }
+  return svgText.replace(/(<svg\b[^>]*>)/, `$1<rect width="100%" height="100%" fill="${BG}"/>`);
+}
+$("saveSvg").addEventListener("click", () => { if (svgText) { download(new Blob([standalone()], { type: "image/svg+xml" }), name() + ".svg"); } });
+$("savePng").addEventListener("click", () => {
+  if (!svgText) { return; }
+  const s = size(), scale = Math.min(3, 8000 / Math.max(s.w, s.h));
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas"); c.width = Math.round(s.w * scale); c.height = Math.round(s.h * scale);
+    const x = c.getContext("2d");
+    x.fillStyle = theme === "site" ? BG : "#ffffff"; x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(img, 0, 0, c.width, c.height);
+    c.toBlob((b) => download(b, name() + ".png"), "image/png");
+  };
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(standalone().replace(/^[\s\S]*?(<svg)/, "$1"));
+});
+
+/* ---------- controls ---------- */
+EXAMPLES.forEach(([label, eng, dot]) => {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+  b.addEventListener("click", () => {
+    $("src").value = dot; engine = eng; $("engine").value = eng; $("engine").dispatchEvent(new Event("change"));
+    view.touched = false; render();
+  });
+  $("examples").appendChild(b);
+});
+$("engine").addEventListener("change", () => { if ($("engine").value !== engine) { engine = $("engine").value; view.touched = false; render(); } });
+document.querySelectorAll("[data-theme]").forEach((b) => b.addEventListener("click", () => {
+  theme = b.dataset.theme;
+  document.querySelectorAll("[data-theme]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  show(true);
+}));
+$("src").addEventListener("input", Tool.debounce(render, 220));
+$("src").value = EXAMPLES[0][2];
+render();
+</script>

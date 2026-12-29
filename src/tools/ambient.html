@@ -1,0 +1,511 @@
+<!--
+title: Ambient · sayer
+desc: Generative ambient music, synthesised live.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Ambient</h1>
+      </div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Shapes that brighten with each sounding note"></canvas>
+    </div>
+
+    <div class="g-controls" id="controls">
+      <button class="btn btn-primary" id="playBtn" type="button">Play</button>
+      <label class="am-sel">Scale
+        <select id="scaleSel">
+          <option value="dorian" selected>Dorian</option>
+          <option value="pentatonic">Minor pentatonic</option>
+          <option value="lydian">Lydian</option>
+        </select>
+      </label>
+      <label class="am-sel">Key
+        <select id="keySel">
+          <option value="C" selected>C</option>
+          <option value="C#">C#</option>
+          <option value="D">D</option>
+          <option value="D#">D#</option>
+          <option value="E">E</option>
+          <option value="F">F</option>
+          <option value="F#">F#</option>
+          <option value="G">G</option>
+          <option value="G#">G#</option>
+          <option value="A">A</option>
+          <option value="A#">A#</option>
+          <option value="B">B</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="t-grid2">
+          <div>
+            <label class="t-label" for="density">Density <span id="densityV">Medium</span></label>
+            <input class="t-field" type="range" id="density" min="0" max="100" value="50" step="1" />
+          </div>
+          <div>
+            <label class="t-label" for="brightness">Brightness <span id="brightnessV">2500 Hz</span></label>
+            <input class="t-field" type="range" id="brightness" min="0" max="100" value="58" step="1" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="g-keys"><kbd>Space</kbd> plays and pauses</div>
+
+<style>
+  .am-sel { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); }
+  .am-sel select { padding: 10px 34px 10px 13px; font-size: 13.5px; }
+</style>
+
+<script>
+/* A from-scratch generative ambient piece: no samples, no pre-written melody,
+   no fixed beat. Four independent voices each keep their own irregular clock
+   and, when it fires, draw one note from a shared scale, weighted so the
+   root and the fifth turn up far more than a coin flip would give them. Long
+   linear/exponential envelopes and a synthesised convolution reverb do the
+   rest of the work: nothing here has an attack faster than about a second,
+   which is what keeps it feeling weightless rather than played. */
+(function () {
+  "use strict";
+
+  var AC = window.AudioContext || window.webkitAudioContext;
+
+  /* ---------------- musical model ----------------
+     A scale is just a set of semitone offsets from the root, and everything
+     downstream only ever adds whole octaves (multiples of 12) on top of one
+     of those offsets. That is what guarantees every note lands "in scale":
+     the interval to the root, taken mod 12, is fixed by the degree alone and
+     cannot be knocked off by register. */
+  var SCALES = {
+    pentatonic: { name: "Minor pentatonic", degrees: [0, 3, 5, 7, 10] },
+    dorian:     { name: "Dorian",           degrees: [0, 2, 3, 5, 7, 9, 10] },
+    lydian:     { name: "Lydian",           degrees: [0, 2, 4, 6, 7, 9, 11] }
+  };
+  var KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  var BASE_MIDI = 48; /* C3: low enough that the drone sits under everything else */
+
+  /* Consonance against the root, indexed by interval class 0-11 (root,
+     minor2nd, major2nd, ... major7th). A plain uniform draw over "correct"
+     notes still wanders in a way real generative-ambient material never
+     does, because it keeps returning to the root and the fifth far more
+     often than chance. This table is what makes that return happen. */
+  var CONSONANCE = [5.0, 0.4, 1.6, 2.4, 2.2, 2.0, 0.3, 4.0, 1.8, 2.0, 1.2, 0.5];
+
+  function degreeSemitone(scaleKey, degreeIndex) {
+    var degs = SCALES[scaleKey].degrees;
+    return degs[degreeIndex % degs.length];
+  }
+
+  /* The weight list a draw is made from: every degree of the scale, or (for
+     the drone) only the ones the caller allows. Exposed as its own function
+     so a test can compare the shape of the draw against the shape it is
+     supposed to have, without touching audio at all. */
+  function weightsFor(scaleKey, allowed) {
+    var degs = SCALES[scaleKey].degrees;
+    var idxs = allowed || degs.map(function (_, i) { return i; });
+    return idxs.map(function (i) { return { idx: i, w: CONSONANCE[degs[i] % 12] }; });
+  }
+
+  function pickWeightedDegree(scaleKey, allowed) {
+    var list = weightsFor(scaleKey, allowed);
+    var total = 0;
+    for (var i = 0; i < list.length; i++) { total += list[i].w; }
+    var r = Math.random() * total;
+    for (var j = 0; j < list.length; j++) {
+      r -= list[j].w;
+      if (r <= 0) { return list[j].idx; }
+    }
+    return list[list.length - 1].idx;
+  }
+
+  /* Every scale offered here contains a perfect fifth, so the drone always
+     has both a root and a fifth degree index to choose between. */
+  function rootFifthIndices(scaleKey) {
+    var degs = SCALES[scaleKey].degrees, out = [];
+    for (var i = 0; i < degs.length; i++) {
+      if (degs[i] === 0 || degs[i] === 7) { out.push(i); }
+    }
+    return out;
+  }
+
+  function keyMidi(keyIndex) { return BASE_MIDI + keyIndex; }
+  function midiFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+  /* octaveSemis is always a whole number of octaves (a multiple of 12): the
+     scale degree supplies the only semitone offset that is not a multiple of
+     12, so (semitone from root) mod 12 is fixed by the degree regardless of
+     how far the register wanders. */
+  function noteFreq(rootFreq, scaleKey, degreeIndex, octaveSemis) {
+    var semis = degreeSemitone(scaleKey, degreeIndex) + octaveSemis;
+    return rootFreq * Math.pow(2, semis / 12);
+  }
+
+  function weightedChoice(list) {
+    var total = 0;
+    for (var i = 0; i < list.length; i++) { total += list[i].w; }
+    var r = Math.random() * total;
+    for (var j = 0; j < list.length; j++) {
+      r -= list[j].w;
+      if (r <= 0) { return list[j].offset; }
+    }
+    return list[list.length - 1].offset;
+  }
+
+  function rand(a, b) { return a + Math.random() * (b - a); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  /* ---------------- voices ----------------
+     One drone (long, low, almost always root or fifth) and three independent
+     melodic voices spread across register and stereo field. Each keeps its
+     own clock: the gaps are drawn from a range, not a fixed beat, so no two
+     voices ever line up into a rhythm. */
+  var VOICES = [
+    { id: 0, wave: "sine", panBase: -0.08, octaveSemis: -12, drone: true,
+      octChoices: [{ offset: -12, w: 3 }, { offset: 0, w: 1 }],
+      gapMs: [7000, 14000], durMs: [12000, 21000], attack: 0.35, release: 0.40, peak: 0.40 },
+    { id: 1, wave: "triangle", panBase: -0.58, octaveSemis: 12,
+      octChoices: [{ offset: 0, w: 4 }, { offset: 12, w: 1 }, { offset: -12, w: 1 }],
+      gapMs: [3800, 8400], durMs: [4200, 8600], attack: 0.30, release: 0.40, peak: 0.30 },
+    { id: 2, wave: "sine", panBase: 0.58, octaveSemis: 12,
+      octChoices: [{ offset: 0, w: 4 }, { offset: 12, w: 1 }, { offset: -12, w: 1 }],
+      gapMs: [4200, 9200], durMs: [3800, 7800], attack: 0.28, release: 0.42, peak: 0.26 },
+    { id: 3, wave: "triangle", panBase: 0.22, octaveSemis: 24,
+      octChoices: [{ offset: 0, w: 3 }, { offset: -12, w: 2 }, { offset: 12, w: 1 }],
+      gapMs: [5200, 12000], durMs: [3000, 6400], attack: 0.32, release: 0.40, peak: 0.18 }
+  ];
+
+  /* ---------------- audio graph ---------------- */
+  var ac = null, masterGain = null, brightFilter = null, convolver = null,
+      dryGain = null, wetGain = null, compressor = null, analyser = null, freqBuf = null;
+
+  function makeImpulse(ctx, seconds, decay) {
+    var rate = ctx.sampleRate;
+    var length = Math.max(1, Math.floor(seconds * rate));
+    var buf = ctx.createBuffer(2, length, rate);
+    for (var ch = 0; ch < 2; ch++) {
+      var data = buf.getChannelData(ch);
+      for (var i = 0; i < length; i++) {
+        var env = Math.pow(1 - i / length, decay);
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+    }
+    return buf;
+  }
+
+  function brightnessHz(v) { return 300 * Math.pow(9000 / 300, v); }
+  function densityMul(v) { return lerp(1.9, 0.55, v); }
+  function densityLabel(v) { return v < 0.34 ? "Sparse" : v < 0.67 ? "Medium" : "Busy"; }
+
+  function boot() {
+    if (ac) { return; }
+    ac = new AC();
+
+    masterGain = ac.createGain(); masterGain.gain.value = 0.0001;
+    compressor = ac.createDynamicsCompressor();
+
+    brightFilter = ac.createBiquadFilter();
+    brightFilter.type = "lowpass";
+    brightFilter.Q.value = 0.6;
+    brightFilter.frequency.value = brightnessHz(brightnessVal);
+
+    /* A synthesised impulse (decaying stereo noise) stands in for a real hall
+       recording: cheap to build, and it is what turns four bare oscillators
+       into something that reads as one room. */
+    dryGain = ac.createGain(); dryGain.gain.value = 0.75;
+    wetGain = ac.createGain(); wetGain.gain.value = 0.42;
+    convolver = ac.createConvolver();
+    convolver.normalize = true;
+    convolver.buffer = makeImpulse(ac, 3.4, 2.3);
+
+    brightFilter.connect(dryGain); dryGain.connect(compressor);
+    brightFilter.connect(convolver); convolver.connect(wetGain); wetGain.connect(compressor);
+    compressor.connect(masterGain); masterGain.connect(ac.destination);
+
+    /* An analysis-only tap for the visual: it never feeds back into the
+       signal path, so it cannot change what is heard, only what is drawn. */
+    analyser = ac.createAnalyser();
+    analyser.fftSize = 256;
+    freqBuf = new Uint8Array(analyser.frequencyBinCount);
+    masterGain.connect(analyser);
+  }
+
+  /* ---------------- state ---------------- */
+  var currentScale = "dorian";
+  var currentKeyIdx = 0;
+  var densityVal = 0.5, brightnessVal = 0.58;
+  var engineRunning = false, playing = false;
+  var activeNotes = [];
+  var events = [], MAX_EVENTS = 4000;
+
+  function currentRootFreq() { return midiFreq(keyMidi(currentKeyIdx)); }
+
+  function logEvent(e) {
+    events.push(e);
+    if (events.length > MAX_EVENTS) { events.shift(); }
+  }
+
+  function removeNote(note) {
+    var i = activeNotes.indexOf(note);
+    if (i >= 0) { activeNotes.splice(i, 1); }
+    try { note.o1.disconnect(); note.o2.disconnect(); note.gain.disconnect(); note.pan.disconnect(); } catch (e) {}
+  }
+
+  function playVoiceNote(v) {
+    if (!engineRunning || !ac) { return; }
+    var scaleKey = currentScale;                 /* read fresh: a scale change mid-play only touches new notes */
+    var rootFreq = currentRootFreq();
+    var allowed = v.drone ? rootFifthIndices(scaleKey) : null;
+    var degIdx = pickWeightedDegree(scaleKey, allowed);
+    var extra = v.octChoices ? weightedChoice(v.octChoices) : 0;
+    var octaveSemis = v.octaveSemis + extra;
+    var freq = noteFreq(rootFreq, scaleKey, degIdx, octaveSemis);
+
+    var dur = rand(v.durMs[0], v.durMs[1]) / 1000;
+    var attack = dur * v.attack, release = dur * v.release;
+    var sustain = Math.max(0.15, dur - attack - release);
+    var t = ac.currentTime + 0.02;
+    var stopAt = t + attack + sustain + release;
+
+    var g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v.peak, t + attack);        /* slow rise: never a percussive attack */
+    g.gain.setValueAtTime(v.peak, t + attack + sustain);
+    g.gain.exponentialRampToValueAtTime(0.0001, stopAt);            /* slow fall */
+
+    var pan = ac.createStereoPanner();
+    var panVal = clamp(v.panBase + rand(-0.15, 0.15), -1, 1);
+    pan.pan.value = panVal;
+
+    /* two oscillators a few cents apart, same trick as the site's synth: one
+       alone reads thin, two together read like a body of sound */
+    var o1 = ac.createOscillator(), o2 = ac.createOscillator();
+    o1.type = v.wave; o2.type = v.wave;
+    o1.frequency.value = freq; o2.frequency.value = freq;
+    o1.detune.value = -5; o2.detune.value = 5;
+    o1.connect(g); o2.connect(g);
+    g.connect(pan); pan.connect(brightFilter);
+
+    o1.start(t); o2.start(t);
+    o1.stop(stopAt + 0.05); o2.stop(stopAt + 0.05);
+
+    var note = { voice: v.id, gain: g, pan: pan, o1: o1, o2: o2, freq: freq, panVal: panVal, peak: v.peak };
+    activeNotes.push(note);
+    o1.onended = function () { removeNote(note); };
+
+    logEvent({
+      voice: v.id, scale: scaleKey, key: KEYS[currentKeyIdx], rootFreq: rootFreq,
+      degree: degIdx, semitone: degreeSemitone(scaleKey, degIdx), octaveSemis: octaveSemis,
+      freq: freq, dur: dur, t: ac.currentTime
+    });
+  }
+
+  /* ---------------- scheduling ----------------
+     Each voice reschedules itself only after it has actually played, and
+     only if the engine is still running at that moment. Pausing clears every
+     pending timer outright, so nothing left over can fire later: a voice
+     that goes quiet mid-pause does not "catch up" by dumping several notes
+     at once when play resumes. */
+  function armVoice(v, delayMs) {
+    clearTimeout(v.timer);
+    v.timer = setTimeout(function () {
+      if (!engineRunning) { return; }
+      playVoiceNote(v);
+      armVoice(v, rand(v.gapMs[0], v.gapMs[1]) * densityMul(densityVal));
+    }, delayMs);
+  }
+
+  function startEngine() {
+    engineRunning = true;
+    VOICES.forEach(function (v, i) { armVoice(v, 150 + i * 220 + Math.random() * 900); });
+  }
+
+  function stopEngineScheduling() {
+    engineRunning = false;
+    VOICES.forEach(function (v) { clearTimeout(v.timer); });
+  }
+
+  var FADE = 0.5;
+  function fadeAllToSilence() {
+    if (!ac) { return; }
+    var now = ac.currentTime;
+    activeNotes.slice().forEach(function (n) {
+      n.gain.gain.cancelScheduledValues(now);
+      n.gain.gain.setValueAtTime(Math.max(n.gain.gain.value, 0.0001), now);
+      n.gain.gain.exponentialRampToValueAtTime(0.0001, now + FADE);
+      try { n.o1.stop(now + FADE + 0.05); n.o2.stop(now + FADE + 0.05); } catch (e) {}
+    });
+  }
+
+  function rampMaster(target, dur) {
+    if (!masterGain || !ac) { return; }
+    var now = ac.currentTime;
+    masterGain.gain.cancelScheduledValues(now);
+    masterGain.gain.setValueAtTime(Math.max(masterGain.gain.value, 0.0001), now);
+    masterGain.gain.exponentialRampToValueAtTime(Math.max(target, 0.0001), now + dur);
+  }
+
+  function pauseEngine() {
+    stopEngineScheduling();     /* no new note is ever scheduled again until resume */
+    fadeAllToSilence();         /* everything already sounding is faded, not left running under a muted fader */
+    rampMaster(0.0001, FADE);
+    setTimeout(function () { if (ac && !engineRunning) { ac.suspend(); } }, (FADE + 0.15) * 1000);
+  }
+
+  function resumeEngine() {
+    boot();
+    if (ac.state === "suspended") { ac.resume(); }
+    rampMaster(0.9, 0.8);
+    startEngine();
+  }
+
+  /* ---------------- controls ---------------- */
+  var playBtn = document.getElementById("playBtn");
+  var scaleSel = document.getElementById("scaleSel");
+  var keySel = document.getElementById("keySel");
+  var densitySlider = document.getElementById("density"), densityOut = document.getElementById("densityV");
+  var brightnessSlider = document.getElementById("brightness"), brightnessOut = document.getElementById("brightnessV");
+
+  function togglePlay() {
+    if (playing) {
+      playing = false;
+      pauseEngine();
+      playBtn.textContent = "Play";
+    } else {
+      playing = true;
+      resumeEngine();
+      playBtn.textContent = "Pause";
+    }
+  }
+  playBtn.addEventListener("click", togglePlay);
+
+  scaleSel.addEventListener("change", function () { currentScale = scaleSel.value; });
+  keySel.addEventListener("change", function () { currentKeyIdx = KEYS.indexOf(keySel.value); });
+
+  densitySlider.addEventListener("input", function () {
+    densityVal = (+densitySlider.value) / 100;
+    densityOut.textContent = densityLabel(densityVal);
+  });
+  brightnessSlider.addEventListener("input", function () {
+    brightnessVal = (+brightnessSlider.value) / 100;
+    var hz = brightnessHz(brightnessVal);
+    brightnessOut.textContent = Math.round(hz) + " Hz";
+    if (brightFilter && ac) { brightFilter.frequency.setTargetAtTime(hz, ac.currentTime, 0.05); }
+  });
+  brightnessOut.textContent = Math.round(brightnessHz(brightnessVal)) + " Hz";
+  densityOut.textContent = densityLabel(densityVal);
+
+  function typing(el) {
+    if (!el) { return false; }
+    var t = (el.tagName || "").toLowerCase();
+    return t === "input" || t === "textarea" || t === "select" || el.isContentEditable;
+  }
+  window.addEventListener("keydown", function (e) {
+    if (e.code !== "Space" || e.repeat) { return; }
+    if (typing(e.target)) { return; }
+    e.preventDefault();
+    togglePlay();
+  });
+
+  /* An always-on player left in a background tab is the whole point of this
+     tool, so losing focus does not pause it the way a game would. */
+
+  /* ---------------- visual ----------------
+     Every shape drawn here reads a real number off the audio graph: a note's
+     circle uses that note's own gain envelope value (the automation's live
+     value, not a guess at where it should be), and the central glow reads an
+     analyser tapped straight off the master bus. Monochrome throughout, per
+     the site's palette: variation is opacity and radius, never colour. */
+  var REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var W = 640, H = 300;
+  var view = Shell.canvas(document.getElementById("c"), W, H);
+  var ctx = view.ctx;
+  Shell.fullscreen(document.getElementById("stage"), { hotkey: false });
+
+  var LOW_F = 45, HIGH_F = 2100;
+  function xOf(pan) { return W / 2 + pan * W * 0.42; }
+  function yOf(freq) {
+    var f = clamp(freq, LOW_F, HIGH_F);
+    var t = Math.log(f / LOW_F) / Math.log(HIGH_F / LOW_F);
+    return H * 0.88 - t * H * 0.72;
+  }
+
+  function drawFrame() {
+    ctx.fillStyle = "#050506";
+    ctx.fillRect(0, 0, W, H);
+
+    var level = 0;
+    if (analyser && ac && ac.state === "running") {
+      analyser.getByteTimeDomainData(freqBuf);
+      var sum = 0;
+      for (var i = 0; i < freqBuf.length; i++) { var d = (freqBuf[i] - 128) / 128; sum += d * d; }
+      level = Math.sqrt(sum / freqBuf.length);
+    }
+    var glowR = 60 + level * 420;
+    var glow = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, glowR);
+    glow.addColorStop(0, "rgba(255,255,255," + (0.05 + level * 0.16).toFixed(3) + ")");
+    glow.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    for (var n = 0; n < activeNotes.length; n++) {
+      var note = activeNotes[n];
+      var g = note.gain.gain.value;
+      var amt = clamp(g / note.peak, 0, 1);
+      if (amt < 0.004) { continue; }
+      var x = xOf(note.panVal), y = yOf(note.freq);
+      var r = 10 + amt * 46;
+      var grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, "rgba(255,255,255," + (0.10 + amt * 0.34).toFixed(3) + ")");
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  if (REDUCED) {
+    /* A completely static picture is a legitimate answer here; this instead
+       redraws only every couple of seconds, in discrete steps rather than a
+       continuous animation, so it still shows something changed without
+       ever reading as motion. */
+    drawFrame();
+    setInterval(drawFrame, 2600);
+  } else {
+    (function loopVisual() { requestAnimationFrame(loopVisual); drawFrame(); })();
+  }
+
+  /* A handle for the site's headless checks: pure musical functions plus
+     read-only state, nothing that fakes a user gesture. */
+  window.__ambient = {
+    SCALES: SCALES,
+    CONSONANCE: CONSONANCE,
+    KEYS: KEYS,
+    degreeSemitone: degreeSemitone,
+    noteFreq: noteFreq,
+    pickWeightedDegree: pickWeightedDegree,
+    rootFifthIndices: rootFifthIndices,
+    weightsFor: weightsFor,
+    getEvents: function () { return events.slice(); },
+    clearEvents: function () { events.length = 0; },
+    masterGainValue: function () { return masterGain ? masterGain.gain.value : null; },
+    state: function () {
+      return {
+        playing: playing,
+        ctxState: ac ? ac.state : null,
+        activeCount: activeNotes.length,
+        scale: currentScale,
+        key: KEYS[currentKeyIdx],
+        rootFreq: ac ? currentRootFreq() : midiFreq(keyMidi(currentKeyIdx)),
+        density: densityVal,
+        brightness: brightnessVal,
+        eventCount: events.length
+      };
+    }
+  };
+})();
+</script>

@@ -1,0 +1,3497 @@
+<!--
+title: Logic · sayer
+desc: A logic gate sandbox, and fourteen levels from one NAND gate to a processor.
+keys: none
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/jukebox.js" defer></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Logic</h1>
+        <p>Wire switches, gates and lamps and it runs as you build. Levels is fourteen steps from one NAND gate to a processor. Tidy lays a circuit out left to right and keeps the pins in their order.</p>
+        <p>Tidy: <a href="https://github.com/kieler/elkjs" target="_blank" rel="noopener">elkjs</a>, the Eclipse Layout Kernel, by Kiel University, Eclipse Public Licence 2.0.</p>
+      </div>
+      <div class="g-stats lg-lv" id="stats"></div>
+    </header>
+
+    <div class="lg-mode">
+      <div class="lg-seg" role="group" aria-label="Mode" id="modeSeg">
+        <button type="button" data-m="sand" class="on">Sandbox</button>
+        <button type="button" data-m="levels">Levels</button>
+      </div>
+    </div>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Logic workbench"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary lg-lv" id="verifyBtn" type="button">Verify</button>
+      <button class="btn lg-lv" id="tickBtn" type="button">Tick</button>
+      <button class="btn lg-lv" id="sealBtn" type="button">Seal as chip</button>
+      <button class="btn" id="delBtn" type="button">Delete</button>
+      <button class="btn" id="copyBtn" type="button" hidden>Copy</button>
+      <button class="btn" id="fitBtn" type="button" hidden>Fit</button>
+      <button class="btn" id="tidyBtn" type="button" title="Lay the parts out left to right, signals flowing one way">Tidy</button>
+      <button class="btn" id="undoBtn" type="button">Undo</button>
+      <button class="btn" id="redoBtn" type="button">Redo</button>
+      <button class="btn" id="clearBtn" type="button">Clear bench</button>
+      <button class="btn lg-lv" id="wipeBtn" type="button">Reset all</button>
+      <form class="lg-seal lg-lv" id="sealForm" hidden>
+        <input id="sealName" type="text" maxlength="12" placeholder="Chip name" autocomplete="off" spellcheck="false">
+        <button class="btn" type="submit">Seal</button>
+      </form>
+    </div>
+
+    <div class="lg-ladder lg-lv" id="ladder"></div>
+
+    <div class="lg-cols lg-lv" data-os-island>
+      <section class="lg-panel">
+        <div class="lg-ph"><h2 id="tgtName">NOT</h2><span id="tgtCount"></span></div>
+        <p id="tgtHint"></p>
+        <pre id="tgtNote" class="lg-note" hidden></pre>
+        <div class="lg-tt" id="tt"></div>
+      </section>
+      <section class="lg-panel">
+        <div class="lg-ph"><h2>Report</h2><span id="vTag"></span></div>
+        <p id="vStatus">Wire the bench up, then press Verify.</p>
+        <div class="lg-fails" id="vFails"></div>
+      </section>
+    </div>
+
+    <div class="jukebox" data-jukebox="ambient"></div>
+
+    <div class="g-keys">
+      <span class="lg-sb">
+      <span id="sandDesk">
+      Drag a part off the rail onto the bench &middot;
+      drag from one port to another to wire them, and drag off an input port to unhook it &middot;
+      click a switch to flip it, hold a button down, click a clock to change its speed &middot;
+      a display shows the four bits wired into it as one hex digit &middot;
+      right-click a part or a wire to delete it, or drag a box round several and press <kbd>Del</kbd> &middot;
+      <kbd>Ctrl</kbd> <kbd>D</kbd> copies the selection with its wires &middot;
+      <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes &middot; alt-drag pans, <kbd>Ctrl</kbd>-scroll zooms, <kbd>0</kbd> fits the bench &middot; <kbd>F</kbd> for fullscreen
+      </span>
+      <span id="sandTouch" hidden>
+      Tap a part on the rail to drop it in, or drag it where you want it. The rail scrolls sideways &middot;
+      drag from one port to another to wire them &middot;
+      tap a switch to flip it, hold a button down, tap a clock to change its speed &middot;
+      a display shows the four bits wired into it as one hex digit &middot;
+      hold a part or a wire for half a second to delete it, or hold on empty bench to box several and press <b>Delete</b> &middot;
+      one finger pans, two pinch to zoom.
+      </span>
+      </span>
+      <span class="lg-lv">
+      <span id="keysDesk">
+      Drag a part off the rail onto the bench, or press <kbd>N</kbd> <kbd>I</kbd> <kbd>O</kbd> <kbd>C</kbd> <kbd>M</kbd> to drop a NAND, an input, an output, a clock or the memory under the pointer &middot;
+      drag from one port to another to wire them, and drag off an input port to unhook it &middot;
+      click an input pin to flip it, click a clock to change its level, or press <kbd>T</kbd> for a whole tick &middot;
+      click the memory part to load the program back into it &middot;
+      right-click a gate or a wire to delete it, or drag a box round several and press <kbd>Del</kbd> &middot;
+      <kbd>Ctrl</kbd> <kbd>D</kbd> copies the selection with its wires &middot;
+      double-click a chip to open it up and see the gates inside &middot;
+      click a row of the truth table, or a step of the sequence, to put the bench into it &middot;
+      <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes &middot; middle-drag or alt-drag pans, <kbd>Ctrl</kbd>-scroll or <kbd>+</kbd> <kbd>-</kbd> zooms, <kbd>0</kbd> fits the whole bench &middot; <kbd>F</kbd> for fullscreen
+      </span>
+      <span id="keysTouch" hidden>
+      Tap a part on the rail along the top to drop one in the middle of the bench, or drag it to where you want it &middot;
+      drag from one port to another to wire them, and drag off an input port to unhook it &middot;
+      tap an input pin to flip it, tap the clock to change its level, or press <b>Tick</b> for a whole tick &middot;
+      tap the memory part to load the program back into it &middot;
+      hold a gate, a wire or a port for half a second to delete it, or hold on empty bench to draw a box round several and press <b>Delete</b> &middot;
+      <b>Copy</b> duplicates the selection with its wires &middot;
+      double-tap a chip to open it up and see the gates inside &middot;
+      tap a port to highlight its wire &middot;
+      tap a row of the truth table, or a step of the sequence, to put the bench into it &middot;
+      one finger on empty bench pans, two fingers pinch to zoom, <b>Fit</b> frames the lot &middot;
+      the rail scrolls sideways once you have sealed a few chips &middot;
+      the corner arrows go fullscreen &middot; the later levels need a mouse.
+      </span>
+      </span>
+    </div>
+
+<style>
+  /* The workbench needs the whole column, not the 640px a game board wants,
+     which is .g-bleed: the bench runs to the frame and the frame is its edge.
+     It had the width already and was still drawing its own 14px corner 16px
+     inside the stage's, so the page had two rounded rectangles a hair apart. */
+
+  /* A phone gets a portrait bench, because 168 units of parts rail down the
+     left of a 316 pixel canvas is half of everything there is. The cap is
+     where one bench unit stops being one CSS pixel: past it the canvas would
+     go on stretching and every dot, label and hit radius drawn on it would
+     grow with it. The 760 here is the same 760 the script reads. */
+  /* Both selectors name .g-bleed because that is what they are overriding:
+     a bare .g-stage rule loses to it on specificity and does nothing. */
+  @media (max-width: 760px) {
+    .g-stage.g-bleed { --stage-w: 430px; }
+    /* ten controls at desktop size is five rows on a 390 wide screen, and the
+       bench is the thing that should own the page */
+    .g-controls .btn { padding: 11px 16px; font-size: 14px; }
+  }
+  /* the phone legend names buttons where the desktop one names keys */
+  .g-keys b { font-weight: 560; color: var(--text-2); }
+
+  /* one bench is two pages: what is only for the levels and what is only for
+     the sandbox are marked, and the mode class on the body takes the other
+     half off. A class rather than the hidden attribute, because the stats,
+     the ladder and the panels all carry a display rule that beats it. */
+  body.lg-sand .lg-lv, body:not(.lg-sand) .lg-sb { display: none !important; }
+  /* except the stats on a wide screen, which only go invisible, so the header
+     keeps its height and the bench does not jump when the mode changes */
+  @media (min-width: 761px) { body.lg-sand .g-stats.lg-lv { display: flex !important; visibility: hidden; } }
+
+  .lg-mode { margin: 0 0 14px; }
+  .lg-seg { display: inline-flex; padding: 3px; border-radius: 999px;
+            background-color: rgba(255,255,255,.07); }
+  .lg-seg button { border: none; background: none; color: var(--text-3); cursor: pointer;
+                   font: inherit; font-size: 13.5px; padding: 8px 18px; border-radius: 999px;
+                   transition: color .2s var(--ease), background-color .2s var(--ease); }
+  .lg-seg button.on { color: #000; background-color: #f5f5f7; }
+  .lg-seg button:not(.on):hover { color: var(--text); }
+  /* On a touch screen the shell puts its own row of buttons (sound,
+     fullscreen) above the stage, right aligned, with nothing on its left. The
+     pill sits in that gap rather than taking a row of its own, which on a
+     phone is fifty pixels of bench. Not in SayerOS, where that row is hidden. */
+  html:not(.os-frame) .lg-mode:has(+ .g-bar-slot-top) { margin-bottom: -40px; position: relative;
+                                                       z-index: 2; width: max-content; }
+  html:not(.os-frame) .lg-mode:has(+ .g-bar-slot-top) .lg-seg button { height: 34px; padding-top: 0; padding-bottom: 0; }
+
+  .lg-seal { display: flex; gap: 8px; align-items: center; }
+  /* a display rule beats the hidden attribute, so the panel has to opt out
+     of its own layout or it is never hidden at all */
+  .lg-seal[hidden] { display: none; }
+  /* and the same for the two controls that only exist on the phone layout */
+  .g-controls .btn[hidden] { display: none; }
+  .lg-seal input { font: inherit; font-size: 14px; color: var(--text); width: 150px;
+                   padding: 9px 14px; border-radius: var(--r-pill);
+                   background-color: rgba(255,255,255,.05); border: 1px solid var(--mat-edge); }
+  .lg-seal input:focus { outline: none; border-color: var(--mat-edge-hi); background-color: var(--mat-hover); }
+
+  /* The ladder is the spine of the page, so it reads as one strip of steps
+     rather than a row of loose buttons. */
+  .lg-ladder { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .lg-step { font: inherit; font-size: 12px; font-weight: 560; letter-spacing: .06em;
+             color: var(--text-2); padding: 9px 14px; border-radius: var(--r-sm);
+             background-color: var(--mat); border: 1px solid var(--mat-edge);
+             box-shadow: inset 0 1px 0 var(--mat-lip); cursor: pointer;
+             display: flex; flex-direction: column; gap: 3px; min-width: 92px; text-align: left;
+             transition: background-color .3s var(--ease), border-color .3s var(--ease), color .3s var(--ease); }
+  .lg-step:hover:not(:disabled) { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); color: var(--text); }
+  .lg-step.on { color: var(--text); border-color: var(--mat-edge-hi); background-color: var(--mat-hover); }
+  .lg-step:disabled { opacity: .38; cursor: default; }
+  .lg-step small { font-size: 10px; letter-spacing: .1em; color: var(--text-3); font-weight: 500; }
+  .lg-step.on small { color: var(--text-2); }
+
+  .lg-cols { margin-top: 14px; display: grid; gap: 14px; grid-template-columns: 1fr 1fr; align-items: start; }
+  @media (max-width: 760px) { .lg-cols { grid-template-columns: 1fr; } }
+  .lg-panel { min-width: 0; border-radius: var(--r-lg); padding: 20px 22px;
+              background-color: var(--mat); border: 1px solid var(--mat-edge);
+              box-shadow: inset 0 1px 0 var(--mat-lip); }
+  .lg-ph { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .lg-panel h2 { margin: 0; font-size: 1.05rem; font-weight: 600; letter-spacing: -.03em; }
+  .lg-ph span { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .lg-panel p { margin: 8px 0 0; color: var(--text-2); font-size: 13.5px; line-height: 1.65; }
+
+  .lg-tt { margin-top: 14px; max-height: 250px; overflow: auto; border-radius: var(--r-sm);
+           border: 1px solid transparent; background-color: rgba(0,0,0,.35); }
+  /* the two halves lean in towards the arrow, so a row reads as one statement
+     rather than two columns pinned to opposite edges of the panel */
+  .lg-row { display: grid; grid-template-columns: 1fr 16px 1fr 54px; gap: 10px; align-items: center;
+            padding: 5px 14px; font-size: 12.5px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-variant-numeric: tabular-nums; color: var(--text-2); }
+  .lg-row > :nth-child(1) { text-align: right; }
+  .lg-row > :nth-child(3) { text-align: left; }
+  .lg-row + .lg-row { border-top: 1px solid transparent; }
+  .lg-row i { font-style: normal; color: var(--text-3); text-align: center; }
+  .lg-row u { text-decoration: none; font-size: 10.5px; letter-spacing: .1em; color: var(--text-3); text-align: right; }
+  /* The ALU's table is 1024 rows and only about ten of them are on screen, so
+     the rest are told not to bother laying themselves out until they are
+     scrolled to. Without this, pressing Verify on it costs one long frame. */
+  .lg-tt .lg-row:not(.lg-hd) { content-visibility: auto; contain-intrinsic-size: auto 25px; }
+  .lg-hd { position: sticky; top: 0; background-color: #0b0b0c; color: var(--text-3);
+           font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; padding: 8px 14px;
+           border-bottom: 1px solid var(--mat-edge); z-index: 1; }
+  .lg-row.bad { color: var(--text); background-color: rgba(255,255,255,.075); }
+  .lg-row.bad u { color: var(--text); }
+  .lg-row.ok u { color: var(--text-3); }
+  /* every row is a button that puts the bench into that state, so a failing
+     row can be looked at on the circuit rather than only read about */
+  .lg-tt .lg-row:not(.lg-hd) { cursor: pointer;
+    transition: background-color .2s var(--ease), color .2s var(--ease); }
+  .lg-tt .lg-row:not(.lg-hd):hover { color: var(--text); background-color: rgba(255,255,255,.06); }
+  .lg-row.now { color: var(--text); box-shadow: inset 2px 0 0 var(--text); }
+
+  /* the processor needs its instruction set and its program written down
+     somewhere, and a paragraph of prose is the wrong shape for a listing */
+  .lg-note { margin: 12px 0 0; padding: 12px 14px; border-radius: var(--r-sm);
+             background-color: rgba(0,0,0,.35); border: 1px solid var(--mat-edge);
+             font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+             font-size: 11px; line-height: 1.7; color: var(--text-2);
+             white-space: pre; overflow-x: auto; }
+  .lg-note[hidden] { display: none; }
+
+  /* A sequence row carries two things a truth table row does not: which step
+     it is, and how many clock ticks it runs for. Same grid, two more cells. */
+  .lg-tt.seq .lg-row { grid-template-columns: 20px 1fr 32px 16px 1fr 54px; }
+  .lg-tt.seq .lg-row > :nth-child(1) { text-align: left; }
+  .lg-tt.seq .lg-row > :nth-child(2) { text-align: right; }
+  .lg-tt.seq .lg-row > :nth-child(3) { text-align: center; }
+  .lg-tt.seq .lg-row > :nth-child(5) { text-align: left; }
+  .lg-row b { font-weight: 500; font-size: 10.5px; color: var(--text-3); }
+  .lg-row em { font-style: normal; font-size: 10.5px; color: var(--text-3); }
+  .lg-row.bad b, .lg-row.bad em { color: var(--text-2); }
+
+  .lg-fails { margin-top: 12px; display: grid; gap: 6px; }
+  .lg-fails div { font-size: 12.5px; color: var(--text-2); line-height: 1.55;
+                  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .lg-bar { margin-top: 12px; height: 3px; border-radius: 2px; opacity: 0;
+            background-color: rgba(255,255,255,.08); overflow: hidden;
+            transition: opacity .25s var(--ease); }
+  .lg-bar b { display: block; height: 100%; width: 0; background-color: var(--text); }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  /* Simulation flattens the entire bench, chips and all, into one flat list of
+     NAND gates over integer signal indices, and re-flattens whenever the graph
+     changes. Walking a tree of chips at evaluation time would be less work per
+     edit, but flattening buys three things that matter more: feedback across a
+     chip boundary behaves exactly like feedback inside one, a chip cannot be
+     anything other than NANDs no matter how deeply it is nested, and the gate
+     counter can tell you the honest number, which is the whole pitch. */
+
+  /* A phone gets a portrait bench with the parts rail laid along the top,
+     because the landscape one arrives 316 CSS pixels wide with a third of that
+     eaten by a rail down the side, and there is nowhere left to put a gate.
+
+     The internal size is measured rather than picked, so that one bench unit
+     comes out at about one CSS pixel: every screen space number in this file,
+     the port hit radius and the rail rows and the badges, then means the same
+     thing in the hand on a 360 as on a 430, and only the touch targets have to
+     grow. It stops at 430 because that is where the stage stops handing the
+     canvas more width. */
+  var NARROW = window.matchMedia("(max-width: 760px)").matches;
+  var W = 1120, H = 640, BIN_W = 168, BIN_H = 0;
+  if (NARROW) {
+    /* 22 is the stage's own padding and border, which is what stands between
+       its box and the canvas inside it */
+    W = Math.max(260, Math.min(430, Math.round(document.getElementById("stage").getBoundingClientRect().width - 22)));
+    H = Math.round(W / 0.7);
+    BIN_W = 0; BIN_H = 58;
+  }
+  var GRID = 8;
+  /* The bench draws in its own units and the view starts magnified, so a gate
+     is a comfortable size on screen without every piece of geometry in the
+     file being written in awkward numbers. */
+  var K0 = 1.4;
+  /* Sweeps of the gate list before we declare a circuit unsettled. A ring of
+     NANDs never reaches a fixed point, and the page has to say so instead of
+     spinning. */
+  var SIM_CAP = 140;
+
+  var CHIPFONT = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
+  var PORTFONT = '500 8.5px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
+  var PINFONT  = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
+  /* the rail is a list you read on a desktop and a row of buttons on a phone,
+     and a button wants slightly bigger type than a list does */
+  var BINFONT  = NARROW
+    ? '560 13px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
+    : '560 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
+  var TINY     = '600 9px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
+
+  /* ---------------- the built-in store ----------------
+
+     Memory is the one part on this page that is not made of NAND gates, and
+     the page says so on the rung that needs it. Sixteen instructions on one
+     port and sixteen nibbles of scratch on another, because a store built out
+     of the latches this ladder seals is a few thousand more gates and not one
+     new idea in any of them. Everything the processor does with what comes
+     back out is still gates somebody wired.
+
+     A word is three opcode bits sitting above four operand bits, so LOAD 8 is
+     0 * 16 + 8 and JMP 0 is 4 * 16. */
+
+  var OPS = ["LOAD", "ADD", "STORE", "JZ", "JMP", "?", "?", "HALT"];
+  var MEM_IN  = ["PA0", "PA1", "PA2", "PA3", "DA0", "DA1", "DA2", "DA3",
+                 "DI0", "DI1", "DI2", "DI3", "WE"];
+  var MEM_OUT = ["OP0", "OP1", "OP2", "N0", "N1", "N2", "N3", "D0", "D1", "D2", "D3"];
+  var MEMBOX  = { w: 296, h: 322, top: 26 };
+
+  var MEM_PROG = [
+    0 * 16 + 8,   /*  0  LOAD 8    the loop counter, into the accumulator */
+    3 * 16 + 9,   /*  1  JZ 9      once it hits zero, go and read the total */
+    1 * 16 + 15,  /*  2  ADD 15    M[15] holds 1111, which is minus one */
+    2 * 16 + 8,   /*  3  STORE 8   put the counter back */
+    0 * 16 + 9,   /*  4  LOAD 9    the running total */
+    1 * 16 + 14,  /*  5  ADD 14    plus M[14], which is two */
+    2 * 16 + 9,   /*  6  STORE 9   and back it goes */
+    4 * 16 + 0,   /*  7  JMP 0     round again */
+    7 * 16,       /*  8  HALT      never reached */
+    0 * 16 + 9,   /*  9  LOAD 9    the answer, into the accumulator */
+    7 * 16,       /* 10  HALT */
+    7 * 16, 7 * 16, 7 * 16, 7 * 16, 7 * 16
+  ];
+  var MEM_DATA = [0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 2, 15];
+  var MEMBITS = new Uint8Array(11);
+
+  var CPU_NOTE =
+    "LOAD  n   ACC = M[n]         JZ  n   jump to n if ACC is zero\n" +
+    "ADD   n   ACC = ACC + M[n]   JMP n   jump to n\n" +
+    "STORE n   M[n] = ACC         HALT    stop\n" +
+    "\n" +
+    "  0 LOAD  8     4 LOAD  9     8 HALT        M[8]  = 3\n" +
+    "  1 JZ    9     5 ADD  14     9 LOAD  9     M[9]  = 0\n" +
+    "  2 ADD  15     6 STORE 9    10 HALT        M[14] = 2\n" +
+    "  3 STORE 8     7 JMP   0                   M[15] = 15\n" +
+    "\n" +
+    "It adds two to M[9] three times over, so it works out 3 x 2\n" +
+    "and halts with 6 in the accumulator. 28 ticks.";
+
+  /* ---------------- the ladder ---------------- */
+
+  var TARGETS = [
+    { id: "not", name: "NOT", chip: "NOT", ins: ["A"], outs: ["Y"],
+      hint: "A NAND with both of its inputs on the same wire. NAND of A with itself is not A.",
+      fn: function (v) { return [v[0] ? 0 : 1]; } },
+    { id: "and", name: "AND", chip: "AND", ins: ["A", "B"], outs: ["Y"],
+      hint: "NAND is AND with the answer upside down, so invert it. You have a NOT chip now.",
+      fn: function (v) { return [v[0] & v[1]]; } },
+    { id: "or", name: "OR", chip: "OR", ins: ["A", "B"], outs: ["Y"],
+      hint: "De Morgan: invert both inputs first, then NAND them.",
+      fn: function (v) { return [v[0] | v[1]]; } },
+    { id: "xor", name: "XOR", chip: "XOR", ins: ["A", "B"], outs: ["Y"],
+      hint: "High only when the inputs disagree. Four NANDs is the tidy answer, and there is a way to get there with the chips you already have.",
+      fn: function (v) { return [v[0] ^ v[1]]; } },
+    { id: "half", name: "HALF ADDER", chip: "HALF ADD", ins: ["A", "B"], outs: ["S", "C"],
+      hint: "Two bits in, two bits out. The sum is A XOR B and the carry is A AND B. This is addition, and you already built both halves of it.",
+      fn: function (v) { return [v[0] ^ v[1], v[0] & v[1]]; } },
+    { id: "full", name: "FULL ADDER", chip: "FULL ADD", ins: ["A", "B", "Cin"], outs: ["S", "Cout"],
+      hint: "Now with a carry coming in. Two half adders in series, and the carry out is either of their carries, so OR them.",
+      fn: function (v) {
+        var s1 = v[0] ^ v[1], c1 = v[0] & v[1];
+        return [s1 ^ v[2], c1 | (s1 & v[2])];
+      } },
+    { id: "add4", name: "4-BIT ADDER", chip: "ADD 4",
+      ins: ["A0", "A1", "A2", "A3", "B0", "B1", "B2", "B3"],
+      outs: ["S0", "S1", "S2", "S3", "C"],
+      hint: "Four full adders in a row, each one handing its carry out to the next one's carry in. A0 and B0 are the low bits, and the carry off the top is the fifth output. 256 rows to get right.",
+      fn: function (v) {
+        var a = v[0] | (v[1] << 1) | (v[2] << 2) | (v[3] << 3);
+        var b = v[4] | (v[5] << 1) | (v[6] << 2) | (v[7] << 3);
+        var s = a + b;
+        return [s & 1, (s >> 1) & 1, (s >> 2) & 1, (s >> 3) & 1, (s >> 4) & 1];
+      } },
+
+    /* Everything above is a function of its inputs and nothing else, so a
+       truth table says all there is to say about it. Everything below
+       remembers, and a truth table cannot ask a circuit to remember: it would
+       have to put the same inputs in twice and want two different answers.
+       So the rungs below are checked against a sequence instead. Each step
+       sets the inputs, ticks the clock a stated number of times and says what
+       should be on the outputs, and the state carries from one step to the
+       next. The steps that repeat an earlier step's inputs and want a
+       different answer are the whole point of the exercise.
+
+       A -1 in a step's outputs means nobody cares what that bit is doing,
+       which is the only honest thing to say about a flip-flop nobody has
+       written to yet. */
+
+    { id: "sr", name: "SR LATCH", chip: "SR", ins: ["S", "R"], outs: ["Q"],
+      hint: "Two NANDs, each one feeding the other's spare input. That ring has two stable states, and which one it is sitting in is one bit of memory. A NAND ring wants its set and reset the wrong way up, so put a NOT on each of them first. Never raise both at once: that asks the ring to be in both states and means nothing, so the sequence never asks for it.",
+      seq: [
+        { in: [0, 1], t: 0, out: [0], note: "reset, so there is a known bit to start from" },
+        { in: [0, 0], t: 0, out: [0], note: "let go, and it should stay put" },
+        { in: [1, 0], t: 0, out: [1], note: "set" },
+        { in: [0, 0], t: 0, out: [1], note: "same inputs as step 2, and now the answer is 1" },
+        { in: [0, 1], t: 0, out: [0] },
+        { in: [0, 0], t: 0, out: [0] },
+        { in: [1, 0], t: 0, out: [1] },
+        { in: [0, 0], t: 0, out: [1] }
+      ] },
+
+    { id: "dlatch", name: "D LATCH", chip: "D LATCH", ins: ["D", "E"], outs: ["Q"],
+      hint: "One data line and one enable. While E is high, Q copies D; when E drops, Q keeps whatever it last saw. Set the latch from D and E together and reset it from NOT D and E together, and it can never be told to do both at once.",
+      seq: [
+        { in: [0, 1], t: 0, out: [0], note: "open, and D is low" },
+        { in: [1, 1], t: 0, out: [1], note: "still open, so Q follows" },
+        { in: [1, 0], t: 0, out: [1], note: "closed" },
+        { in: [0, 0], t: 0, out: [1], note: "D moved and Q did not, which is the whole job" },
+        { in: [0, 1], t: 0, out: [0] },
+        { in: [1, 0], t: 0, out: [0] },
+        { in: [0, 0], t: 0, out: [0] },
+        { in: [1, 1], t: 0, out: [1] },
+        { in: [0, 0], t: 0, out: [1] }
+      ] },
+
+    { id: "dff", name: "D FLIP-FLOP", chip: "D FF", ins: ["D", "CLK"], outs: ["Q"],
+      hint: "Two D latches in series, the first open while the clock is low and the second open while it is high, so the pair is never open end to end. Q moves on the clock's rising edge and at no other moment, which is what lets a hundred of these change at once without any of them reading a neighbour mid-change. The CLK pin is the clock part off the rail, and verification is what ticks it.",
+      seq: [
+        { in: [0], t: 1, out: [0], note: "one tick with D low" },
+        { in: [1], t: 0, out: [0], note: "D went up but no edge came, so Q must not move" },
+        { in: [1], t: 1, out: [1] },
+        { in: [0], t: 0, out: [1], note: "and it holds between edges" },
+        { in: [0], t: 1, out: [0] },
+        { in: [1], t: 2, out: [1] },
+        { in: [0], t: 1, out: [0] },
+        { in: [1], t: 0, out: [0] },
+        { in: [1], t: 1, out: [1] }
+      ] },
+
+    { id: "reg4", name: "4-BIT REGISTER", chip: "REG 4",
+      ins: ["CLK", "LD", "D0", "D1", "D2", "D3"], outs: ["Q0", "Q1", "Q2", "Q3"],
+      hint: "Four flip-flops side by side and one choice per bit: on a tick take D if LD is high, or take your own Q straight back if it is not. That second path is the whole difference between a register and four flip-flops.",
+      seq: [
+        { in: [1, 1, 0, 1, 0], t: 1, out: [1, 0, 1, 0], note: "load 1010" },
+        { in: [0, 0, 1, 0, 1], t: 1, out: [1, 0, 1, 0], note: "D changed, LD is low, nothing moves" },
+        { in: [0, 0, 1, 0, 1], t: 3, out: [1, 0, 1, 0], note: "three more ticks, still nothing" },
+        { in: [1, 0, 1, 0, 1], t: 1, out: [0, 1, 0, 1] },
+        { in: [0, 0, 0, 0, 0], t: 2, out: [0, 1, 0, 1] },
+        { in: [1, 1, 1, 1, 1], t: 1, out: [1, 1, 1, 1] },
+        { in: [1, 0, 0, 0, 0], t: 1, out: [0, 0, 0, 0] },
+        { in: [0, 1, 1, 1, 1], t: 4, out: [0, 0, 0, 0] }
+      ] },
+
+    { id: "alu", name: "ALU", chip: "ALU 4",
+      ins: ["A0", "A1", "A2", "A3", "B0", "B1", "B2", "B3", "ZA", "OP"],
+      outs: ["Y0", "Y1", "Y2", "Y3", "Z"],
+      hint: "Two four bit numbers and two control lines. ZA forces the A side to zero before anything else happens, which is how you get a plain copy of B out of an adder without owning a single extra gate. OP picks between A plus B and A AND B. Z is high only when all four output bits are low, and it is the flag the processor branches on. The carry off the top is dropped, so this adds the way a four bit machine adds. 1024 rows.",
+      fn: function (v) {
+        var a = v[8] ? 0 : (v[0] | (v[1] << 1) | (v[2] << 2) | (v[3] << 3));
+        var b = v[4] | (v[5] << 1) | (v[6] << 2) | (v[7] << 3);
+        var y = (v[9] ? (a & b) : (a + b)) & 15;
+        return [y & 1, (y >> 1) & 1, (y >> 2) & 1, (y >> 3) & 1, y === 0 ? 1 : 0];
+      } },
+
+    { id: "counter", name: "COUNTER", chip: "PC 4",
+      ins: ["CLK", "EN", "LD", "A0", "A1", "A2", "A3"], outs: ["P0", "P1", "P2", "P3"],
+      hint: "A register wired to feed itself one more than it is holding. Add the one with three half adders and a NOT on the low bit, choose between that and A with LD, and hand EN to the register's own load line so the whole thing freezes when EN drops. It rolls over from 1111 to 0000, which is what a four bit counter does and what a processor at the top of its memory does with it.",
+      seq: [
+        { in: [1, 1, 0, 0, 0, 0], t: 1, out: [0, 0, 0, 0], note: "load zero, so there is a known place to start" },
+        { in: [1, 0, 0, 0, 0, 0], t: 1, out: [1, 0, 0, 0] },
+        { in: [1, 0, 0, 0, 0, 0], t: 1, out: [0, 1, 0, 0] },
+        { in: [1, 0, 0, 0, 0, 0], t: 3, out: [1, 0, 1, 0], note: "five" },
+        { in: [0, 0, 0, 0, 0, 0], t: 4, out: [1, 0, 1, 0], note: "EN low, so four ticks do nothing" },
+        { in: [1, 1, 0, 1, 1, 1], t: 1, out: [0, 1, 1, 1], note: "jump to fourteen" },
+        { in: [1, 0, 0, 0, 0, 0], t: 1, out: [1, 1, 1, 1] },
+        { in: [1, 0, 0, 0, 0, 0], t: 1, out: [0, 0, 0, 0], note: "and round it goes" },
+        { in: [1, 0, 0, 0, 0, 0], t: 1, out: [1, 0, 0, 0] }
+      ] },
+
+    { id: "cpu", name: "CPU", chip: "CPU", mem: 1, note: CPU_NOTE,
+      ins: ["CLK", "RST"], outs: ["P0", "P1", "P2", "P3", "A0", "A1", "A2", "A3", "HLT"],
+      hint: "Fetch, decode, execute, one instruction every tick. The counter holds the address, the memory hands back three opcode bits and a four bit operand, a dozen little gates off the opcode work out what that means, and the ALU and the accumulator do it. RST loads zero into the counter, so hold it high for one tick before you start. HALT needs no flip-flop of its own: when the counter stops, the memory keeps handing back the same HALT for ever. The memory is the one part here that is not made of NAND gates, and it is built in for the reason written on it. Everything else on this bench is yours.",
+      seq: [
+        { in: [1], t: 1, out: [0, 0, 0, 0, -1, -1, -1, -1, 0], note: "reset: counter to zero, accumulator anywhere" },
+        { in: [0], t: 1, out: [1, 0, 0, 0, 1, 1, 0, 0, 0], note: "LOAD 8 ran: the counter is 3" },
+        { in: [0], t: 1, out: [0, 1, 0, 0, 1, 1, 0, 0, 0], note: "JZ not taken" },
+        { in: [0], t: 1, out: [1, 1, 0, 0, 0, 1, 0, 0, 0], note: "minus one" },
+        { in: [0], t: 1, out: [0, 0, 1, 0, 0, 1, 0, 0, 0], note: "stored" },
+        { in: [0], t: 1, out: [1, 0, 1, 0, 0, 0, 0, 0, 0], note: "total is still zero" },
+        { in: [0], t: 1, out: [0, 1, 1, 0, 0, 1, 0, 0, 0], note: "plus two" },
+        { in: [0], t: 1, out: [1, 1, 1, 0, 0, 1, 0, 0, 0] },
+        { in: [0], t: 1, out: [0, 0, 0, 0, 0, 1, 0, 0, 0], note: "jumped back to the top" },
+        { in: [0], t: 8, out: [0, 0, 0, 0, 0, 0, 1, 0, 0], note: "second time round, total is 4" },
+        { in: [0], t: 8, out: [0, 0, 0, 0, 0, 1, 1, 0, 0], note: "third time round, total is 6" },
+        { in: [0], t: 2, out: [1, 0, 0, 1, 0, 0, 0, 0, 0], note: "counter hit zero, so JZ went to 9" },
+        { in: [0], t: 1, out: [0, 1, 0, 1, 0, 1, 1, 0, 1], note: "6 in the accumulator, and halted" },
+        { in: [0], t: 4, out: [0, 1, 0, 1, 0, 1, 1, 0, 1], note: "still halted four ticks later" }
+      ] }
+  ];
+
+  function targetOf(id) {
+    for (var i = 0; i < TARGETS.length; i++) { if (TARGETS[i].id === id) { return i; } }
+    return -1;
+  }
+  /* the clock and the store are only worth having on the rail once there is a
+     rung that wants one, because a part with nothing to do is just one more
+     thing to wonder about */
+  var IDX_DFF = targetOf("dff"), IDX_CPU = targetOf("cpu");
+
+  /* ---------------- storage ---------------- */
+
+  /* JSON.parse throws on anything that is not JSON, and localStorage itself
+     throws outright in a browser with site data blocked, so both sides of
+     every access are wrapped and every caller has a working empty case. */
+  function load(key, fallback) {
+    try {
+      var s = localStorage.getItem("sayer:logic:" + key);
+      if (s === null || s === undefined) { return fallback; }
+      var v = JSON.parse(s);
+      return (v === null || v === undefined) ? fallback : v;
+    } catch (e) { return fallback; }
+  }
+  function save(key, val) {
+    try { localStorage.setItem("sayer:logic:" + key, JSON.stringify(val)); } catch (e) {}
+  }
+  function drop(key) {
+    try { localStorage.removeItem("sayer:logic:" + key); } catch (e) {}
+  }
+
+  /* ---------------- state ---------------- */
+
+  var chips = load("chips", []);
+  if (!Array.isArray(chips)) { chips = []; }
+  var unlocked = load("progress", 1);
+  if (typeof unlocked !== "number" || unlocked < 1) { unlocked = 1; }
+  if (unlocked > TARGETS.length) { unlocked = TARGETS.length; }
+  /* how many are DONE, which is not the same as how many are available: the
+     last step unlocks nothing, so counting unlocked steps loses it */
+  var solved = load("solved", 0);
+  if (typeof solved !== "number" || solved < 0) { solved = 0; }
+  if (solved > TARGETS.length) { solved = TARGETS.length; }
+  if (solved < unlocked - 1) { solved = unlocked - 1; }
+
+  var targetIdx = 0;               /* index into TARGETS, or -1 for free play */
+  /* The sandbox is a second bench on the same engine: its own parts, its own
+     save, no target. Everything that reads the level checks SAND first, so a
+     level bench never sees a sandbox part and the other way round. */
+  var SAND = true;
+  function curT() { return SAND ? null : TARGETS[targetIdx]; }
+  /* the gates the sandbox offers, every one of them compiled down to NANDs at
+     flatten time so the engine underneath stays the one the levels use */
+  /* the four everybody reaches for first, so they are the ones on screen
+     before the phone strip is scrolled */
+  var OPS2 = ["AND", "OR", "NOT", "XOR", "NAND", "NOR", "XNOR"];
+  var NEG = { NAND: 1, NOR: 1, XNOR: 1, NOT: 1 };
+  var RATES = [0.5, 1, 2, 4, 8];
+  var nodes = [], wires = [], nextId = 1;
+  var selN = {}, selW = {};
+  var view = { x: 0, y: 0, k: K0 };
+
+  var live = null, liveState = null, liveSettled = true, dirty = true, gateCount = 0;
+  var portSig = {}, inSig = {};
+  /* the cells behind every store on the bench, and which entry belongs to
+     which node so the part can paint what it is holding */
+  var liveCells = [], memOf = {}, hasClock = false;
+
+  var chipCache = {};
+  function chipById(id) {
+    if (chipCache[id] && chipCache[id].id === id) { return chipCache[id]; }
+    for (var i = 0; i < chips.length; i++) {
+      if (chips[i].id === id) { chipCache[id] = chips[i]; return chips[i]; }
+    }
+    return null;
+  }
+  function chipFor(targetId) {
+    for (var i = 0; i < chips.length; i++) { if (chips[i].of === targetId) { return chips[i]; } }
+    return null;
+  }
+
+  /* ---------------- geometry ---------------- */
+
+  var mctx = document.createElement("canvas").getContext("2d");
+  function textW(s, font) { mctx.font = font; return mctx.measureText(s).width; }
+  /* measured box sizes live here rather than on the chip def, because the def
+     is what gets written to localStorage and a cached pixel width is not
+     something that should survive a font change */
+  var gcache = {};
+
+  function inCount(n) {
+    if (n.kind === "out" || n.kind === "lamp") { return 1; }
+    if (n.kind === "g") { return n.op === "NOT" ? 1 : 2; }
+    if (n.kind === "hex") { return 4; }
+    if (n.kind === "nand") { return 2; }
+    if (n.kind === "mem") { return MEM_IN.length; }
+    if (n.kind === "chip") { var d = chipById(n.chip); return d ? d.ins.length : 1; }
+    return 0;
+  }
+  function outCount(n) {
+    /* a clock is an input pin that verification drives, so it has an input
+       pin's shape everywhere except where it is drawn and where it is ticked */
+    if (n.kind === "in" || n.kind === "clk" || n.kind === "nand" ||
+        n.kind === "btn" || n.kind === "osc" || n.kind === "g") { return 1; }
+    if (n.kind === "mem") { return MEM_OUT.length; }
+    if (n.kind === "chip") { var d = chipById(n.chip); return d ? d.outs.length : 1; }
+    return 0;
+  }
+
+  function geom(n) {
+    if (n.kind === "in" || n.kind === "out" || n.kind === "clk" ||
+        n.kind === "btn" || n.kind === "osc" || n.kind === "lamp") { return { w: 30, h: 30, top: 0 }; }
+    if (n.kind === "nand" || n.kind === "g") { return { w: 72, h: 42, top: 0 }; }
+    if (n.kind === "hex") { return { w: 64, h: 92, top: 0 }; }
+    if (n.kind === "mem") { return MEMBOX; }
+    var d = chipById(n.chip);
+    if (!d) { return { w: 92, h: 46, top: 20 }; }
+    if (gcache[d.id]) { return gcache[d.id]; }
+    var rows = Math.max(d.ins.length, d.outs.length), lab = 0, i;
+    for (i = 0; i < d.ins.length; i++) { lab = Math.max(lab, textW(d.ins[i], PORTFONT)); }
+    for (i = 0; i < d.outs.length; i++) { lab = Math.max(lab, textW(d.outs[i], PORTFONT)); }
+    gcache[d.id] = {
+      w: Math.round(Math.max(88, textW(d.name, CHIPFONT) + 30, lab * 2 + 34)),
+      h: Math.max(48, rows * 20 + 28),
+      top: 20
+    };
+    return gcache[d.id];
+  }
+
+  /* Pins get their port on the end of a drawn stub rather than on the body.
+     With the port sitting on the circle itself there was no visible mark to
+     aim at, and grabbing the pin to start a wire just picked it up and moved
+     it instead, which is a hard thing to work out from the outside. */
+  var STUB = 12;
+  function portPos(n, side, i) {
+    if (n.kind === "in" || n.kind === "clk" || n.kind === "btn" || n.kind === "osc") { return { x: n.x + 15 + STUB, y: n.y }; }
+    if (n.kind === "out" || n.kind === "lamp") { return { x: n.x - 15 - STUB, y: n.y }; }
+    var g = geom(n);
+    var cnt = side === "in" ? inCount(n) : outCount(n);
+    var top = n.y - g.h / 2 + g.top, area = g.h - g.top;
+    return { x: side === "in" ? n.x - g.w / 2 : n.x + g.w / 2,
+             y: top + area * (i + 1) / (cnt + 1) };
+  }
+
+  function nodeById(id) {
+    for (var i = 0; i < nodes.length; i++) { if (nodes[i].id === id) { return nodes[i]; } }
+    return null;
+  }
+
+  /* Pin order is vertical position, so the top input pin is always the first
+     column of the truth table. That makes reordering a drag rather than a
+     menu, and the label painted on the pin means you can always see which is
+     which. */
+  function sortPins(kind) {
+    var a = [];
+    for (var i = 0; i < nodes.length; i++) {
+      var k = nodes[i].kind;
+      if (kind === "in" ? (k === "in" || k === "clk" || k === "btn" || k === "osc") : k === kind) { a.push(nodes[i]); }
+    }
+    a.sort(function (p, q) { return p.y === q.y ? p.x - q.x : p.y - q.y; });
+    return a;
+  }
+  function inNodes() { return sortPins("in"); }
+  function outNodes() { return sortPins("out"); }
+
+  var LETTERS = "ABCDEFGHJKLMNP";
+  function pinLabels(kind) {
+    var list = kind === "in" ? inNodes() : outNodes();
+    var t = curT();
+    var names = t ? (kind === "in" ? t.ins : t.outs) : null;
+    var out = [], i, letter = 0;
+    for (i = 0; i < list.length; i++) {
+      if (names && names[i]) { out.push(names[i]); }
+      /* the clock names itself, and it does not eat a letter on the way past,
+         or the first real input on a clocked bench comes out called B */
+      else if (kind === "in") {
+        /* a sandbox clock shows its rate where a pin shows its name */
+        out.push(list[i].kind === "clk" ? "CLK" : list[i].kind === "osc" ? "" : LETTERS.charAt((letter++) % LETTERS.length));
+      }
+      else { out.push("Q" + (i + 1)); }
+    }
+    return out;
+  }
+
+  /* ---------------- flatten to NAND ----------------
+
+     Signal 0 is a constant low rail; anything left unwired reads from it.
+     Every output port gets a signal up front so a node can be visited before
+     whatever drives it, and chip instances are stitched in with a union-find
+     rather than a copy, because a chip whose input is wired straight through
+     to its output has to end up sharing one signal with the thing outside it,
+     and there is no NAND you can spend on a buffer to avoid that.
+
+     The store is the one thing that comes out the other side still not a NAND
+     gate, so it comes out as a short list beside them, one entry per instance
+     wherever it was nested. */
+
+  function flattenCircuit(ins, outs, allNodes, allWires, wantPorts) {
+    var uf = [0];
+    function alloc() { var i = uf.length; uf.push(i); return i; }
+    function find(x) { while (uf[x] !== x) { x = uf[x] = uf[uf[x]]; } return x; }
+    /* smaller index wins, so signal 0 is always the root of its class and the
+       constant low rail can never be captured by a gate output */
+    function union(a, b) {
+      a = find(a); b = find(b);
+      if (a === b) { return; }
+      if (a < b) { uf[b] = a; } else { uf[a] = b; }
+    }
+
+    var raw = [], rawMem = [], oSig = {}, i, j;
+    for (i = 0; i < allNodes.length; i++) {
+      var n = allNodes[i], cnt = outCount(n), arr = [];
+      for (j = 0; j < cnt; j++) { arr.push(alloc()); }
+      oSig[n.id] = arr;
+    }
+
+    var drive = {};
+    for (i = 0; i < allWires.length; i++) {
+      var w = allWires[i];
+      var src = oSig[w.a];
+      if (src && src[w.ap] !== undefined) { drive[w.b + ":" + w.bp] = src[w.ap]; }
+    }
+    function feed(n, port) {
+      var s = drive[n.id + ":" + port];
+      return s === undefined ? 0 : s;
+    }
+
+    for (i = 0; i < allNodes.length; i++) {
+      var nd = allNodes[i];
+      if (nd.kind === "nand") {
+        raw.push(feed(nd, 0), feed(nd, 1), oSig[nd.id][0]);
+      } else if (nd.kind === "g") {
+        /* the textbook NAND builds of each gate, so a sandbox AND is the same
+           two NANDs the AND level wants and a feedback loop through one
+           behaves exactly as it would on a level bench */
+        var ga = feed(nd, 0), gb = nd.op === "NOT" ? ga : feed(nd, 1), gy = oSig[nd.id][0];
+        var gt, gp, gq, gr, op = nd.op;
+        if (op === "AND") { gt = alloc(); raw.push(ga, gb, gt, gt, gt, gy); }
+        else if (op === "NOT") { raw.push(ga, ga, gy); }
+        else if (op === "OR" || op === "NOR") {
+          gp = alloc(); gq = alloc(); gr = op === "OR" ? gy : alloc();
+          raw.push(ga, ga, gp, gb, gb, gq, gp, gq, gr);
+          if (op === "NOR") { raw.push(gr, gr, gy); }
+        } else if (op === "XOR" || op === "XNOR") {
+          gt = alloc(); gp = alloc(); gq = alloc(); gr = op === "XOR" ? gy : alloc();
+          raw.push(ga, gb, gt, ga, gt, gp, gb, gt, gq, gp, gq, gr);
+          if (op === "XNOR") { raw.push(gr, gr, gy); }
+        } else { raw.push(ga, gb, gy); }
+      } else if (nd.kind === "chip") {
+        var d = chipById(nd.chip);
+        /* a chip that was deleted out from under an instance leaves its
+           outputs sitting on the low rail rather than throwing */
+        if (!d || !d.net) { continue; }
+        var net = d.net, remap = new Array(net.n);
+        remap[0] = 0;
+        for (j = 1; j < net.n; j++) { remap[j] = alloc(); }
+        for (j = 0; j < net.i.length; j++) { union(remap[net.i[j]], feed(nd, j)); }
+        for (j = 0; j < net.o.length; j++) {
+          if (oSig[nd.id][j] !== undefined) { union(remap[net.o[j]], oSig[nd.id][j]); }
+        }
+        for (j = 0; j < net.g.length; j += 3) {
+          raw.push(remap[net.g[j]], remap[net.g[j + 1]], remap[net.g[j + 2]]);
+        }
+        /* a store sealed inside a chip keeps working and keeps its own cells,
+           because the flattening makes one entry per instance exactly the way
+           it makes one gate per instance */
+        if (net.m) {
+          for (j = 0; j < net.m.length; j++) {
+            rawMem.push({ n: nd.id, i: mapSigs(net.m[j].i, remap), o: mapSigs(net.m[j].o, remap) });
+          }
+        }
+      } else if (nd.kind === "mem") {
+        var mIn = [];
+        for (j = 0; j < MEM_IN.length; j++) { mIn.push(feed(nd, j)); }
+        rawMem.push({ n: nd.id, i: mIn, o: oSig[nd.id].slice() });
+      }
+    }
+
+    var seen = {}, dense = 0;
+    function dn(s) {
+      var r = find(s);
+      if (seen[r] === undefined) { seen[r] = dense++; }
+      return seen[r];
+    }
+    dn(0);
+
+    var g2 = [];
+    for (i = 0; i < raw.length; i += 3) { g2.push(dn(raw[i]), dn(raw[i + 1]), dn(raw[i + 2])); }
+    var iSig = [], oIdx = [];
+    for (i = 0; i < ins.length; i++) { iSig.push(dn(oSig[ins[i].id][0])); }
+    for (i = 0; i < outs.length; i++) { oIdx.push(dn(feed(outs[i], 0))); }
+
+    var mem = [], mnode = {};
+    for (i = 0; i < rawMem.length; i++) {
+      mnode[rawMem[i].n] = i;
+      mem.push({ i: denseSigs(rawMem[i].i, dn), o: denseSigs(rawMem[i].o, dn) });
+    }
+
+    var ps = null;
+    if (wantPorts) {
+      ps = {};
+      for (i = 0; i < allNodes.length; i++) {
+        var m = allNodes[i], a = oSig[m.id];
+        for (j = 0; j < a.length; j++) { ps[m.id + ":" + j] = dn(a[j]); }
+      }
+    }
+    /* dense is read after the port pass because that pass can still hand out
+       indices, and the ordering below needs the final count */
+    return { n: dense, g: orderGates(g2, dense), i: iSig, o: oIdx, m: mem, ports: ps, mnode: mnode };
+  }
+
+  function mapSigs(a, remap) {
+    var out = [], i;
+    for (i = 0; i < a.length; i++) { out.push(remap[a[i]]); }
+    return out;
+  }
+  function denseSigs(a, dn) {
+    var out = [], i;
+    for (i = 0; i < a.length; i++) { out.push(dn(a[i])); }
+    return out;
+  }
+
+  /* A sweep only carries a value as far along the gate list as the order lets
+     it, so the list is put in dependency order once, at flatten time, rather
+     than being swept many more times than it needs at evaluation time. Without
+     this the number of sweeps a circuit needs is decided by the order somebody
+     happened to drop the gates onto the bench, and a deep one can run out of
+     sweeps and be called an oscillator when it is only badly sorted. Gates
+     that sit inside a feedback loop have no dependency order to be put in, so
+     they keep the one they had and the sweep resolves them the slow way. */
+  function orderGates(g, n) {
+    var G = g.length / 3, i, k;
+    if (G < 2) { return g; }
+    var driver = new Int32Array(n), indeg = new Int32Array(G), cnt = new Int32Array(n);
+    for (i = 0; i < n; i++) { driver[i] = -1; }
+    for (i = 0; i < G; i++) { driver[g[i * 3 + 2]] = i; }
+    for (i = 0; i < G; i++) {
+      if (driver[g[i * 3]] >= 0) { cnt[g[i * 3]]++; indeg[i]++; }
+      if (driver[g[i * 3 + 1]] >= 0) { cnt[g[i * 3 + 1]]++; indeg[i]++; }
+    }
+    /* readers are packed into one flat array behind an offset table, because
+       an array of arrays over a few thousand signals is a few thousand objects
+       allocated on every single edit */
+    var off = new Int32Array(n + 1);
+    for (i = 0; i < n; i++) { off[i + 1] = off[i] + cnt[i]; }
+    var fill = Int32Array.from(off.subarray(0, n)), reader = new Int32Array(off[n]);
+    for (i = 0; i < G; i++) {
+      if (driver[g[i * 3]] >= 0) { reader[fill[g[i * 3]]++] = i; }
+      if (driver[g[i * 3 + 1]] >= 0) { reader[fill[g[i * 3 + 1]]++] = i; }
+    }
+    var queue = [], out = [], done = new Uint8Array(G), qi = 0;
+    for (i = 0; i < G; i++) { if (!indeg[i]) { queue.push(i); } }
+    while (qi < queue.length) {
+      var gi = queue[qi++], sig = g[gi * 3 + 2];
+      done[gi] = 1;
+      out.push(g[gi * 3], g[gi * 3 + 1], sig);
+      for (k = off[sig]; k < off[sig + 1]; k++) {
+        var r = reader[k];
+        if (--indeg[r] === 0) { queue.push(r); }
+      }
+    }
+    for (i = 0; i < G; i++) {
+      if (!done[i]) { out.push(g[i * 3], g[i * 3 + 1], g[i * 3 + 2]); }
+    }
+    return out;
+  }
+
+  /* The store is the one part that is not a NAND gate, so it is evaluated
+     alongside them rather than compiled into them. Reads are combinational and
+     happen on every sweep. Writes wait until the sweep has stopped moving,
+     because a half settled address is still a real address as far as a store
+     is concerned, and it would scribble over the wrong cell on the way past. */
+  function memRead(m, state, cell) {
+    var mi = m.i, mo = m.o, changed = 0, i;
+    var pa = state[mi[0]] | (state[mi[1]] << 1) | (state[mi[2]] << 2) | (state[mi[3]] << 3);
+    var da = state[mi[4]] | (state[mi[5]] << 1) | (state[mi[6]] << 2) | (state[mi[7]] << 3);
+    var w = MEM_PROG[pa], d = cell[da];
+    MEMBITS[0] = (w >> 4) & 1; MEMBITS[1] = (w >> 5) & 1; MEMBITS[2] = (w >> 6) & 1;
+    MEMBITS[3] = w & 1; MEMBITS[4] = (w >> 1) & 1; MEMBITS[5] = (w >> 2) & 1; MEMBITS[6] = (w >> 3) & 1;
+    MEMBITS[7] = d & 1; MEMBITS[8] = (d >> 1) & 1; MEMBITS[9] = (d >> 2) & 1; MEMBITS[10] = (d >> 3) & 1;
+    for (i = 0; i < 11; i++) {
+      if (state[mo[i]] !== MEMBITS[i]) { state[mo[i]] = MEMBITS[i]; changed = 1; }
+    }
+    return changed;
+  }
+  function memWrite(m, state, cell) {
+    var mi = m.i;
+    if (!state[mi[12]]) { return 0; }
+    var da = state[mi[4]] | (state[mi[5]] << 1) | (state[mi[6]] << 2) | (state[mi[7]] << 3);
+    var di = state[mi[8]] | (state[mi[9]] << 1) | (state[mi[10]] << 2) | (state[mi[11]] << 3);
+    if (cell[da] === di) { return 0; }
+    cell[da] = di;
+    return 1;
+  }
+  function newCells(net) {
+    var a = [], i;
+    for (i = 0; i < net.m.length; i++) { a.push(MEM_DATA.slice()); }
+    return a;
+  }
+  function resetCells(cells) {
+    for (var i = 0; i < cells.length; i++) {
+      for (var j = 0; j < 16; j++) { cells[i][j] = MEM_DATA[j]; }
+    }
+  }
+
+  /* Sweep the gate list until nothing changes. The sources are re-forced after
+     every sweep so a gate can never overwrite an input pin or the low rail,
+     which is what keeps a badly wired feedback loop merely wrong instead of
+     wrong and unstoppable. */
+  function evalNet(net, state, vals, cells) {
+    var g = net.g, L = g.length, src = net.i, S = src.length;
+    var M = net.m, MN = M ? M.length : 0;
+    var i, k, iter, changed, round, settled;
+    /* rounds, not sweeps: a settled circuit can still have a write pending,
+       and committing it moves signals that then have to settle again. Four is
+       generous for a machine that touches one cell per instruction. */
+    for (round = 0; round < 4; round++) {
+      state[0] = 0;
+      for (k = 0; k < S; k++) { state[src[k]] = vals[k] ? 1 : 0; }
+      settled = false;
+      for (iter = 0; iter < SIM_CAP; iter++) {
+        changed = 0;
+        for (k = 0; k < MN; k++) { if (memRead(M[k], state, cells[k])) { changed = 1; } }
+        for (i = 0; i < L; i += 3) {
+          var v = (state[g[i]] & state[g[i + 1]]) ? 0 : 1;
+          if (state[g[i + 2]] !== v) { state[g[i + 2]] = v; changed = 1; }
+        }
+        state[0] = 0;
+        for (k = 0; k < S; k++) { state[src[k]] = vals[k] ? 1 : 0; }
+        if (!changed) { settled = true; break; }
+      }
+      if (!settled) { return false; }
+      if (!MN) { return true; }
+      changed = 0;
+      for (k = 0; k < MN; k++) { if (memWrite(M[k], state, cells[k])) { changed = 1; } }
+      if (!changed) { return true; }
+    }
+    return true;
+  }
+
+  /* A tick is a whole cycle: up, settle, down, settle. Doing both edges inside
+     one call is the point, because a processor you have to click twice for
+     every instruction is not something anybody will sit and watch run. */
+  function pulse(net, state, vals, cells, slots) {
+    var i, ok = true;
+    for (i = 0; i < slots.length; i++) { vals[slots[i]] = 1; }
+    if (!evalNet(net, state, vals, cells)) { ok = false; }
+    for (i = 0; i < slots.length; i++) { vals[slots[i]] = 0; }
+    if (!evalNet(net, state, vals, cells)) { ok = false; }
+    return ok;
+  }
+
+  /* ---------------- bench edits ---------------- */
+
+  var undoStack = [], redoStack = [], benchDirty = false;
+
+  function snap() { return JSON.stringify({ n: nodes, w: wires, id: nextId }); }
+  function pushUndo() {
+    undoStack.push(snap());
+    if (undoStack.length > 80) { undoStack.shift(); }
+    redoStack.length = 0;
+    syncUndoButtons();
+  }
+  function applySnap(s) {
+    var o = JSON.parse(s);
+    nodes = o.n; wires = o.w; nextId = o.id;
+    selN = {}; selW = {};
+    dirty = true; benchDirty = true;
+    syncUndoButtons();
+  }
+  function undo() {
+    if (!undoStack.length) { return; }
+    redoStack.push(snap());
+    applySnap(undoStack.pop());
+  }
+  function redo() {
+    if (!redoStack.length) { return; }
+    undoStack.push(snap());
+    applySnap(redoStack.pop());
+  }
+  function syncUndoButtons() {
+    undoBtn.disabled = !undoStack.length;
+    redoBtn.disabled = !redoStack.length;
+  }
+
+  function snapTo(v) { return Math.round(v / GRID) * GRID; }
+
+  function addNode(kind, x, y, chipId) {
+    var n = { id: nextId++, kind: kind, x: snapTo(x), y: snapTo(y) };
+    if (kind === "in" || kind === "clk" || kind === "btn" || kind === "osc") { n.val = 0; }
+    if (kind === "osc") { n.hz = 1; }
+    if (kind === "g") { n.op = chipId; }
+    if (kind === "chip") { n.chip = chipId; }
+    nodes.push(n);
+    dirty = true; benchDirty = true;
+    return n;
+  }
+
+  function removeNode(id) {
+    for (var i = nodes.length - 1; i >= 0; i--) { if (nodes[i].id === id) { nodes.splice(i, 1); } }
+    for (var j = wires.length - 1; j >= 0; j--) {
+      if (wires[j].a === id || wires[j].b === id) { wires.splice(j, 1); }
+    }
+    dirty = true; benchDirty = true;
+  }
+
+  function connect(aId, ap, bId, bp) {
+    /* an input port takes exactly one wire, so a second one replaces the first
+       rather than quietly shorting two drivers together */
+    for (var i = wires.length - 1; i >= 0; i--) {
+      if (wires[i].b === bId && wires[i].bp === bp) { wires.splice(i, 1); }
+    }
+    /* a gate feeding its own input is allowed on purpose. It is the shortest
+       oscillator there is, and cross-coupling two of them is the latch, which
+       is the first circuit on this page that remembers anything. */
+    wires.push({ id: nextId++, a: aId, ap: ap, b: bId, bp: bp });
+    dirty = true; benchDirty = true;
+  }
+
+  function deleteSelection() {
+    var any = false, id;
+    for (id in selW) { if (selW[id]) { any = true; } }
+    for (id in selN) { if (selN[id]) { any = true; } }
+    if (!any) { return; }
+    pushUndo();
+    for (var i = wires.length - 1; i >= 0; i--) { if (selW[wires[i].id]) { wires.splice(i, 1); } }
+    for (var j = nodes.length - 1; j >= 0; j--) { if (selN[nodes[j].id]) { removeNode(nodes[j].id); } }
+    selN = {}; selW = {};
+    dirty = true; benchDirty = true;
+  }
+
+  /* Every clock part on a bench is the same clock. Two of them resting at
+     different levels is not something anybody means to build, and a processor
+     wired to both would be wrong in a way that is very hard to see. */
+  function clockSlots(ins) {
+    var a = [];
+    for (var i = 0; i < ins.length; i++) { if (ins[i].kind === "clk") { a.push(i); } }
+    return a;
+  }
+  function setClock(v) {
+    var i, any = false;
+    for (i = 0; i < nodes.length; i++) {
+      if (nodes[i].kind === "clk") { nodes[i].val = v ? 1 : 0; any = true; }
+    }
+    if (any) { benchDirty = true; }
+    return any;
+  }
+  function tickBench() {
+    if (dirty) { rebuild(); }
+    var ins = inNodes(), slots = clockSlots(ins), vals = [], i;
+    if (!slots.length) {
+      setStatus("No clock on the bench. Drag one off the rail, or press C over the bench.", "");
+      return;
+    }
+    for (i = 0; i < ins.length; i++) { vals.push(ins[i].val ? 1 : 0); }
+    pulse(live, liveState, vals, liveCells, slots);
+    setClock(0);
+  }
+
+  /* Four bit anything is one slice done four times, and wiring the other three
+     by hand once the first one is right is not a puzzle, it is typing. The
+     copy brings the wires between the selected parts with it and lands clear
+     of the originals, so holding the shortcut down walks a bank down the
+     bench. */
+  function duplicateSelection() {
+    var picked = [], i, any = false;
+    for (i = 0; i < nodes.length; i++) { if (selN[nodes[i].id]) { picked.push(nodes[i]); any = true; } }
+    if (!any) { return; }
+    pushUndo();
+    var y0 = 1e9, y1 = -1e9;
+    for (i = 0; i < picked.length; i++) {
+      var g = geom(picked[i]);
+      y0 = Math.min(y0, picked[i].y - g.h / 2);
+      y1 = Math.max(y1, picked[i].y + g.h / 2);
+    }
+    var dy = snapTo(Math.max(56, y1 - y0 + 24));
+    var map = {}, made = [];
+    for (i = 0; i < picked.length; i++) {
+      var o = JSON.parse(JSON.stringify(picked[i]));
+      map[o.id] = nextId;
+      o.id = nextId++;
+      o.y = snapTo(o.y + dy);
+      nodes.push(o);
+      made.push(o.id);
+    }
+    var was = wires.length;
+    for (i = 0; i < was; i++) {
+      var w = wires[i];
+      if (map[w.a] !== undefined && map[w.b] !== undefined) {
+        wires.push({ id: nextId++, a: map[w.a], ap: w.ap, b: map[w.b], bp: w.bp });
+      }
+    }
+    selN = {}; selW = {};
+    for (i = 0; i < made.length; i++) { selN[made[i]] = true; }
+    dirty = true; benchDirty = true;
+  }
+
+  /* A fresh target arrives with its pins already on the bench, in the order
+     the truth table wants them. Making someone place eight input pins in the
+     right vertical order before they can start is a chore, not a puzzle. */
+  function seedPins() {
+    var t = curT();
+    if (!t) { return; }
+    var i, n = t.ins.length, m = t.outs.length;
+    /* pins sit a comfortable distance apart and only spread to fill the bench
+       once there are enough of them to need it. Two pins pinned to the top and
+       bottom of an empty bench look like a mistake rather than a starting
+       point. */
+    var gi = n > 1 ? Math.min(70, (NARROW ? 300 : 376) / (n - 1)) : 0;
+    var go = m > 1 ? Math.min(70, (NARROW ? 190 : 220) / (m - 1)) : 0;
+    /* the output rail moves out to make room only when the target is wide
+       enough to need it; a NOT with its two pins at opposite ends of an empty
+       bench reads as a mistake rather than as somewhere to build */
+    /* the phone bench is about a third of the width in bench units, so the two
+       rails of pins start much closer together. Seeding them 456 apart there
+       would put the outputs off the side of a screen nobody can widen. */
+    var ix = NARROW ? 30 : 44;
+    var ox = NARROW ? (n >= 4 ? 290 : 240) : (n >= 4 ? 600 : 500);
+    /* a rung whose input is called CLK gets the clock part there rather than a
+       plain pin, because that pin is not one the sequence sets a level for */
+    for (i = 0; i < n; i++) { addNode(t.ins[i] === "CLK" ? "clk" : "in", ix, 228 - gi * (n - 1) / 2 + gi * i); }
+    for (i = 0; i < m; i++) { addNode("out", ox, 228 - go * (m - 1) / 2 + go * i); }
+    /* a rung with eight inputs is taller than a phone bench at the resting
+       zoom, so the fresh bench is framed rather than left half off the top */
+    if (NARROW) { fitView(); }
+  }
+
+  function benchKey() { return SAND ? "sandbox" : "bench:" + (targetIdx < 0 ? "free" : TARGETS[targetIdx].id); }
+  function saveBench() { save(benchKey(), { n: nodes, w: wires, id: nextId, v: view }); }
+
+  function loadBench() {
+    var b = load(benchKey(), null);
+    undoStack.length = 0; redoStack.length = 0;
+    selN = {}; selW = {};
+    if (b && Array.isArray(b.n) && Array.isArray(b.w)) {
+      nodes = b.n; wires = b.w;
+      nextId = typeof b.id === "number" && b.id > 0 ? b.id : 1;
+      if (b.v && typeof b.v.k === "number") { view = { x: b.v.x || 0, y: b.v.y || 0, k: b.v.k || 1 }; }
+      /* an id counter behind the data would hand out ids that are already in
+         use, so take the high water mark from what actually loaded */
+      for (var i = 0; i < nodes.length; i++) { if (nodes[i].id >= nextId) { nextId = nodes[i].id + 1; } }
+      for (var j = 0; j < wires.length; j++) { if (wires[j].id >= nextId) { nextId = wires[j].id + 1; } }
+      /* a button saved mid-press would come back held down for ever */
+      for (var k = 0; k < nodes.length; k++) {
+        if (nodes[k].kind === "btn") { nodes[k].val = 0; }
+        if (nodes[k].kind === "g" && OPS2.indexOf(nodes[k].op) < 0) { nodes[k].op = "NAND"; }
+        if (nodes[k].kind === "osc" && RATES.indexOf(nodes[k].hz) < 0) { nodes[k].hz = 1; }
+      }
+    } else {
+      nodes = []; wires = []; nextId = 1;
+      view = { x: 0, y: 0, k: K0 };
+      seedPins();
+    }
+    dirty = true;
+    syncUndoButtons();
+  }
+
+  function clearBench() {
+    pushUndo();
+    nodes = []; wires = []; selN = {}; selW = {};
+    seedPins();
+    dirty = true; benchDirty = true;
+    setStatus("Bench cleared.", "");
+    renderFails([]);
+  }
+
+  /* ---------------- sealing ---------------- */
+
+  function cleanName(s) {
+    s = String(s === null || s === undefined ? "" : s);
+    s = s.replace(/[^A-Za-z0-9 +-]/g, "").replace(/\s+/g, " ").trim();
+    return s.slice(0, 12).toUpperCase();
+  }
+
+  function sealCurrent(name, ofId) {
+    var ins = inNodes(), outs = outNodes();
+    if (!ins.length || !outs.length) {
+      setStatus("A chip needs at least one input pin and one output pin.", "no");
+      return null;
+    }
+    var net = flattenCircuit(ins, outs, nodes, wires, false);
+    var def = {
+      id: "c" + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36),
+      name: name, of: ofId || null,
+      ins: pinLabels("in"), outs: pinLabels("out"),
+      net: { n: net.n, g: net.g, i: net.i, o: net.o, m: net.m.length ? net.m : undefined },
+      count: net.g.length / 3,
+      /* the source graph rides along so a chip can be opened back up later,
+         which is the only way the claim that it is NANDs underneath is
+         checkable rather than asserted */
+      src: JSON.parse(JSON.stringify({ n: nodes, w: wires }))
+    };
+    var prev = ofId ? chipFor(ofId) : null;
+    if (prev) {
+      if (def.count >= prev.count) { return prev; }
+      /* rebuilding a target with fewer gates should replace the chip, because
+         the whole game after this point is spending gates */
+      for (var i = 0; i < chips.length; i++) { if (chips[i].id === prev.id) { chips.splice(i, 1); break; } }
+      def.id = prev.id;
+    }
+    chips.push(def);
+    chipCache = {};
+    /* rebuilding a target reuses the old chip's id, so the measured box that
+       was cached against that id has to go with it */
+    delete gcache[def.id];
+    save("chips", chips);
+    dirty = true;
+    renderBinScroll();
+    return def;
+  }
+
+  function removeChip(id) {
+    for (var i = chips.length - 1; i >= 0; i--) { if (chips[i].id === id) { chips.splice(i, 1); } }
+    chipCache = {};
+    delete gcache[id];
+    save("chips", chips);
+    /* instances of a chip that no longer exists would render as a hole, so
+       take them off the bench with it */
+    var hit = false;
+    for (var j = nodes.length - 1; j >= 0; j--) {
+      if (nodes[j].kind === "chip" && nodes[j].chip === id) { removeNode(nodes[j].id); hit = true; }
+    }
+    if (hit) { benchDirty = true; }
+    dirty = true;
+    renderLadder();
+    renderBinScroll();
+  }
+
+  /* ---------------- verify ---------------- */
+
+  var vrun = null;
+
+  function startVerify() {
+    var t = TARGETS[targetIdx];
+    if (!t) {
+      setStatus("Free play has no target to check against. Pick a step to verify one.", "");
+      renderFails([]);
+      return;
+    }
+    var ins = inNodes(), outs = outNodes(), i;
+    if (ins.length !== t.ins.length || outs.length !== t.outs.length) {
+      setStatus(t.name + " needs " + t.ins.length + " input pin" + (t.ins.length === 1 ? "" : "s") +
+                " and " + t.outs.length + " output pin" + (t.outs.length === 1 ? "" : "s") +
+                ". The bench has " + ins.length + " and " + outs.length + ".", "no");
+      renderFails([]);
+      return;
+    }
+    /* a rung with a CLK in its list wants the clock part on that pin, not an
+       ordinary input. Everything would flatten fine either way and then every
+       tick would do nothing, which is a miserable thing to have to work out */
+    for (i = 0; i < t.ins.length; i++) {
+      if ((t.ins[i] === "CLK") !== (ins[i].kind === "clk")) {
+        setStatus("Pin " + (i + 1) + " from the top has to be " +
+                  (t.ins[i] === "CLK" ? "the clock part, not a plain input pin." : "a plain input pin, not the clock."), "no");
+        renderFails([]);
+        return;
+      }
+    }
+    var mems = 0;
+    for (i = 0; i < nodes.length; i++) { if (nodes[i].kind === "mem") { mems++; } }
+    if (t.mem && mems !== 1) {
+      setStatus(t.name + " needs exactly one MEMORY part on the bench, and there " +
+                (mems === 1 ? "is 1." : "are " + mems + "."), "no");
+      renderFails([]);
+      return;
+    }
+    var net = flattenCircuit(ins, outs, nodes, wires, false);
+    vrun = {
+      t: t, net: net, state: new Uint8Array(net.n), cells: newCells(net),
+      ins: ins, slots: clockSlots(ins), seq: !!t.seq,
+      row: 0, rows: t.seq ? t.seq.length : (1 << t.ins.length), fails: [], stuck: 0
+    };
+    renderTable(t, null);
+    setStatus(t.seq ? "Running the sequence from a cold start." : "Driving every input combination.", "run");
+    renderFails([]);
+  }
+
+  /* A step gives values for the pins that are not the clock, in pin order,
+     because the clock belongs to the tick engine and asking for a level for it
+     on every row would be a column of noise. */
+  function seqVals(s, ins, clk) {
+    var v = [], j = 0, i;
+    for (i = 0; i < ins.length; i++) {
+      if (ins[i].kind === "clk") { v.push(clk); }
+      else { v.push(s.in[j++] ? 1 : 0); }
+    }
+    return v;
+  }
+  function seqNames(t) {
+    var a = [];
+    for (var i = 0; i < t.ins.length; i++) { if (t.ins[i] !== "CLK") { a.push(t.ins[i]); } }
+    return a;
+  }
+  /* a bit nobody has written to yet has no right answer, and printing a 0 for
+     it would be a claim the page cannot back */
+  function wantStr(a, sep) {
+    var out = [], i;
+    for (i = 0; i < a.length; i++) { out.push(a[i] < 0 ? "." : String(a[i])); }
+    return out.join(sep);
+  }
+
+  function rowVals(t, row) {
+    var v = [], K = t.ins.length;
+    /* the first column counts slowest, so the table reads the way a textbook
+       prints one */
+    for (var i = 0; i < K; i++) { v.push((row >> (K - 1 - i)) & 1); }
+    return v;
+  }
+
+  function stepVerify() {
+    if (!vrun) { return; }
+    var budget = performance.now() + 7, checked = 0;
+    while (vrun.row < vrun.rows) {
+      var v, want, settled, ticks = 0, i;
+      if (vrun.seq) {
+        /* no fill(0) here, and that is the entire change. A row of a truth
+           table starts from nothing on purpose; a step of a sequence starts
+           from wherever the step before it left the circuit, which is the only
+           way to ask a latch whether it held. */
+        var st = vrun.t.seq[vrun.row];
+        var vals = seqVals(st, vrun.ins, 0);
+        ticks = st.t || 0;
+        settled = evalNet(vrun.net, vrun.state, vals, vrun.cells);
+        for (i = 0; i < ticks; i++) {
+          if (!pulse(vrun.net, vrun.state, vals, vrun.cells, vrun.slots)) { settled = false; }
+        }
+        v = st.in;
+        want = st.out;
+      } else {
+        v = rowVals(vrun.t, vrun.row);
+        vrun.state.fill(0);
+        resetCells(vrun.cells);
+        settled = evalNet(vrun.net, vrun.state, v, vrun.cells);
+        want = vrun.t.fn(v);
+      }
+      var got = [];
+      for (i = 0; i < vrun.net.o.length; i++) { got.push(vrun.state[vrun.net.o[i]] ? 1 : 0); }
+      var bad = !settled;
+      for (i = 0; i < want.length; i++) { if (want[i] >= 0 && want[i] !== got[i]) { bad = true; } }
+      if (!settled) { vrun.stuck++; }
+      if (bad) { vrun.fails.push({ row: vrun.row, v: v, want: want, got: got, settled: settled, t: ticks }); }
+      markRow(vrun.row, bad, got, settled);
+      vrun.row++;
+      checked++;
+      /* one step of a sequence can be eight ticks of a processor, so the clock
+         is looked at every step rather than every sixteenth one */
+      if ((vrun.seq || (checked & 15) === 0) && performance.now() > budget) { break; }
+    }
+    setBar(vrun.row / vrun.rows);
+    if (vrun.row < vrun.rows) {
+      if (vrun.seq) { setStatus("Running step " + vrun.row + " of " + vrun.rows + ".", "run"); }
+      else if (vrun.rows > 32) { setStatus("Driving row " + vrun.row + " of " + vrun.rows + ".", "run"); }
+      return;
+    }
+    finishVerify();
+  }
+
+  function finishVerify() {
+    var r = vrun; vrun = null;
+    setBar(0);
+    if (r.fails.length) {
+      var unit = r.seq ? "step" : "row";
+      var lead = r.fails.length + " of " + r.rows + " " + unit + (r.rows === 1 ? "" : "s") + " came out wrong";
+      if (r.stuck) { lead += ", and " + r.stuck + " never settled"; }
+      setStatus(lead + ".", "no");
+      Sfx.play("error");
+      var lines = [], cap = Math.min(r.fails.length, 10);
+      for (var i = 0; i < cap; i++) {
+        var f = r.fails[i];
+        var head = r.seq
+          ? "step " + (f.row + 1) + "  " + labelJoin(seqNames(r.t), f.v) + (f.t ? "  x" + f.t : "")
+          : labelJoin(r.t.ins, f.v);
+        lines.push(head + "  wanted " + wantStr(f.want, "") +
+                   "  got " + (f.settled ? f.got.join("") : "no settle"));
+      }
+      if (r.fails.length > cap) { lines.push("and " + (r.fails.length - cap) + " more."); }
+      renderFails(lines);
+      return;
+    }
+    var msg = "All " + r.rows + " " + (r.seq ? "steps" : "rows") + " correct.";
+    var idx = TARGETS.indexOf(r.t);
+    var before = chipFor(r.t.id);
+    var mine = r.net.g.length / 3;
+    var def = sealCurrent(r.t.chip, r.t.id);
+    var extra = [];
+    if (def) {
+      if (!before) {
+        /* the name is the player's, so no article can be glued to the front
+           of it without eventually reading "a ADD 4" */
+        extra.push("Sealed: " + def.name + " is a chip on the rail now, " + def.count + " NAND gate" + (def.count === 1 ? "" : "s") + " inside.");
+      } else if (mine < before.count) {
+        extra.push(def.name + " rebuilt smaller: " + mine + " NAND instead of " + before.count + ".");
+      } else if (mine === before.count) {
+        extra.push("Same size as the " + def.name + " you already have, " + mine + " NAND. Keeping the old one.");
+      } else {
+        extra.push("Correct, but this build is " + mine + " NAND and your " + def.name + " chip is " + before.count + ". Keeping the smaller one.");
+      }
+    }
+    if (idx + 1 > solved) { solved = idx + 1; save("solved", solved); }
+    if (idx + 1 >= unlocked && idx + 1 < TARGETS.length) {
+      unlocked = idx + 2;
+      save("progress", unlocked);
+      extra.push(TARGETS[idx + 1].name + " is unlocked.");
+    } else if (idx + 1 === TARGETS.length) {
+      extra.push("That is the whole ladder. A processor that fetches, decodes and executes a program, out of nothing but NAND gates and one store that says on its face it is not one.");
+    }
+    Sfx.play("win");
+    setStatus(msg, "yes");
+    renderFails(extra);
+    renderLadder();
+    renderBinScroll();
+  }
+
+  function labelJoin(names, vals) {
+    var out = [];
+    for (var i = 0; i < names.length; i++) { out.push(names[i] + "=" + vals[i]); }
+    return out.join(" ");
+  }
+
+  /* ---------------- DOM ---------------- */
+
+  var stage = document.getElementById("stage");
+  var el = document.getElementById("c");
+  var ladder = document.getElementById("ladder");
+  var ttBox = document.getElementById("tt");
+  var tgtName = document.getElementById("tgtName");
+  var tgtCount = document.getElementById("tgtCount");
+  var tgtHint = document.getElementById("tgtHint");
+  var vStatus = document.getElementById("vStatus");
+  var vTag = document.getElementById("vTag");
+  var vFails = document.getElementById("vFails");
+  var tgtNote = document.getElementById("tgtNote");
+  var undoBtn = document.getElementById("undoBtn");
+  var redoBtn = document.getElementById("redoBtn");
+  var sealForm = document.getElementById("sealForm");
+  var sealName = document.getElementById("sealName");
+  var sealBtn = document.getElementById("sealBtn");
+  var wipeBtn = document.getElementById("wipeBtn");
+  var tickBtn = document.getElementById("tickBtn");
+  var copyBtn = document.getElementById("copyBtn");
+  var fitBtn = document.getElementById("fitBtn");
+
+  var bar = document.createElement("div");
+  bar.className = "lg-bar";
+  bar.innerHTML = "<b></b>";
+  vFails.parentNode.appendChild(bar);
+  var barFill = bar.querySelector("b");
+  /* the track is only worth showing while something is running, otherwise it
+     is a stray rule sitting under the report for ever */
+  function setBar(f) {
+    barFill.style.width = (Math.max(0, Math.min(1, f)) * 100) + "%";
+    bar.style.opacity = f > 0 && f < 1 ? "1" : "0";
+  }
+
+  function setStatus(text, tag) {
+    vStatus.textContent = text;
+    vTag.textContent = tag === "yes" ? "pass" : tag === "no" ? "fail" : tag === "run" ? "running" : "";
+  }
+  function setNote(text) {
+    tgtNote.textContent = text || "";
+    tgtNote.hidden = !text;
+  }
+  function renderFails(lines) {
+    vFails.textContent = "";
+    for (var i = 0; i < lines.length; i++) {
+      var d = document.createElement("div");
+      d.textContent = lines[i];
+      vFails.appendChild(d);
+    }
+  }
+
+  var ttRows = [];
+  /* One listener on the box rather than one per row. The ALU's table is a
+     thousand rows, and a thousand closures built inside one frame is most of
+     what pressing Verify used to cost. */
+  ttBox.addEventListener("click", function (e) {
+    var d = e.target, t = TARGETS[targetIdx];
+    while (d && d !== ttBox && d.__row === undefined) { d = d.parentNode; }
+    if (!d || d === ttBox || !t) { return; }
+    if (t.seq) { driveStep(d.__row); } else { driveRow(rowVals(t, d.__row)); }
+  });
+  function renderTable(t, note) {
+    ttBox.textContent = "";
+    ttBox.className = "lg-tt" + (t && t.seq ? " seq" : "");
+    ttRows = [];
+    nowRow = -1; nowStep = -1;
+    if (!t) {
+      var p = document.createElement("div");
+      p.className = "lg-hd";
+      p.textContent = note || "free play, no target";
+      ttBox.appendChild(p);
+      return;
+    }
+    /* the rows go into a fragment and land in one go, because appending a
+       thousand of them one at a time is a thousand chances to reflow */
+    var frag = document.createDocumentFragment();
+    var hd, d, r;
+    if (t.seq) {
+      var names = seqNames(t);
+      hd = document.createElement("div");
+      hd.className = "lg-row lg-hd";
+      hd.innerHTML = "<b></b><span></span><em></em><i></i><span></span><u></u>";
+      hd.children[1].textContent = names.join(" ");
+      hd.children[2].textContent = "tick";
+      hd.children[3].textContent = "→";
+      hd.children[4].textContent = t.outs.join(" ");
+      hd.children[5].textContent = "yours";
+      frag.appendChild(hd);
+      for (r = 0; r < t.seq.length; r++) {
+        var st = t.seq[r];
+        d = document.createElement("div");
+        d.className = "lg-row";
+        d.innerHTML = "<b></b><span></span><em></em><i>→</i><span></span><u></u>";
+        d.children[0].textContent = String(r + 1);
+        d.children[1].textContent = st.in.join(" ");
+        d.children[2].textContent = st.t ? "x" + st.t : "";
+        d.children[4].textContent = wantStr(st.out, " ");
+        d.title = st.note || "Run the bench up to this step";
+        d.__row = r;
+        frag.appendChild(d);
+        ttRows.push(d);
+      }
+      ttBox.appendChild(frag);
+      return;
+    }
+    hd = document.createElement("div");
+    hd.className = "lg-row lg-hd";
+    hd.innerHTML = "<span></span><i></i><span></span><u></u>";
+    hd.children[0].textContent = t.ins.join(" ");
+    hd.children[1].textContent = "→";
+    hd.children[2].textContent = t.outs.join(" ");
+    hd.children[3].textContent = "yours";
+    frag.appendChild(hd);
+
+    var rows = 1 << t.ins.length;
+    /* the row shape is parsed once and stamped out, because parsing the same
+       four tags a thousand times over is most of what the ALU's table costs */
+    var proto = document.createElement("div");
+    proto.className = "lg-row";
+    proto.innerHTML = "<span></span><i>→</i><span></span><u></u>";
+    for (r = 0; r < rows; r++) {
+      var v = rowVals(t, r), want = t.fn(v);
+      d = proto.cloneNode(true);
+      d.children[0].textContent = v.join(" ");
+      d.children[2].textContent = want.join(" ");
+      d.title = "Put the bench into this row";
+      d.__row = r;
+      frag.appendChild(d);
+      ttRows.push(d);
+    }
+    ttBox.appendChild(frag);
+  }
+  /* Clicking a row drives the input pins to it. Reading that row 5 is wrong
+     is one thing; watching the circuit sit in that state with the wrong wire
+     dark is what actually finds the mistake. */
+  function driveRow(v) {
+    var ins = inNodes();
+    if (ins.length !== v.length) { return; }
+    for (var i = 0; i < ins.length; i++) { ins[i].val = v[i]; }
+    benchDirty = true;
+  }
+
+  /* The same idea for a sequence, except that a step is not a state you can
+     simply put the bench into: it is a state the bench has to be walked to.
+     So it runs the whole sequence from cold up to that step and stops there.
+     On the processor that is the difference between reading that step 12 went
+     wrong and standing in front of it while it does. */
+  function driveStep(idx) {
+    var t = TARGETS[targetIdx];
+    if (!t || !t.seq) { return; }
+    if (dirty) { rebuild(); }
+    var ins = inNodes();
+    if (ins.length !== t.ins.length) { return; }
+    var slots = clockSlots(ins), vals = null, i, k;
+    liveState.fill(0);
+    resetCells(liveCells);
+    for (i = 0; i <= idx; i++) {
+      var st = t.seq[i];
+      vals = seqVals(st, ins, 0);
+      evalNet(live, liveState, vals, liveCells);
+      for (k = 0; k < (st.t || 0); k++) { pulse(live, liveState, vals, liveCells, slots); }
+    }
+    /* the pins are left holding that step's values, so the frame loop picks
+       the bench up exactly where the step put it down */
+    for (i = 0; i < ins.length; i++) { ins[i].val = vals && vals[i] ? 1 : 0; }
+    nowStep = idx;
+    benchDirty = true;
+  }
+
+  var nowRow = -1, nowStep = -1;
+  function syncNowRow() {
+    if (SAND) { return; }
+    var t = TARGETS[targetIdx], r = -1;
+    if (t && ttRows.length) {
+      if (t.seq) {
+        r = nowStep;
+      } else {
+        var ins = inNodes();
+        if (ins.length === t.ins.length) {
+          r = 0;
+          for (var i = 0; i < ins.length; i++) { r |= (ins[i].val ? 1 : 0) << (ins.length - 1 - i); }
+        }
+      }
+    }
+    if (r === nowRow) { return; }
+    if (ttRows[nowRow]) { ttRows[nowRow].classList.remove("now"); }
+    if (ttRows[r]) { ttRows[r].classList.add("now"); }
+    nowRow = r;
+  }
+
+  function markRow(r, bad, got, settled) {
+    var d = ttRows[r];
+    if (!d) { return; }
+    d.className = "lg-row " + (bad ? "bad" : "ok");
+    /* a sequence row has two more cells than a truth table row, and the answer
+       is the last one either way */
+    d.children[d.children.length - 1].textContent = settled ? got.join("") : "stuck";
+  }
+
+  function renderLadder() {
+    ladder.textContent = "";
+    var i;
+    for (i = 0; i < TARGETS.length; i++) {
+      (function (idx) {
+        var t = TARGETS[idx];
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "lg-step" + (targetIdx === idx ? " on" : "");
+        var owned = chipFor(t.id);
+        var sub = document.createElement("small");
+        if (idx >= unlocked) { sub.textContent = "locked"; b.disabled = true; }
+        else if (owned) { sub.textContent = owned.count + " NAND"; }
+        else { sub.textContent = t.ins.length + " in · " + t.outs.length + " out"; }
+        b.appendChild(document.createTextNode(t.name));
+        b.appendChild(sub);
+        b.addEventListener("click", function () { pickTarget(idx); });
+        ladder.appendChild(b);
+      })(i);
+    }
+    var f = document.createElement("button");
+    f.type = "button";
+    f.className = "lg-step" + (targetIdx < 0 ? " on" : "");
+    var fs = document.createElement("small");
+    fs.textContent = chips.length + " chip" + (chips.length === 1 ? "" : "s");
+    f.appendChild(document.createTextNode("FREE PLAY"));
+    f.appendChild(fs);
+    f.addEventListener("click", function () { pickTarget(-1); });
+    ladder.appendChild(f);
+  }
+
+  function pickTarget(idx) {
+    if (idx >= 0 && idx >= unlocked) { return; }
+    saveBench();
+    vrun = null; setBar(0);
+    targetIdx = idx;
+    save("target", idx);
+    loadBench();
+    showTarget();
+  }
+  function showTarget() {
+    var t = TARGETS[targetIdx];
+    renderTable(t || null, null);
+    if (t) {
+      tgtName.textContent = t.name;
+      tgtCount.textContent = t.seq ? (t.seq.length + " steps") : ((1 << t.ins.length) + " rows");
+      tgtHint.textContent = t.hint;
+      setNote(t.note);
+      setStatus("Wire the bench up, then press Verify.", "");
+    } else {
+      tgtName.textContent = "Free play";
+      tgtCount.textContent = chips.length + " chips";
+      tgtHint.textContent = "No target and no rules. Every chip you have sealed is on the rail. Build something out of them, then seal that too.";
+      setNote(null);
+      setStatus("Nothing to check against here. Seal whatever you make.", "");
+    }
+    renderFails([]);
+    renderLadder();
+    renderBinScroll();
+  }
+
+  /* ---------------- the parts rail ---------------- */
+
+  var binScroll = 0, binMax = 0;
+  var BIN_TOP = 44, BIN_ROW = 34, BIN_GAP = 6;
+  /* the strip along the top of a phone bench: an entry there is as wide as its
+     own name rather than as wide as a column, and 42 units tall is about the
+     smallest thing worth aiming a finger at */
+  var STRIP_H = 42, STRIP_PAD = 10, STRIP_GAP = 8;
+  /* the sandbox strip is two rows of slightly shorter pills, because it has
+     twelve parts to offer where a level has three */
+  var SROW_H = 38, SROW_PAD = 8, SROW_GAP = 6, SAND_STRIP = SROW_PAD * 2 + SROW_H * 2 + SROW_GAP;
+
+  function binEntries() {
+    if (SAND) {
+      /* two rows on the phone strip: things you poke and look at on top,
+         gates and chips underneath */
+      var sl = [
+        { kind: "in", label: "SWITCH", note: "", row: 0 },
+        { kind: "btn", label: "BUTTON", note: "", row: 0 },
+        { kind: "osc", label: "CLOCK", note: "", row: 0 },
+        { kind: "lamp", label: "LAMP", note: "", row: 0 },
+        { kind: "hex", label: "DISPLAY", note: "", row: 0 },
+        { sep: " ", row: 1 }
+      ], si;
+      for (si = 0; si < OPS2.length; si++) { sl.push({ kind: "g", op: OPS2[si], label: OPS2[si], note: "", row: 1 }); }
+      if (chips.length) { sl.push({ sep: "YOUR CHIPS", row: 1 }); }
+      for (si = 0; si < chips.length; si++) {
+        sl.push({ kind: "chip", chip: chips[si].id, label: chips[si].name, note: String(chips[si].count), row: 1 });
+      }
+      return sl;
+    }
+    var list = [
+      { kind: "nand", label: "NAND", note: "1" },
+      { kind: "in", label: "INPUT", note: "" },
+      { kind: "out", label: "OUTPUT", note: "" }
+    ];
+    if (unlocked > IDX_DFF) { list.push({ kind: "clk", label: "CLOCK", note: "" }); }
+    /* the store carries its own gate count on the rail, and the count is zero,
+       which is the shortest way to say what it is */
+    if (unlocked > IDX_CPU) { list.push({ kind: "mem", label: "MEMORY", note: "0" }); }
+    if (chips.length) { list.push({ sep: "YOUR CHIPS" }); }
+    for (var i = 0; i < chips.length; i++) {
+      list.push({ kind: "chip", chip: chips[i].id, label: chips[i].name, note: String(chips[i].count) });
+    }
+    return list;
+  }
+  /* one entry's width on the strip, which is its own label plus its gate count
+     rather than the width of a column that is not there */
+  function sepH(e) { return e.sep === " " ? 12 : 30; }
+  function stripW(e) {
+    if (e.sep) { return e.sep === " " ? 0 : 20; }
+    if (e.empty) { return Math.round(textW("nothing sealed yet", TINY) + 20); }
+    /* twelve parts on a 390 screen: the sandbox pills hug their names */
+    if (SAND) {
+      var sw = textW(e.label, BINFONT) + 26;
+      if (e.note) { sw += textW(e.note, TINY) + 12; }
+      return Math.max(56, Math.round(sw));
+    }
+    var w = textW(e.label, BINFONT) + 34;
+    if (e.note) { w += textW(e.note, TINY) + 12; }
+    return Math.max(64, Math.round(w));
+  }
+  function renderBinScroll() {
+    var e = binEntries(), i;
+    if (NARROW) {
+      var x = STRIP_PAD, xr = [STRIP_PAD, STRIP_PAD], wide = 0;
+      for (i = 0; i < e.length; i++) {
+        if (SAND) { if (!(e[i].sep === " ")) { xr[e[i].row] += stripW(e[i]) + STRIP_GAP; } }
+        else { x += stripW(e[i]) + STRIP_GAP; }
+      }
+      wide = SAND ? Math.max(xr[0], xr[1]) : x;
+      binMax = Math.max(0, wide - STRIP_GAP + STRIP_PAD - W);
+    } else {
+      var y = BIN_TOP;
+      for (i = 0; i < e.length; i++) { y += e[i].sep ? sepH(e[i]) : (BIN_ROW + BIN_GAP); }
+      binMax = Math.max(0, y - H + 16);
+    }
+    binScroll = Math.max(0, Math.min(binMax, binScroll));
+  }
+  /* Both layouts hand back the same rectangles, so the hit test and the drag
+     ghost do not have to know which way the rail is running. Only the drawing
+     does, because a column of rows and a row of pills do not look alike. */
+  function binLayout() {
+    var e = binEntries(), out = [], i;
+    if (NARROW && SAND) {
+      var rx = [STRIP_PAD - binScroll, STRIP_PAD - binScroll];
+      for (i = 0; i < e.length; i++) {
+        if (e[i].sep === " ") { continue; }
+        var rw = stripW(e[i]), ro = e[i].row;
+        out.push({ e: e[i], x: rx[ro], y: SROW_PAD + ro * (SROW_H + SROW_GAP), w: rw, h: SROW_H });
+        rx[ro] += rw + STRIP_GAP;
+      }
+      return out;
+    }
+    if (NARROW) {
+      var x = STRIP_PAD - binScroll;
+      for (i = 0; i < e.length; i++) {
+        var w = stripW(e[i]);
+        out.push({ e: e[i], x: x, y: (BIN_H - STRIP_H) / 2, w: w, h: STRIP_H });
+        x += w + STRIP_GAP;
+      }
+      return out;
+    }
+    var y = BIN_TOP - binScroll;
+    for (i = 0; i < e.length; i++) {
+      var h = e[i].sep ? sepH(e[i]) : BIN_ROW;
+      out.push({ e: e[i], x: 14, y: y, w: BIN_W - 28, h: h });
+      y += h + (e[i].sep ? 0 : BIN_GAP);
+    }
+    return out;
+  }
+  function binHit(sx, sy) {
+    var L = binLayout();
+    for (var i = 0; i < L.length; i++) {
+      var r = L[i];
+      if (r.e.sep || r.e.empty) { continue; }
+      if (sx > r.x && sx < r.x + r.w && sy >= r.y && sy <= r.y + r.h) { return r.e; }
+    }
+    return null;
+  }
+  /* the rail is a column down one edge or a strip along the other, and every
+     pointer handler wants to know which side of it the pointer is on */
+  function inBin(sx, sy) { return NARROW ? sy < BIN_H : sx < BIN_W; }
+
+  /* ---------------- canvas + input ---------------- */
+
+  var vw = Shell.canvas(el, W, H);
+  var ctx = vw.ctx;
+  Shell.fullscreen(stage);
+  Sfx.use();
+
+  var setGates = Shell.stat(document.getElementById("stats"), "NAND gates");
+  var setChips = Shell.stat(document.getElementById("stats"), "Chips");
+  var setDone  = Shell.stat(document.getElementById("stats"), "Solved");
+
+  var mouse = { sx: -1, sy: -1, wx: 0, wy: 0, over: false };
+  var drag = null;            /* moving nodes, dragging a wire, panning, or band-selecting */
+  var binDrag = null;
+  var hoverPort = null, hoverNode = null, hoverWire = null, hoverBin = null;
+  var armChip = null, armAt = 0;
+  var wipeArmed = 0;
+  /* A finger cannot hover, and hovering a port is how you find out what else is
+     on that wire. So on touch the last port tapped keeps the highlight until
+     something else is tapped, which is the same information arriving a gesture
+     later. Left null on a mouse, so nothing about the desktop changes. */
+  var stick = null;
+  /* every pointer currently down, because a pinch is the only zoom a phone has
+     and it takes two of them */
+  var pts = [], pinch = null, press = null;
+  var lastTap = 0, lastTapId = 0;
+
+  function ptIdx(id) {
+    for (var i = 0; i < pts.length; i++) { if (pts[i].id === id) { return i; } }
+    return -1;
+  }
+  function clearPress() {
+    if (press) { clearTimeout(press.t); press = null; }
+  }
+  /* Right click on a desktop and half a second of stillness on a phone want the
+     same list of things done to whatever is underneath, so the hold runs the
+     context handler. Landing on nothing arms a box select rather than doing
+     nothing, because there is no shift key either and both Copy and Delete want
+     more than one part at a time. */
+  function longPress(p) {
+    if (contextAt(p)) {
+      drag = null; binDrag = null;
+      selN = {}; selW = {};
+      return;
+    }
+    selN = {}; selW = {};
+    drag = { kind: "band", x0: p.wx, y0: p.wy, x: p.wx, y: p.wy };
+  }
+  function armPress(p) {
+    press = { sx: p.sx, sy: p.sy, t: setTimeout(function () {
+      press = null;
+      longPress(p);
+    }, 550) };
+  }
+  function startPinch() {
+    clearPress();
+    drag = null; binDrag = null;
+    var a = pts[0], b = pts[1];
+    pinch = { d: Math.max(1, Math.hypot(a.sx - b.sx, a.sy - b.sy)), k: view.k,
+              mx: (a.sx + b.sx) / 2, my: (a.sy + b.sy) / 2 };
+  }
+
+  function pointer(e) {
+    var r = el.getBoundingClientRect();
+    var sx = (e.clientX - r.left) / r.width * W;
+    var sy = (e.clientY - r.top) / r.height * H;
+    return { sx: sx, sy: sy, wx: (sx - BIN_W - view.x) / view.k, wy: (sy - BIN_H - view.y) / view.k };
+  }
+
+  /* A port dot is drawn about three units across and a fingertip covers forty.
+     The hit radius is what grows for touch, not the dot: a bench with a
+     processor on it is a couple of thousand ports, and drawing all of them fat
+     enough to aim at would bury the circuit under its own connectors. Both
+     numbers are in screen units, which on the phone layout is about one CSS
+     pixel each. */
+  var GRAB = 11, WGRAB = 8;
+  function setGrab(e) {
+    var touch = !!e.pointerType && e.pointerType !== "mouse";
+    GRAB = touch ? 20 : 11;
+    WGRAB = touch ? 15 : 8;
+  }
+
+  function hitPort(wx, wy) {
+    var best = null, bd = GRAB / view.k;
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i], j, g = geom(n);
+      /* a bench with a processor on it has a couple of thousand ports, and
+         almost none of them are anywhere near the pointer */
+      if (Math.abs(n.x - wx) > g.w / 2 + STUB + bd + 4 ||
+          Math.abs(n.y - wy) > g.h / 2 + bd + 4) { continue; }
+      for (j = 0; j < outCount(n); j++) {
+        var p = portPos(n, "out", j), d = Math.hypot(p.x - wx, p.y - wy);
+        if (d < bd) { bd = d; best = { n: n, side: "out", i: j, x: p.x, y: p.y }; }
+      }
+      for (j = 0; j < inCount(n); j++) {
+        var q = portPos(n, "in", j), e = Math.hypot(q.x - wx, q.y - wy);
+        if (e < bd) { bd = e; best = { n: n, side: "in", i: j, x: q.x, y: q.y }; }
+      }
+    }
+    return best;
+  }
+
+  function hitNode(wx, wy) {
+    for (var i = nodes.length - 1; i >= 0; i--) {
+      var n = nodes[i], g = geom(n);
+      if (Math.abs(wx - n.x) <= g.w / 2 + 2 && Math.abs(wy - n.y) <= g.h / 2 + 2) { return n; }
+    }
+    return null;
+  }
+
+  function wirePoints(w) {
+    var a = nodeById(w.a), b = nodeById(w.b);
+    if (!a || !b) { return null; }
+    var p = portPos(a, "out", w.ap), q = portPos(b, "in", w.bp);
+    return { x1: p.x, y1: p.y, x2: q.x, y2: q.y };
+  }
+  function bez(t, a, b, c, d) {
+    var u = 1 - t;
+    return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
+  }
+  function hitWire(wx, wy) {
+    var tol = WGRAB / view.k, best = null, bd = tol;
+    for (var i = 0; i < wires.length; i++) {
+      var pt = wirePoints(wires[i]);
+      if (!pt) { continue; }
+      var dx = Math.max(34, Math.abs(pt.x2 - pt.x1) * 0.5);
+      /* the curve never leaves this box, and sampling it twenty one times for
+         every wire on every pointer move is the one thing here that got slow */
+      if (wx < Math.min(pt.x1, pt.x2) - dx - tol || wx > Math.max(pt.x1, pt.x2) + dx + tol ||
+          wy < Math.min(pt.y1, pt.y2) - tol || wy > Math.max(pt.y1, pt.y2) + tol) { continue; }
+      for (var s = 0; s <= 20; s++) {
+        var t = s / 20;
+        var x = bez(t, pt.x1, pt.x1 + dx, pt.x2 - dx, pt.x2);
+        var y = bez(t, pt.y1, pt.y1, pt.y2, pt.y2);
+        var d = Math.hypot(x - wx, y - wy);
+        if (d < bd) { bd = d; best = wires[i]; }
+      }
+    }
+    return best;
+  }
+
+  el.addEventListener("pointerdown", function (e) {
+    var p = pointer(e), touch = !!e.pointerType && e.pointerType !== "mouse";
+    setGrab(e);
+    el.setPointerCapture(e.pointerId);
+    sealForm.hidden = true;
+    if (e.button === 2) { return; }
+
+    if (touch) {
+      pts.push({ id: e.pointerId, sx: p.sx, sy: p.sy });
+      if (pts.length >= 2) { startPinch(); return; }
+      armPress(p);
+    }
+
+    if (inBin(p.sx, p.sy)) {
+      var b = binHit(p.sx, p.sy);
+      if (b) { binDrag = { e: b, sx: p.sx, sy: p.sy, px: p.sx, moved: false }; }
+      /* the strip is a scroller as much as it is a set of buttons, so a finger
+         landing in the gaps between pills still drags it along. Marked scrolled
+         from the start, because there is no part on the end of this one. */
+      else if (NARROW) { binDrag = { e: null, sx: p.sx, sy: p.sy, px: p.sx, moved: false, scrolled: true }; }
+      return;
+    }
+    if (e.button === 1) {
+      /* middle mousedown is the browser's autoscroll gesture, and it will grab
+         the page out from under the drag if it is left alone */
+      e.preventDefault();
+      drag = { kind: "pan", sx: p.sx, sy: p.sy, vx: view.x, vy: view.y };
+      return;
+    }
+
+    var port = hitPort(p.wx, p.wy);
+    /* A hit radius wide enough for a finger reaches right across a part as
+       small as an input pin, so tapping the pin to flip it would start a wire
+       instead. Whichever of the two the finger was actually nearer wins, which
+       leaves the port on the stub where it is drawn and the part under its own
+       middle. */
+    if (touch && port) {
+      var body = hitNode(p.wx, p.wy);
+      if (body === port.n &&
+          Math.hypot(body.x - p.wx, body.y - p.wy) < Math.hypot(port.x - p.wx, port.y - p.wy)) { port = null; }
+    }
+    if (touch) { stick = port; }
+    if (port) {
+      if (port.side === "in") {
+        /* pulling off a connected input hands you the far end of that wire,
+           which is how you move a connection instead of deleting and redoing */
+        var existing = -1;
+        for (var i = 0; i < wires.length; i++) {
+          if (wires[i].b === port.n.id && wires[i].bp === port.i) { existing = i; break; }
+        }
+        var src = existing >= 0 ? nodeById(wires[existing].a) : null;
+        if (src) {
+          var ap = wires[existing].ap;
+          pushUndo();
+          wires.splice(existing, 1);
+          dirty = true; benchDirty = true;
+          drag = { kind: "wire", from: { n: src, i: ap }, x: p.wx, y: p.wy };
+        } else {
+          drag = { kind: "wire", to: { n: port.n, i: port.i }, x: p.wx, y: p.wy };
+        }
+        return;
+      }
+      drag = { kind: "wire", from: { n: port.n, i: port.i }, x: p.wx, y: p.wy };
+      return;
+    }
+
+    var node = hitNode(p.wx, p.wy);
+    if (node) {
+      /* a button is on for exactly as long as it is held, and holding it is
+         not a request to delete it, so the long press stands down */
+      if (node.kind === "btn") { node.val = 1; clearPress(); }
+      if (!e.shiftKey && !selN[node.id]) { selN = {}; selW = {}; }
+      selN[node.id] = true;
+      var picked = [];
+      for (var k = 0; k < nodes.length; k++) {
+        if (selN[nodes[k].id]) { picked.push({ n: nodes[k], ox: nodes[k].x, oy: nodes[k].y }); }
+      }
+      drag = { kind: "move", picked: picked, x: p.wx, y: p.wy, moved: false, node: node, snapped: false };
+      return;
+    }
+
+    var wire = hitWire(p.wx, p.wy);
+    if (wire) {
+      if (!e.shiftKey) { selN = {}; selW = {}; }
+      selW[wire.id] = !selW[wire.id];
+      return;
+    }
+
+    if (!e.shiftKey) { selN = {}; selW = {}; }
+    /* one finger on empty bench pans, because a phone has neither a middle
+       button nor an alt key and panning is the thing you want every few
+       seconds. The box select a mouse gets here is on the hold instead. */
+    if (e.altKey || touch) { drag = { kind: "pan", sx: p.sx, sy: p.sy, vx: view.x, vy: view.y }; return; }
+    drag = { kind: "band", x0: p.wx, y0: p.wy, x: p.wx, y: p.wy };
+  });
+
+  el.addEventListener("pointermove", function (e) {
+    var p = pointer(e);
+    setGrab(e);
+    mouse.sx = p.sx; mouse.sy = p.sy; mouse.wx = p.wx; mouse.wy = p.wy; mouse.over = true;
+
+    var pi = ptIdx(e.pointerId);
+    if (pi >= 0) { pts[pi].sx = p.sx; pts[pi].sy = p.sy; }
+    if (pinch && pts.length >= 2) {
+      var a = pts[0], b2 = pts[1];
+      var d = Math.max(1, Math.hypot(a.sx - b2.sx, a.sy - b2.sy));
+      var mx = (a.sx + b2.sx) / 2, my = (a.sy + b2.sy) / 2;
+      /* the midpoint travels with the hands, so a pinch is a two finger pan as
+         well as a zoom and the bench does not slide out from under the gesture */
+      view.x += mx - pinch.mx;
+      view.y += my - pinch.my;
+      pinch.mx = mx; pinch.my = my;
+      zoomAt(mx, my, Math.max(0.25, Math.min(2.2, pinch.k * d / pinch.d)) / view.k);
+      return;
+    }
+    /* a hold that travels is a drag, and a drag is not a delete */
+    if (press && Math.hypot(p.sx - press.sx, p.sy - press.sy) > 9) { clearPress(); }
+
+    if (binDrag) {
+      if (Math.hypot(p.sx - binDrag.sx, p.sy - binDrag.sy) > 4) { binDrag.moved = true; }
+      /* the phone rail runs sideways, so a drag that stays inside it scrolls it
+         along rather than carrying a part out onto the bench */
+      if (NARROW && binMax > 0 && inBin(p.sx, p.sy) &&
+          Math.abs(p.sx - binDrag.sx) > Math.abs(p.sy - binDrag.sy)) {
+        binScroll = Math.max(0, Math.min(binMax, binScroll - (p.sx - binDrag.px)));
+        binDrag.scrolled = true;
+      }
+      binDrag.px = p.sx;
+      binDrag.sx2 = p.sx; binDrag.sy2 = p.sy;
+      return;
+    }
+    if (drag) {
+      if (drag.kind === "pan") {
+        view.x = drag.vx + (p.sx - drag.sx);
+        view.y = drag.vy + (p.sy - drag.sy);
+      } else if (drag.kind === "move") {
+        if (!drag.moved && Math.hypot(p.wx - drag.x, p.wy - drag.y) * view.k > 3) {
+          drag.moved = true;
+          if (!drag.snapped) { pushUndo(); drag.snapped = true; }
+          if (drag.node.kind === "btn") { drag.node.val = 0; }
+        }
+        if (drag.moved) {
+          var dx = p.wx - drag.x, dy = p.wy - drag.y;
+          for (var i = 0; i < drag.picked.length; i++) {
+            drag.picked[i].n.x = snapTo(drag.picked[i].ox + dx);
+            drag.picked[i].n.y = snapTo(drag.picked[i].oy + dy);
+          }
+          /* pin order is vertical order, so moving a pin can rename it and
+             therefore change which signal the truth table drives. The sandbox
+             has no truth table, and the net it runs on does not care where a
+             part sits, so a move there leaves the circuit and its latches be. */
+          if (!SAND) { dirty = true; }
+          benchDirty = true;
+        }
+      } else if (drag.kind === "wire" || drag.kind === "band") {
+        drag.x = p.wx; drag.y = p.wy;
+      }
+    }
+
+    hoverBin = inBin(p.sx, p.sy) ? binHit(p.sx, p.sy) : null;
+    if (inBin(p.sx, p.sy)) { hoverPort = null; hoverNode = null; hoverWire = null; }
+    else {
+      hoverPort = hitPort(p.wx, p.wy);
+      hoverNode = hoverPort ? null : hitNode(p.wx, p.wy);
+      hoverWire = (hoverPort || hoverNode) ? null : hitWire(p.wx, p.wy);
+    }
+    el.style.cursor = hoverPort ? "crosshair"
+      : hoverNode ? ((hoverNode.kind === "in" || hoverNode.kind === "btn" || hoverNode.kind === "osc") ? "pointer" : "grab")
+      : hoverBin ? "grab"
+      : hoverWire ? "pointer" : "default";
+  });
+
+  el.addEventListener("pointerleave", function () { mouse.over = false; hoverBin = null; });
+
+  el.addEventListener("pointerup", function (e) {
+    var p = pointer(e), touch = !!e.pointerType && e.pointerType !== "mouse";
+    setGrab(e);
+    if (touch) {
+      var pu = ptIdx(e.pointerId);
+      if (pu >= 0) { pts.splice(pu, 1); }
+      if (pts.length < 2) { pinch = null; }
+      clearPress();
+      /* nothing the finger that just left was doing survives a pinch, and the
+         one still down must not carry on as a pan */
+      hoverPort = null; hoverNode = null; hoverWire = null; hoverBin = null;
+    }
+    if (binDrag) {
+      var b = binDrag.e;
+      if (binDrag.scrolled) { binDrag = null; return; }
+      if (!binDrag.moved) {
+        /* a click with no drag still has to place something, or the rail is a
+           trap for anyone who does not think to drag */
+        pushUndo();
+        var tx = ((NARROW ? W / 2 : 400) - view.x) / view.k;
+        var ty = ((NARROW ? (H + BIN_H) / 2 : H / 2) - BIN_H - view.y) / view.k;
+        /* tapping the same part in four times should give four parts, not
+           one pile, so the drop walks down past anything already there */
+        if (SAND) { for (var tn = 0; tn < 8 && hitNode(tx, ty); tn++) { ty += 56; } }
+        place(b, tx, ty);
+      } else if (!inBin(p.sx, p.sy)) {
+        pushUndo();
+        place(b, p.wx, p.wy);
+      }
+      binDrag = null;
+      return;
+    }
+    if (!drag) { return; }
+
+    if (drag.kind === "move" && drag.node.kind === "btn") { drag.node.val = 0; }
+    if (drag.kind === "wire") {
+      var port = hitPort(p.wx, p.wy);
+      if (!port) {
+        /* dropping on the body rather than exactly on a port picks the
+           nearest port of the right sort. A port is a small target and
+           hitting one should not be the difficulty. */
+        var n = hitNode(p.wx, p.wy);
+        if (n) {
+          var want = drag.from ? "in" : "out";
+          var cnt = want === "in" ? inCount(n) : outCount(n), bd = 1e9, bi = -1;
+          for (var j = 0; j < cnt; j++) {
+            var q = portPos(n, want, j), d = Math.hypot(q.x - p.wx, q.y - p.wy);
+            if (d < bd) { bd = d; bi = j; }
+          }
+          if (bi >= 0) { port = { n: n, side: want, i: bi }; }
+        }
+      }
+      if (port) {
+        if (drag.from && port.side === "in") {
+          pushUndo(); connect(drag.from.n.id, drag.from.i, port.n.id, port.i);
+        } else if (drag.to && port.side === "out") {
+          pushUndo(); connect(port.n.id, port.i, drag.to.n.id, drag.to.i);
+        }
+      }
+    } else if (drag.kind === "band") {
+      var x0 = Math.min(drag.x0, drag.x), x1 = Math.max(drag.x0, drag.x);
+      var y0 = Math.min(drag.y0, drag.y), y1 = Math.max(drag.y0, drag.y);
+      for (var i = 0; i < nodes.length; i++) {
+        var m = nodes[i];
+        if (m.x >= x0 && m.x <= x1 && m.y >= y0 && m.y <= y1) { selN[m.id] = true; }
+      }
+    } else if (drag.kind === "move" && !drag.moved) {
+      /* a tap that never travelled is a click, and on an input pin a click
+         flips it */
+      if (drag.node.kind === "in") {
+        drag.node.val = drag.node.val ? 0 : 1;
+        benchDirty = true;
+        selN = {}; selW = {};
+      } else if (drag.node.kind === "btn") {
+        /* let go, and the button stays selected so Delete can reach it on a
+           phone, where the hold that deletes anything else is the press */
+        drag.node.val = 0;
+      } else if (drag.node.kind === "osc") {
+        var ri = RATES.indexOf(drag.node.hz);
+        drag.node.hz = RATES[(ri + 1) % RATES.length];
+        benchDirty = true;
+        selN = {}; selW = {};
+      } else if (drag.node.kind === "clk") {
+        setClock(!drag.node.val);
+        selN = {}; selW = {};
+      } else if (drag.node.kind === "mem") {
+        /* the store is the one part with contents worth losing, so putting the
+           program back has to be one gesture and not a page reload */
+        resetCells(liveCells);
+        setStatus("Program and data loaded back into the memory.", "");
+        selN = {}; selW = {};
+      } else if (touch && !SAND && drag.node.kind === "chip") {
+        /* there is no double click worth relying on through a canvas that has
+           taken all the pointers, so two taps on the same chip inside half a
+           second is what opens it up */
+        if (lastTapId === drag.node.id && performance.now() - lastTap < 520) {
+          var od = chipById(drag.node.chip);
+          lastTapId = 0;
+          if (od && od.src && Array.isArray(od.src.n)) { openChip(od); }
+        } else {
+          lastTapId = drag.node.id;
+          lastTap = performance.now();
+        }
+      }
+    }
+    drag = null;
+  });
+
+  /* a pointer the browser takes back, which on a phone is anything the system
+     decides was a scroll or a gesture of its own */
+  el.addEventListener("pointercancel", function (e) {
+    var pc = ptIdx(e.pointerId);
+    if (pc >= 0) { pts.splice(pc, 1); }
+    if (pts.length < 2) { pinch = null; }
+    clearPress();
+    if (drag && drag.kind === "move" && drag.node.kind === "btn") { drag.node.val = 0; }
+    drag = null; binDrag = null;
+  });
+
+  /* Opening a chip is the only thing on the page that makes "it is NANDs
+     underneath" checkable rather than asserted: double click one and its guts
+     land on the bench, chips and all, and you can keep going down until there
+     is nothing left but gates. */
+  el.addEventListener("dblclick", function (e) {
+    var p = pointer(e);
+    if (SAND || inBin(p.sx, p.sy)) { return; }
+    var n = hitNode(p.wx, p.wy);
+    if (!n || n.kind !== "chip") { return; }
+    var d = chipById(n.chip);
+    if (!d || !d.src || !Array.isArray(d.src.n)) { return; }
+    openChip(d);
+  });
+
+  function openChip(d) {
+    saveBench();
+    targetIdx = -1;
+    save("target", -1);
+    loadBench();
+    pushUndo();
+    /* ids are renumbered on the way in, because the saved source was written
+       against whatever counter that bench happened to be on */
+    var map = {}, i, src = JSON.parse(JSON.stringify(d.src));
+    nodes = []; wires = [];
+    for (i = 0; i < src.n.length; i++) {
+      var o = src.n[i], id = nextId++;
+      map[o.id] = id;
+      o.id = id;
+      nodes.push(o);
+    }
+    for (i = 0; i < src.w.length; i++) {
+      var w = src.w[i];
+      if (map[w.a] === undefined || map[w.b] === undefined) { continue; }
+      wires.push({ id: nextId++, a: map[w.a], ap: w.ap, b: map[w.b], bp: w.bp });
+    }
+    selN = {}; selW = {};
+    /* the saved free play view could be panned anywhere, and the chip's
+       insides were laid out against the resting one */
+    view = { x: 0, y: 0, k: K0 };
+    dirty = true; benchDirty = true;
+    renderTable(null, "free play, no target");
+    tgtName.textContent = "Inside " + d.name;
+    tgtCount.textContent = d.count + " NAND";
+    tgtHint.textContent = "This is what " + d.name + " is made of. Any chip in here can be opened the same way, and it bottoms out at NAND gates. Undo puts your free play bench back.";
+    setNote(null);
+    setStatus("Opened " + d.name + ". You are in free play now.", "");
+    renderFails([]);
+    renderLadder();
+  }
+
+  /* Written as its own function because the phone has no right button and runs
+     it off a long press instead. It reports whether it found anything, which is
+     the one thing the two callers disagree about: a right click on empty bench
+     does nothing, and a hold there starts a box select. */
+  function contextAt(p) {
+    if (inBin(p.sx, p.sy)) {
+      var b = binHit(p.sx, p.sy);
+      /* chips belong to the levels, so the sandbox can use them but not bin them */
+      if (b && b.kind === "chip" && !SAND) {
+        /* two goes to bin a chip: one to arm, one to confirm, with the armed
+           state painted on the entry so nothing vanishes by accident */
+        if (armChip === b.chip && performance.now() - armAt < 2600) { removeChip(b.chip); armChip = null; }
+        else { armChip = b.chip; armAt = performance.now(); }
+      }
+      return true;
+    }
+    var port = hitPort(p.wx, p.wy);
+    var node = port ? null : hitNode(p.wx, p.wy);
+    var wire = (port || node) ? null : hitWire(p.wx, p.wy);
+    if (port) {
+      /* right-clicking a port unhooks whatever is on it, which is the thing
+         you want far more often than deleting the gate it belongs to */
+      var cut = false;
+      for (var k = wires.length - 1; k >= 0; k--) {
+        var wr = wires[k];
+        var mine = port.side === "in"
+          ? (wr.b === port.n.id && wr.bp === port.i)
+          : (wr.a === port.n.id && wr.ap === port.i);
+        if (mine) { if (!cut) { pushUndo(); cut = true; } wires.splice(k, 1); }
+      }
+      if (cut) { dirty = true; benchDirty = true; }
+      return true;
+    }
+    if (node) { pushUndo(); removeNode(node.id); return true; }
+    if (wire) {
+      pushUndo();
+      for (var i = wires.length - 1; i >= 0; i--) { if (wires[i].id === wire.id) { wires.splice(i, 1); } }
+      dirty = true; benchDirty = true;
+      return true;
+    }
+    return false;
+  }
+
+  el.addEventListener("contextmenu", function (e) {
+    e.preventDefault();
+    contextAt(pointer(e));
+  });
+
+  function zoomAt(sx, sy, f) {
+    var k2 = Math.max(0.25, Math.min(2.2, view.k * f));
+    var r = k2 / view.k;
+    view.x = sx - BIN_W - (sx - BIN_W - view.x) * r;
+    view.y = sy - BIN_H - (sy - BIN_H - view.y) * r;
+    view.k = k2;
+    benchDirty = true;
+  }
+
+  /* Recentring on an empty bench is obvious and recentring on a processor is
+     useless, because the middle of the bench is not where the parts are. So
+     the key fits what is actually there, and falls back to the resting view
+     when there is nothing to fit. */
+  function fitView() {
+    var i, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (i = 0; i < nodes.length; i++) {
+      var g = geom(nodes[i]);
+      x0 = Math.min(x0, nodes[i].x - g.w / 2 - 34);
+      x1 = Math.max(x1, nodes[i].x + g.w / 2 + 34);
+      y0 = Math.min(y0, nodes[i].y - g.h / 2 - 26);
+      y1 = Math.max(y1, nodes[i].y + g.h / 2 + 26);
+    }
+    if (x0 > x1) { view = { x: 0, y: 0, k: K0 }; benchDirty = true; return; }
+    view.k = Math.max(0.25, Math.min(K0, Math.min((W - BIN_W) / (x1 - x0), (H - BIN_H) / (y1 - y0))));
+    view.x = (W - BIN_W) / 2 - (x0 + x1) / 2 * view.k;
+    view.y = (H - BIN_H) / 2 - (y0 + y1) / 2 * view.k;
+    benchDirty = true;
+  }
+
+  /* A bare wheel is left to the page. The stage is 680px tall and the truth
+     table sits under it, so swallowing plain scroll to zoom would strand
+     anyone whose pointer happened to be over the bench. The rail only takes
+     the wheel when it actually has somewhere to scroll to. */
+  el.addEventListener("wheel", function (e) {
+    var p = pointer(e);
+    if (inBin(p.sx, p.sy)) {
+      if (binMax <= 0) { return; }
+      e.preventDefault();
+      binScroll = Math.max(0, Math.min(binMax, binScroll + e.deltaY * 0.5));
+      return;
+    }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) { return; }
+    e.preventDefault();
+    zoomAt(p.sx, p.sy, Math.pow(0.9982, e.deltaY));
+  }, { passive: false });
+
+  function place(entry, wx, wy) {
+    if (entry.kind === "chip") { addNode("chip", wx, wy, entry.chip); }
+    else if (entry.kind === "g") { addNode("g", wx, wy, entry.op); }
+    else { addNode(entry.kind, wx, wy); }
+  }
+
+  window.addEventListener("keydown", function (e) {
+    var tag = e.target && e.target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") { return; }
+    if (e.metaKey || e.ctrlKey) {
+      var k = e.key.toLowerCase();
+      if (k === "z") { e.preventDefault(); if (e.shiftKey) { redo(); } else { undo(); } }
+      else if (k === "y") { e.preventDefault(); redo(); }
+      else if (k === "d") { e.preventDefault(); duplicateSelection(); }
+      return;
+    }
+    if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); return; }
+    if (e.key === "Escape") {
+      for (var bi = 0; bi < nodes.length; bi++) { if (nodes[bi].kind === "btn") { nodes[bi].val = 0; } }
+      drag = null; binDrag = null; selN = {}; selW = {}; sealForm.hidden = true; return; }
+    if (e.key === "0") { fitView(); return; }
+    if (e.key === "+" || e.key === "=") { zoomAt((W + BIN_W) / 2, (H + BIN_H) / 2, 1.15); return; }
+    if (e.key === "-" || e.key === "_") { zoomAt((W + BIN_W) / 2, (H + BIN_H) / 2, 1 / 1.15); return; }
+    if (SAND) { return; }
+    if (e.key.toLowerCase() === "t") { tickBench(); return; }
+    if (!mouse.over || inBin(mouse.sx, mouse.sy)) { return; }
+    var key = e.key.toLowerCase();
+    if (key === "n") { pushUndo(); addNode("nand", mouse.wx, mouse.wy); }
+    else if (key === "i") { pushUndo(); addNode("in", mouse.wx, mouse.wy); }
+    else if (key === "o") { pushUndo(); addNode("out", mouse.wx, mouse.wy); }
+    else if (key === "c" && unlocked > IDX_DFF) { pushUndo(); addNode("clk", mouse.wx, mouse.wy); }
+    else if (key === "m" && unlocked > IDX_CPU) { pushUndo(); addNode("mem", mouse.wx, mouse.wy); }
+  });
+
+  document.getElementById("verifyBtn").addEventListener("click", startVerify);
+  tickBtn.addEventListener("click", tickBench);
+  document.getElementById("clearBtn").addEventListener("click", clearBench);
+
+  /* ---------------- tidy ----------------
+     The Eclipse Layout Kernel's layered layout, the kind circuit tools use:
+     signals run left to right, wires cross as little as it can manage. Input
+     pins are held in the first column and output pins in the last, each in
+     the order they were in, because pin order is truth-table order. It is
+     1.6 MB, so it loads on the first press. One undo puts everything back. */
+  var elk = null;
+  function loadElk() {
+    if (elk) { return Promise.resolve(elk); }
+    return new Promise(function (resolve, reject) {
+      var sc = document.createElement("script");
+      sc.src = "/assets/js/vendor/elk/elk.bundled.js";
+      sc.onload = function () { elk = new window.ELK(); resolve(elk); };
+      sc.onerror = reject;
+      document.head.appendChild(sc);
+    });
+  }
+  var tidyBtn = document.getElementById("tidyBtn");
+  tidyBtn.addEventListener("click", function () {
+    if (!nodes.length) { return; }
+    tidyBtn.disabled = true;
+    var box = {};
+    loadElk().then(function (E) {
+      var isIn = function (n) { return n.kind === "in" || n.kind === "clk" || n.kind === "btn" || n.kind === "osc"; };
+      var isOut = function (n) { return n.kind === "out" || n.kind === "lamp"; };
+      /* model order: inputs top to bottom, then the rest left to right, then outputs */
+      var order = nodes.slice().sort(function (a, b) {
+        var ra = isIn(a) ? 0 : isOut(a) ? 2 : 1, rb = isIn(b) ? 0 : isOut(b) ? 2 : 1;
+        return ra - rb || (ra === 1 ? a.x - b.x || a.y - b.y : a.y - b.y || a.x - b.x);
+      });
+      var children = order.map(function (n) {
+        var g = geom(n), x0 = n.x - g.w / 2, y0 = n.y - g.h / 2, x1 = n.x + g.w / 2, y1 = n.y + g.h / 2, ports = [], i, p;
+        var ni = isOut(n) ? 1 : inCount(n), no = isIn(n) ? 1 : outCount(n);
+        for (i = 0; i < ni && !isIn(n); i++) { p = portPos(n, "in", i); x0 = Math.min(x0, p.x); ports.push({ id: n.id + ":i" + i, p: p, side: "WEST" }); }
+        for (i = 0; i < no && !isOut(n); i++) { p = portPos(n, "out", i); x1 = Math.max(x1, p.x); ports.push({ id: n.id + ":o" + i, p: p, side: "EAST" }); }
+        box[n.id] = { x0: x0, y0: y0 };
+        var opts = { "elk.portConstraints": "FIXED_POS" };
+        if (isIn(n)) { opts["elk.layered.layering.layerConstraint"] = "FIRST"; }
+        if (isOut(n)) { opts["elk.layered.layering.layerConstraint"] = "LAST"; }
+        return {
+          id: String(n.id), width: x1 - x0, height: y1 - y0, layoutOptions: opts,
+          ports: ports.map(function (q) {
+            return { id: q.id, x: q.p.x - x0, y: q.p.y - y0, width: 0, height: 0, layoutOptions: { "elk.port.side": q.side } };
+          })
+        };
+      });
+      var edges = wires.map(function (w, i) { return { id: "e" + i, sources: [w.a + ":o" + w.ap], targets: [w.b + ":i" + w.bp] }; });
+      return E.layout({
+        id: "root",
+        layoutOptions: {
+          "elk.algorithm": "layered", "elk.direction": "RIGHT",
+          "elk.separateConnectedComponents": "false",
+          "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+          "elk.layered.crossingMinimization.forceNodeModelOrder": "true",
+          "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
+          "elk.layered.spacing.nodeNodeBetweenLayers": "64",
+          "elk.spacing.nodeNode": "28",
+          "elk.layered.spacing.edgeNodeBetweenLayers": "16"
+        },
+        children: children, edges: edges
+      });
+    }).then(function (g) {
+      pushUndo();
+      /* the laid-out circuit sits where the old one was centred */
+      var cx = 0, cy = 0, nx = 0, ny = 0, k = 0;
+      nodes.forEach(function (n) { cx += n.x; cy += n.y; });
+      var placed = {};
+      g.children.forEach(function (c) { placed[c.id] = c; });
+      var fresh = nodes.map(function (n) {
+        var c = placed[String(n.id)], b = box[n.id];
+        var x = c.x + (n.x - b.x0), y = c.y + (n.y - b.y0);
+        nx += x; ny += y; k++;
+        return { n: n, x: x, y: y };
+      });
+      cx /= k; cy /= k; nx /= k; ny /= k;
+      fresh.forEach(function (f) { f.n.x = snapTo(f.x - nx + cx); f.n.y = snapTo(f.y - ny + cy); });
+      dirty = true; benchDirty = true;
+      fitView();
+    }).catch(function () {}).then(function () { tidyBtn.disabled = false; });
+  });
+  /* right-click and the Del key are both unavailable on a touch screen, and
+     neither is discoverable without reading the legend */
+  document.getElementById("delBtn").addEventListener("click", deleteSelection);
+  /* Ctrl+D and the 0 key are the only ways to reach either of these, and a
+     phone has neither. They stay off the desktop layout, which already has a
+     shorter route to both. */
+  copyBtn.addEventListener("click", function () {
+    var any = false, id;
+    for (id in selN) { if (selN[id]) { any = true; } }
+    if (!any) {
+      setStatus("Nothing selected. Hold a finger on empty bench to draw a box round what you want to copy.", "");
+      return;
+    }
+    duplicateSelection();
+  });
+  fitBtn.addEventListener("click", fitView);
+  if (NARROW) {
+    copyBtn.hidden = false;
+    fitBtn.hidden = false;
+    document.getElementById("keysDesk").hidden = true;
+    document.getElementById("keysTouch").hidden = false;
+    document.getElementById("sandDesk").hidden = true;
+    document.getElementById("sandTouch").hidden = false;
+  }
+
+  undoBtn.addEventListener("click", undo);
+  redoBtn.addEventListener("click", redo);
+
+  sealBtn.addEventListener("click", function () {
+    sealForm.hidden = !sealForm.hidden;
+    if (!sealForm.hidden) { sealName.value = ""; sealName.focus(); }
+  });
+  sealForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var name = cleanName(sealName.value) || "CHIP " + (chips.length + 1);
+    var def = sealCurrent(name, null);
+    if (def) {
+      setStatus("Sealed " + def.name + ": " + def.count + " NAND gate" + (def.count === 1 ? "" : "s") + " inside, " +
+                def.ins.length + " in and " + def.outs.length + " out. It is on the rail.", "yes");
+      renderFails([]);
+      renderLadder();
+    }
+    sealForm.hidden = true;
+  });
+
+  wipeBtn.addEventListener("click", function () {
+    if (!wipeArmed || performance.now() - wipeArmed > 3000) {
+      wipeArmed = performance.now();
+      wipeBtn.textContent = "Wipe everything?";
+      setTimeout(function () {
+        if (wipeArmed && performance.now() - wipeArmed >= 2900) { wipeArmed = 0; wipeBtn.textContent = "Reset all"; }
+      }, 3100);
+      return;
+    }
+    wipeArmed = 0;
+    wipeBtn.textContent = "Reset all";
+    chips = []; chipCache = {}; gcache = {}; unlocked = 1; solved = 0;
+    save("chips", chips); save("progress", 1); save("solved", 0);
+    for (var i = 0; i < TARGETS.length; i++) { drop("bench:" + TARGETS[i].id); }
+    drop("bench:free");
+    targetIdx = 0;
+    loadBench();
+    pickTarget(0);
+    setStatus("Everything wiped. Back to one NAND gate.", "");
+  });
+
+  /* ---------------- drawing ---------------- */
+
+  function lw(px) { return px / view.k; }
+  /* Wires are drawn at a fixed width in screen pixels, which is right when you
+     are looking at eight gates and wrong when you are looking at four hundred:
+     the parts shrink, the wires do not, and a processor comes out as one white
+     mass. So below the resting zoom the weight comes down with it. */
+  function wlw(px) {
+    var f = view.k >= K0 ? 1 : Math.max(0.42, 0.34 + 0.66 * view.k / K0);
+    return px * f / view.k;
+  }
+  /* below about half size the labels are a smear rather than words, and they
+     are most of the text the page draws, so they come off */
+  var lodText = true;
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawWire(p, on, sel) {
+    var dx = Math.max(34, Math.abs(p.x2 - p.x1) * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(p.x1, p.y1);
+    ctx.bezierCurveTo(p.x1 + dx, p.y1, p.x2 - dx, p.y2, p.x2, p.y2);
+    /* a black casing under every wire. On a black background it shows up
+       nowhere except where two wires cross, and there it turns an ambiguous
+       junction into one wire passing over the other. An adder is mostly
+       crossings, so this is the difference between readable and not. */
+    ctx.strokeStyle = "#000";
+    ctx.lineWidth = wlw(on ? 7 : 4.5);
+    ctx.stroke();
+    if (sel) {
+      ctx.strokeStyle = "rgba(255,255,255,0.30)";
+      ctx.lineWidth = wlw(7);
+      ctx.stroke();
+    }
+    if (on) {
+      /* a live wire is drawn twice, a soft wide pass under a bright thin one.
+         Canvas shadows would give a nicer halo but they cost a state flush per
+         stroke, and a big circuit is a few hundred strokes a frame. */
+      ctx.strokeStyle = "rgba(255,255,255,0.16)";
+      ctx.lineWidth = wlw(6);
+      ctx.stroke();
+      ctx.strokeStyle = "#f5f5f7";
+      ctx.lineWidth = wlw(2.1);
+    } else {
+      ctx.strokeStyle = "rgba(255,255,255,0.23)";
+      ctx.lineWidth = wlw(1.5);
+    }
+    ctx.stroke();
+  }
+
+  /* Both directions come out of one lookup table built at flatten time.
+     Walking the wire list per port per frame was fine for a NOT gate and
+     quadratic by the time you have a 4-bit adder on the bench. */
+  function portValue(n, side, i) {
+    if (!live) { return 0; }
+    var s = (side === "out" ? portSig : inSig)[n.id + ":" + i];
+    return s === undefined ? 0 : liveState[s];
+  }
+
+  function dot(x, y, on, hot) {
+    ctx.beginPath();
+    ctx.arc(x, y, wlw(hot ? 5 : 3.4), 0, Math.PI * 2);
+    ctx.fillStyle = on ? "#f5f5f7" : "#0a0a0b";
+    ctx.fill();
+    ctx.lineWidth = lw(1.2);
+    ctx.strokeStyle = on ? "rgba(255,255,255,0.9)" : (hot ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.38)");
+    ctx.stroke();
+  }
+
+  function drawNand(n, on, isSel) {
+    var g = geom(n), L = n.x - g.w / 2, T = n.y - g.h / 2, r = g.h / 2;
+    ctx.beginPath();
+    ctx.moveTo(L, T);
+    ctx.lineTo(L + 30, T);
+    ctx.arc(L + 30, n.y, r, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(L, T + g.h);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(255,255,255,0.055)";
+    ctx.fill();
+    ctx.lineWidth = lw(1.2);
+    ctx.strokeStyle = isSel ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.24)";
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(L + 57, n.y, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = on ? "#f5f5f7" : "#000";
+    ctx.fill();
+    ctx.lineWidth = lw(1.2);
+    ctx.strokeStyle = isSel ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.32)";
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(L + 61.5, n.y);
+    ctx.lineTo(L + g.w, n.y);
+    ctx.lineWidth = lw(1.2);
+    ctx.strokeStyle = on ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.28)";
+    ctx.stroke();
+
+    if (!lodText) { return; }
+    ctx.font = TINY;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f5f5f7";
+    ctx.fillText("NAND", L + 25, n.y);
+  }
+
+  function drawChip(n, isSel) {
+    var g = geom(n), d = chipById(n.chip);
+    var L = n.x - g.w / 2, T = n.y - g.h / 2;
+    roundRect(L, T, g.w, g.h, 9);
+    ctx.fillStyle = "rgba(255,255,255,0.075)";
+    ctx.fill();
+    ctx.lineWidth = lw(1.2);
+    ctx.strokeStyle = isSel ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.26)";
+    ctx.stroke();
+    /* the notch a real DIP package has, which is the fastest way to say that
+       this block is a part rather than a gate */
+    ctx.beginPath();
+    ctx.arc(L + 11, T, 4, 0, Math.PI);
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.stroke();
+
+    ctx.font = CHIPFONT;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = d ? "#f5f5f7" : "#f5f5f7";
+    ctx.fillText(d ? d.name : "MISSING", n.x, T + 12);
+
+    if (!d || !lodText) { return; }
+    ctx.font = PORTFONT;
+    ctx.fillStyle = "#f5f5f7";
+    var i, p;
+    ctx.textAlign = "left";
+    for (i = 0; i < d.ins.length; i++) { p = portPos(n, "in", i); ctx.fillText(d.ins[i], L + 7, p.y); }
+    ctx.textAlign = "right";
+    for (i = 0; i < d.outs.length; i++) { p = portPos(n, "out", i); ctx.fillText(d.outs[i], L + g.w - 7, p.y); }
+  }
+
+  function drawPin(n, label, on, isSel) {
+    var isIn = n.kind === "in" || n.kind === "clk";
+    var sx = isIn ? n.x + 15 : n.x - 15;
+    var px = isIn ? n.x + 15 + STUB : n.x - 15 - STUB;
+    ctx.beginPath();
+    ctx.moveTo(sx, n.y);
+    ctx.lineTo(px, n.y);
+    ctx.lineWidth = lw(1.4);
+    ctx.strokeStyle = on ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.28)";
+    ctx.stroke();
+
+    if (isIn) {
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, 15, 0, Math.PI * 2);
+    } else {
+      roundRect(n.x - 15, n.y - 15, 30, 30, 9);
+    }
+    ctx.fillStyle = on ? "#f5f5f7" : "rgba(255,255,255,0.055)";
+    ctx.fill();
+    ctx.lineWidth = lw(1.4);
+    ctx.strokeStyle = isSel ? "rgba(255,255,255,0.9)" : on ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.3)";
+    ctx.stroke();
+
+    ctx.font = PINFONT;
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f5f5f7";
+    if (isIn) { ctx.textAlign = "right"; ctx.fillText(label, n.x - 23, n.y); }
+    else { ctx.textAlign = "left"; ctx.fillText(label, n.x + 23, n.y); }
+
+    if (n.kind === "clk") {
+      /* a square wave rather than a digit, because what matters about a clock
+         is that it has edges, not which level it happens to be resting at */
+      ctx.beginPath();
+      ctx.moveTo(n.x - 9, n.y + 4);
+      ctx.lineTo(n.x - 5, n.y + 4);
+      ctx.lineTo(n.x - 5, n.y - 4);
+      ctx.lineTo(n.x, n.y - 4);
+      ctx.lineTo(n.x, n.y + 4);
+      ctx.lineTo(n.x + 5, n.y + 4);
+      ctx.lineTo(n.x + 5, n.y - 4);
+      ctx.lineTo(n.x + 9, n.y - 4);
+      ctx.lineWidth = lw(1.5);
+      ctx.strokeStyle = on ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.6)";
+      ctx.stroke();
+      return;
+    }
+    ctx.font = TINY;
+    ctx.textAlign = "center";
+    ctx.fillStyle = on ? "#000" : "#f5f5f7";
+    ctx.fillText(on ? "1" : "0", n.x, n.y + 0.5);
+  }
+
+  /* The store paints what it is holding, because a processor you cannot watch
+     is only a claim. The program is fixed and the sixteen data cells are not,
+     so the row the counter is pointing at is picked out and the numbers on the
+     right move while it runs. */
+  function drawMem(n, isSel) {
+    var g = geom(n), L = n.x - g.w / 2, T = n.y - g.h / 2, i, p;
+    roundRect(L, T, g.w, g.h, 9);
+    ctx.fillStyle = "rgba(255,255,255,0.05)";
+    ctx.fill();
+    ctx.lineWidth = lw(1.2);
+    ctx.strokeStyle = isSel ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.26)";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(L + 11, T, 4, 0, Math.PI);
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.stroke();
+
+    ctx.font = CHIPFONT;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f5f5f7";
+    ctx.fillText("MEMORY", n.x, T + 13);
+
+    if (lodText) {
+      ctx.font = PORTFONT;
+      ctx.fillStyle = "#f5f5f7";
+      ctx.textAlign = "left";
+      for (i = 0; i < MEM_IN.length; i++) { p = portPos(n, "in", i); ctx.fillText(MEM_IN[i], L + 6, p.y); }
+      ctx.textAlign = "right";
+      for (i = 0; i < MEM_OUT.length; i++) { p = portPos(n, "out", i); ctx.fillText(MEM_OUT[i], L + g.w - 6, p.y); }
+    }
+    if (view.k < 0.62) { return; }
+
+    var slot = memOf[n.id];
+    var cell = slot !== undefined && liveCells[slot] ? liveCells[slot] : null;
+    var at = -1;
+    if (cell && live && live.m[slot]) {
+      var m = live.m[slot];
+      at = liveState[m.i[0]] | (liveState[m.i[1]] << 1) | (liveState[m.i[2]] << 2) | (liveState[m.i[3]] << 3);
+    }
+    ctx.font = TINY;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f5f5f7";
+    ctx.fillText("PROGRAM", L + 38, T + 30);
+    ctx.textAlign = "right";
+    ctx.fillText("DATA", L + g.w - 34, T + 30);
+    for (i = 0; i < 16; i++) {
+      var ry = T + 47 + i * 17;
+      if (i === at) {
+        roundRect(L + 30, ry - 8, g.w - 58, 16, 4);
+        ctx.fillStyle = "rgba(255,255,255,0.11)";
+        ctx.fill();
+      }
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#f5f5f7";
+      ctx.fillText(String(i), L + 46, ry);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#f5f5f7";
+      var w = MEM_PROG[i], op = (w >> 4) & 7;
+      ctx.fillText(OPS[op] + (op === 7 ? "" : " " + (w & 15)), L + 52, ry);
+      if (cell) {
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#f5f5f7";
+        ctx.fillText(String(cell[i]), L + g.w - 34, ry);
+      }
+    }
+  }
+
+  /* ---------------- sandbox parts ---------------- */
+
+  /* A gate body in its own 72 by 42 box, top left at L, T, and where its
+     output tip lands. The rail draws the same path scaled down, so the part
+     you pick up is the part you get. */
+  function gateBody(op, L, T) {
+    var h = 42, cy = T + 21, tip;
+    ctx.beginPath();
+    if (op === "AND" || op === "NAND") {
+      ctx.moveTo(L + 10, T);
+      ctx.lineTo(L + 30, T);
+      ctx.arc(L + 30, cy, 21, -Math.PI / 2, Math.PI / 2);
+      ctx.lineTo(L + 10, T + h);
+      ctx.closePath();
+      tip = L + 51;
+    } else if (op === "NOT") {
+      ctx.moveTo(L + 16, T + 5);
+      ctx.lineTo(L + 50, cy);
+      ctx.lineTo(L + 16, T + h - 5);
+      ctx.closePath();
+      tip = L + 50;
+    } else {
+      var o = (op === "XOR" || op === "XNOR") ? 5 : 0;
+      ctx.moveTo(L + 10 + o, T);
+      ctx.quadraticCurveTo(L + 38 + o, T, L + 54 + o, cy);
+      ctx.quadraticCurveTo(L + 38 + o, T + h, L + 10 + o, T + h);
+      ctx.quadraticCurveTo(L + 22 + o, cy, L + 10 + o, T);
+      ctx.closePath();
+      tip = L + 54 + o;
+    }
+    return tip;
+  }
+  /* the extra curve behind an XOR, which is the only thing telling it from an OR */
+  function xorBack(L, T) {
+    ctx.beginPath();
+    ctx.moveTo(L + 9, T);
+    ctx.quadraticCurveTo(L + 21, T + 21, L + 9, T + 42);
+  }
+  function gateBack(op) {
+    return op === "NOT" ? 16 : (op === "AND" || op === "NAND") ? 10 : (op === "XOR" || op === "XNOR") ? 14 : 15;
+  }
+
+  function drawGate(n, on, isSel) {
+    var L = n.x - 36, T = n.y - 21, op = n.op, i, back = gateBack(op);
+    ctx.beginPath();
+    for (i = 0; i < inCount(n); i++) {
+      var p = portPos(n, "in", i);
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(L + back, p.y);
+    }
+    ctx.lineWidth = lw(1.2);
+    ctx.strokeStyle = "rgba(255,255,255,0.28)";
+    ctx.stroke();
+
+    var tip = gateBody(op, L, T);
+    ctx.fillStyle = "rgba(255,255,255,0.055)";
+    ctx.fill();
+    ctx.lineWidth = lw(1.2);
+    ctx.strokeStyle = isSel ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.24)";
+    ctx.stroke();
+    if (op === "XOR" || op === "XNOR") { xorBack(L, T); ctx.stroke(); }
+
+    var from = tip;
+    if (NEG[op]) {
+      ctx.beginPath();
+      ctx.arc(tip + 4.5, n.y, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = on ? "#f5f5f7" : "#000";
+      ctx.fill();
+      ctx.lineWidth = lw(1.2);
+      ctx.strokeStyle = isSel ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.32)";
+      ctx.stroke();
+      from = tip + 9;
+    }
+    ctx.beginPath();
+    ctx.moveTo(from, n.y);
+    ctx.lineTo(L + 72, n.y);
+    ctx.lineWidth = lw(1.2);
+    ctx.strokeStyle = on ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.28)";
+    ctx.stroke();
+
+    if (!lodText) { return; }
+    ctx.font = TINY;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f5f5f7";
+    ctx.fillText(op, op === "NOT" ? L + 27 : (L + back + tip) / 2 - 1, n.y + 0.5);
+  }
+
+  /* the little gate drawn at the end of its rail row */
+  function gateGlyph(op, x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(0.38, 0.38);
+    var tip = gateBody(op, 0, -21);
+    ctx.lineWidth = 1.3 / 0.38;
+    ctx.strokeStyle = "#f5f5f7";
+    ctx.stroke();
+    if (op === "XOR" || op === "XNOR") { xorBack(0, -21); ctx.stroke(); }
+    if (NEG[op]) {
+      ctx.beginPath();
+      ctx.arc(tip + 4.5, 0, 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* the same idea for the parts you poke and watch, about the gate glyph's size */
+  function ioGlyph(kind, x, y) {
+    ctx.save();
+    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = "#f5f5f7";
+    ctx.fillStyle = "#f5f5f7";
+    ctx.beginPath();
+    if (kind === "in") {
+      roundRect(x + 2, y - 6, 22, 12, 6); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x + 18, y, 3.5, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === "btn") {
+      ctx.arc(x + 13, y, 7.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x + 13, y, 4, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === "osc") {
+      ctx.moveTo(x + 1, y + 5); ctx.lineTo(x + 7, y + 5); ctx.lineTo(x + 7, y - 5); ctx.lineTo(x + 14, y - 5);
+      ctx.lineTo(x + 14, y + 5); ctx.lineTo(x + 21, y + 5); ctx.lineTo(x + 21, y - 5); ctx.lineTo(x + 26, y - 5);
+      ctx.stroke();
+    } else if (kind === "lamp") {
+      ctx.arc(x + 13, y, 7.5, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === "hex") {
+      ctx.rect(x + 9, y - 8, 9, 1.6); ctx.rect(x + 9, y - 0.8, 9, 1.6); ctx.rect(x + 9, y + 6.4, 9, 1.6);
+      ctx.rect(x + 7.2, y - 7, 1.6, 6); ctx.rect(x + 18.2, y - 7, 1.6, 6);
+      ctx.rect(x + 7.2, y + 1, 1.6, 6); ctx.rect(x + 18.2, y + 1, 1.6, 6);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function stubTo(n, isIn, on) {
+    ctx.beginPath();
+    ctx.moveTo(isIn ? n.x + 15 : n.x - 15, n.y);
+    ctx.lineTo(isIn ? n.x + 15 + STUB : n.x - 15 - STUB, n.y);
+    ctx.lineWidth = lw(1.4);
+    ctx.strokeStyle = on ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.28)";
+    ctx.stroke();
+  }
+  function sideLabel(n, label) {
+    if (!label) { return; }
+    ctx.font = PINFONT;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#f5f5f7";
+    ctx.fillText(label, n.x - 23, n.y);
+  }
+
+  /* a switch looks like one: a track with a knob that sits right when on */
+  function drawSwitch(n, label, on, isSel) {
+    stubTo(n, true, on);
+    roundRect(n.x - 15, n.y - 9, 30, 18, 9);
+    ctx.fillStyle = on ? "#f5f5f7" : "rgba(255,255,255,0.055)";
+    ctx.fill();
+    ctx.lineWidth = lw(1.4);
+    ctx.strokeStyle = isSel || on ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.3)";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(on ? n.x + 6 : n.x - 6, n.y, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = on ? "#000" : "rgba(255,255,255,0.7)";
+    ctx.fill();
+    sideLabel(n, label);
+  }
+  function drawButton(n, label, on, isSel) {
+    stubTo(n, true, on);
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, 15, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,0.055)";
+    ctx.fill();
+    ctx.lineWidth = lw(1.4);
+    ctx.strokeStyle = isSel || on ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.3)";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, on ? 10 : 9, 0, Math.PI * 2);
+    ctx.fillStyle = on ? "#f5f5f7" : "rgba(255,255,255,0.16)";
+    ctx.fill();
+    sideLabel(n, label);
+  }
+  function drawOsc(n, on, isSel) {
+    stubTo(n, true, on);
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, 15, 0, Math.PI * 2);
+    ctx.fillStyle = on ? "#f5f5f7" : "rgba(255,255,255,0.055)";
+    ctx.fill();
+    ctx.lineWidth = lw(1.4);
+    ctx.strokeStyle = isSel || on ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.3)";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(n.x - 9, n.y + 4); ctx.lineTo(n.x - 5, n.y + 4); ctx.lineTo(n.x - 5, n.y - 4);
+    ctx.lineTo(n.x, n.y - 4); ctx.lineTo(n.x, n.y + 4); ctx.lineTo(n.x + 5, n.y + 4);
+    ctx.lineTo(n.x + 5, n.y - 4); ctx.lineTo(n.x + 9, n.y - 4);
+    ctx.lineWidth = lw(1.5);
+    ctx.strokeStyle = on ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.7)";
+    ctx.stroke();
+    if (!lodText) { return; }
+    ctx.font = TINY;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f5f5f7";
+    ctx.fillText((n.hz < 1 ? "½" : String(n.hz)) + " Hz", n.x - 21, n.y);
+  }
+  /* a lamp is the one part whose job is to be looked at, so it gets a glow */
+  function drawLamp(n, on, isSel) {
+    stubTo(n, false, on);
+    if (on) {
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, 26, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.07)";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, 20, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, 15, 0, Math.PI * 2);
+    ctx.fillStyle = on ? "#f5f5f7" : "rgba(255,255,255,0.055)";
+    ctx.fill();
+    ctx.lineWidth = lw(1.4);
+    ctx.strokeStyle = isSel || on ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.3)";
+    ctx.stroke();
+  }
+
+  /* segments a to g as bits 0 to 6, for the sixteen hex digits */
+  var SEG = [0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F, 0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71];
+  function drawHex(n, isSel) {
+    var g = geom(n), L = n.x - g.w / 2, T = n.y - g.h / 2, i, v = 0;
+    for (i = 0; i < 4; i++) { if (portValue(n, "in", i)) { v |= 1 << i; } }
+    roundRect(L, T, g.w, g.h, 9);
+    ctx.fillStyle = "rgba(255,255,255,0.05)";
+    ctx.fill();
+    ctx.lineWidth = lw(1.2);
+    ctx.strokeStyle = isSel ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.26)";
+    ctx.stroke();
+    if (lodText) {
+      ctx.font = PORTFONT;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#f5f5f7";
+      for (i = 0; i < 4; i++) { var p = portPos(n, "in", i); ctx.fillText(String(1 << i), L + 6, p.y); }
+    }
+    var cx = n.x + 6, x0 = cx - 13, x1 = cx + 13, y0 = n.y - 24, y1 = n.y + 24, m = SEG[v];
+    var segs = [
+      [x0 + 4, y0, 18, 4], [x1 - 4, y0 + 3, 4, 19], [x1 - 4, n.y + 2, 4, 19],
+      [x0 + 4, y1 - 4, 18, 4], [x0, n.y + 2, 4, 19], [x0, y0 + 3, 4, 19], [x0 + 4, n.y - 2, 18, 4]
+    ];
+    for (var lit = 0; lit < 2; lit++) {
+      ctx.beginPath();
+      for (i = 0; i < 7; i++) {
+        if (((m >> i) & 1) !== lit) { continue; }
+        var sg = segs[i];
+        ctx.rect(sg[0], sg[1], sg[2], sg[3]);
+      }
+      ctx.fillStyle = lit ? "#f5f5f7" : "rgba(255,255,255,0.08)";
+      ctx.fill();
+    }
+  }
+
+  function drawBin() {
+    ctx.fillStyle = "rgba(255,255,255,0.028)";
+    ctx.fillRect(0, 0, BIN_W, H);
+    ctx.fillStyle = "rgba(255,255,255,0.09)";
+    ctx.fillRect(BIN_W - 1, 0, 1, H);
+
+    ctx.font = TINY;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(255,255,255,0.32)";
+    
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 36, BIN_W, H - 36);
+    ctx.clip();
+
+    var L = binLayout();
+    for (var i = 0; i < L.length; i++) {
+      var r = L[i], e = r.e;
+      if (r.y > H || r.y + r.h < 30) { continue; }
+      if (e.sep) {
+        ctx.font = TINY;
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#f5f5f7";
+        ctx.fillText(e.sep, 16, r.y + 18);
+        continue;
+      }
+      if (e.empty) {
+        ctx.font = TINY;
+        ctx.fillStyle = "rgba(255,255,255,0.34)";
+        ctx.textAlign = "left";
+        ctx.fillText("nothing sealed yet", 16, r.y + 15);
+        continue;
+      }
+      var hot = hoverBin === e || (binDrag && binDrag.e === e);
+      roundRect(r.x, r.y, r.w, r.h, 10);
+      ctx.fillStyle = hot ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.05)";
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = hot ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.10)";
+      ctx.stroke();
+
+      var armed = e.kind === "chip" && armChip === e.chip && performance.now() - armAt < 2600;
+      ctx.font = BINFONT;
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#f5f5f7";
+      ctx.fillText(armed ? "remove?" : e.label, 26, r.y + r.h / 2);
+      if (e.kind === "g") { gateGlyph(e.op, BIN_W - 56, r.y + r.h / 2); }
+      else if (SAND && e.kind !== "chip") { ioGlyph(e.kind, BIN_W - 56, r.y + r.h / 2); }
+      if (e.note) {
+        ctx.font = TINY;
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#f5f5f7";
+        ctx.fillText(e.note, BIN_W - 26, r.y + r.h / 2);
+      }
+    }
+    ctx.restore();
+
+    if (binMax > 0) {
+      var frac = H / (H + binMax), top = 36 + (H - 36 - (H - 36) * frac) * (binScroll / binMax);
+      ctx.fillStyle = "rgba(255,255,255,0.14)";
+      ctx.fillRect(BIN_W - 5, top, 2, (H - 36) * frac);
+    }
+  }
+
+  /* The same rail laid the other way up. A column of full width rows is the
+     wrong shape for a strip 58 units tall, so an entry there is a pill as wide
+     as its own name, the heading comes off because there is no room for one,
+     and the separator that says YOUR CHIPS becomes a rule. */
+  function drawStrip() {
+    ctx.fillStyle = "rgba(255,255,255,0.028)";
+    ctx.fillRect(0, 0, W, BIN_H);
+    ctx.fillStyle = "rgba(255,255,255,0.09)";
+    ctx.fillRect(0, BIN_H - 1, W, 1);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, BIN_H);
+    ctx.clip();
+
+    var L = binLayout();
+    for (var i = 0; i < L.length; i++) {
+      var r = L[i], e = r.e;
+      if (r.x > W || r.x + r.w < 0) { continue; }
+      if (e.sep) {
+        ctx.fillStyle = "rgba(255,255,255,0.14)";
+        ctx.fillRect(Math.round(r.x + r.w / 2), r.y + 9, 1, r.h - 18);
+        continue;
+      }
+      if (e.empty) {
+        ctx.font = TINY;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "rgba(255,255,255,0.34)";
+        ctx.fillText("nothing sealed yet", r.x + 4, r.y + r.h / 2);
+        continue;
+      }
+      var hot = hoverBin === e || (binDrag && binDrag.e === e);
+      roundRect(r.x, r.y, r.w, r.h, 12);
+      ctx.fillStyle = hot ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.05)";
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = hot ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.10)";
+      ctx.stroke();
+
+      var armed = e.kind === "chip" && armChip === e.chip && performance.now() - armAt < 2600;
+      ctx.font = BINFONT;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#f5f5f7";
+      if (SAND && !e.note) { ctx.textAlign = "center"; ctx.fillText(e.label, r.x + r.w / 2, r.y + r.h / 2); }
+      else { ctx.fillText(armed ? "remove?" : e.label, r.x + (SAND ? 13 : 15), r.y + r.h / 2); }
+      if (e.note && !armed) {
+        ctx.font = TINY;
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#f5f5f7";
+        ctx.fillText(e.note, r.x + r.w - 12, r.y + r.h / 2);
+      }
+    }
+    ctx.restore();
+
+    if (binMax > 0) {
+      /* a hairline along the bottom edge saying there is more of the rail off
+         to the right, which is the only thing telling you it scrolls */
+      var frac = W / (W + binMax), left = (W - W * frac) * (binScroll / binMax);
+      ctx.fillStyle = "rgba(255,255,255,0.14)";
+      ctx.fillRect(left, BIN_H - 4, W * frac, 2);
+    }
+  }
+
+  function badge(text, x, y) {
+    ctx.font = TINY;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    var w = ctx.measureText(text).width + 20;
+    roundRect(x - w, y - 11, w, 22, 11);
+    ctx.fillStyle = "rgba(0,0,0,0.7)";
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.stroke();
+    ctx.fillStyle = "#f5f5f7";
+    ctx.fillText(text, x - w + 10, y);
+  }
+
+  function draw() {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(BIN_W, BIN_H, W - BIN_W, H - BIN_H);
+    ctx.clip();
+    ctx.translate(BIN_W + view.x, BIN_H + view.y);
+    ctx.scale(view.k, view.k);
+
+    if (view.k > 0.55) {
+      var step = 32;
+      var x0 = Math.floor((-view.x / view.k) / step) * step;
+      var y0 = Math.floor((-view.y / view.k) / step) * step;
+      var x1 = x0 + (W - BIN_W) / view.k + step;
+      var y1 = y0 + (H - BIN_H) / view.k + step;
+      /* one path, one fill. Zoomed out this is close to two thousand dots,
+         and two thousand fillRect calls is a measurable slice of a frame for
+         something nobody is meant to notice. */
+      var d = lw(1.4);
+      ctx.fillStyle = "rgba(255,255,255,0.055)";
+      ctx.beginPath();
+      for (var gx = x0; gx < x1; gx += step) {
+        for (var gy = y0; gy < y1; gy += step) { ctx.rect(gx, gy, d, d); }
+      }
+      ctx.fill();
+    }
+
+    var i, j;
+    /* Everything off screen still costs a stroke each if it is drawn, and a
+       processor is several hundred parts and wires. Nothing outside the
+       viewport is drawn at all, which is what keeps a big bench feeling like a
+       small one. */
+    var vx0 = -view.x / view.k, vy0 = -view.y / view.k;
+    var vx1 = vx0 + (W - BIN_W) / view.k, vy1 = vy0 + (H - BIN_H) / view.k;
+    lodText = view.k >= 0.5;
+
+    /* hovering a port lights the whole net hanging off it. On an adder you can
+       follow a wire with your eye; on a processor you cannot. */
+    var hotSig = -1, hov = hoverPort || stick;
+    if (hov) {
+      var hp = (hov.side === "out" ? portSig : inSig)[hov.n.id + ":" + hov.i];
+      if (hp !== undefined) { hotSig = hp; }
+    }
+
+    for (i = 0; i < wires.length; i++) {
+      var pt = wirePoints(wires[i]);
+      if (!pt) { continue; }
+      var pad = Math.max(34, Math.abs(pt.x2 - pt.x1) * 0.5);
+      if (Math.max(pt.x1, pt.x2) + pad < vx0 || Math.min(pt.x1, pt.x2) - pad > vx1 ||
+          Math.max(pt.y1, pt.y2) < vy0 || Math.min(pt.y1, pt.y2) > vy1) { continue; }
+      var src = portSig[wires[i].a + ":" + wires[i].ap];
+      var on = live && src !== undefined ? liveState[src] : 0;
+      drawWire(pt, on, !!selW[wires[i].id] || (hoverWire && hoverWire.id === wires[i].id) ||
+                       (hotSig >= 0 && src === hotSig));
+    }
+
+    if (drag && drag.kind === "wire") {
+      var anchor = drag.from ? portPos(drag.from.n, "out", drag.from.i) : portPos(drag.to.n, "in", drag.to.i);
+      var p2 = drag.from
+        ? { x1: anchor.x, y1: anchor.y, x2: drag.x, y2: drag.y }
+        : { x1: drag.x, y1: drag.y, x2: anchor.x, y2: anchor.y };
+      ctx.setLineDash([lw(6), lw(5)]);
+      drawWire(p2, false, false);
+      ctx.setLineDash([]);
+    }
+
+    var inL = pinLabels("in"), outL = pinLabels("out");
+    var inN = inNodes(), outN = outNodes();
+    var pinName = {};
+    for (i = 0; i < inN.length; i++) { pinName[inN[i].id] = inL[i]; }
+    for (i = 0; i < outN.length; i++) { pinName[outN[i].id] = outL[i]; }
+
+    for (i = 0; i < nodes.length; i++) {
+      var n = nodes[i], isSel = !!selN[n.id], ng = geom(n);
+      if (n.x + ng.w / 2 + 30 < vx0 || n.x - ng.w / 2 - 30 > vx1 ||
+          n.y + ng.h / 2 + 16 < vy0 || n.y - ng.h / 2 - 16 > vy1) { continue; }
+      if (n.kind === "nand") { drawNand(n, portValue(n, "out", 0), isSel); }
+      else if (n.kind === "g") { drawGate(n, portValue(n, "out", 0), isSel); }
+      else if (n.kind === "btn") { drawButton(n, pinName[n.id] || "", n.val ? 1 : 0, isSel); }
+      else if (n.kind === "osc") { drawOsc(n, n.val ? 1 : 0, isSel); }
+      else if (n.kind === "lamp") { drawLamp(n, portValue(n, "in", 0), isSel); }
+      else if (n.kind === "hex") { drawHex(n, isSel); }
+      else if (n.kind === "in" && SAND) { drawSwitch(n, pinName[n.id] || "", n.val ? 1 : 0, isSel); }
+      else if (n.kind === "chip") { drawChip(n, isSel); }
+      else if (n.kind === "mem") { drawMem(n, isSel); }
+      else if (n.kind === "in" || n.kind === "clk") { drawPin(n, pinName[n.id] || "", n.val ? 1 : 0, isSel); }
+      else { drawPin(n, pinName[n.id] || "", portValue(n, "in", 0), isSel); }
+
+      /* port counts are zero on the side a pin does not have, so pins get
+         their one dot from the same two loops as everything else */
+      for (j = 0; j < inCount(n); j++) {
+        var q = portPos(n, "in", j);
+        dot(q.x, q.y, portValue(n, "in", j),
+            hov && hov.n === n && hov.side === "in" && hov.i === j);
+      }
+      for (j = 0; j < outCount(n); j++) {
+        var o = portPos(n, "out", j);
+        dot(o.x, o.y, portValue(n, "out", j),
+            hov && hov.n === n && hov.side === "out" && hov.i === j);
+      }
+    }
+
+    if (drag && drag.kind === "band") {
+      var bx = Math.min(drag.x0, drag.x), by = Math.min(drag.y0, drag.y);
+      ctx.fillStyle = "rgba(255,255,255,0.05)";
+      ctx.fillRect(bx, by, Math.abs(drag.x - drag.x0), Math.abs(drag.y - drag.y0));
+      ctx.setLineDash([lw(5), lw(4)]);
+      ctx.lineWidth = lw(1);
+      ctx.strokeStyle = "rgba(255,255,255,0.45)";
+      ctx.strokeRect(bx, by, Math.abs(drag.x - drag.x0), Math.abs(drag.y - drag.y0));
+      ctx.setLineDash([]);
+    }
+
+    ctx.restore();
+
+    if (NARROW) { drawStrip(); } else { drawBin(); }
+
+    /* the rail runs along the top of the phone layout, so the hints sit under
+       it rather than behind it */
+    var hy = BIN_H + 24;
+    if (!liveSettled) { badge("not settling: this circuit oscillates", W - 16, hy); }
+    else if (SAND) {
+      if (!nodes.length) {
+        badge(NARROW ? "tap a part on the rail to drop it in" : "drag a part off the rail onto the bench", W - 16, hy);
+      }
+    }
+    else if (!gateCount) {
+      /* the bench arrives with its pins already placed, so an empty-bench
+         hint keyed on node count would never once appear */
+      badge(NARROW ? "tap NAND on the rail to drop one in"
+                   : "drag a NAND off the rail into the gap", W - 16, hy);
+    }
+    /* the resting zoom is not 1, so only say so once it has been moved off it */
+    if (Math.abs(view.k - K0) > 0.005) { badge(Math.round((view.k / K0) * 100) + "%", W - 16, H - 20); }
+
+    if (binDrag && binDrag.moved && !binDrag.scrolled && !inBin(binDrag.sx2, binDrag.sy2)) {
+      ctx.save();
+      ctx.globalAlpha = 0.75;
+      roundRect(binDrag.sx2 - 40, binDrag.sy2 - 15, 80, 30, 9);
+      ctx.fillStyle = "rgba(255,255,255,0.10)";
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(255,255,255,0.4)";
+      ctx.stroke();
+      ctx.font = BINFONT;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#f5f5f7";
+      ctx.fillText(binDrag.e.label, binDrag.sx2, binDrag.sy2);
+      ctx.restore();
+    }
+  }
+
+  /* ---------------- loop ---------------- */
+
+  function rebuild() {
+    var net = flattenCircuit(inNodes(), outNodes(), nodes, wires, true);
+    /* the state array is kept across rebuilds only in size, not content, so a
+       latch loses its memory when the circuit is edited. That is the honest
+       behaviour: the thing holding the bit is no longer the same thing. */
+    live = net;
+    liveIns = inNodes();
+    portSig = net.ports || {};
+    memOf = net.mnode || {};
+    liveState = new Uint8Array(net.n);
+    /* the cells go back to the program for the same reason the state goes back
+       to nothing: after an edit this is not the same machine */
+    liveCells = newCells(net);
+    hasClock = false;
+    for (var c = 0; c < nodes.length; c++) { if (nodes[c].kind === "clk") { hasClock = true; } }
+    inSig = {};
+    for (var i = 0; i < wires.length; i++) {
+      var s = portSig[wires[i].a + ":" + wires[i].ap];
+      if (s !== undefined) { inSig[wires[i].b + ":" + wires[i].bp] = s; }
+    }
+    dirty = false;
+    gateCount = net.g.length / 3;
+    setGates(gateCount);
+  }
+
+  var saveAcc = 0, oscT = 0, liveIns = [];
+  function step(dt) {
+    if (dirty) { rebuild(); }
+    /* every sandbox clock runs off the one timebase, so two clocks at the same
+       rate are in step with each other and a 2 Hz one edges with a 1 Hz one */
+    if (SAND) {
+      oscT += dt;
+      for (var c = 0; c < nodes.length; c++) {
+        if (nodes[c].kind === "osc") { nodes[c].val = Math.floor(oscT * nodes[c].hz * 2) & 1; }
+      }
+    }
+    /* the order the net was built in, not the order the pins sit in now: a
+       sandbox move does not rebuild, and a pin dragged above another would
+       otherwise swap which source it drives */
+    var ins = liveIns, vals = [], i;
+    for (i = 0; i < ins.length; i++) { vals.push(ins[i].val ? 1 : 0); }
+    liveSettled = evalNet(live, liveState, vals, liveCells);
+
+    if (vrun) { stepVerify(); }
+
+    saveAcc += dt;
+    if (benchDirty && saveAcc > 0.6) { saveBench(); benchDirty = false; saveAcc = 0; }
+  }
+
+  /* ---------------- boot ---------------- */
+
+  setChips(chips.length);
+  setDone(solved + " / " + TARGETS.length);
+
+  var startTarget = load("target", 0);
+  if (typeof startTarget !== "number" || startTarget >= unlocked) { startTarget = Math.min(unlocked - 1, TARGETS.length - 1); }
+  targetIdx = startTarget;
+
+  /* Sandbox first. Levels is one tap away and keeps every bit of its own
+     state, because the two benches save under different keys. */
+  var modeSeg = document.getElementById("modeSeg");
+  function setMode(m, boot) {
+    var sand = m !== "levels";
+    if (!boot && sand === SAND) { return; }
+    if (!boot) { saveBench(); }
+    vrun = null; setBar(0);
+    drag = null; binDrag = null; clearPress(); stick = null;
+    SAND = sand;
+    document.body.classList.toggle("lg-sand", SAND);
+    BIN_H = NARROW ? (SAND ? SAND_STRIP : 58) : 0;
+    binScroll = 0;
+    var bs = modeSeg.querySelectorAll("button");
+    for (var i = 0; i < bs.length; i++) { bs[i].classList.toggle("on", (bs[i].getAttribute("data-m") === "sand") === SAND); }
+    renderBinScroll();
+    loadBench();
+    if (!SAND) { showTarget(); }
+    sealForm.hidden = true;
+  }
+  modeSeg.addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("button[data-m]") : null;
+    if (b) { setMode(b.getAttribute("data-m"), false); }
+  });
+  setMode(location.hash === "#levels" ? "levels" : "sand", true);
+
+  window.addEventListener("beforeunload", function () { saveBench(); });
+
+  /* the counters change from four different places, so they are refreshed on
+     the frame rather than at every call site, and compared before writing so
+     the page is not touching the DOM sixty times a second for nothing */
+  var lastChips = -1, lastDone = -1;
+  function refreshCounts() {
+    syncNowRow();
+    if (tickBtn.disabled === hasClock) { tickBtn.disabled = !hasClock; }
+    if (chips.length !== lastChips) { lastChips = chips.length; setChips(lastChips); }
+    if (solved !== lastDone) { lastDone = solved; setDone(solved + " / " + TARGETS.length); }
+  }
+  Shell.loop(function (dt) { step(dt); refreshCounts(); }, draw);
+})();
+</script>

@@ -1,0 +1,457 @@
+<!--
+title: Postgres Playground · sayer
+desc: PostgreSQL to practise on: CTEs, window functions, JSONB and generate_series, kept until you reset it.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Postgres Playground</h1>
+        <p>A full PostgreSQL 18 server, compiled to WebAssembly. Load the sample shop (customers, products, orders) or make your own tables. Everything typed runs in order and the last result is shown. Tables and rows are kept between visits until Reset.</p>
+        <p>The examples are what Postgres has and SQLite mostly lacks: CTEs, window functions, JSONB, generate_series, recursive queries and upserts. Postgres downloads about 15 MB the first time something runs.</p>
+        <p>Database: <a href="https://github.com/electric-sql/pglite" target="_blank" rel="noopener">PGlite</a> by ElectricSQL, Apache 2.0 licence, on <a href="https://www.postgresql.org" target="_blank" rel="noopener">PostgreSQL</a> by the PostgreSQL Global Development Group, PostgreSQL licence.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="pq-layout">
+        <div class="t-panel pq-side">
+          <span class="t-label">Tables</span>
+          <div id="schema" class="pq-schema"><p class="pq-note">Postgres starts when you run something.</p></div>
+          <div class="pq-btns">
+            <button class="btn btn-primary" id="sample" type="button">Load the sample shop</button>
+          </div>
+          <div class="t-row" style="margin-top:12px; gap:6px">
+            <button class="t-copy" id="saveDb" type="button">Save</button>
+            <button class="t-copy" id="openDb" type="button">Open</button>
+            <button class="t-copy" id="reset" type="button">Reset</button>
+          </div>
+          <input type="file" id="dbFile" accept=".tar,.tgz,.gz,application/gzip,application/x-tar" hidden />
+          <p class="pq-note" id="state" style="margin-top:12px"></p>
+        </div>
+        <div class="pq-main">
+          <div class="t-panel">
+            <label class="t-label" for="sql">SQL</label>
+            <textarea id="sql" class="t-field pq-sql" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+            <div class="pq-run">
+              <button class="btn btn-primary" id="run" type="button" title="Ctrl Enter">Run</button>
+              <span class="pq-status" id="status"></span>
+            </div>
+            <div class="pq-err" id="err" hidden></div>
+          </div>
+          <div class="t-panel">
+            <span class="t-label">Examples</span>
+            <div class="pq-eg" id="examples" role="toolbar" aria-label="Examples"></div>
+          </div>
+          <div class="t-panel" id="outPanel" hidden>
+            <span class="t-label" id="outLabel">Result</span>
+            <div class="pq-wrap" id="wrap"><table class="pq-table" id="table"></table></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<style>
+  .pq-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (max-width: 860px) {
+    .pq-layout { grid-template-columns: minmax(0, 1fr); }
+    .pq-side { order: 2; }
+  }
+  .pq-main { display: grid; gap: 14px; min-width: 0; }
+  .pq-schema { display: grid; gap: 12px; }
+  .pq-tbl b { display: block; font-size: 14px; font-weight: 650; cursor: pointer; margin-bottom: 3px; overflow-wrap: anywhere; }
+  .pq-tbl b:hover { text-decoration: underline; }
+  .pq-col { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
+  .pq-col i { font-style: normal; font-size: 11px; margin-left: 6px; }
+  .pq-note { font-size: 14px; margin: 0; line-height: 1.5; }
+  .pq-btns { margin-top: 14px; }
+  textarea.pq-sql { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; line-height: 1.55;
+                    font-variant-ligatures: none; tab-size: 2; }
+  .pq-run { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
+  .pq-status { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .pq-err { margin-top: 12px; padding: 11px 14px; border-radius: 12px; background: rgba(255,69,58,.14); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+  .pq-err b { font-weight: 600; }
+  .pq-err pre { margin: 6px 0 0; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; }
+  .pq-eg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pq-eg button { border: 0; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; padding: 5px 12px;
+                  border-radius: 999px; background: rgba(255,255,255,.08); }
+  .pq-eg button:hover { background: rgba(255,255,255,.14); }
+  .pq-wrap { max-height: 520px; overflow: auto; border-radius: 12px; background: rgba(255,255,255,.03); }
+  .pq-table { border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .pq-table th, .pq-table td { padding: 6px 14px; text-align: left; white-space: nowrap; max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+  .pq-table th { position: sticky; top: 0; background: #1c1c1e; font-weight: 600; }
+  .pq-table th small { display: block; font-size: 10.5px; font-weight: 400; }
+  .pq-table tbody tr:nth-child(even) td { background: rgba(255,255,255,.03); }
+  .pq-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pq-table td.nul { font-style: italic; }
+  .t-wrap [hidden] { display: none !important; }
+</style>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const DIR = "sayer-postgres", IDB = "/pglite/" + DIR;
+const sqlEl = $("sql");
+
+const SAMPLE = `
+CREATE TABLE customers (
+  id      serial PRIMARY KEY,
+  name    text NOT NULL,
+  city    text NOT NULL,
+  joined  date NOT NULL
+);
+CREATE TABLE products (
+  id        serial PRIMARY KEY,
+  name      text NOT NULL,
+  category  text NOT NULL,
+  price     numeric(8,2) NOT NULL,
+  details   jsonb NOT NULL DEFAULT '{}'
+);
+CREATE TABLE orders (
+  id           serial PRIMARY KEY,
+  customer_id  int NOT NULL REFERENCES customers,
+  placed       timestamptz NOT NULL,
+  status       text NOT NULL CHECK (status IN ('placed', 'shipped', 'delivered', 'returned'))
+);
+CREATE TABLE order_items (
+  order_id    int REFERENCES orders ON DELETE CASCADE,
+  product_id  int REFERENCES products,
+  qty         int NOT NULL CHECK (qty > 0),
+  PRIMARY KEY (order_id, product_id)
+);
+CREATE TABLE staff (
+  id          int PRIMARY KEY,
+  name        text NOT NULL,
+  role        text NOT NULL,
+  manager_id  int REFERENCES staff
+);
+
+INSERT INTO customers (name, city, joined) VALUES
+  ('Amara Okafor', 'Exeter', '2024-03-14'), ('Ben Hughes', 'Bristol', '2024-11-02'), ('Chloe Price', 'Plymouth', '2025-01-27'),
+  ('Dev Patel', 'Exeter', '2025-06-09'), ('Ella Morgan', 'Cardiff', '2025-09-30'), ('Finn Walsh', 'Bristol', '2023-12-18'),
+  ('Grace Lee', 'Taunton', '2024-10-05'), ('Harry Evans', 'Exeter', '2026-02-21'), ('Isla Kaur', 'Plymouth', '2025-09-12'),
+  ('Jack Turner', 'Truro', '2026-04-03');
+
+INSERT INTO products (name, category, price, details) VALUES
+  ('Kettle', 'Kitchen', 34.99, '{"colour": "black", "tags": ["gift"], "stock": {"exeter": 4, "bristol": 0}}'),
+  ('Teapot', 'Kitchen', 22.50, '{"colour": "white", "tags": ["gift", "ceramic"], "stock": {"exeter": 7, "bristol": 3}}'),
+  ('Toaster', 'Kitchen', 41.00, '{"colour": "red", "slots": 4, "stock": {"exeter": 2, "bristol": 5}}'),
+  ('Mug', 'Kitchen', 6.25, '{"colour": "blue", "tags": ["ceramic"], "stock": {"exeter": 40, "bristol": 18}}'),
+  ('Desk lamp', 'Home', 28.00, '{"colour": "black", "bulb": "LED", "stock": {"exeter": 5, "bristol": 1}}'),
+  ('Cushion', 'Home', 15.00, '{"colour": "green", "tags": ["gift"], "stock": {"exeter": 11, "bristol": 9}}'),
+  ('Throw', 'Home', 39.95, '{"colour": "grey", "tags": ["gift", "wool"], "stock": {"exeter": 0, "bristol": 2}}'),
+  ('Candle', 'Home', 9.99, '{"scent": "fig", "tags": ["gift"], "stock": {"exeter": 25, "bristol": 30}}'),
+  ('Notebook', 'Stationery', 4.50, '{"pages": 120, "stock": {"exeter": 60, "bristol": 44}}'),
+  ('Fountain pen', 'Stationery', 48.00, '{"colour": "black", "tags": ["gift"], "nib": "M", "stock": {"exeter": 3, "bristol": 0}}'),
+  ('Ink', 'Stationery', 7.75, '{"colour": "blue", "stock": {"exeter": 14, "bristol": 6}}'),
+  ('Desk tidy', 'Stationery', 12.00, '{"colour": "oak", "stock": {"exeter": 8, "bristol": 8}}');
+
+INSERT INTO orders (customer_id, placed, status)
+SELECT 1 + (g * 7) % 10,
+       timestamptz '2026-01-03 09:00+00' + g * interval '3 days 5 hours',
+       (ARRAY['delivered', 'delivered', 'shipped', 'placed', 'returned'])[1 + g % 5]
+FROM generate_series(0, 59) AS g;
+
+INSERT INTO order_items (order_id, product_id, qty)
+SELECT o.id, 1 + (o.id * 5 + k * 3) % 12, 1 + (o.id + k) % 3
+FROM orders o, generate_series(0, o.id % 3) AS k
+ON CONFLICT DO NOTHING;
+
+INSERT INTO staff VALUES
+  (1, 'Rosa', 'Owner', NULL), (2, 'Sam', 'Shop manager', 1), (3, 'Tom', 'Warehouse lead', 1),
+  (4, 'Uma', 'Sales', 2), (5, 'Vic', 'Sales', 2), (6, 'Wes', 'Picker', 3), (7, 'Xia', 'Picker', 3), (8, 'Yan', 'Driver', 6);
+`;
+
+/* [label, sql, needs the sample] */
+const EXAMPLES = [
+  ["CTE", `-- Top five customers by money spent, returns left out
+WITH spend AS (
+  SELECT o.customer_id, sum(p.price * i.qty) AS spent, count(DISTINCT o.id) AS orders
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  JOIN products p ON p.id = i.product_id
+  WHERE o.status <> 'returned'
+  GROUP BY o.customer_id
+)
+SELECT c.name, c.city, s.orders, s.spent
+FROM spend s
+JOIN customers c ON c.id = s.customer_id
+ORDER BY s.spent DESC
+LIMIT 5;`, true],
+  ["Window functions", `-- Each product's rank and share within its category
+SELECT category, name, revenue,
+       rank() OVER (PARTITION BY category ORDER BY revenue DESC) AS rank,
+       round(100 * revenue / sum(revenue) OVER (PARTITION BY category), 1) AS pct_of_category
+FROM (
+  SELECT p.category, p.name, coalesce(sum(p.price * i.qty), 0) AS revenue
+  FROM products p
+  LEFT JOIN order_items i ON i.product_id = p.id
+  GROUP BY p.id
+) t
+ORDER BY category, rank;`, true],
+  ["Running total", `-- Takings per month, the running total, and the change on last month
+SELECT to_char(month, 'YYYY-MM') AS month, takings,
+       sum(takings) OVER (ORDER BY month) AS running_total,
+       takings - lag(takings) OVER (ORDER BY month) AS change
+FROM (
+  SELECT date_trunc('month', o.placed) AS month, sum(p.price * i.qty) AS takings
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  JOIN products p ON p.id = i.product_id
+  GROUP BY 1
+) m
+ORDER BY month;`, true],
+  ["JSONB", `-- Gifts, with fields pulled out of the JSON
+SELECT name,
+       details ->> 'colour' AS colour,
+       details -> 'tags' AS tags,
+       (details -> 'stock' ->> 'exeter')::int AS in_exeter,
+       (details -> 'stock' ->> 'bristol')::int AS in_bristol
+FROM products
+WHERE details @> '{"tags": ["gift"]}'
+ORDER BY in_exeter DESC;`, true],
+  ["jsonb_agg", `-- One row per customer, their orders folded into a JSON array
+SELECT c.name,
+       jsonb_agg(jsonb_build_object('id', o.id, 'status', o.status) ORDER BY o.placed) AS orders
+FROM customers c
+JOIN orders o ON o.customer_id = c.id
+GROUP BY c.id
+ORDER BY c.name
+LIMIT 5;`, true],
+  ["generate_series", `-- Every day of March 2026, with the orders placed that day
+SELECT d::date AS day,
+       to_char(d, 'Dy') AS weekday,
+       count(o.id) AS orders
+FROM generate_series(date '2026-03-01', date '2026-03-31', interval '1 day') AS d
+LEFT JOIN orders o ON o.placed::date = d::date
+GROUP BY d
+ORDER BY d;`, true],
+  ["Recursive", `-- Who reports to whom, walked down from the top
+WITH RECURSIVE tree AS (
+  SELECT id, name, role, 0 AS depth, name::text AS path
+  FROM staff WHERE manager_id IS NULL
+  UNION ALL
+  SELECT s.id, s.name, s.role, t.depth + 1, t.path || ' > ' || s.name
+  FROM staff s JOIN tree t ON s.manager_id = t.id
+)
+SELECT repeat('    ', depth) || name AS name, role, path
+FROM tree
+ORDER BY path;`, true],
+  ["Upsert", `-- Insert, or update the row that is already there
+INSERT INTO products (id, name, category, price, details)
+VALUES (4, 'Mug', 'Kitchen', 6.75, '{"colour": "blue", "tags": ["ceramic"]}'),
+       (13, 'Tea towel', 'Kitchen', 5.00, '{"colour": "yellow"}')
+ON CONFLICT (id) DO UPDATE
+  SET price = EXCLUDED.price, details = products.details || EXCLUDED.details
+RETURNING id, name, price, details;`, true],
+  ["FizzBuzz", `-- No tables needed
+SELECT n,
+       CASE WHEN n % 15 = 0 THEN 'FizzBuzz'
+            WHEN n % 3 = 0 THEN 'Fizz'
+            WHEN n % 5 = 0 THEN 'Buzz'
+            ELSE n::text END AS say
+FROM generate_series(1, 30) AS n;`, false]
+];
+
+/* ---------- starting Postgres, on first use ---------- */
+let PG = null, db = null, starting = null;
+const status = (t) => { $("status").textContent = t || ""; };
+/* dates, times, numbers, JSON and arrays come back as Postgres writes them,
+   not as JavaScript would */
+const RAW = [1082, 1083, 1114, 1184, 1186, 1266, 114, 3802, 1700, 1000, 1005, 1007, 1009, 1015, 1016, 1021, 1022, 1115, 1182, 1183, 1185, 1231, 199, 3807, 2951, 1028];
+const parsers = Object.fromEntries(RAW.map((t) => [t, (v) => v]));
+function start(load) {
+  if (db) { return Promise.resolve(db); }
+  if (starting) { return starting; }
+  status("Starting Postgres…");
+  starting = (async () => {
+    PG = PG || await import("/assets/js/vendor/pglite/pglite.min.mjs");
+    const opts = { parsers };
+    if (load) { opts.loadDataDir = load; }
+    const d = new PG.PGlite("idb://" + DIR, opts);
+    await d.waitReady;
+    db = d; starting = null;
+    status(""); $("state").textContent = "";
+    await schema();
+    return db;
+  })();
+  starting.catch((e) => { starting = null; status(""); showErr({ message: "Postgres would not start: " + (e.message || e) }); });
+  return starting;
+}
+
+/* ---------- tables down the side ---------- */
+async function schema() {
+  const host = $("schema");
+  const r = await db.query(`SELECT c.table_name, c.column_name, c.data_type, c.is_nullable,
+      (SELECT count(*) FROM information_schema.key_column_usage k
+        JOIN information_schema.table_constraints tc ON tc.constraint_name = k.constraint_name AND tc.table_schema = k.table_schema
+        WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema AND k.table_name = c.table_name AND k.column_name = c.column_name) AS pk
+    FROM information_schema.columns c
+    WHERE c.table_schema = 'public'
+    ORDER BY c.table_name, c.ordinal_position`, [], { rowMode: "object" });
+  const by = new Map();
+  for (const row of r.rows) { if (!by.has(row.table_name)) { by.set(row.table_name, []); } by.get(row.table_name).push(row); }
+  host.textContent = "";
+  $("sample").hidden = by.has("customers");
+  if (!by.size) { host.innerHTML = '<p class="pq-note">No tables yet.</p>'; return; }
+  for (const [t, cols] of by) {
+    const box = document.createElement("div"); box.className = "pq-tbl";
+    const b = document.createElement("b"); b.textContent = t; b.title = "Show its rows";
+    b.addEventListener("click", () => { sqlEl.value = `SELECT * FROM ${quoteIdent(t)} LIMIT 100;`; run(); });
+    box.appendChild(b);
+    for (const c of cols) {
+      const d = document.createElement("div"); d.className = "pq-col"; d.textContent = c.column_name;
+      const i = document.createElement("i");
+      i.textContent = [c.data_type, Number(c.pk) ? "key" : "", c.is_nullable === "NO" && !Number(c.pk) ? "not null" : ""].filter(Boolean).join(", ");
+      d.appendChild(i); box.appendChild(d);
+    }
+    host.appendChild(box);
+  }
+}
+const quoteIdent = (s) => /^[a-z_][a-z0-9_]*$/.test(s) ? s : '"' + s.replace(/"/g, '""') + '"';
+async function hasSample() {
+  const r = await db.query("SELECT to_regclass('public.customers') IS NOT NULL AND to_regclass('public.staff') IS NOT NULL AS ok", [], { rowMode: "object" });
+  return r.rows[0].ok;
+}
+async function loadSample() {
+  await start();
+  if (await hasSample()) { return; }
+  status("Loading the sample shop…");
+  await db.exec(SAMPLE);
+  status("");
+  await schema();
+}
+
+/* ---------- errors ---------- */
+function showErr(e, sql) {
+  const el = $("err");
+  let where = "";
+  if (e.position && sql) {
+    const at = Number(e.position) - 1, before = sql.slice(0, at), line = before.split("\n").length;
+    const lineText = sql.split("\n")[line - 1] || "", col = at - before.lastIndexOf("\n") - 1;
+    where = `<pre>${esc(`line ${line}: ${lineText}`)}\n${" ".repeat(String(line).length + 7 + col)}^</pre>`;
+  }
+  el.innerHTML = `<b>${esc(e.severity || "ERROR")}:</b> ${esc(e.message || String(e))}` +
+    (e.detail ? `<br>${esc(e.detail)}` : "") + (e.hint ? `<br>Hint: ${esc(e.hint)}` : "") + where;
+  el.hidden = false;
+}
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/* ---------- running ----------
+   every statement runs in order; the table shows the last one that gave
+   back columns, and a statement that only changed rows says how many */
+function cell(v) {
+  if (v === null || v === undefined) { return ["NULL", "nul"]; }
+  if (v instanceof Uint8Array) { return ["bytea, " + v.length + " bytes", "nul"]; }
+  if (typeof v === "number" || typeof v === "bigint") { return [String(v), "num"]; }
+  if (typeof v === "boolean") { return [v ? "true" : "false", ""]; }
+  if (typeof v === "object") { return [JSON.stringify(v), ""]; }
+  return [String(v), ""];
+}
+const NUMERIC = new Set([20, 21, 23, 26, 700, 701, 1700, 790]);
+const TYPE = { 16: "bool", 20: "bigint", 21: "smallint", 23: "int", 25: "text", 700: "real", 701: "double", 1043: "varchar", 1700: "numeric", 1082: "date", 1083: "time", 1114: "timestamp",
+  1184: "timestamptz", 1186: "interval", 114: "json", 3802: "jsonb", 2950: "uuid", 17: "bytea", 1007: "int[]", 1009: "text[]", 1016: "bigint[]", 1231: "numeric[]", 19: "name", 18: "char", 1042: "char" };
+let running = false;
+async function run() {
+  if (running) { return; }
+  running = true; $("run").disabled = true;
+  $("err").hidden = true;
+  const sql = sqlEl.value;
+  try {
+    try { await start(); } catch (e) { return; }
+    status("Running…");
+    const t0 = performance.now();
+    let results;
+    try { results = await db.exec(sql, { rowMode: "array" }); }
+    catch (e) { status(""); $("outPanel").hidden = true; showErr(e, sql); await schema(); return; }
+    const ms = performance.now() - t0;
+    const changed = results.reduce((a, r) => a + (r.fields.length ? 0 : (r.affectedRows || 0)), 0);
+    const last = [...results].reverse().find((r) => r.fields.length);
+    status(`${results.length} statement${results.length === 1 ? "" : "s"} in ${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`);
+    await schema();
+    const table = $("table"); table.textContent = "";
+    $("outPanel").hidden = false;
+    if (!last) {
+      $("outLabel").textContent = changed ? changed + (changed === 1 ? " row changed" : " rows changed") : "Done, no rows returned";
+      $("wrap").hidden = true; return;
+    }
+    $("wrap").hidden = false;
+    $("outLabel").textContent = last.rows.length + (last.rows.length === 1 ? " row" : " rows") + (last.rows.length > 2000 ? ", first 2,000 shown" : "") + (changed ? ", " + changed + " changed before it" : "");
+    const head = table.createTHead().insertRow();
+    last.fields.forEach((f) => {
+      const th = document.createElement("th"); th.textContent = f.name;
+      const sm = document.createElement("small"); sm.textContent = TYPE[f.dataTypeID] || ""; if (sm.textContent) { th.appendChild(sm); }
+      head.appendChild(th);
+    });
+    const body = table.createTBody();
+    for (const r of last.rows.slice(0, 2000)) {
+      const tr = body.insertRow();
+      r.forEach((v, i) => {
+        const td = tr.insertCell(), [t, cls] = cell(v);
+        td.textContent = t; td.title = t.length > 50 ? t : "";
+        td.className = cls || (NUMERIC.has(last.fields[i].dataTypeID) ? "num" : "");
+      });
+    }
+  } finally { running = false; $("run").disabled = false; }
+}
+
+/* ---------- controls ---------- */
+EXAMPLES.forEach(([label, sql, needs]) => {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+  b.addEventListener("click", async () => {
+    sqlEl.value = sql;
+    if (needs) {
+      $("run").disabled = true;
+      try { await loadSample(); } catch (e) { $("run").disabled = false; showErr(e); return; }
+      $("run").disabled = false;
+    }
+    run();
+  });
+  $("examples").appendChild(b);
+});
+$("run").addEventListener("click", run);
+sqlEl.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } });
+$("sample").addEventListener("click", async () => { try { await loadSample(); } catch (e) { showErr(e); } });
+function dropIdb() {
+  return new Promise((ok) => { const r = indexedDB.deleteDatabase(IDB); r.onsuccess = r.onerror = r.onblocked = () => ok(); });
+}
+async function wipe() {
+  if (starting) { try { await starting; } catch (e) {} }
+  if (db) { try { await db.close(); } catch (e) {} db = null; }
+  await dropIdb();
+}
+$("reset").addEventListener("click", async () => {
+  if (!confirm("Delete every table and row and start again with an empty database?")) { return; }
+  await wipe();
+  $("err").hidden = true; $("outPanel").hidden = true;
+  await start();
+  status("Reset. The database is empty.");
+});
+$("saveDb").addEventListener("click", async () => {
+  await start();
+  status("Packing the data directory…");
+  const blob = await db.dumpDataDir("gzip");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "postgres.tar.gz";
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  status("Saved. Open it here later to carry on.");
+});
+$("openDb").addEventListener("click", () => $("dbFile").click());
+$("dbFile").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) { return; }
+  if (!confirm("Replace the database here with " + f.name + "?")) { return; }
+  await wipe();
+  $("outPanel").hidden = true; $("err").hidden = true;
+  try { await start(f); status("Opened " + f.name + "."); }
+  catch (err) { await wipe(); showErr({ message: "That is not a data directory saved from here: " + (err.message || err) }); }
+});
+
+/* a database kept from an earlier visit means Postgres has been here
+   before, so it starts straight away */
+sqlEl.value = EXAMPLES[EXAMPLES.length - 1][1];
+(async () => {
+  let seen = false;
+  try { seen = (await indexedDB.databases()).some((d) => d.name === IDB); } catch (e) {}
+  if (seen) { start(); }
+  else { $("state").textContent = "Nothing stored yet."; }
+})();
+</script>

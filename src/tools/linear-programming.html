@@ -1,0 +1,963 @@
+<!--
+title: Linear Programming · sayer
+desc: Linear and integer programmes typed as text or filled in as a table, solved three ways, with the feasible region graphed for two variables.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Linear Programming</h1>
+        <p>Write the problem as text: one line starting maximise or minimise, then one constraint a line, such as 3x + 2y &lt;= 18. A constraint can be named, as in wood: 3x + 2y &lt;= 18. Variables are zero or more unless a line says free x, and a line saying int x, y asks for whole numbers. A # starts a comment. The table holds the same problem and stays in step with the text.</p>
+        <p>The answer gives each variable's value and each constraint's slack: how far it is from its limit, or for a &gt;= constraint the surplus above it. A constraint with no slack binds. With two variables the graph shows the feasible region, its vertices and the objective line. Drag the line, tap the graph or use the slider to slide it across the region, which is the ruler method.</p>
+        <p>Engines: <a href="https://github.com/JWally/jsLPSolver" target="_blank" rel="noopener">javascript-lp-solver</a> by Justin Wolcott, Unlicense; <a href="https://github.com/jvail/glpk.js" target="_blank" rel="noopener">glpk.js</a> by Jan Vaillant, on <a href="https://www.gnu.org/software/glpk/" target="_blank" rel="noopener">GLPK</a> by Andrew Makhorin, GPL 3.0; <a href="https://github.com/lovasoa/highs-js" target="_blank" rel="noopener">highs-js</a> by Ophir Lojkine, on <a href="https://highs.dev" target="_blank" rel="noopener">HiGHS</a> by Julian Hall, Ivet Galabova and the HiGHS team, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .lp-cols { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+      .lp-cols > div { display: grid; gap: 14px; min-width: 0; }
+      @media (min-width: 1060px) {
+        .lp-cols.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+      }
+      .lp-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, auto); gap: 2px; padding: 3px; max-width: 100%;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .lp-seg > button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; min-width: 0; }
+      .lp-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .lp-bar { display: flex; flex-wrap: wrap; gap: 16px 22px; align-items: end; }
+      .lp-bar > div { min-width: 0; }
+      .lp-ex { display: flex; flex-wrap: wrap; gap: 8px; }
+      textarea.lp-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; line-height: 1.6;
+                         min-height: 0; width: 100%; tab-size: 4; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .lp-err { margin: 10px 0 0; }
+      .lp-err:empty { display: none; }
+      .lp-tw { overflow-x: auto; margin: 0 -4px; padding: 0 4px 4px; }
+      table.lp-tab { border-collapse: separate; border-spacing: 6px 6px; margin: -6px; font-size: 14px; }
+      .lp-tab th, .lp-tab td { padding: 0; text-align: left; font-weight: 500; vertical-align: middle; white-space: nowrap; }
+      .lp-tab input[type=text] { width: 64px; height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid transparent;
+                                 background-color: rgba(255,255,255,.06); color: var(--text); font: inherit; font-size: 14px;
+                                 font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: right; }
+      .lp-tab input.nm { width: 112px; text-align: left; font-family: inherit; }
+      .lp-tab thead input { text-align: center; font-weight: 600; }
+      .lp-tab input:focus { outline: none; background-color: rgba(255,255,255,.1); }
+      .lp-tab input.bad { border-color: #ff6b60; }
+      .lp-tab .op { width: 40px; height: 38px; border-radius: 10px; border: 0; background: rgba(255,255,255,.1); color: var(--text);
+                    font: inherit; font-size: 17px; cursor: pointer; }
+      .lp-tab .op:hover { background: rgba(255,255,255,.16); }
+      .lp-tab tr > :first-child { position: sticky; left: 0; z-index: 1; background-color: var(--mat); box-shadow: -6px 0 0 var(--mat), 6px 0 0 var(--mat); }
+      @media (max-width: 560px) {
+        .lp-tab input[type=text] { width: 52px; padding: 0 7px; }
+        .lp-tab input.nm { width: 80px; }
+        .lp-tab .op { width: 36px; }
+      }
+      .lp-tab .vh { display: grid; gap: 4px; justify-items: center; }
+      .lp-tab .x { width: 30px; height: 30px; border-radius: 999px; border: 0; background: rgba(255,255,255,.07); color: var(--text);
+                   font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+      .lp-tab .x:hover { background: rgba(255,255,255,.14); }
+      .lp-tab .ck { display: flex; justify-content: center; }
+      .lp-tab input[type=checkbox] { width: 20px; height: 20px; accent-color: #f5f5f7; }
+      .lp-tab .rl { font-size: 13px; padding-right: 4px; white-space: normal; line-height: 1.25; max-width: 80px; }
+      .lp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      .lp-head { font-size: clamp(24px, 4.5vw, 34px); font-weight: 650; line-height: 1.15; margin: 0; overflow-wrap: anywhere;
+                 font-variant-numeric: tabular-nums; }
+      .lp-sub { font-size: 15px; margin: 8px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
+      .lp-meta { font-size: 13px; margin: 10px 0 0; }
+      .lp-tables { display: grid; gap: 18px; margin-top: 20px; }
+      .lp-sw { overflow-x: auto; }
+      table.lp-res { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+      .lp-res th { text-align: right; font-weight: 600; font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+                   padding: 0 0 8px 14px; white-space: nowrap; color: var(--text); }
+      .lp-res td { text-align: right; padding: 8px 0 8px 14px; border-top: 1px solid rgba(255,255,255,.08); white-space: nowrap;
+                   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; }
+      .lp-res th:first-child, .lp-res td:first-child { text-align: left; padding-left: 0; font-family: inherit; }
+      .lp-res td.n { white-space: normal; overflow-wrap: anywhere; min-width: 70px; }
+      .lp-res tr.best td { font-weight: 700; }
+      .lp-res .tag { display: inline-block; padding: 2px 9px; border-radius: 999px; background: #f5f5f7; color: #000;
+                     font: 600 11.5px/1.5 -apple-system, system-ui, sans-serif; letter-spacing: .02em; }
+      .lp-res .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+      .lp-gctl { display: grid; gap: 16px 22px; grid-template-columns: minmax(0, 1fr) auto; align-items: end; margin-bottom: 14px; }
+      .lp-gctl input[type=range] { width: 100%; }
+      @media (max-width: 560px) { .lp-gctl { grid-template-columns: minmax(0, 1fr); } }
+      .lp-cv { position: relative; width: 100%; aspect-ratio: 1.18; max-height: 640px; }
+      @media (max-width: 560px) { .lp-cv { aspect-ratio: 0.95; } }
+      .lp-cv canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; cursor: crosshair; border-radius: 12px; }
+      .lp-key { font-size: 13.5px; line-height: 1.6; margin: 12px 0 0; }
+      .t-wrap [hidden] { display: none !important; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="lp-cols" id="cols">
+        <div class="lp-left">
+          <div class="t-panel">
+            <span class="t-label">Examples</span>
+            <div class="lp-ex" id="examples">
+              <button class="btn" type="button" data-ex="factory">Factory</button>
+              <button class="btn" type="button" data-ex="sheds">Sheds, whole numbers</button>
+              <button class="btn" type="button" data-ex="diet">Diet</button>
+              <button class="btn" type="button" data-ex="shifts">Staff shifts</button>
+            </div>
+            <div class="lp-bar" style="margin-top:18px">
+              <div>
+                <span class="t-label">Write it as</span>
+                <div class="lp-seg" role="group" aria-label="Write it as">
+                  <button type="button" data-view="text" aria-pressed="true">Text</button>
+                  <button type="button" data-view="table" aria-pressed="false">Table</button>
+                </div>
+              </div>
+            </div>
+            <div style="margin-top:16px" id="textBox">
+              <label class="t-label" for="src">Problem</label>
+              <textarea class="t-field lp-text" id="src" spellcheck="false" autocapitalize="off" autocomplete="off" rows="10"></textarea>
+            </div>
+            <div style="margin-top:16px" id="tableBox" hidden>
+              <span class="t-label">Objective</span>
+              <div class="lp-seg" role="group" aria-label="Objective" style="margin-bottom:14px">
+                <button type="button" data-sense="max" aria-pressed="true">Maximise</button>
+                <button type="button" data-sense="min" aria-pressed="false">Minimise</button>
+              </div>
+              <div class="lp-tw"><table class="lp-tab" id="tab"></table></div>
+              <div class="lp-acts">
+                <button class="btn" type="button" id="addCon">Add a constraint</button>
+                <button class="btn" type="button" id="addVar">Add a variable</button>
+              </div>
+            </div>
+            <p class="t-err lp-err" id="err"></p>
+            <span class="t-label" style="margin-top:18px">Engine</span>
+            <div class="lp-bar">
+              <div class="lp-seg" role="group" aria-label="Engine" id="engines">
+                <button type="button" data-eng="js" aria-pressed="true">jsLPSolver</button>
+                <button type="button" data-eng="glpk" aria-pressed="false">GLPK</button>
+                <button type="button" data-eng="highs" aria-pressed="false">HiGHS</button>
+              </div>
+              <button class="btn" type="button" id="all">Check with all three</button>
+            </div>
+          </div>
+
+          <div class="t-panel" id="ansPanel">
+            <span class="t-label">Answer</span>
+            <p class="lp-head" id="head">Pick an example or write a problem.</p>
+            <p class="lp-sub" id="sub" hidden></p>
+            <p class="lp-sub" id="relax" hidden></p>
+            <p class="lp-meta" id="meta" hidden></p>
+            <div class="lp-tables" id="tables" hidden>
+              <div class="lp-sw"><table class="lp-res" id="varTab"></table></div>
+              <div class="lp-sw"><table class="lp-res" id="conTab"></table></div>
+            </div>
+            <div class="lp-sw" id="allBox" hidden style="margin-top:20px"></div>
+          </div>
+        </div>
+
+        <div class="lp-right" id="graphCol" hidden>
+          <div class="t-panel">
+            <div class="lp-gctl">
+              <div>
+                <label class="t-label" for="ruler">Objective line <b id="rulerOut"></b></label>
+                <input type="range" id="ruler" class="t-field" min="0" max="1000" step="1" value="500">
+              </div>
+              <div>
+                <span class="t-label">Shade</span>
+                <div class="lp-seg" role="group" aria-label="Shade">
+                  <button type="button" data-shade="in" aria-pressed="true">Feasible region</button>
+                  <button type="button" data-shade="out" aria-pressed="false">Unwanted side</button>
+                </div>
+              </div>
+            </div>
+            <div class="lp-cv" id="cvBox"><canvas id="cv" aria-label="Graph of the constraints and the feasible region"></canvas></div>
+            <p class="lp-key" id="key"></p>
+            <div class="lp-sw" style="margin-top:14px"><table class="lp-res" id="vtxTab"></table></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+import LPS from "/assets/js/vendor/jslpsolver/jslpsolver.min.mjs";
+
+const $ = (id) => document.getElementById(id);
+const EX = {
+  factory: `# Tables (x) and chairs (y) a week.
+# Hours: cutting 21, finishing 9,
+# sanding 21. Profit in pounds.
+maximise P = 40x + 30y
+cutting: 3x + y <= 21
+finishing: x + y <= 9
+sanding: x + 3y <= 21`,
+  sheds: `# Sheds (x) and greenhouses (y),
+# whole numbers only. Timber in
+# tonnes, labour in days, profit
+# in hundreds of pounds.
+maximise P = 5x + 4y
+timber: 6x + 4y <= 24
+labour: x + 2y <= 6
+int x, y`,
+  diet: `# The cheapest day's food with
+# enough energy, protein and
+# calcium. Variables are servings
+# a day, each with a limit. Cost
+# in pence a serving.
+minimise C = 3 oats + 24 chicken + 13 eggs + 9 milk + 20 pie + 19 beans
+energy: 110 oats + 205 chicken + 160 eggs + 160 milk + 420 pie + 260 beans >= 2000
+protein: 4 oats + 32 chicken + 13 eggs + 8 milk + 4 pie + 14 beans >= 55
+calcium: 2 oats + 12 chicken + 54 eggs + 285 milk + 22 pie + 80 beans >= 800
+oats <= 4
+chicken <= 3
+eggs <= 2
+milk <= 8
+pie <= 2
+beans <= 2`,
+  shifts: `# Staff work five days in a row,
+# then have two off. Each variable
+# is how many start on that day.
+# The fewest staff to cover each
+# day's need.
+minimise N = mon + tue + wed + thu + fri + sat + sun
+monday: mon + thu + fri + sat + sun >= 17
+tuesday: mon + tue + fri + sat + sun >= 13
+wednesday: mon + tue + wed + sat + sun >= 15
+thursday: mon + tue + wed + thu + sun >= 19
+friday: mon + tue + wed + thu + fri >= 14
+saturday: tue + wed + thu + fri + sat >= 16
+sunday: wed + thu + fri + sat + sun >= 11
+int mon, tue, wed, thu, fri, sat, sun`,
+};
+
+/* ---------- reading the text ---------- */
+const ID = /^[A-Za-z_][A-Za-z0-9_]*$/;
+function parseExpr(s, seen) {
+  const co = new Map(); let k = 0, i = 0, first = true;
+  const n = s.length, ws = () => { while (i < n && /\s/.test(s[i])) { i++; } };
+  ws();
+  if (i >= n) { throw new Error("something is missing on one side"); }
+  while (i < n) {
+    let sign = 1, signed = false;
+    while (i < n && /[+\-−]/.test(s[i])) { if (s[i] !== "+") { sign = -sign; } signed = true; i++; ws(); }
+    if (!first && !signed) { throw new Error(`expected + or - before "${s.slice(i, i + 12).trim()}"`); }
+    let c = null, v = null, m;
+    if ((m = /^(\d+(?:\.\d*)?|\.\d+)(?:\s*\/\s*(\d+(?:\.\d*)?|\.\d+))?/.exec(s.slice(i)))) {
+      c = parseFloat(m[1]) / (m[2] ? parseFloat(m[2]) : 1); i += m[0].length; ws();
+      if (/[*×·]/.test(s[i] || "")) { i++; ws(); }
+    }
+    if ((m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(s.slice(i)))) {
+      v = m[0]; i += v.length; ws();
+      const d = /^\/\s*(\d+(?:\.\d*)?|\.\d+)/.exec(s.slice(i));
+      if (d) { c = (c ?? 1) / parseFloat(d[1]); i += d[0].length; ws(); }
+    }
+    if (c === null && v === null) { throw new Error(i >= n ? "something is missing after a + or -" : `cannot read "${s.slice(i, i + 12).trim()}"`); }
+    if (!isFinite(c ?? 1)) { throw new Error("a coefficient divides by nought"); }
+    const val = sign * (c ?? 1);
+    if (v) { co.set(v, (co.get(v) || 0) + val); if (!seen.includes(v)) { seen.push(v); } } else { k += val; }
+    first = false;
+  }
+  return { co, k };
+}
+const OPS = { "<=": "<=", "=<": "<=", "≤": "<=", "<": "<=", ">=": ">=", "=>": ">=", "≥": ">=", ">": ">=", "=": "=", "==": "=" };
+function names(s) { return s.split(/[\s,]+/).filter(Boolean); }
+
+function parse(text) {
+  const M = { sense: null, objName: "", obj: new Map(), objK: 0, cons: [], vars: [], ints: new Set(), free: new Set() };
+  const errs = [], later = [];
+  text.split(/\r?\n/).forEach((raw, li) => {
+    const s = raw.replace(/(#|\/\/).*$/, "").trim();
+    if (!s) { return; }
+    const at = `Line ${li + 1}: `;
+    try {
+      let m;
+      if ((m = /^(maximi[sz]e|maximum|max|minimi[sz]e|minimum|min)\b\s*:?\s*(.*)$/i.exec(s))) {
+        if (M.sense) { throw new Error("there can only be one objective"); }
+        M.sense = /^max/i.test(m[1]) ? "max" : "min";
+        let rest = m[2];
+        const nm = /^([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*(.*)$/.exec(rest);
+        if (nm) { M.objName = nm[1]; rest = nm[2]; }
+        if (!rest.trim()) { throw new Error("the objective needs an expression, such as 3x + 2y"); }
+        const e = parseExpr(rest, M.vars); M.obj = e.co; M.objK = e.k;
+        return;
+      }
+      if (/^(subject\s+to|s\.?\s*t\.?|such\s+that|constraints?|where)\s*:?$/i.test(s)) { return; }
+      if ((m = /^(int|ints|integer|integers|general|generals|whole)\b\s*:?\s*(.*)$/i.exec(s))) {
+        const l = names(m[2]); if (!l.length) { throw new Error("say which variables, as in int x, y"); }
+        later.push([at, l, M.ints]); return;
+      }
+      if ((m = /^free\b\s*:?\s*(.*)$/i.exec(s))) {
+        const l = names(m[1]); if (!l.length) { throw new Error("say which variables, as in free x"); }
+        later.push([at, l, M.free]); return;
+      }
+      let name = "", body = s;
+      if ((m = /^([A-Za-z_][\w-]*)\s*:\s*(.+)$/.exec(s))) { name = m[1]; body = m[2]; }
+      const parts = body.split(/(<=|>=|=<|=>|≤|≥|==|<|>|=)/);
+      if (parts.length === 1) { throw new Error("a constraint needs <=, >= or ="); }
+      if (parts.length > 5) { throw new Error("too many signs in one line"); }
+      const sides = [], ops = [];
+      for (let p = 0; p < parts.length; p++) { if (p % 2) { ops.push(OPS[parts[p]]); } else { sides.push(parseExpr(parts[p], M.vars)); } }
+      ops.forEach((op, j) => {
+        const L = sides[j], R = sides[j + 1], co = new Map();
+        L.co.forEach((a, v) => co.set(v, a));
+        R.co.forEach((a, v) => co.set(v, (co.get(v) || 0) - a));
+        [...co].forEach(([v, a]) => { if (Math.abs(a) < 1e-15) { co.delete(v); } });
+        if (!co.size) { throw new Error("no variables left in this constraint"); }
+        M.cons.push({ name, co, op, rhs: R.k - L.k });
+      });
+    } catch (e) { errs.push(at + e.message); }
+  });
+  later.forEach(([at, l, set]) => l.forEach((v) => {
+    if (!ID.test(v)) { errs.push(at + `"${v}" is not a variable name`); } else if (!M.vars.includes(v)) { errs.push(at + `${v} is not in the problem`); } else { set.add(v); }
+  }));
+  if (!M.sense && (M.cons.length || M.vars.length)) { errs.push("Start with a line such as maximise P = 3x + 2y"); }
+  return { M, errs };
+}
+
+/* ---------- numbers ---------- */
+function clean(v) { const r = Math.round(v); return Math.abs(v - r) < 1e-7 * Math.max(1, Math.abs(v)) ? (r === 0 ? 0 : r) : v; }
+function frac(v) {
+  /* continued fraction, small denominators only */
+  let h0 = 0, h1 = 1, k0 = 1, k1 = 0, x = Math.abs(v);
+  for (let i = 0; i < 20; i++) {
+    const a = Math.floor(x), h2 = a * h1 + h0, k2 = a * k1 + k0;
+    if (k2 > 1000) { break; }
+    h0 = h1; h1 = h2; k0 = k1; k1 = k2;
+    if (Math.abs(Math.abs(v) - h1 / k1) < 1e-9 * Math.max(1, Math.abs(v))) { return [Math.sign(v) * h1, k1]; }
+    const f = x - a; if (f < 1e-12) { break; } x = 1 / f;
+  }
+  return null;
+}
+function show(v) {
+  v = clean(v);
+  if (Number.isInteger(v)) { return String(v); }
+  const s3 = +v.toFixed(3);
+  if (Math.abs(s3 - v) < 1e-9) { return String(s3); }
+  const f = frac(v);
+  if (f) { return `${f[0]}/${f[1]} ≈ ${+v.toFixed(2)}`; }
+  return String(+v.toFixed(4));
+}
+function showShort(v) {
+  v = clean(v);
+  if (Number.isInteger(v)) { return String(v); }
+  const s3 = +v.toFixed(3); if (Math.abs(s3 - v) < 1e-9) { return String(s3); }
+  const f = frac(v); if (f && f[1] <= 99) { return `${f[0]}/${f[1]}`; }
+  return String(+v.toFixed(2));
+}
+function txtNum(v) { return String(+(+v).toPrecision(12)); }
+function fmtExpr(co, vars) {
+  let out = "";
+  vars.forEach((v) => {
+    const c = co.get(v); if (!c) { return; }
+    const a = Math.abs(c), t = (a === 1 ? "" : txtNum(a) + (v.length > 1 ? " " : "")) + v;
+    out += out ? (c < 0 ? " - " : " + ") + t : (c < 0 ? "-" : "") + t;
+  });
+  return out || "0";
+}
+const OPTXT = { "<=": "<=", ">=": ">=", "=": "=" }, OPSHOW = { "<=": "≤", ">=": "≥", "=": "=" };
+
+function toText(M, comments) {
+  const L = comments.slice();
+  const obj = fmtExpr(M.obj, M.vars) + (M.objK ? (M.objK < 0 ? " - " : " + ") + txtNum(Math.abs(M.objK)) : "");
+  L.push(`${M.sense === "min" ? "minimise" : "maximise"} ${M.objName ? M.objName + " = " : ""}${obj}`);
+  M.cons.forEach((c) => L.push(`${c.name ? c.name + ": " : ""}${fmtExpr(c.co, M.vars)} ${OPTXT[c.op]} ${txtNum(c.rhs)}`));
+  const ints = M.vars.filter((v) => M.ints.has(v)), free = M.vars.filter((v) => M.free.has(v));
+  if (ints.length) { L.push("int " + ints.join(", ")); }
+  if (free.length) { L.push("free " + free.join(", ")); }
+  return L.join("\n");
+}
+function leadComments(text) {
+  const out = [];
+  for (const l of text.split(/\r?\n/)) { if (/^\s*(#|\/\/)/.test(l)) { out.push(l); } else if (l.trim()) { break; } }
+  return out;
+}
+
+/* ---------- engines ---------- */
+let glpkP = null, highsP = null;
+function getGlpk() {
+  if (!glpkP) { glpkP = import("/assets/js/vendor/glpk/glpk.min.mjs").then((m) => m.default()).catch((e) => { glpkP = null; throw e; }); }
+  return glpkP;
+}
+function getHighs() {
+  if (!highsP) { highsP = import("/assets/js/vendor/highs/highs.mjs").then((m) => m.default()).catch((e) => { highsP = null; throw e; }); }
+  return highsP;
+}
+const ENGINES = { js: "jsLPSolver", glpk: "GLPK", highs: "HiGHS" };
+const vi = (M, v) => "v" + M.vars.indexOf(v);
+
+function solveJs(M, relax) {
+  const model = { optimize: "_o", opType: M.sense, constraints: {}, variables: {}, ints: {}, unrestricted: {} };
+  M.vars.forEach((v, j) => { model.variables["v" + j] = { _o: M.obj.get(v) || 0 }; });
+  M.cons.forEach((c, i) => {
+    model.constraints["c" + i] = c.op === "<=" ? { max: c.rhs } : c.op === ">=" ? { min: c.rhs } : { equal: c.rhs };
+    c.co.forEach((a, v) => { model.variables[vi(M, v)]["c" + i] = a; });
+  });
+  if (!relax) { M.ints.forEach((v) => { model.ints[vi(M, v)] = 1; }); }
+  M.free.forEach((v) => { model.unrestricted[vi(M, v)] = 1; });
+  const r = LPS.Solve(model);
+  if (!r.feasible) { return { status: "infeasible" }; }
+  if (r.bounded === false || !isFinite(r.result)) { return { status: "unbounded" }; }
+  return { status: "optimal", x: M.vars.map((v, j) => +r["v" + j] || 0) };
+}
+
+async function solveGlpk(M, relax, zeroObj) {
+  const g = await getGlpk();
+  const bnd = (c) => c.op === "<=" ? { type: g.GLP_UP, ub: c.rhs, lb: 0 } : c.op === ">=" ? { type: g.GLP_LO, lb: c.rhs, ub: 0 } : { type: g.GLP_FX, lb: c.rhs, ub: c.rhs };
+  const lp = {
+    name: "lp",
+    objective: { direction: M.sense === "max" ? g.GLP_MAX : g.GLP_MIN, name: "obj", vars: M.vars.map((v, j) => ({ name: "v" + j, coef: zeroObj ? 0 : M.obj.get(v) || 0 })) },
+    subjectTo: M.cons.map((c, i) => ({ name: "c" + i, vars: [...c.co].map(([v, a]) => ({ name: vi(M, v), coef: a })), bnds: bnd(c) })),
+    bounds: [...M.free].map((v) => ({ name: vi(M, v), type: g.GLP_FR, lb: 0, ub: 0 })),
+  };
+  const ints = relax ? [] : [...M.ints].map((v) => vi(M, v));
+  if (ints.length) { lp.generals = ints; }
+  const r = await g.solve(lp, { msglev: g.GLP_MSG_OFF, presolve: false });
+  const st = r.result.status;
+  if (st === g.GLP_OPT || st === g.GLP_FEAS) { return { status: "optimal", x: M.vars.map((v, j) => +r.result.vars["v" + j] || 0) }; }
+  if (st === g.GLP_NOFEAS || st === g.GLP_INFEAS) { return { status: "infeasible" }; }
+  if (st === g.GLP_UNBND) { return { status: "unbounded" }; }
+  /* GLPK says "undefined" for both an empty region and an endless one, so ask it
+     whether the region has any point at all: with no objective it cannot be endless */
+  if (st === g.GLP_UNDEF && !zeroObj) {
+    if (ints.length) { const rr = await solveGlpk(M, true); if (rr.status !== "optimal") { return rr; } }
+    const z = await solveGlpk(M, relax, true);
+    return { status: z.status === "optimal" ? (ints.length ? "infeasible" : "unbounded") : "infeasible" };
+  }
+  return { status: zeroObj ? "infeasible" : "error", msg: "GLPK gave up (status " + st + ")" };
+}
+
+function lpFormat(M, relax, zeroObj) {
+  const num = (a) => txtNum(a);
+  const terms = (pairs) => pairs.map(([v, a], k) => (a < 0 ? "- " : k ? "+ " : "") + num(Math.abs(a)) + " " + v).join(" ");
+  const L = [M.sense === "max" ? "Maximize" : "Minimize"];
+  L.push(" obj: " + terms(M.vars.map((v, j) => ["v" + j, zeroObj ? 0 : (M.obj.get(v) || 0)])));
+  L.push("Subject To");
+  M.cons.forEach((c, i) => L.push(` c${i}: ${terms([...c.co].map(([v, a]) => [vi(M, v), a]))} ${c.op} ${num(c.rhs)}`));
+  if (M.free.size) { L.push("Bounds"); M.free.forEach((v) => L.push(` ${vi(M, v)} free`)); }
+  if (!relax && M.ints.size) { L.push("General"); L.push(" " + [...M.ints].map((v) => vi(M, v)).join(" ")); }
+  L.push("End");
+  return L.join("\n") + "\n";
+}
+async function solveHighs(M, relax) {
+  const h = await getHighs();
+  const r = h.solve(lpFormat(M, relax), {});
+  const s = r.Status;
+  if (s === "Optimal") { return { status: "optimal", x: M.vars.map((v, j) => +(r.Columns["v" + j] || {}).Primal || 0) }; }
+  if (s === "Infeasible") { return { status: "infeasible" }; }
+  if (s === "Unbounded") { return { status: "unbounded" }; }
+  if (/infeasible or unbounded/i.test(s)) {
+    const z = h.solve(lpFormat(M, relax, true), {});
+    return { status: z.Status === "Optimal" ? "unbounded" : "infeasible" };
+  }
+  return { status: "error", msg: "HiGHS: " + s };
+}
+async function runEngine(eng, M, relax) {
+  const t0 = performance.now();
+  let r;
+  try {
+    r = eng === "js" ? solveJs(M, relax) : eng === "glpk" ? await solveGlpk(M, relax) : await solveHighs(M, relax);
+  } catch (e) { r = { status: "error", msg: `${ENGINES[eng]} failed: ${e.message || e}` }; }
+  r.ms = performance.now() - t0;
+  r.engine = eng;
+  if (r.status === "optimal") { r.x = r.x.map(clean); r.obj = objAt(M, r.x); }
+  return r;
+}
+function objAt(M, x) { let s = M.objK; M.vars.forEach((v, j) => { s += (M.obj.get(v) || 0) * x[j]; }); return clean(s); }
+function lhsAt(M, c, x) { let s = 0; c.co.forEach((a, v) => { s += a * x[M.vars.indexOf(v)]; }); return clean(s); }
+
+/* ---------- state ---------- */
+let M = null, comments = [], engine = "js", view = "text", token = 0, sol = null, relaxSol = null, ruler = null, shade = "in";
+
+function setPressed(sel, attr, val) { document.querySelectorAll(sel).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset[attr] === val))); }
+
+/* the box grows with what is in it, so nothing scrolls out of sight inside it */
+function fit() {
+  const t = $("src"); if (!t.offsetParent) { return; }
+  t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 4, 640) + "px";
+}
+function fromText() {
+  const text = $("src").value;
+  fit();
+  comments = leadComments(text);
+  const { M: m, errs } = parse(text);
+  $("err").textContent = errs.slice(0, 4).join("\n");
+  $("err").style.whiteSpace = "pre-line";
+  if (errs.length || !m.sense) { M = null; clearAnswer(errs.length ? "Fix the problem above to see an answer." : "Pick an example or write a problem."); return; }
+  M = m;
+  buildTable();
+  solve();
+}
+const textChanged = Tool.debounce(fromText, 260);
+
+/* ---------- the table ---------- */
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+function cell(v) { return v ? txtNum(v) : ""; }
+function buildTable() {
+  const T = $("tab");
+  if (!M) { M = { sense: "max", objName: "P", obj: new Map(), objK: 0, cons: [], vars: ["x", "y"], ints: new Set(), free: new Set() }; }
+  const V = M.vars;
+  let h = "<thead><tr><th></th>";
+  V.forEach((v, j) => { h += `<th><div class="vh"><input type="text" data-vn="${j}" value="${esc(v)}" aria-label="Name of variable ${j + 1}" autocapitalize="off" spellcheck="false"><button class="x" type="button" data-delv="${j}" aria-label="Remove ${esc(v)}">×</button></div></th>`; });
+  h += "<th></th><th></th><th></th></tr></thead><tbody>";
+  setPressed("[data-sense]", "sense", M.sense);
+  h += `<tr><th class="rl">${esc(M.objName || "Objective")}</th>`;
+  V.forEach((v, j) => { h += `<td><input type="text" data-obj="${j}" value="${cell(M.obj.get(v))}" aria-label="Objective coefficient of ${esc(v)}"></td>`; });
+  h += "<td></td><td></td><td></td></tr>";
+  M.cons.forEach((c, i) => {
+    h += `<tr><th><input type="text" class="nm" data-cn="${i}" value="${esc(c.name)}" placeholder="name" aria-label="Name of constraint ${i + 1}" autocapitalize="off" spellcheck="false"></th>`;
+    V.forEach((v, j) => { h += `<td><input type="text" data-co="${i},${j}" value="${cell(c.co.get(v))}" aria-label="Coefficient of ${esc(v)} in constraint ${i + 1}"></td>`; });
+    h += `<td><button class="op" type="button" data-op="${i}" data-v="${c.op}" aria-label="Sign, ${c.op}; press to change">${OPSHOW[c.op]}</button></td>`;
+    h += `<td><input type="text" data-rhs="${i}" value="${txtNum(c.rhs)}" aria-label="Right-hand side of constraint ${i + 1}"></td>`;
+    h += `<td><button class="x" type="button" data-delc="${i}" aria-label="Remove constraint ${i + 1}">×</button></td></tr>`;
+  });
+  h += `<tr><th class="rl">Whole numbers</th>`;
+  V.forEach((v, j) => { h += `<td><div class="ck"><input type="checkbox" data-int="${j}"${M.ints.has(v) ? " checked" : ""} aria-label="${esc(v)} is a whole number"></div></td>`; });
+  h += "<td></td><td></td><td></td></tr></tbody>";
+  T.innerHTML = h;
+}
+function numIn(el) {
+  const s = el.value.trim();
+  if (!s) { el.classList.remove("bad"); return 0; }
+  const m = /^([+\-−]?)\s*(\d+(?:\.\d*)?|\.\d+)(?:\s*\/\s*(\d+(?:\.\d*)?|\.\d+))?$/.exec(s);
+  const v = m ? (m[1] && m[1] !== "+" ? -1 : 1) * parseFloat(m[2]) / (m[3] ? parseFloat(m[3]) : 1) : NaN;
+  el.classList.toggle("bad", !isFinite(v));
+  return isFinite(v) ? v : null;
+}
+/* read every box back into the model; a bad box leaves the model as it was */
+function fromTable() {
+  if (!M) { return; }
+  const T = $("tab"), V = M.vars.slice(), names2 = [];
+  let ok = true;
+  T.querySelectorAll("[data-vn]").forEach((el) => {
+    const s = el.value.trim(), good = ID.test(s) && !names2.includes(s);
+    el.classList.toggle("bad", !good); if (!good) { ok = false; } names2.push(s);
+  });
+  const read = (el) => { const v = numIn(el); if (v === null) { ok = false; } return v || 0; };
+  const obj = new Map(), cons = [];
+  T.querySelectorAll("[data-obj]").forEach((el) => { const v = read(el); if (v) { obj.set(names2[+el.dataset.obj], v); } });
+  M.cons.forEach((c, i) => {
+    const co = new Map();
+    V.forEach((_, j) => { const v = read(T.querySelector(`[data-co="${i},${j}"]`)); if (v) { co.set(names2[j], v); } });
+    const nmEl = T.querySelector(`[data-cn="${i}"]`), nm = nmEl.value.trim();
+    const nmOk = !nm || /^[A-Za-z_][\w-]*$/.test(nm); nmEl.classList.toggle("bad", !nmOk); if (!nmOk) { ok = false; }
+    cons.push({ name: nm, co, op: T.querySelector(`[data-op="${i}"]`).dataset.v, rhs: read(T.querySelector(`[data-rhs="${i}"]`)) });
+  });
+  if (!ok) { $("err").textContent = "A box outlined in red needs a number, or a name made of letters, digits and _."; return; }
+  const ints = new Set(), free = new Set();
+  T.querySelectorAll("[data-int]").forEach((el) => { if (el.checked) { ints.add(names2[+el.dataset.int]); } });
+  M.free.forEach((v) => { const j = V.indexOf(v); if (j >= 0) { free.add(names2[j]); } });
+  M = { ...M, sense: document.querySelector('[data-sense][aria-pressed="true"]').dataset.sense, obj, cons, vars: names2, ints, free };
+  $("err").textContent = cons.some((c) => !c.co.size) ? "A constraint with every coefficient nought is left out." : "";
+  const live = { ...M, cons: cons.filter((c) => c.co.size) };
+  $("src").value = toText(live, comments); fit();
+  solve(live);
+}
+const tableChanged = Tool.debounce(fromTable, 220);
+$("tab").addEventListener("input", tableChanged);
+$("tab").addEventListener("change", fromTable);
+$("tab").addEventListener("click", (e) => {
+  const dv = e.target.closest("[data-delv]"), dc = e.target.closest("[data-delc]"), op = e.target.closest("[data-op]");
+  if (op) {
+    const nx = { "<=": ">=", ">=": "=", "=": "<=" }[op.dataset.v];
+    op.dataset.v = nx; op.textContent = OPSHOW[nx]; op.setAttribute("aria-label", `Sign, ${nx}; press to change`);
+    fromTable(); return;
+  }
+  if (!dv && !dc) { return; }
+  fromTable();
+  if (!M) { return; }
+  if (dv) {
+    if (M.vars.length <= 1) { return; }
+    const v = M.vars[+dv.dataset.delv];
+    M.vars = M.vars.filter((x) => x !== v); M.obj.delete(v); M.ints.delete(v); M.free.delete(v);
+    M.cons.forEach((c) => c.co.delete(v));
+  } else { M.cons.splice(+dc.dataset.delc, 1); }
+  buildTable(); fromTable();
+});
+$("addCon").addEventListener("click", () => {
+  fromTable(); if (!M) { buildTable(); }
+  M.cons.push({ name: "", co: new Map(), op: "<=", rhs: 0 });
+  buildTable();
+  const r = $("tab").querySelector(`[data-co="${M.cons.length - 1},0"]`); if (r) { r.focus(); }
+});
+$("addVar").addEventListener("click", () => {
+  fromTable(); if (!M) { buildTable(); }
+  const pool = ["x", "y", "z", "w", "u", "v", "s", "t"];
+  let nm = pool.find((p) => !M.vars.includes(p)), k = 1;
+  while (!nm) { if (!M.vars.includes("x" + k)) { nm = "x" + k; } k++; }
+  M.vars.push(nm);
+  buildTable(); fromTable();
+});
+
+/* ---------- solving ---------- */
+async function solve(model) {
+  const m = model || M;
+  if (!m) { return; }
+  const my = ++token;
+  if (engine !== "js" && !(engine === "glpk" ? glpkP : highsP)) { $("meta").hidden = false; $("meta").textContent = `Loading ${ENGINES[engine]}…`; }
+  const r = await runEngine(engine, m, false);
+  let rr = null;
+  if (m.ints.size && r.status === "optimal") { rr = await runEngine(engine, m, true); }
+  if (my !== token) { return; }
+  sol = r; relaxSol = rr;
+  ruler = null;
+  render(m);
+  $("allBox").hidden = true;
+}
+
+function clearAnswer(msg) {
+  sol = null; relaxSol = null;
+  $("head").textContent = msg;
+  ["sub", "relax", "meta", "tables"].forEach((id) => { $(id).hidden = true; });
+  $("graphCol").hidden = true; $("cols").classList.remove("two");
+  $("allBox").hidden = true;
+}
+
+function atList(m, x) {
+  if (m.vars.length > 8) { return ""; }
+  return m.vars.map((v, j) => `${v} = ${showShort(x[j])}`).join(", ");
+}
+function render(m) {
+  const r = sol;
+  const what = m.sense === "max" ? "Maximum" : "Minimum", nm = m.objName ? m.objName + " = " : "value ";
+  ["sub", "relax", "meta"].forEach((id) => { $(id).hidden = true; });
+  $("tables").hidden = true;
+  $("meta").hidden = false;
+  $("meta").textContent = `${ENGINES[r.engine]}, ${r.ms < 1 ? r.ms.toFixed(2) : r.ms < 100 ? r.ms.toFixed(1) : Math.round(r.ms)} ms`;
+  if (r.status === "infeasible") {
+    $("head").textContent = "No feasible solution";
+    $("sub").hidden = false; $("sub").textContent = "The constraints cannot all hold at once" + (m.ints.size ? " with whole numbers." : ".");
+  } else if (r.status === "unbounded") {
+    $("head").textContent = "Unbounded";
+    $("sub").hidden = false; $("sub").textContent = `The objective can ${m.sense === "max" ? "grow" : "fall"} without limit: nothing stops it in that direction.`;
+  } else if (r.status === "error") {
+    $("head").textContent = "No answer"; $("sub").hidden = false; $("sub").textContent = r.msg;
+  } else {
+    $("head").textContent = `${what} ${nm}${show(r.obj)}`;
+    const at = atList(m, r.x);
+    if (at) { $("sub").hidden = false; $("sub").textContent = "at " + at; }
+    if (relaxSol) {
+      $("relax").hidden = false;
+      $("relax").textContent = relaxSol.status === "optimal"
+        ? `Without the whole-number rule: ${m.objName || "value"} = ${show(relaxSol.obj)}${m.vars.length <= 8 ? " at " + atList(m, relaxSol.x) : ""}.`
+        : "Without the whole-number rule it is " + relaxSol.status + ".";
+    }
+    $("tables").hidden = false;
+    let v = "<thead><tr><th>Variable</th><th>Value</th></tr></thead><tbody>";
+    m.vars.forEach((n, j) => { v += `<tr><td class="n">${esc(n)}</td><td>${show(r.x[j])}</td></tr>`; });
+    $("varTab").innerHTML = v + "</tbody>";
+    let c = "<thead><tr><th>Constraint</th><th>Left side</th><th>Limit</th><th>Slack</th></tr></thead><tbody>";
+    m.cons.forEach((k, i) => {
+      const lhs = lhsAt(m, k, r.x), sl = clean(k.op === "<=" ? k.rhs - lhs : k.op === ">=" ? lhs - k.rhs : Math.abs(lhs - k.rhs));
+      const binds = Math.abs(sl) <= 1e-7 * Math.max(1, Math.abs(k.rhs));
+      c += `<tr><td class="n">${esc(k.name || fmtExpr(k.co, m.vars))}</td><td>${showShort(lhs)}</td><td>${OPSHOW[k.op]} ${showShort(k.rhs)}</td><td>${binds ? '0 <span class="tag">binds</span>' : showShort(sl)}</td></tr>`;
+    });
+    $("conTab").innerHTML = c + "</tbody>";
+  }
+  graph(m);
+}
+
+$("all").addEventListener("click", async () => {
+  if (!M) { return; }
+  const m = { ...M, cons: M.cons.filter((c) => c.co.size) }, box = $("allBox"), was = M;
+  box.hidden = false; box.innerHTML = '<p class="lp-meta" style="margin:0">Solving with all three…</p>';
+  const rows = [];
+  for (const e of ["js", "glpk", "highs"]) { rows.push(await runEngine(e, m, false)); }
+  if (was !== M) { return; }
+  const say = (r) => r.status === "optimal" ? show(r.obj) : r.status === "error" ? "failed" : r.status;
+  const same = rows.every((r) => r.status === rows[0].status && (r.status !== "optimal" || Math.abs(r.obj - rows[0].obj) <= 1e-6 * Math.max(1, Math.abs(r.obj))));
+  let h = `<table class="lp-res"><thead><tr><th>Engine</th><th>${esc(m.objName || "Answer")}</th><th>Time</th></tr></thead><tbody>`;
+  rows.forEach((r) => { h += `<tr><td>${ENGINES[r.engine]}</td><td>${say(r)}</td><td>${r.ms < 10 ? r.ms.toFixed(2) : Math.round(r.ms)} ms</td></tr>`; });
+  h += `</tbody></table><p class="lp-meta" id="agree">${same ? "All three agree." : "They differ. With several best points the engines can pick different ones, but the value should match."}</p>`;
+  box.innerHTML = h;
+});
+
+/* ---------- the graph ---------- */
+const COLS = ["#7aa7ff", "#ffb86b", "#7be0a8", "#ff8fa3", "#c9a2ff", "#ffe07a", "#6fe3e3", "#ff9d5c"];
+let G = null;   /* what was drawn last, for redraws and the ruler */
+function halfPlanes(m, xi, yi) {
+  const H = m.cons.map((c, i) => ({ a: c.co.get(m.vars[xi]) || 0, b: c.co.get(m.vars[yi]) || 0, op: c.op, r: c.rhs, i, c }));
+  if (!m.free.has(m.vars[xi])) { H.push({ a: 1, b: 0, op: ">=", r: 0, axis: true }); }
+  if (!m.free.has(m.vars[yi])) { H.push({ a: 0, b: 1, op: ">=", r: 0, axis: true }); }
+  return H;
+}
+function holds(h, x, y, tol) {
+  const v = h.a * x + h.b * y, t = tol * Math.max(1, Math.abs(h.r), Math.abs(h.a * x), Math.abs(h.b * y));
+  return h.op === "<=" ? v <= h.r + t : h.op === ">=" ? v >= h.r - t : Math.abs(v - h.r) <= t;
+}
+function clipPoly(P, h, flip) {
+  /* keep the part of polygon P on the allowed side of h (or the other side) */
+  const f = (p) => { const v = h.a * p[0] + h.b * p[1] - h.r, ok = h.op === "<=" ? -v : v; return flip ? -ok : ok; };
+  const out = [];
+  for (let k = 0; k < P.length; k++) {
+    const p = P[k], q = P[(k + 1) % P.length], fp = f(p), fq = f(q);
+    if (fp >= 0) { out.push(p); }
+    if ((fp >= 0) !== (fq >= 0)) { const t = fp / (fp - fq); out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); }
+  }
+  return out;
+}
+function niceStep(range, n) {
+  const raw = range / Math.max(1, n), p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+function bounded(m, xi, yi) {
+  /* is the region closed in each direction? four small solves say */
+  const out = {};
+  for (const [k, v, s] of [["xmax", xi, "max"], ["ymax", yi, "max"], ["xmin", xi, "min"], ["ymin", yi, "min"]]) {
+    const mm = { ...m, sense: s, obj: new Map([[m.vars[v], 1]]), objK: 0 };
+    const r = solveJs(mm, true);
+    out[k] = r.status === "optimal" ? r.x[v] : r.status === "unbounded" ? (s === "max" ? Infinity : -Infinity) : null;
+  }
+  return out;
+}
+
+function graph(m) {
+  const two = m.vars.length === 2;
+  $("graphCol").hidden = !two; $("cols").classList.toggle("two", two);
+  if (!two) { G = null; return; }
+  let xi = 0, yi = 1;
+  if (m.vars[0] === "y" && m.vars[1] === "x") { xi = 1; yi = 0; }
+  const H = halfPlanes(m, xi, yi);
+  /* corners: every pair of boundary lines that meet inside the region */
+  const verts = [];
+  for (let i = 0; i < H.length; i++) {
+    for (let j = i + 1; j < H.length; j++) {
+      const A = H[i], B = H[j], d = A.a * B.b - A.b * B.a;
+      if (Math.abs(d) < 1e-12) { continue; }
+      const x = clean((A.r * B.b - A.b * B.r) / d), y = clean((A.a * B.r - A.r * B.a) / d);
+      if (H.every((h) => holds(h, x, y, 1e-9)) && !verts.some((p) => Math.abs(p[0] - x) < 1e-7 && Math.abs(p[1] - y) < 1e-7)) { verts.push([x, y]); }
+    }
+  }
+  const lim = bounded(m, xi, yi);
+  const feasible = lim.xmax !== null;
+  const xs = [0], ys = [0];
+  verts.forEach((p) => { xs.push(p[0]); ys.push(p[1]); });
+  const vx = Math.max(...xs), vy = Math.max(...ys);
+  /* where each line crosses the axes, so the lines show their crossings too */
+  const ix = [], iy = [];
+  H.forEach((h) => { if (h.axis) { return; } if (h.a && h.r / h.a > 0) { ix.push(h.r / h.a); } if (h.b && h.r / h.b > 0) { iy.push(h.r / h.b); } });
+  const openX = !feasible || lim.xmax === Infinity, openY = !feasible || lim.ymax === Infinity;
+  const capX = vx > 0 && !openX ? vx * 1.7 : Infinity, capY = vy > 0 && !openY ? vy * 1.7 : Infinity;
+  let X1 = Math.max(vx, ...ix.filter((v) => v <= capX)), Y1 = Math.max(vy, ...iy.filter((v) => v <= capY));
+  if (openX) { X1 = Math.max(X1 * 1.35, vx * 1.6); }
+  if (openY) { Y1 = Math.max(Y1 * 1.35, vy * 1.6); }
+  if (!(X1 > 0)) { X1 = 10; } if (!(Y1 > 0)) { Y1 = 10; }
+  let X0 = Math.min(0, ...xs), Y0 = Math.min(0, ...ys);
+  if (lim.xmin === -Infinity) { X0 = Math.min(X0, -X1 * 0.5); } if (lim.ymin === -Infinity) { Y0 = Math.min(Y0, -Y1 * 0.5); }
+  X1 *= 1.1; Y1 *= 1.1; if (X0 < 0) { X0 *= 1.1; } if (Y0 < 0) { Y0 *= 1.1; }
+  /* the region itself, clipped to the view */
+  let poly = [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]];
+  H.forEach((h) => { if (h.op === "=") { poly = clipPoly(poly, { ...h, op: "<=" }); poly = clipPoly(poly, { ...h, op: ">=" }); } else { poly = clipPoly(poly, h); } });
+  /* corners in order round the region, starting at the origin when it is one */
+  const cx = verts.reduce((s, p) => s + p[0], 0) / (verts.length || 1), cy = verts.reduce((s, p) => s + p[1], 0) / (verts.length || 1);
+  verts.sort((p, q) => Math.atan2(p[1] - cy, p[0] - cx) - Math.atan2(q[1] - cy, q[0] - cx));
+  const o = verts.findIndex((p) => p[0] === 0 && p[1] === 0);
+  const vs = o > 0 ? verts.slice(o).concat(verts.slice(0, o)) : verts;
+  let letter = 0;
+  const named = vs.map((p) => ({ p, name: p[0] === 0 && p[1] === 0 ? "O" : String.fromCharCode(65 + letter++) }));
+  G = { m, xi, yi, H, X0, X1, Y0, Y1, poly, verts: named, feasible, open: feasible && [lim.xmax, lim.ymax, lim.xmin, lim.ymin].some((v) => !isFinite(v)) };
+  /* the ruler runs between the values the objective takes at the view's corners */
+  const cxo = m.obj.get(m.vars[xi]) || 0, cyo = m.obj.get(m.vars[yi]) || 0;
+  const vals = [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]].map(([x, y]) => cxo * x + cyo * y + m.objK);
+  G.kmin = Math.min(...vals); G.kmax = Math.max(...vals); G.cxo = cxo; G.cyo = cyo;
+  if (ruler === null) { ruler = sol && sol.status === "optimal" && m.vars.length === 2 ? sol.obj : (G.kmin + G.kmax) / 2; }
+  syncRuler();
+  vertexTable();
+  draw();
+}
+
+function vertexTable() {
+  const { m, xi, yi, verts } = G, nm = m.objName || "Value";
+  const T = $("vtxTab");
+  if (!verts.length) { T.innerHTML = ""; $("key").textContent = G.feasible ? "" : "No point satisfies every constraint, so there is no region."; return; }
+  const val = (p) => clean(G.cxo * p[0] + G.cyo * p[1] + m.objK);
+  const vals = verts.map((v) => val(v.p));
+  const best = sol && sol.status === "optimal" ? (m.sense === "max" ? Math.max(...vals) : Math.min(...vals)) : null;
+  let h = `<thead><tr><th>Vertex</th><th>${esc(m.vars[xi])}</th><th>${esc(m.vars[yi])}</th><th>${esc(nm)}</th></tr></thead><tbody>`;
+  verts.forEach((v, k) => {
+    const b = best !== null && !m.ints.size && Math.abs(vals[k] - best) <= 1e-7 * Math.max(1, Math.abs(best));
+    h += `<tr${b ? ' class="best"' : ""}><td>${v.name}</td><td>${showShort(v.p[0])}</td><td>${showShort(v.p[1])}</td><td>${showShort(vals[k])}${b ? ' <span class="tag">best</span>' : ""}</td></tr>`;
+  });
+  T.innerHTML = h + "</tbody>";
+  let key = sol && sol.status === "unbounded" ? "The region is open, and the objective keeps improving across it."
+    : G.open ? "The region carries on past the edge of the graph." : "";
+  if (m.ints.size) { key = "Dots are the whole-number points in the region. The yellow square is the best of them; the white ring is the best point without the whole-number rule."; }
+  $("key").textContent = key;
+}
+
+function syncRuler() {
+  const R = $("ruler");
+  R.min = 0; R.max = 1000;
+  R.value = G.kmax > G.kmin ? Math.round((ruler - G.kmin) / (G.kmax - G.kmin) * 1000) : 500;
+  $("rulerOut").textContent = (G.m.objName ? G.m.objName + " = " : "") + showShort(ruler);
+  $("ruler").disabled = !(G.cxo || G.cyo);
+}
+$("ruler").addEventListener("input", () => {
+  if (!G) { return; }
+  ruler = G.kmin + ($("ruler").value / 1000) * (G.kmax - G.kmin);
+  const st = niceStep(G.kmax - G.kmin, 200); ruler = Math.round(ruler / st) * st;
+  $("rulerOut").textContent = (G.m.objName ? G.m.objName + " = " : "") + showShort(ruler);
+  draw();
+});
+
+function clipLine(a, b, r, X0, X1, Y0, Y1) {
+  const pts = [];
+  if (b) { for (const x of [X0, X1]) { const y = (r - a * x) / b; if (y >= Y0 - 1e-9 && y <= Y1 + 1e-9) { pts.push([x, y]); } } }
+  if (a) { for (const y of [Y0, Y1]) { const x = (r - b * y) / a; if (x >= X0 - 1e-9 && x <= X1 + 1e-9) { pts.push([x, y]); } } }
+  const u = [];
+  pts.forEach((p) => { if (!u.some((q) => Math.abs(q[0] - p[0]) < 1e-9 && Math.abs(q[1] - p[1]) < 1e-9)) { u.push(p); } });
+  return u.length >= 2 ? [u[0], u[1]] : null;
+}
+
+function draw() {
+  if (!G) { return; }
+  const cv = $("cv"), box = $("cvBox"), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = box.clientWidth, Hh = box.clientHeight;
+  if (!W || !Hh) { return; }
+  cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr);
+  const c = cv.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const small = W < 480, fs = small ? 11.5 : 12.5;
+  const L = small ? 34 : 44, R = 16, T = 16, B = small ? 30 : 34;
+  const { m, xi, yi, X0, X1, Y0, Y1 } = G;
+  const sx = (W - L - R) / (X1 - X0), sy = (Hh - T - B) / (Y1 - Y0);
+  const px = (x) => L + (x - X0) * sx, py = (y) => Hh - B - (y - Y0) * sy;
+  G.inv = (u, v) => [X0 + (u - L) / sx, Y0 + (Hh - B - v) / sy];
+  c.fillStyle = "#000"; c.fillRect(0, 0, W, Hh);
+  c.save(); c.beginPath(); c.rect(L, T, W - L - R, Hh - T - B); c.clip();
+  /* grid */
+  const stx = niceStep(X1 - X0, Math.floor((W - L - R) / (small ? 40 : 56))), sty = niceStep(Y1 - Y0, Math.floor((Hh - T - B) / (small ? 34 : 44)));
+  c.strokeStyle = "rgba(255,255,255,.08)"; c.lineWidth = 1;
+  for (let x = Math.ceil(X0 / stx) * stx; x <= X1; x += stx) { c.beginPath(); c.moveTo(px(x), T); c.lineTo(px(x), Hh - B); c.stroke(); }
+  for (let y = Math.ceil(Y0 / sty) * sty; y <= Y1; y += sty) { c.beginPath(); c.moveTo(L, py(y)); c.lineTo(W - R, py(y)); c.stroke(); }
+  /* shading */
+  const view = [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]];
+  const path = (P) => { c.beginPath(); P.forEach((p, k) => (k ? c.lineTo(px(p[0]), py(p[1])) : c.moveTo(px(p[0]), py(p[1])))); c.closePath(); };
+  if (shade === "out") {
+    G.H.forEach((h) => {
+      if (h.op === "=") { return; }
+      const P = clipPoly(view, h, true); if (P.length < 3) { return; }
+      path(P); c.fillStyle = "rgba(255,255,255,.12)"; c.fill();
+    });
+  } else if (G.poly.length >= 3) {
+    path(G.poly); c.fillStyle = "rgba(122,167,255,.26)"; c.fill();
+  }
+  /* lattice points for whole-number problems */
+  if (m.ints.size && G.feasible && (X1 - X0) <= 60 && (Y1 - Y0) <= 60) {
+    c.fillStyle = "#ffffff";
+    for (let x = Math.ceil(X0); x <= X1; x++) {
+      for (let y = Math.ceil(Y0); y <= Y1; y++) { if (G.H.every((h) => holds(h, x, y, 1e-9))) { c.beginPath(); c.arc(px(x), py(y), small ? 2.2 : 2.6, 0, 7); c.fill(); } }
+    }
+  }
+  /* constraint lines */
+  const labels = [];
+  G.H.forEach((h) => {
+    if (h.axis) { return; }
+    const s = clipLine(h.a, h.b, h.r, X0, X1, Y0, Y1); if (!s) { return; }
+    const col = COLS[h.i % COLS.length];
+    c.strokeStyle = col; c.lineWidth = h.op === "=" ? 3 : 2; c.setLineDash([]);
+    c.beginPath(); c.moveTo(px(s[0][0]), py(s[0][1])); c.lineTo(px(s[1][0]), py(s[1][1])); c.stroke();
+    labels.push({ s, col, text: h.c.name || `${fmtExpr(h.c.co, m.vars)} = ${txtNum(h.r)}` });
+  });
+  /* the objective line, where the ruler has it */
+  if (G.cxo || G.cyo) {
+    const s = clipLine(G.cxo, G.cyo, ruler - m.objK, X0, X1, Y0, Y1);
+    if (s) {
+      c.strokeStyle = "#ffffff"; c.lineWidth = 2; c.setLineDash([8, 6]);
+      c.beginPath(); c.moveTo(px(s[0][0]), py(s[0][1])); c.lineTo(px(s[1][0]), py(s[1][1])); c.stroke(); c.setLineDash([]);
+      labels.push({ s, col: "#ffffff", text: `${m.objName || "objective"} = ${showShort(ruler)}`, obj: true });
+    }
+  }
+  c.restore();
+  /* axes and ticks */
+  c.strokeStyle = "#ffffff"; c.lineWidth = 1.5;
+  const ax = X0 <= 0 && X1 >= 0 ? px(0) : L, ay = Y0 <= 0 && Y1 >= 0 ? py(0) : Hh - B;
+  c.beginPath(); c.moveTo(L, ay); c.lineTo(W - R, ay); c.moveTo(ax, T); c.lineTo(ax, Hh - B); c.stroke();
+  c.fillStyle = "#ffffff"; c.font = `${fs}px -apple-system, system-ui, sans-serif`; c.textBaseline = "top"; c.textAlign = "center";
+  for (let x = Math.ceil(X0 / stx) * stx; x <= X1 + 1e-9; x += stx) { if (Math.abs(x) < 1e-12 && Y0 >= 0) { continue; } c.fillText(showShort(x), px(x), ay + 6); }
+  c.textAlign = "right"; c.textBaseline = "middle";
+  for (let y = Math.ceil(Y0 / sty) * sty; y <= Y1 + 1e-9; y += sty) { if (Math.abs(y) < 1e-12 && X0 >= 0) { continue; } c.fillText(showShort(y), ax - 6, py(y)); }
+  if (X0 >= 0 && Y0 >= 0) { c.textAlign = "right"; c.textBaseline = "top"; c.fillText("O", ax - 5, ay + 5); }
+  c.font = `600 ${fs + 2}px -apple-system, system-ui, sans-serif`;
+  c.textAlign = "right"; c.textBaseline = "bottom"; c.fillText(m.vars[xi], W - R, ay - 5);
+  c.textAlign = "right"; c.textBaseline = "top"; c.fillText(m.vars[yi], ax - 7, T - 4);
+  /* vertices */
+  const placed = [];
+  const halo = (t, x, y) => { c.lineWidth = 4; c.strokeStyle = "#000"; c.lineJoin = "round"; c.strokeText(t, x, y); c.fillText(t, x, y); };
+  c.font = `600 ${fs + 1}px -apple-system, system-ui, sans-serif`;
+  const gx = G.verts.reduce((s, v) => s + px(v.p[0]), 0) / (G.verts.length || 1), gy = G.verts.reduce((s, v) => s + py(v.p[1]), 0) / (G.verts.length || 1);
+  G.verts.forEach((v) => {
+    const x = px(v.p[0]), y = py(v.p[1]);
+    c.fillStyle = "#ffffff"; c.beginPath(); c.arc(x, y, 3.5, 0, 7); c.fill();
+    if (v.name === "O") { return; }
+    /* the letter sits outside the region, away from its middle */
+    let dx = x - gx, dy = y - gy; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+    const tw = c.measureText(v.name).width, th = fs + 1;
+    const lx = Math.min(Math.max(x + dx * 13 - tw / 2, L + 3), W - R - tw), ly = Math.min(Math.max(y + dy * 13 - th / 2, T), Hh - B - th);
+    c.textAlign = "left"; c.textBaseline = "top";
+    halo(v.name, lx, ly);
+    placed.push([lx - 2, ly - 2, lx + tw + 2, ly + th + 2]);
+  });
+  /* the line labels, each where it does not sit on another */
+  c.font = `500 ${fs}px -apple-system, system-ui, sans-serif`;
+  labels.forEach((lb) => {
+    const [p, q] = lb.s.map((pt) => [px(pt[0]), py(pt[1])]);
+    const w = c.measureText(lb.text).width, hgt = fs + 4;
+    let best = null;
+    for (const t of lb.obj ? [0.5, 0.35, 0.65, 0.2, 0.8] : [0.88, 0.12, 0.72, 0.28, 0.6, 0.4]) {
+      const x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t;
+      const bx = Math.min(Math.max(x + 6, L + 2), W - R - w - 2), by = Math.min(Math.max(y - hgt - 4, T), Hh - B - hgt);
+      const r = [bx, by, bx + w, by + hgt];
+      const hit = placed.some((o) => r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]);
+      if (!best) { best = r; }
+      if (!hit) { best = r; break; }
+    }
+    placed.push(best);
+    c.fillStyle = lb.col; c.textAlign = "left"; c.textBaseline = "top";
+    halo(lb.text, best[0], best[1] + 2);
+  });
+  /* the optimum, and for whole numbers the relaxation beside it */
+  const mark = (x, y, kind) => {
+    const X = px(x), Y = py(y);
+    if (kind === "int") { c.fillStyle = "#ffd60a"; c.fillRect(X - 6, Y - 6, 12, 12); c.strokeStyle = "#000"; c.lineWidth = 1.5; c.strokeRect(X - 6, Y - 6, 12, 12); return; }
+    c.strokeStyle = kind === "relax" ? "#ffffff" : "#ffd60a"; c.lineWidth = 3;
+    c.beginPath(); c.arc(X, Y, 8, 0, 7); c.stroke();
+    if (kind !== "relax") { c.fillStyle = "#ffd60a"; c.beginPath(); c.arc(X, Y, 4, 0, 7); c.fill(); }
+  };
+  if (sol && sol.status === "optimal") {
+    if (relaxSol && relaxSol.status === "optimal") { mark(relaxSol.x[xi], relaxSol.x[yi], "relax"); mark(sol.x[xi], sol.x[yi], "int"); }
+    else { mark(sol.x[xi], sol.x[yi], "opt"); }
+  }
+}
+
+/* drag the line with a mouse; a tap moves it on a touch screen, so the page still scrolls */
+let dragging = false, down = null;
+function rulerAt(e) {
+  if (!G || !G.inv || !(G.cxo || G.cyo)) { return; }
+  const r = $("cv").getBoundingClientRect(), [x, y] = G.inv(e.clientX - r.left, e.clientY - r.top);
+  ruler = G.cxo * x + G.cyo * y + G.m.objK;
+  const st = niceStep(G.kmax - G.kmin, 200); ruler = Math.round(ruler / st) * st;
+  syncRuler(); draw();
+}
+$("cv").addEventListener("pointerdown", (e) => {
+  down = { x: e.clientX, y: e.clientY };
+  if (e.pointerType !== "touch") { dragging = true; $("cv").setPointerCapture(e.pointerId); rulerAt(e); }
+});
+$("cv").addEventListener("pointermove", (e) => { if (dragging) { rulerAt(e); } });
+$("cv").addEventListener("pointerup", (e) => {
+  if (!dragging && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10) { rulerAt(e); }
+  dragging = false; down = null;
+});
+$("cv").addEventListener("pointercancel", () => { dragging = false; down = null; });
+new ResizeObserver(() => draw()).observe($("cvBox"));
+
+/* ---------- wiring ---------- */
+document.querySelectorAll("[data-sense]").forEach((b) => b.addEventListener("click", () => { setPressed("[data-sense]", "sense", b.dataset.sense); fromTable(); }));
+document.querySelectorAll("[data-shade]").forEach((b) => b.addEventListener("click", () => { shade = b.dataset.shade; setPressed("[data-shade]", "shade", shade); draw(); }));
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => {
+  view = b.dataset.view; setPressed("[data-view]", "view", view);
+  $("textBox").hidden = view !== "text"; $("tableBox").hidden = view !== "table";
+  if (view === "table") { buildTable(); } else { fit(); }
+}));
+document.querySelectorAll("[data-eng]").forEach((b) => b.addEventListener("click", () => {
+  engine = b.dataset.eng; setPressed("[data-eng]", "eng", engine); solve();
+}));
+$("examples").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ex]"); if (!b) { return; }
+  $("src").value = EX[b.dataset.ex]; fromText();
+});
+$("src").addEventListener("input", () => { fit(); textChanged(); });
+window.addEventListener("resize", Tool.debounce(fit, 150));
+
+$("src").value = EX.factory;
+fromText();
+</script>

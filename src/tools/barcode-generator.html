@@ -1,0 +1,145 @@
+<!--
+title: Barcode Generator · sayer
+desc: Barcodes in thirteen formats, from Code 128 and EAN-13 to ITF-14 and Codabar, as PNG or SVG, and a reader for them.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script><script type="module" src="/assets/js/code-scan.mjs"></script><script src="/assets/js/vendor/jsbarcode/JsBarcode.all.min.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Barcode Generator</h1>
+        <p>EAN and UPC work out their own check digit if you leave it off.</p>
+        <p>Encoder: <a href="https://github.com/lindell/JsBarcode" target="_blank" rel="noopener">JsBarcode</a> by Johan Lindell, MIT licence.</p>
+        <p>Reader: <a href="https://github.com/Sec-ant/zxing-wasm" target="_blank" rel="noopener">zxing-wasm</a> by Ze-Zheng Wu, on <a href="https://github.com/zxing-cpp/zxing-cpp" target="_blank" rel="noopener">ZXing-C++</a>, MIT and Apache 2.0 licences.</p>
+      </div>
+    </header>
+
+    <style>
+      /* the label is the canvas: it draws its own quiet zones, so the white
+         card is exactly the canvas and nothing sits around it */
+      .bc-stage {
+        max-width: 100%; overflow-x: auto; overflow-y: hidden;
+        border-radius: var(--r-sm); background-color: #fff; padding: 0; display: inline-block;
+      }
+      .bc-stage canvas { display: block; max-width: 100%; height: auto; }
+    </style>
+
+    <div class="t-wrap" data-os-tool>
+      <div class="t-panel">
+        <div class="t-grid2">
+          <div>
+            <label class="t-label" for="bcFmt">Format</label>
+            <select class="t-field" id="bcFmt">
+              <option value="CODE128" selected>Code 128</option>
+              <option value="EAN13">EAN-13</option>
+              <option value="EAN8">EAN-8</option>
+              <option value="UPC">UPC-A</option>
+              <option value="UPCE">UPC-E</option>
+              <option value="CODE39">Code 39</option>
+              <option value="CODE93">Code 93</option>
+              <option value="ITF14">ITF-14</option>
+              <option value="ITF">ITF</option>
+              <option value="codabar">Codabar</option>
+              <option value="MSI">MSI</option>
+              <option value="pharmacode">Pharmacode</option>
+              <option value="EAN5">EAN-5 add-on</option>
+            </select>
+          </div>
+          <div>
+            <label class="t-label" for="bcInput">Value</label>
+            <input class="t-field t-mono" id="bcInput" autocomplete="off" spellcheck="false" />
+          </div>
+        </div>
+        <p class="t-err" id="bcErr" style="display:none; margin-top:12px"></p>
+      </div>
+
+      <div class="t-panel" style="display:flex; flex-direction:column; align-items:center; gap:14px">
+        <div class="bc-stage">
+          <canvas id="bcCanvas"></canvas>
+        </div>
+        <div class="t-row" style="justify-content:center">
+          <button class="btn btn-primary" id="bcDownload" type="button">Download PNG</button>
+          <button class="btn" id="bcSvg" type="button">Download SVG</button>
+        </div>
+      </div>
+
+      <div class="t-panel" data-code-scan></div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* a valid example for each format, and what it takes */
+  var FORMATS = {
+    CODE128: { eg: "SAYER-128", want: "any text" },
+    EAN13: { eg: "400638133393", want: "12 or 13 digits", num: true },
+    EAN8: { eg: "9638507", want: "7 or 8 digits", num: true },
+    UPC: { eg: "12345678999", want: "11 or 12 digits", num: true },
+    UPCE: { eg: "01245714", want: "6 or 8 digits", num: true },
+    CODE39: { eg: "SAYER 39", want: "capitals, digits, space and - . $ / + %" },
+    CODE93: { eg: "SAYER93", want: "capitals, digits, space and - . $ / + %" },
+    ITF14: { eg: "1540014128876", want: "13 or 14 digits", num: true },
+    ITF: { eg: "123456", want: "an even number of digits", num: true },
+    codabar: { eg: "A40156B", want: "digits and - $ : / . +, between A, B, C or D" },
+    MSI: { eg: "1234567", want: "digits", num: true },
+    pharmacode: { eg: "1234", want: "a number from 3 to 131070", num: true },
+    EAN5: { eg: "52495", want: "5 digits", num: true }
+  };
+
+  var fmtEl = document.getElementById("bcFmt"), inputEl = document.getElementById("bcInput");
+  var errEl = document.getElementById("bcErr"), canvas = document.getElementById("bcCanvas");
+  var last = { CODE128: FORMATS.CODE128.eg };
+  var format = "CODE128", valid = false;
+
+  /* one set of options for the canvas and the SVG, so the download is the picture */
+  function opts() {
+    return { format: format, width: 2, height: 110, margin: 18, fontSize: 18,
+             font: "ui-monospace, SFMono-Regular, Menlo, monospace", background: "#ffffff", lineColor: "#000000",
+             valid: function (ok) { valid = ok; } };
+  }
+
+  function run() {
+    errEl.style.display = "none";
+    valid = false;
+    var text = inputEl.value;
+    if (text) {
+      try { JsBarcode(canvas, text, opts()); } catch (e) { valid = false; }
+    }
+    if (!valid) {
+      canvas.width = 2; canvas.height = 2;
+      if (text) { errEl.textContent = "Not a valid " + fmtEl.options[fmtEl.selectedIndex].text + " value. It takes " + FORMATS[format].want + "."; errEl.style.display = "block"; }
+    }
+  }
+
+  function setFormat(next) {
+    last[format] = inputEl.value;
+    format = next;
+    var f = FORMATS[next];
+    if (f.num) { inputEl.setAttribute("inputmode", "numeric"); } else { inputEl.removeAttribute("inputmode"); }
+    inputEl.placeholder = f.eg;
+    inputEl.value = last[next] != null ? last[next] : f.eg;
+    run();
+  }
+
+  fmtEl.addEventListener("change", function () { setFormat(fmtEl.value); });
+  var timer = 0;
+  inputEl.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(run, 80); });
+
+  document.getElementById("bcDownload").addEventListener("click", function () {
+    if (!valid) { return; }
+    /* into Pictures inside a SayerOS window, a download anywhere else */
+    canvas.toBlob(function (blob) {
+      if (blob) { window.OSFS.saveFile(blob, format.toLowerCase() + "-barcode.png", "/Pictures"); }
+    }, "image/png");
+  });
+  document.getElementById("bcSvg").addEventListener("click", function () {
+    if (!valid) { return; }
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    JsBarcode(svg, inputEl.value, opts());
+    svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    window.OSFS.saveFile(new Blob([svg.outerHTML + "\n"], { type: "image/svg+xml" }), format.toLowerCase() + "-barcode.svg", "/Pictures");
+  });
+
+  inputEl.value = FORMATS.CODE128.eg;
+  setFormat("CODE128");
+})();
+</script>

@@ -1,0 +1,276 @@
+<!--
+title: SFX Maker · sayer
+desc: Game sound effects from presets and sliders: pickups, lasers, explosions and jumps, saved as WAV or as settings JSON.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>SFX Maker</h1>
+        <p>Pick a kind of sound to roll a new one of that kind, then shape it with the sliders. Mutate nudges every setting a little. The JSON plays back in a game with jsfxr&rsquo;s <code>sfxr.toAudio()</code>.</p>
+        <p>Engine: <a href="https://github.com/chr15m/jsfxr" target="_blank" rel="noopener">jsfxr</a> by Eric Fredricksen and Chris McCormick, after <a href="https://www.drpetter.se/project_sfxr.html" target="_blank" rel="noopener">sfxr</a> by Tomas Pettersson, Unlicense.</p>
+      </div>
+    </header>
+
+    <style>
+      .sx-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+      .sx-presets .btn { justify-content: center; padding: 12px 10px; }
+      .btn[aria-pressed="true"] { color: #000; background-color: #f5f5f7; }
+      .btn[aria-pressed="true"]:hover { background-color: #fff; }
+      .sx-wave { display: block; width: 100%; height: 120px; border-radius: 14px; background: rgba(255,255,255,.04); margin-top: 16px; }
+      .sx-meta { font-size: 13.5px; margin: 10px 0 0; font-variant-numeric: tabular-nums; }
+      .sx-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      .sx-auto { margin-left: auto; }
+      .sx-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .sx-seg > button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .sx-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .sx-groups { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); margin-top: 18px; }
+      .sx-group { padding: 14px 16px 6px; border-radius: 16px; background: rgba(255,255,255,.04); min-width: 0; }
+      .sx-group h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+      .sx-sl { margin-bottom: 8px; }
+      .sx-sl label { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+      .sx-sl output { font-variant-numeric: tabular-nums; font-size: 12.5px; white-space: nowrap; }
+      .sx-sl input { display: block; width: 100%; }
+      .sx-opts { display: grid; gap: 14px 18px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+      .sx-opts > div { min-width: 0; }
+      textarea.t-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px;
+                        font-variant-ligatures: none; min-height: 220px; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 520px) { .sx-seg { display: grid; width: 100%; } .sx-seg > button { padding: 0 6px; } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <span class="t-label">Start from</span>
+        <div class="sx-presets" id="presets">
+          <button class="btn" type="button" data-p="pickupCoin">Pickup</button>
+          <button class="btn" type="button" data-p="laserShoot">Laser</button>
+          <button class="btn" type="button" data-p="explosion">Explosion</button>
+          <button class="btn" type="button" data-p="powerUp">Power-up</button>
+          <button class="btn" type="button" data-p="hitHurt">Hit</button>
+          <button class="btn" type="button" data-p="jump">Jump</button>
+          <button class="btn" type="button" data-p="blipSelect">Blip</button>
+          <button class="btn" type="button" data-p="random">Random</button>
+        </div>
+        <canvas class="sx-wave" id="wave" aria-label="Waveform"></canvas>
+        <p class="sx-meta" id="meta"></p>
+        <div class="sx-acts">
+          <button class="btn btn-primary" id="play" type="button">Play</button>
+          <button class="btn" id="mutate" type="button">Mutate</button>
+          <button class="btn sx-auto" id="auto" type="button" aria-pressed="true">Play on change</button>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Wave</span>
+        <div class="sx-seg" role="group" aria-label="Wave" id="waveType">
+          <button type="button" data-w="0" aria-pressed="true">Square</button>
+          <button type="button" data-w="1" aria-pressed="false">Saw</button>
+          <button type="button" data-w="2" aria-pressed="false">Sine</button>
+          <button type="button" data-w="3" aria-pressed="false">Noise</button>
+        </div>
+        <div class="sx-groups" id="groups"></div>
+      </div>
+
+      <div class="t-panel">
+        <div class="sx-opts">
+          <div>
+            <label class="t-label" for="rate">Sample rate</label>
+            <select class="t-field" id="rate"><option value="44100" selected>44,100 Hz</option><option value="22050">22,050 Hz</option><option value="11025">11,025 Hz</option></select>
+          </div>
+          <div>
+            <label class="t-label" for="bits">Bit depth</label>
+            <select class="t-field" id="bits"><option value="16" selected>16 bit</option><option value="8">8 bit</option></select>
+          </div>
+        </div>
+        <div class="sx-acts">
+          <button class="btn btn-primary" id="save" type="button">Save WAV</button>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label" for="json">Settings JSON</label>
+        <textarea class="t-field t-mono" id="json" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+        <p class="t-err" id="jsonErr" hidden style="margin:10px 0 0"></p>
+        <div class="sx-acts">
+          <button class="btn btn-primary" id="copy" type="button">Copy JSON</button>
+          <button class="btn" id="copyB58" type="button">Copy short code</button>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+import { sfxr, Params, SoundEffect, convert, parameters } from "/assets/js/vendor/jsfxr/sfxr.min.mjs";
+
+const $ = (id) => document.getElementById(id);
+const GROUPS = [
+  ["Envelope", [["p_env_attack", "Attack"], ["p_env_sustain", "Sustain"], ["p_env_punch", "Punch"], ["p_env_decay", "Decay"]]],
+  ["Pitch", [["p_base_freq", "Start"], ["p_freq_limit", "Floor"], ["p_freq_ramp", "Slide"], ["p_freq_dramp", "Slide change"]]],
+  ["Vibrato", [["p_vib_strength", "Depth"], ["p_vib_speed", "Speed"]]],
+  ["Arpeggio", [["p_arp_mod", "Jump"], ["p_arp_speed", "Speed"]]],
+  ["Square duty", [["p_duty", "Duty"], ["p_duty_ramp", "Sweep"]]],
+  ["Repeat and flanger", [["p_repeat_speed", "Repeat"], ["p_pha_offset", "Flanger offset"], ["p_pha_ramp", "Flanger sweep"]]],
+  ["Low-pass filter", [["p_lpf_freq", "Cutoff"], ["p_lpf_ramp", "Sweep"], ["p_lpf_resonance", "Resonance"]]],
+  ["High-pass filter", [["p_hpf_freq", "Cutoff"], ["p_hpf_ramp", "Sweep"]]],
+  ["Output", [["sound_vol", "Volume"]]]
+];
+const SIGNED = new Set(parameters.signed);
+const NAMES = { pickupCoin: "pickup", laserShoot: "laser", explosion: "explosion", powerUp: "power-up", hitHurt: "hit",
+                jump: "jump", blipSelect: "blip", random: "random" };
+
+let p = new Params(), name = "sound", actx = null, source = null;
+
+/* ---------- sliders ---------- */
+$("groups").innerHTML = GROUPS.map(([title, rows]) =>
+  `<div class="sx-group"><h3>${title}</h3>` + rows.map(([k, label]) =>
+    `<div class="sx-sl"><label for="s-${k}"><span>${label}</span><output id="o-${k}"></output></label>` +
+    `<input type="range" id="s-${k}" data-k="${k}" min="${SIGNED.has(k) ? -1 : 0}" max="1" step="0.001" /></div>`).join("") +
+  "</div>").join("");
+
+/* readouts in plain units, worked out from the engine's own conversions */
+const num = (n, d) => n.toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: 0 }).replace("-", "−");
+const signed = (v) => (v > 0 ? "+" : "") + num(v * 100, 0) + "%";
+const secs = (n) => n < 0.1 ? num(n * 1000, 0) + " ms" : num(n, 2) + " s";
+function unit(k, v) {
+  const c = (x) => convert.sliders[k](x);
+  switch (k) {
+    case "p_env_attack": case "p_env_sustain": case "p_env_decay": return secs(c(v) / 44100);
+    case "p_env_punch": return v ? "+" + num(v * 100, 0) + "%" : "none";
+    case "p_base_freq": return num(c(v), 0) + " Hz";
+    case "p_freq_limit": return v ? num(c(v), 0) + " Hz" : "off";
+    case "p_freq_ramp": return v ? num(44100 * Math.log(c(v)) / Math.log(0.5), 1) + " oct/s" : "none";
+    case "p_vib_strength": return v ? "±" + num(v * 50, 0) + "%" : "off";
+    case "p_vib_speed": return v ? num(441000 / 64 * c(v), 1) + " Hz" : "off";
+    case "p_arp_mod": return v ? "×" + num(1 / c(v), 2) : "off";
+    case "p_arp_speed": return v >= 1 ? "off" : secs(c(v) / 44100);
+    case "p_duty": return num(100 * c(v), 0) + "%";
+    case "p_repeat_speed": return v ? num(44100 / c(v), 1) + " Hz" : "off";
+    case "p_pha_offset": return v ? num(1000 * c(v) / 44100, 1) + " ms" : "off";
+    case "p_lpf_freq": return v >= 1 ? "off" : num(8 * 44100 * c(v) / (1 - c(v)), 0) + " Hz";
+    case "p_hpf_freq": return v ? num(8 * 44100 * c(v) / (1 - c(v)), 0) + " Hz" : "off";
+    case "p_lpf_resonance": return num(v * 100, 0) + "%";
+    case "sound_vol": return num(v * 100, 0) + "%";
+    default: return v ? signed(v) : "none";
+  }
+}
+function clamp() {
+  delete p.p_vib_delay; /* mutate() touches a setting the engine never reads */
+  for (const k of parameters.order) {
+    if (k === "wave_type") { continue; }
+    const v = Number(p[k]);
+    p[k] = Math.max(SIGNED.has(k) ? -1 : 0, Math.min(1, Number.isFinite(v) ? v : 0));
+  }
+  p.wave_type = Math.max(0, Math.min(3, Math.round(Number(p.wave_type) || 0)));
+  p.sound_vol = Math.max(0, Math.min(1, Number(p.sound_vol) || 0.25));
+}
+function syncUi() {
+  for (const [, rows] of GROUPS) {
+    for (const [k] of rows) { $("s-" + k).value = p[k]; $("o-" + k).textContent = unit(k, p[k]); }
+  }
+  document.querySelectorAll("[data-w]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.w) === p.wave_type)));
+}
+
+/* ---------- the sound ---------- */
+function settings() {
+  const o = { oldParams: true, wave_type: p.wave_type };
+  for (const k of parameters.order) { if (k !== "wave_type") { o[k] = Math.round(p[k] * 10000) / 10000; } }
+  o.sound_vol = Math.round(p.sound_vol * 10000) / 10000;
+  o.sample_rate = Number($("rate").value);
+  o.sample_size = Number($("bits").value);
+  return o;
+}
+function drawWave() {
+  const c = $("wave"), dpr = window.devicePixelRatio || 1;
+  const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const x = c.getContext("2d");
+  x.clearRect(0, 0, w, h);
+  const s = settings(); s.sample_rate = 44100;
+  const raw = new SoundEffect(s).getRawBuffer(), data = raw.normalized, n = data.length;
+  x.fillStyle = "#fff";
+  const mid = h / 2;
+  for (let i = 0; i < w; i++) {
+    let lo = 0, hi = 0;
+    const a = Math.floor(i * n / w), b = Math.max(a + 1, Math.floor((i + 1) * n / w));
+    for (let j = a; j < b && j < n; j++) { const v = data[j]; if (v < lo) { lo = v; } if (v > hi) { hi = v; } }
+    x.fillRect(i, mid - hi * mid * 0.92, 1, Math.max(1, (hi - lo) * mid * 0.92));
+  }
+  $("meta").textContent = (n / 44100).toFixed(2) + " s" + (raw.clipped ? ", clipped in " + raw.clipped + " samples: turn the volume down" : "");
+}
+function play() {
+  if (!actx) { actx = new (window.AudioContext || window.webkitAudioContext)(); }
+  if (actx.state === "suspended") { actx.resume(); }
+  if (source) { try { source.stop(); } catch (e) {} }
+  const s = settings(); s.sample_rate = 44100;
+  source = sfxr.toWebAudio(s, actx);
+  source.connect(actx.destination);
+  source.start();
+}
+function changed(sound) {
+  syncUi(); drawWave(); writeJson();
+  if (sound) { play(); }
+}
+const auto = () => $("auto").getAttribute("aria-pressed") === "true";
+
+/* ---------- JSON ---------- */
+let editing = false;
+function writeJson() {
+  if (editing) { return; }
+  $("json").value = JSON.stringify(settings(), null, 2);
+  $("jsonErr").hidden = true;
+}
+$("json").addEventListener("input", Tool.debounce(() => {
+  const t = $("json").value.trim();
+  let o = null;
+  try { o = t.startsWith("{") ? JSON.parse(t) : sfxr.b58decode(t.replace(/^.*#/, "")); } catch (e) { o = null; }
+  if (!o || typeof o !== "object" || !("p_base_freq" in o)) {
+    $("jsonErr").textContent = "That is not a sound's settings."; $("jsonErr").hidden = false; return;
+  }
+  $("jsonErr").hidden = true;
+  p = new Params().fromJSON(o);
+  if (o.sample_rate) { $("rate").value = String(o.sample_rate); }
+  if (o.sample_size) { $("bits").value = String(o.sample_size); }
+  clamp();
+  editing = true; changed(false); editing = false;
+}, 300));
+
+/* ---------- controls ---------- */
+$("presets").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-p]");
+  if (!b) { return; }
+  p = new Params(); p.sound_vol = 0.25;
+  p[b.dataset.p]();
+  name = NAMES[b.dataset.p];
+  clamp(); changed(true);
+});
+$("groups").addEventListener("input", (e) => {
+  const k = e.target.dataset.k;
+  if (!k) { return; }
+  p[k] = Number(e.target.value);
+  $("o-" + k).textContent = unit(k, p[k]);
+});
+$("groups").addEventListener("change", (e) => { if (e.target.dataset.k) { drawWave(); writeJson(); if (auto()) { play(); } } });
+$("waveType").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-w]");
+  if (!b) { return; }
+  p.wave_type = Number(b.dataset.w);
+  changed(auto());
+});
+$("play").addEventListener("click", play);
+$("mutate").addEventListener("click", () => { p.mutate(); clamp(); changed(true); });
+$("auto").addEventListener("click", () => $("auto").setAttribute("aria-pressed", String(!auto())));
+$("rate").addEventListener("change", writeJson);
+$("bits").addEventListener("change", writeJson);
+$("save").addEventListener("click", () => {
+  const wav = sfxr.toWave(settings());
+  OSFS.saveFile(new Blob([new Uint8Array(wav.wav)], { type: "audio/wav" }), name + ".wav", "/Music");
+});
+Tool.copy($("copy"), () => JSON.stringify(settings(), null, 2));
+Tool.copy($("copyB58"), () => sfxr.b58encode(settings()));
+window.addEventListener("resize", Tool.debounce(drawWave, 150));
+
+/* the page opens on a pickup, silent until something is pressed */
+p.sound_vol = 0.25; p.pickupCoin(); name = "pickup";
+clamp(); changed(false);
+</script>

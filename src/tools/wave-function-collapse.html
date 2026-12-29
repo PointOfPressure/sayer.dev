@@ -1,0 +1,446 @@
+<!--
+title: Wave Function Collapse · sayer
+desc: Grow a texture from a small sample bitmap, or a map from a set of road and river tiles, and watch it collapse one cell at a time.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Wave Function Collapse</h1>
+        <p>Texture takes a small bitmap, cuts it into every N×N patch it contains, and builds a bigger picture in which every N×N patch is one of those. Each cell starts able to be anything; the cell with the fewest options left is fixed at random, and its neighbours lose whatever no longer fits. Half-decided cells show the average of what they could still be. A dead end, where a cell has no options left, starts it again.</p>
+        <p>Map does the same with whole tiles and a rule for which edges may touch: road to road, river to river, land to land. Scatter places points no closer than a set distance from each other (Poisson disk sampling): trees on the land of a map, stars on the dark parts of a texture.</p>
+        <p>Engines: <a href="https://github.com/kchapelier/wavefunctioncollapse" target="_blank" rel="noopener">wavefunctioncollapse</a>, Kevin Chapelier’s port of <a href="https://github.com/mxgmn/WaveFunctionCollapse" target="_blank" rel="noopener">WaveFunctionCollapse</a> by Maxim Gumin, and <a href="https://github.com/kchapelier/poisson-disk-sampling" target="_blank" rel="noopener">poisson-disk-sampling</a> by Kevin Chapelier, all MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .wf-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); max-width: 100%; }
+      .wf-seg > button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .wf-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .wf-main { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 14px; align-items: start; }
+      .wf-samples { display: flex; flex-wrap: wrap; gap: 8px; }
+      .wf-samples button { width: 64px; height: 64px; padding: 4px; border-radius: 12px; border: 0; background: rgba(255,255,255,.06); cursor: pointer; }
+      .wf-samples button[aria-pressed="true"] { outline: 2px solid #f5f5f7; outline-offset: 1px; }
+      .wf-samples canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; border-radius: 6px; }
+      .wf-pad { width: 100%; max-width: 288px; aspect-ratio: 1; display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair;
+                border-radius: 10px; background: #000; border: 1px solid rgba(255,255,255,.14); margin-top: 14px; }
+      .wf-pal { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+      .wf-pal button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,.2); cursor: pointer; padding: 0; }
+      .wf-pal button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px #000 inset; }
+      .wf-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px 16px; margin-top: 16px; }
+      .wf-opts > div { min-width: 0; }
+      .wf-opts .t-field { width: 100%; }
+      .wf-check { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 40px; }
+      .wf-check input { width: 18px; height: 18px; accent-color: #f5f5f7; }
+      .wf-out { position: relative; width: 100%; aspect-ratio: 3 / 2; border-radius: 12px; overflow: hidden; background: #000; }
+      .wf-out canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+      .wf-status { font-size: 14px; margin: 12px 0 0; font-variant-numeric: tabular-nums; min-height: 1.5em; }
+      .wf-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 820px) { .wf-main { grid-template-columns: minmax(0, 1fr); } .wf-pad { max-width: 240px; } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="wf-seg" role="group" aria-label="Mode">
+          <button type="button" data-mode="texture" aria-pressed="true">Texture</button>
+          <button type="button" data-mode="map" aria-pressed="false">Map</button>
+        </div>
+      </div>
+
+      <div class="wf-main">
+        <div class="t-panel" id="texPanel">
+          <span class="t-label">Sample</span>
+          <div class="wf-samples" id="samples"></div>
+          <canvas class="wf-pad" id="pad" width="16" height="16" aria-label="Sample bitmap: draw on it"></canvas>
+          <div class="wf-pal" id="pal"></div>
+          <div class="wf-acts">
+            <button class="btn" id="clearPad" type="button">Clear</button>
+            <label class="btn" for="upload">Open image</label>
+            <input id="upload" type="file" accept="image/*" hidden>
+          </div>
+          <div class="wf-opts">
+            <div>
+              <label class="t-label" for="nSel">Patch size N</label>
+              <select class="t-field" id="nSel"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option></select>
+            </div>
+            <div>
+              <label class="t-label" for="symSel">Symmetry</label>
+              <select class="t-field" id="symSel">
+                <option value="1">As drawn</option><option value="2">Mirrored</option><option value="4">Turned</option><option value="8" selected>All eight</option>
+              </select>
+            </div>
+            <div>
+              <label class="t-label" for="sizeSel">Output</label>
+              <select class="t-field" id="sizeSel"><option value="48">48 × 32</option><option value="72" selected>72 × 48</option><option value="96">96 × 64</option></select>
+            </div>
+            <div>
+              <span class="t-label">Wrap</span>
+              <label class="wf-check"><input type="checkbox" id="perIn" checked> Sample</label>
+              <label class="wf-check"><input type="checkbox" id="perOut" checked> Output</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="t-panel" id="mapPanel" hidden>
+          <span class="t-label">Tiles</span>
+          <canvas class="wf-pad" id="tileSheet" width="160" height="64" style="aspect-ratio: 86 / 35; max-width: 344px; margin-top: 0; border: 0" aria-label="The tile set"></canvas>
+          <div class="wf-opts">
+            <div>
+              <label class="t-label" for="setSel">Using</label>
+              <select class="t-field" id="setSel"><option value="both" selected>Both</option><option value="roads">Roads</option><option value="rivers">Rivers</option></select>
+            </div>
+            <div>
+              <label class="t-label" for="mapSel">Size</label>
+              <select class="t-field" id="mapSel"><option value="18">18 × 12 tiles</option><option value="27" selected>27 × 18 tiles</option><option value="36">36 × 24 tiles</option></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="t-panel">
+          <div class="wf-out"><canvas id="out" aria-label="Result"></canvas></div>
+          <p class="wf-status" id="status" aria-live="polite"></p>
+          <div class="wf-opts">
+            <div>
+              <label class="t-label" for="speed">Speed</label>
+              <input type="range" id="speed" min="1" max="7" value="4" style="width:100%">
+            </div>
+            <div>
+              <span class="t-label">Scatter</span>
+              <label class="wf-check"><input type="checkbox" id="scatter"> <span id="scatterName">Stars</span></label>
+            </div>
+            <div>
+              <label class="t-label" for="gap">Spacing</label>
+              <input type="range" id="gap" min="2" max="12" value="5" style="width:100%">
+            </div>
+          </div>
+          <div class="wf-acts">
+            <button class="btn btn-primary" id="goBtn" type="button">Generate</button>
+            <button class="btn" id="stopBtn" type="button">Stop</button>
+            <button class="btn" id="saveBtn" type="button">Save PNG</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+import { OverlappingModel, SimpleTiledModel } from "/assets/js/vendor/wavefunctioncollapse/wfc.mjs";
+import { PoissonDiskSampling } from "/assets/js/vendor/poisson-disk-sampling/poisson-disk-sampling.mjs";
+
+const $ = id => document.getElementById(id);
+const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+
+/* ---------- bundled samples, drawn as text: one character per pixel ---------- */
+const PAL = { ".": "#000000", "#": "#f5f5f7", "b": "#0a84ff", "g": "#30d158", "y": "#ffd60a", "r": "#ff453a", "s": "#3a3a40", "o": "#ff9f0a" };
+const SAMPLES = {
+  Rooms: [
+    "################",
+    "#.....#........#",
+    "#.....#........#",
+    "#.....#........#",
+    "#..............#",
+    "#.....#........#",
+    "###.######.#####",
+    "#......#.......#",
+    "#......#.......#",
+    "#..............#",
+    "#......#.......#",
+    "#......#.......#",
+    "####.#####.#####",
+    "#.........#....#",
+    "#..............#",
+    "#.........#....#"],
+  Pipes: [
+    "............",
+    ".bbbbbb.....",
+    ".b....b.....",
+    ".b....bbbb..",
+    ".b.......b..",
+    ".bbb.....b..",
+    "...b.....b..",
+    "...b..bbbb..",
+    "...b..b.....",
+    "...bbbb.....",
+    "............",
+    "............"],
+  Bricks: [
+    "ooooosoooooos",
+    "ooooosoooooos",
+    "sssssssssssss",
+    "oosoooooosooo",
+    "oosoooooosooo",
+    "sssssssssssss"],
+  Islands: [
+    "bbbbbbbbbbbbbbbb",
+    "bbbbyyybbbbbbbbb",
+    "bbbyggyybbbbbbbb",
+    "bbyggggybbbbbbbb",
+    "bbyggggyybbbbbbb",
+    "bbbyygggybbbbbbb",
+    "bbbbbyyybbbbbbbb",
+    "bbbbbbbbbbbyyybb",
+    "bbbbbbbbbbygggyb",
+    "bbbbbbbbbbygggyb",
+    "bbbbbbbbbbbyyybb",
+    "bbbbbbbbbbbbbbbb"],
+  Stripes: [
+    "rr..yy..",
+    ".rr..yy.",
+    "..rr..yy",
+    "y..rr..y",
+    "yy..rr..",
+    ".yy..rr.",
+    "..yy..rr",
+    "r..yy..r"]
+};
+function bitmap(rows) {
+  const h = rows.length, w = rows[0].length, d = new ImageData(w, h);
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { const c = hex(PAL[ch] || "#000000"); d.data.set([c[0], c[1], c[2], 255], (y * w + x) * 4); }));
+  return d;
+}
+
+/* ---------- the sample: one of the bundled ones, or drawn, or opened ---------- */
+const pad = $("pad"), pctx = pad.getContext("2d");
+let sample = null, sampleName = "Rooms";
+function setSample(img, name) {
+  sample = img; sampleName = name;
+  pad.width = img.width; pad.height = img.height; pctx.putImageData(img, 0, 0);
+  pad.style.aspectRatio = img.width + " / " + img.height;
+  document.querySelectorAll("#samples button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.name === name)));
+}
+for (const name in SAMPLES) {
+  const b = document.createElement("button"), c = document.createElement("canvas"), img = bitmap(SAMPLES[name]);
+  b.type = "button"; b.dataset.name = name; b.title = name; b.setAttribute("aria-label", name);
+  c.width = img.width; c.height = img.height; c.getContext("2d").putImageData(img, 0, 0);
+  b.appendChild(c); b.addEventListener("click", () => { setSample(bitmap(SAMPLES[name]), name); generate(); });
+  $("samples").appendChild(b);
+}
+let ink = "#f5f5f7";
+for (const col of ["#000000", "#f5f5f7", "#0a84ff", "#30d158", "#ffd60a", "#ff453a"]) {
+  const b = document.createElement("button");
+  b.type = "button"; b.style.background = col; b.setAttribute("aria-label", "Paint colour " + col); b.setAttribute("aria-pressed", String(col === ink));
+  b.addEventListener("click", () => { ink = col; document.querySelectorAll("#pal button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
+  $("pal").appendChild(b);
+}
+let painting = false, padTimer = 0;
+function paint(e) {
+  const r = pad.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / r.width * pad.width), y = Math.floor((e.clientY - r.top) / r.height * pad.height);
+  if (x < 0 || y < 0 || x >= pad.width || y >= pad.height) { return; }
+  pctx.fillStyle = ink; pctx.fillRect(x, y, 1, 1);
+  sample = pctx.getImageData(0, 0, pad.width, pad.height); sampleName = "Drawn";
+  document.querySelectorAll("#samples button").forEach(b => b.setAttribute("aria-pressed", "false"));
+  clearTimeout(padTimer); padTimer = setTimeout(generate, 600);
+}
+pad.addEventListener("pointerdown", e => { painting = true; pad.setPointerCapture(e.pointerId); paint(e); });
+pad.addEventListener("pointermove", e => { if (painting) { paint(e); } });
+pad.addEventListener("pointerup", () => { painting = false; });
+$("clearPad").addEventListener("click", () => {
+  pad.width = 16; pad.height = 16; pad.style.aspectRatio = "1"; pctx.fillStyle = "#000"; pctx.fillRect(0, 0, 16, 16);
+  sample = pctx.getImageData(0, 0, 16, 16); sampleName = "Drawn"; stop(); done = false; $("status").textContent = "Draw a sample, then Generate.";
+  document.querySelectorAll("#samples button").forEach(b => b.setAttribute("aria-pressed", "false"));
+});
+$("upload").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) { return; }
+  try {
+    const bmp = await createImageBitmap(f);
+    /* big pictures have too many patches to finish; they are shrunk to 40 pixels at most */
+    const k = Math.min(1, 40 / Math.max(bmp.width, bmp.height));
+    const w = Math.max(2, Math.round(bmp.width * k)), h = Math.max(2, Math.round(bmp.height * k));
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const cx = c.getContext("2d"); cx.imageSmoothingEnabled = k === 1 ? false : true; cx.drawImage(bmp, 0, 0, w, h);
+    setSample(cx.getImageData(0, 0, w, h), f.name);
+    generate();
+  } catch (err) { $("status").textContent = "That file would not open as an image."; }
+});
+
+/* ---------- the tile set for maps, drawn here: land, roads and rivers ---------- */
+const TS = 16;
+const LAND = "#101012", ROAD = "#f5f5f7", WATER = "#0a84ff";
+/* edges are top, right, bottom, left: g land, r road, w water */
+const TILES = [
+  { name: "land", sym: "X", edges: "gggg", weight: 9, sets: ["roads", "rivers"] },
+  { name: "road", sym: "I", edges: "rgrg", weight: 2, sets: ["roads"] },
+  { name: "bend", sym: "L", edges: "rrgg", weight: 1, sets: ["roads"] },
+  { name: "tee", sym: "T", edges: "grrr", weight: 0.5, sets: ["roads"] },
+  { name: "cross", sym: "X", edges: "rrrr", weight: 0.25, sets: ["roads"] },
+  { name: "end", sym: "T", edges: "rggg", weight: 0.12, sets: ["roads"] },
+  { name: "river", sym: "I", edges: "wgwg", weight: 1.6, sets: ["rivers"] },
+  { name: "rbend", sym: "L", edges: "wwgg", weight: 0.9, sets: ["rivers"] },
+  { name: "pond", sym: "T", edges: "wggg", weight: 0.1, sets: ["rivers"] },
+  { name: "bridge", sym: "I", edges: "wrwr", weight: 0.4, sets: [] }
+];
+const CARD = { X: 1, I: 2, L: 4, T: 4 };
+function drawTile(t) {
+  const c = document.createElement("canvas"); c.width = TS; c.height = TS;
+  const x = c.getContext("2d");
+  x.fillStyle = LAND; x.fillRect(0, 0, TS, TS);
+  /* a feature runs from the middle out to each edge that carries it */
+  const arms = (label, col, w) => {
+    const e = t.edges, o = (TS - w) / 2;
+    x.fillStyle = col;
+    if (e[0] === label) { x.fillRect(o, 0, w, o + w); }
+    if (e[1] === label) { x.fillRect(o, o, TS - o, w); }
+    if (e[2] === label) { x.fillRect(o, o, w, TS - o); }
+    if (e[3] === label) { x.fillRect(0, o, o + w, w); }
+    if ([...e].filter(v => v === label).length === 1) { x.fillRect(o - 1, o - 1, w + 2, w + 2); }
+  };
+  arms("w", WATER, 6);
+  arms("r", ROAD, 2);
+  if (t.name === "bridge") { x.fillStyle = "#8e8e93"; x.fillRect(4, 5, 8, 1); x.fillRect(4, 10, 8, 1); }
+  return x.getImageData(0, 0, TS, TS).data;
+}
+/* one turn of a tile is a quarter turn anticlockwise, which is how the engine turns them */
+const turned = (edges, k) => { let e = edges; for (let i = 0; i < k; i++) { e = e.slice(1) + e[0]; } return e; };
+function tileData() {
+  const tiles = TILES.map(t => ({ name: t.name, symmetry: t.sym, weight: t.weight, bitmap: drawTile(t) }));
+  const neighbors = [];
+  for (const a of TILES) {
+    for (let i = 0; i < CARD[a.sym]; i++) {
+      for (const b of TILES) {
+        for (let j = 0; j < CARD[b.sym]; j++) {
+          if (turned(a.edges, i)[1] === turned(b.edges, j)[3]) { neighbors.push({ left: a.name + " " + i, right: b.name + " " + j }); }
+        }
+      }
+    }
+  }
+  const pick = s => TILES.filter(t => t.name === "land" || t.sets.includes(s)).map(t => t.name);
+  return { tilesize: TS, tiles, neighbors, subsets: { roads: pick("roads"), rivers: pick("rivers"), both: TILES.map(t => t.name) } };
+}
+const TDATA = tileData();
+(function sheet() {
+  const c = $("tileSheet"), x = c.getContext("2d");
+  /* a one-pixel gap between tiles so each one reads on its own */
+  c.width = 5 * (TS + 1) + 1; c.height = 2 * (TS + 1) + 1;
+  x.fillStyle = "#3a3a40"; x.fillRect(0, 0, c.width, c.height);
+  TILES.forEach((t, i) => x.putImageData(new ImageData(new Uint8ClampedArray(drawTile(t)), TS, TS), 1 + (i % 5) * (TS + 1), 1 + Math.floor(i / 5) * (TS + 1)));
+})();
+
+/* ---------- running ---------- */
+const out = $("out"), octx = out.getContext("2d");
+const raw = document.createElement("canvas"), rctx = raw.getContext("2d");
+let mode = "texture", model = null, img = null, raf = 0, tries = 0, t0 = 0, done = false, points = [];
+function stop() { cancelAnimationFrame(raf); raf = 0; }
+function generate() {
+  stop(); done = false; points = []; tries = 0; t0 = performance.now();
+  try {
+    if (mode === "texture") {
+      if (!sample) { return; }
+      const n = +$("nSel").value, w = +$("sizeSel").value, h = Math.round(w * 2 / 3);
+      model = new OverlappingModel(sample.data, sample.width, sample.height, n, w, h, $("perIn").checked, $("perOut").checked, +$("symSel").value);
+      raw.width = w; raw.height = h;
+    } else {
+      const w = +$("mapSel").value, h = Math.round(w * 2 / 3);
+      model = new SimpleTiledModel(TDATA, $("setSel").value, w, h, false);
+      raw.width = w * TS; raw.height = h * TS;
+    }
+  } catch (err) { $("status").textContent = "That sample cannot be used: " + err.message; return; }
+  img = rctx.createImageData(raw.width, raw.height);
+  $("status").textContent = "Collapsing";
+  raf = requestAnimationFrame(frame);
+}
+function frame() {
+  const per = Math.round(Math.pow(2.6, +$("speed").value - 1));
+  const ok = model.iterate(per, Math.random);
+  model.graphics(img.data);
+  rctx.putImageData(img, 0, 0);
+  if (model.isGenerationComplete()) {
+    done = true; raf = 0;
+    if ($("scatter").checked) { scatter(); }
+    show();
+    $("status").textContent = "Done in " + ((performance.now() - t0) / 1000).toFixed(1) + " s" + (tries ? " after " + tries + " restart" + (tries > 1 ? "s" : "") : "") + ". " + raw.width + " × " + raw.height + " pixels.";
+    return;
+  }
+  if (ok === false) {
+    tries++;
+    if (tries > 40) { show(); $("status").textContent = "Forty dead ends in a row. Try a smaller N, more symmetry or a wrapping sample."; raf = 0; return; }
+    model.clear();
+    $("status").textContent = "Dead end, starting again (" + tries + ")";
+  }
+  show();
+  raf = requestAnimationFrame(frame);
+}
+/* trees on the land of a map, stars on the dark of a texture */
+function scatter() {
+  const gap = +$("gap").value * (mode === "map" ? 2 : 1);
+  const pds = new PoissonDiskSampling({ shape: [raw.width, raw.height], minDistance: gap, maxDistance: gap * 1.8, tries: 20 });
+  const d = img.data;
+  /* for a texture, dark means darker than the picture's own average */
+  let mean = 0;
+  for (let i = 0; i < d.length; i += 4) { mean += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; }
+  mean /= d.length / 4;
+  points = pds.fill().filter(([x, y]) => {
+    const i = (Math.floor(y) * raw.width + Math.floor(x)) * 4;
+    if (mode === "map") {
+      /* the whole tree must sit on land */
+      for (const [dx, dy] of [[0, 0], [-2, 0], [2, 0], [0, -2], [0, 2]]) {
+        const xx = Math.floor(x) + dx, yy = Math.floor(y) + dy;
+        if (xx < 0 || yy < 0 || xx >= raw.width || yy >= raw.height) { return false; }
+        const j = (yy * raw.width + xx) * 4;
+        if (!(d[j] === 0x10 && d[j + 1] === 0x10 && d[j + 2] === 0x12)) { return false; }
+      }
+      return true;
+    }
+    const lum = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    return lum < mean || lum < 30;
+  });
+}
+function show(target, scale) {
+  const c = target || out, x = target ? target.getContext("2d") : octx;
+  let W, H, k;
+  if (target) { W = raw.width * scale; H = raw.height * scale; k = scale; }
+  else {
+    const r = c.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    if (c.width !== Math.round(r.width * dpr)) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }
+    W = c.width; H = c.height;
+    k = Math.min(W / raw.width, H / raw.height);
+  }
+  x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
+  const dw = raw.width * k, dh = raw.height * k, ox = (W - dw) / 2, oy = (H - dh) / 2;
+  x.imageSmoothingEnabled = false;
+  x.drawImage(raw, ox, oy, dw, dh);
+  if (done && points.length) {
+    for (const [px, py] of points) {
+      const cx = ox + px * k, cy = oy + py * k;
+      x.beginPath();
+      if (mode === "map") { x.fillStyle = "#30d158"; x.arc(cx, cy, 1.9 * k, 0, Math.PI * 2); }
+      else { x.fillStyle = "#ffffff"; x.arc(cx, cy, Math.max(0.6, 0.28 * k), 0, Math.PI * 2); }
+      x.fill();
+    }
+  }
+}
+new ResizeObserver(() => { if (img) { show(); } }).observe(out);
+
+/* ---------- controls ---------- */
+document.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll("[data-mode]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  $("texPanel").hidden = mode !== "texture"; $("mapPanel").hidden = mode !== "map";
+  $("scatterName").textContent = mode === "map" ? "Trees" : "Stars";
+  $("scatter").checked = mode === "map";
+  generate();
+}));
+["nSel", "symSel", "sizeSel", "perIn", "perOut", "setSel", "mapSel"].forEach(id => $(id).addEventListener("change", generate));
+["scatter", "gap"].forEach(id => $(id).addEventListener(id === "gap" ? "input" : "change", () => { if (done) { points = []; if ($("scatter").checked) { scatter(); } show(); } }));
+$("goBtn").addEventListener("click", generate);
+$("stopBtn").addEventListener("click", () => { if (raf) { stop(); $("status").textContent = "Stopped."; } });
+$("saveBtn").addEventListener("click", () => {
+  if (!img) { return; }
+  const scale = mode === "map" ? 2 : Math.max(1, Math.floor(1024 / raw.width));
+  const c = document.createElement("canvas"); c.width = raw.width * scale; c.height = raw.height * scale;
+  show(c, scale);
+  c.toBlob(b => download(b, (mode === "map" ? "wfc-map" : "wfc-" + sampleName.toLowerCase().replace(/\.[a-z]+$/, "").replace(/[^a-z0-9]+/g, "-")) + ".png"), "image/png");
+});
+
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+setSample(bitmap(SAMPLES.Rooms), "Rooms");
+generate();
+window.__wfc = { done: () => done, mode: () => mode, model: () => model, points: () => points.length, raw: () => [raw.width, raw.height], tries: () => tries, TDATA };
+</script>

@@ -1,0 +1,371 @@
+<!--
+title: Background Remover · sayer
+desc: Cut the subject out of a photo, then save it on transparency, a colour or a blurred copy of the background.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Background Remover</h1>
+        <p>Open, drop or paste a photo and the subject is cut out by a segmentation model. The model downloads once, 44 MB for Small or 88 MB for Large, plus 12 MB for the engine that runs it, and is kept on this device after that. Press and hold the picture to see the original.</p>
+        <p>Engine: <a href="https://github.com/imgly/background-removal-js" target="_blank" rel="noopener">@imgly/background-removal</a> by IMG.LY, AGPL-3.0 licence, with its ISNet model, run by <a href="https://github.com/microsoft/onnxruntime" target="_blank" rel="noopener">ONNX Runtime Web</a> by Microsoft, MIT licence. Example photo: a scarlet macaw by <a href="https://commons.wikimedia.org/wiki/File:Parrot.red.macaw.1.arp.750pix.jpg" target="_blank" rel="noopener">Adrian Pingstone</a>, public domain.</p>
+      </div>
+    </header>
+
+    <style>
+      .br-drop { border-radius: 16px; padding: 44px 20px; text-align: center; cursor: pointer;
+                 background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+      .br-drop:hover, .br-drop.over { background-color: rgba(255,255,255,.09); }
+      .br-drop b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 14px; }
+      .br-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .br-drop .br-acts { justify-content: center; }
+      .br-stage { position: relative; display: flex; justify-content: center; border-radius: 14px; overflow: hidden; }
+      .br-stage.over { outline: 2px solid #f5f5f7; outline-offset: -2px; }
+      canvas.br-check { background-color: #2a2a2e;
+                  background-image: linear-gradient(45deg, #3d3d42 25%, transparent 25%, transparent 75%, #3d3d42 75%),
+                                    linear-gradient(45deg, #3d3d42 25%, transparent 25%, transparent 75%, #3d3d42 75%);
+                  background-size: 22px 22px; background-position: 0 0, 11px 11px; }
+      .br-stage canvas { display: block; max-width: 100%; max-height: min(72vh, 760px); width: auto; height: auto;
+                         touch-action: pan-y pinch-zoom; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+      .br-tag { position: absolute; top: 10px; left: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.72);
+                color: #fff; font-size: 12px; pointer-events: none; }
+      .br-meta { font-size: 13.5px; margin: 12px 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .br-prog { margin: 14px 0 0; }
+      .br-prog p { margin: 0 0 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+      .br-bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
+      .br-bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: #f5f5f7; transition: width .2s linear; }
+      .br-bar.busy > i { width: 30%; animation: br-slide 1.1s var(--ease) infinite; }
+      @keyframes br-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+      .br-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .br-seg > button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .br-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .br-opts { display: grid; gap: 18px 22px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; }
+      .br-opts > div { min-width: 0; }
+      .br-sw { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .br-sw button { width: 34px; height: 34px; border-radius: 50%; border: 0; cursor: pointer; padding: 0;
+                      box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+      .br-sw button[aria-pressed="true"] { box-shadow: 0 0 0 2px #000, 0 0 0 4px #f5f5f7; }
+      .br-sl label { display: flex; justify-content: space-between; gap: 10px; }
+      .br-sl output { font-variant-numeric: tabular-nums; font-size: 13px; }
+      .br-sl input { display: block; width: 100%; height: 34px; margin: 0; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 520px) { .br-seg { display: grid; width: 100%; } .br-seg > button { padding: 0 6px; } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="br-drop" id="drop" tabindex="0" role="button" aria-label="Open a photo">
+          <b>Drop, paste or open a photo</b>
+          <div class="br-acts">
+            <button class="btn btn-primary" type="button" id="open">Open a photo</button>
+            <button class="btn" type="button" id="example">Try the example</button>
+          </div>
+        </div>
+        <div id="loaded" hidden>
+          <div class="br-stage" id="stage">
+            <canvas id="view" aria-label="The photo; press and hold to see the original"></canvas>
+            <span class="br-tag" id="tag" hidden>Original</span>
+          </div>
+          <p class="br-meta" id="meta"></p>
+          <div class="br-acts">
+            <button class="btn btn-primary" type="button" id="run">Remove the background</button>
+            <button class="btn" type="button" id="open2">Open another</button>
+          </div>
+          <div class="br-prog" id="prog" hidden>
+            <p id="progText"></p>
+            <div class="br-bar" id="bar"><i id="barFill"></i></div>
+          </div>
+        </div>
+        <input type="file" id="file" accept="image/*" hidden>
+        <p class="t-err" id="err" hidden style="margin:12px 0 0"></p>
+      </div>
+
+      <div class="t-panel">
+        <div class="br-opts">
+          <div>
+            <span class="t-label">Model</span>
+            <div class="br-seg" role="group" aria-label="Model">
+              <button type="button" data-model="isnet_quint8" aria-pressed="true">Small, 44 MB</button>
+              <button type="button" data-model="isnet_fp16" aria-pressed="false">Large, 88 MB</button>
+            </div>
+          </div>
+          <div>
+            <span class="t-label">Background</span>
+            <div class="br-seg" role="group" aria-label="Background">
+              <button type="button" data-bg="none" aria-pressed="true">None</button>
+              <button type="button" data-bg="colour" aria-pressed="false">Colour</button>
+              <button type="button" data-bg="blur" aria-pressed="false">Blur</button>
+            </div>
+          </div>
+          <div id="colourWrap" hidden>
+            <span class="t-label">Colour</span>
+            <div class="br-sw" id="swatches">
+              <button type="button" data-c="#ffffff" style="background:#ffffff" aria-label="White"></button>
+              <button type="button" data-c="#000000" style="background:#000000" aria-label="Black"></button>
+              <button type="button" data-c="#0a84ff" style="background:#0a84ff" aria-label="Blue"></button>
+              <button type="button" data-c="#30d158" style="background:#30d158" aria-label="Green"></button>
+              <button type="button" data-c="#ffd60a" style="background:#ffd60a" aria-label="Yellow"></button>
+              <button type="button" data-c="#ff375f" style="background:#ff375f" aria-label="Pink"></button>
+              <input type="color" id="colour" value="#ffffff" aria-label="Any colour">
+            </div>
+          </div>
+          <div class="br-sl" id="blurWrap" hidden>
+            <label for="blur"><span class="t-label" style="margin:0">Blur</span><output id="blurOut">12</output></label>
+            <input type="range" id="blur" min="2" max="40" step="1" value="12">
+          </div>
+        </div>
+        <div class="br-acts" style="margin-top:18px">
+          <button class="btn btn-primary" type="button" id="save" disabled>Save PNG</button>
+          <button class="btn" type="button" id="saveMask" disabled>Save the mask</button>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const CACHE = "bg-remover-1", MODEL_IN = 2048, MAX_PX = 16777216;
+let photo = null, mask = null, model = "isnet_quint8", bg = "none", colour = "#ffffff", gen = 0, holding = false;
+const orig = document.createElement("canvas"), out = document.createElement("canvas");
+
+/* ---------- has the model been fetched before? ---------- */
+async function cached(m) {
+  try {
+    if (!self.caches) { return false; }
+    const c = await caches.open(CACHE);
+    const keys = await c.keys();
+    return keys.length > 0 && !!localStorage.getItem("bgr-" + m);
+  } catch (e) { return false; }
+}
+
+/* ---------- the worker ---------- */
+let worker = null, seq = 0, job = null;
+function segment(img, w, h) {
+  if (!worker) {
+    worker = new Worker("/assets/js/bg-remove-worker.js", { type: "module" });
+    worker.onmessage = (e) => {
+      const d = e.data;
+      if (!job || d.id !== job.id) { return; }
+      if (d.stage) { job.stage(d); return; }
+      const j = job; job = null;
+      d.ok ? j.ok(d) : j.no(new Error(d.error));
+    };
+    worker.onerror = (e) => { const j = job; job = null; worker = null; if (j) { j.no(new Error(e.message || "The model did not start.")); } };
+  }
+  return new Promise((ok, no) => {
+    job = { id: ++seq, ok, no, stage: progress };
+    worker.postMessage({ id: job.id, w, h, buf: img.data.buffer, model }, [img.data.buffer]);
+  });
+}
+const mb = (n) => (n / 1e6).toFixed(1);
+const SIZES = { isnet_quint8: 44348940, isnet_fp16: 88152708 }, RUNTIME = 11819815 + 25539;
+function progress(d) {
+  $("prog").hidden = false;
+  const all = Math.max(d.all || 0, SIZES[model] + RUNTIME);
+  if (d.stage === "download" && d.got < all) {
+    $("bar").classList.remove("busy");
+    $("barFill").style.width = (d.got / all * 100).toFixed(1) + "%";
+    $("progText").textContent = `Downloading the model, ${mb(d.got)} of ${mb(all)} MB`;
+  } else {
+    $("bar").classList.add("busy"); $("barFill").style.width = "";
+    $("progText").textContent = "Cutting out";
+  }
+}
+
+/* ---------- loading ---------- */
+function say(msg) { $("err").textContent = msg || ""; $("err").hidden = !msg; }
+async function load(blob, name) {
+  let bmp;
+  try { bmp = await createImageBitmap(blob); } catch (e) { say("That file is not a picture this browser can open."); return; }
+  say("");
+  gen++;
+  if (photo) { photo.bmp.close(); }
+  const k = Math.min(1, Math.sqrt(MAX_PX / (bmp.width * bmp.height)));
+  photo = { bmp, name: (name || "photo").replace(/\.[^.]+$/, ""), w: Math.round(bmp.width * k), h: Math.round(bmp.height * k) };
+  mask = null;
+  orig.width = photo.w; orig.height = photo.h;
+  orig.getContext("2d").drawImage(bmp, 0, 0, photo.w, photo.h);
+  $("drop").hidden = true; $("loaded").hidden = false;
+  $("meta").textContent = `${name || "Pasted photo"}, ${bmp.width} × ${bmp.height}`;
+  $("save").disabled = $("saveMask").disabled = true;
+  $("run").hidden = false; $("prog").hidden = true;
+  draw();
+  if (await cached(model)) { run(); }
+}
+async function run() {
+  if (!photo || job) { return; }
+  const my = gen;
+  $("run").hidden = true; say("");
+  progress({ stage: "start" });
+  $("progText").textContent = "Loading the model";
+  try {
+    const k = Math.min(1, MODEL_IN / Math.max(photo.w, photo.h));
+    const w = Math.round(photo.w * k), h = Math.round(photo.h * k);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(orig, 0, 0, w, h);
+    const t0 = performance.now();
+    const r = await segment(x.getImageData(0, 0, w, h), w, h);
+    try { localStorage.setItem("bgr-" + model, "1"); } catch (e) { /* private mode */ }
+    if (my !== gen) { return; }
+    /* the mask, as a canvas whose alpha is the cut, scaled to the full photo */
+    const small = document.createElement("canvas"); small.width = w; small.height = h;
+    const id = new ImageData(w, h);
+    const a = new Uint8Array(r.alpha);
+    for (let i = 0; i < a.length; i++) { id.data[i * 4 + 3] = a[i]; }
+    small.getContext("2d").putImageData(id, 0, 0);
+    blurCache = null;
+    mask = document.createElement("canvas"); mask.width = photo.w; mask.height = photo.h;
+    const mx = mask.getContext("2d"); mx.imageSmoothingQuality = "high"; mx.drawImage(small, 0, 0, photo.w, photo.h);
+    $("prog").hidden = true;
+    $("meta").textContent = $("meta").textContent.replace(/, cut out in .*$/, "") + `, cut out in ${((performance.now() - t0) / 1000).toFixed(1)} s`;
+    $("save").disabled = $("saveMask").disabled = false;
+    draw();
+  } catch (err) {
+    $("prog").hidden = true; $("run").hidden = false;
+    say("Could not cut it out: " + err.message);
+  }
+}
+$("run").addEventListener("click", run);
+$("file").addEventListener("change", () => { const f = $("file").files[0]; if (f) { load(f, f.name); } $("file").value = ""; });
+const pick = () => $("file").click();
+$("open").addEventListener("click", (e) => { e.stopPropagation(); pick(); });
+$("open2").addEventListener("click", pick);
+$("drop").addEventListener("click", pick);
+$("drop").addEventListener("keydown", (e) => { if (e.target === $("drop") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(); } });
+$("example").addEventListener("click", async (e) => {
+  e.stopPropagation();
+  const r = await fetch("/assets/img/samples/macaw.jpg");
+  load(await r.blob(), "macaw.jpg");
+});
+for (const el of [$("drop"), $("stage")]) {
+  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("over"); });
+  el.addEventListener("dragleave", () => el.classList.remove("over"));
+  el.addEventListener("drop", (e) => {
+    e.preventDefault(); el.classList.remove("over");
+    const f = [...e.dataTransfer.files].find((x) => x.type.startsWith("image/"));
+    if (f) { load(f, f.name); }
+  });
+}
+document.addEventListener("paste", (e) => {
+  if (e.target.closest && e.target.closest("input, textarea, [contenteditable]")) { return; }
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((x) => x.type.startsWith("image/"));
+  if (item) { e.preventDefault(); load(item.getAsFile(), "Pasted photo"); }
+});
+
+/* ---------- compositing ---------- */
+/* a blur that works on every browser: halve the picture a few times, then
+   scale it back up smoothly (canvas filter is missing from older Safari) */
+function blurred(src, amount) {
+  let c = src, w = src.width, h = src.height;
+  const target = Math.max(1, Math.max(w, h) / (amount * 6));
+  const steps = [];
+  while (Math.max(w, h) / 2 >= target) {
+    w = Math.max(1, Math.round(w / 2)); h = Math.max(1, Math.round(h / 2));
+    const n = document.createElement("canvas"); n.width = w; n.height = h;
+    const x = n.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, w, h);
+    steps.push(n); c = n;
+  }
+  for (let i = steps.length - 2; i >= -1; i--) {
+    const t = i >= 0 ? steps[i] : null;
+    const n = document.createElement("canvas"); n.width = t ? t.width : src.width; n.height = t ? t.height : src.height;
+    const x = n.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, n.width, n.height);
+    c = n;
+  }
+  return c;
+}
+/* The blurred background is made from the photo with the subject taken out,
+   so the subject's colours do not bleed into a halo around it. Canvas scales
+   with premultiplied alpha, so after blurring, each pixel's colour is the
+   average of the background near it; inside a large subject, where nothing
+   of the background reaches, the plain blurred photo fills in. */
+function backdrop(amt) {
+  const holed = document.createElement("canvas"); holed.width = photo.w; holed.height = photo.h;
+  const hx = holed.getContext("2d");
+  hx.drawImage(orig, 0, 0); hx.globalCompositeOperation = "destination-out"; hx.drawImage(mask, 0, 0);
+  const a = blurred(holed, amt), b = blurred(orig, amt);
+  const ax = a.getContext("2d", { willReadFrequently: true }), da = ax.getImageData(0, 0, a.width, a.height);
+  const db = b.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, b.width, b.height);
+  const p = da.data, q = db.data;
+  for (let i = 0; i < p.length; i += 4) {
+    const t = Math.min(1, p[i + 3] / 64);
+    p[i] = p[i] * t + q[i] * (1 - t); p[i + 1] = p[i + 1] * t + q[i + 1] * (1 - t); p[i + 2] = p[i + 2] * t + q[i + 2] * (1 - t); p[i + 3] = 255;
+  }
+  ax.putImageData(da, 0, 0);
+  holed.width = holed.height = 0;
+  return a;
+}
+let blurCache = null;
+function compose() {
+  out.width = photo.w; out.height = photo.h;
+  const x = out.getContext("2d");
+  /* the subject: the photo kept only where the mask is */
+  x.drawImage(mask, 0, 0);
+  x.globalCompositeOperation = "source-in";
+  x.drawImage(orig, 0, 0);
+  x.globalCompositeOperation = "destination-over";
+  if (bg === "colour") { x.fillStyle = colour; x.fillRect(0, 0, photo.w, photo.h); }
+  if (bg === "blur") {
+    const amt = Number($("blur").value), key = gen + ":" + amt;
+    if (!blurCache || blurCache.key !== key) { blurCache = { key, c: backdrop(amt) }; }
+    x.drawImage(blurCache.c, 0, 0);
+  }
+  x.globalCompositeOperation = "source-over";
+}
+function draw() {
+  if (!photo) { return; }
+  const v = $("view");
+  const k = Math.min(1, 1600 / Math.max(photo.w, photo.h));
+  v.width = Math.round(photo.w * k); v.height = Math.round(photo.h * k);
+  const x = v.getContext("2d");
+  x.imageSmoothingQuality = "high";
+  if (mask && !holding) { compose(); x.drawImage(out, 0, 0, v.width, v.height); }
+  else { x.drawImage(orig, 0, 0, v.width, v.height); }
+  $("tag").hidden = !(mask && holding);
+  v.classList.toggle("br-check", !!mask && !holding && bg === "none");
+}
+$("view").addEventListener("pointerdown", (e) => { if (e.button === 0 && mask) { holding = true; draw(); } });
+["pointerup", "pointercancel", "pointerleave"].forEach((t) => $("view").addEventListener(t, () => { if (holding) { holding = false; draw(); } }));
+$("view").addEventListener("contextmenu", (e) => e.preventDefault());
+
+/* ---------- options ---------- */
+document.querySelectorAll("[data-model]").forEach((b) => b.addEventListener("click", async () => {
+  if (job) { return; }
+  model = b.dataset.model;
+  document.querySelectorAll("[data-model]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  if (photo && mask) { $("run").hidden = false; }
+  if (photo && await cached(model)) { run(); }
+}));
+document.querySelectorAll("[data-bg]").forEach((b) => b.addEventListener("click", () => {
+  bg = b.dataset.bg;
+  document.querySelectorAll("[data-bg]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  $("colourWrap").hidden = bg !== "colour"; $("blurWrap").hidden = bg !== "blur";
+  draw();
+}));
+function setColour(c) {
+  colour = c;
+  document.querySelectorAll("[data-c]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.c === c)));
+  draw();
+}
+$("swatches").addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) { setColour(b.dataset.c); } });
+$("colour").addEventListener("input", () => setColour($("colour").value));
+$("colour").addEventListener("change", () => setColour($("colour").value));
+$("blur").addEventListener("input", Tool.debounce(() => { $("blurOut").textContent = $("blur").value; draw(); }, 60));
+setColour("#ffffff");
+
+/* ---------- saving ---------- */
+function save(canvas, name) {
+  canvas.toBlob((blob) => { if (blob) { OSFS.saveFile(blob, name, "/Pictures"); } }, "image/png");
+}
+$("save").addEventListener("click", () => { if (mask) { compose(); save(out, photo.name + (bg === "none" ? "-cutout" : "-" + bg) + ".png"); } });
+$("saveMask").addEventListener("click", () => {
+  if (!mask) { return; }
+  const c = document.createElement("canvas"); c.width = photo.w; c.height = photo.h;
+  const x = c.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
+  /* white where the subject is: the mask's alpha turned into brightness */
+  const m = document.createElement("canvas"); m.width = c.width; m.height = c.height;
+  const mx = m.getContext("2d"); mx.drawImage(mask, 0, 0); mx.globalCompositeOperation = "source-in"; mx.fillStyle = "#fff"; mx.fillRect(0, 0, m.width, m.height);
+  x.drawImage(m, 0, 0);
+  save(c, photo.name + "-mask.png");
+});
+</script>

@@ -1,0 +1,384 @@
+<!--
+title: Notes · sayer
+desc: Markdown notes saved in the desktop filesystem, with live preview.
+keys: none
+scripts: <link rel="stylesheet" href="/assets/css/os-apps.css" /><link rel="stylesheet" href="/assets/css/md.css" /><script src="/assets/js/os-fs.js"></script><script src="/assets/js/md.js"></script>
+-->
+<!-- the row drawing is written by script, so it is named here for the build:
+     href="#pi-notes" -->
+    <header class="g-head">
+      <div>
+        <h1>Notes</h1>
+      </div>
+    </header>
+
+    <div class="ap ap-stage ap-cols" id="app">
+      <div class="ap-main" id="rail" style="border-right:1px solid var(--mat-edge)">
+        <div class="ap-bar">
+          <input class="ap-in" id="find" type="search" placeholder="Search notes" aria-label="Search notes" style="flex:1 1 auto">
+          <button class="ap-b icon" id="new" type="button" title="New note (ctrl N)" aria-label="New note"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-plus"></use></svg></button>
+        </div>
+        <div class="ap-scroll">
+          <div class="ap-list" id="list" role="listbox" aria-label="Your notes"></div>
+        </div>
+        <div class="ap-note">
+          <span id="tally">no notes yet</span>
+          <span class="ap-sp"></span>
+          <button class="ap-b" id="all" type="button">Export all</button>
+        </div>
+      </div>
+
+      <div class="ap-main">
+        <div class="ap-bar">
+          <b id="title" style="font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">No note open</b>
+          <span class="ap-sp"></span>
+          <span id="state" style="color:var(--text-3);font-size:11.5px"></span>
+          <button class="ap-b icon" id="prev" type="button" title="Preview (ctrl E)" aria-label="Preview" aria-pressed="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-eye"></use></svg></button>
+          <button class="ap-b icon" id="ren" type="button" title="Rename (F2)" aria-label="Rename"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-pencil"></use></svg></button>
+          <button class="ap-b icon" id="save" type="button" title="Export this note" aria-label="Export this note"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-download"></use></svg></button>
+          <button class="ap-b icon" id="del" type="button" title="Delete this note" aria-label="Delete this note"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-trash"></use></svg></button>
+        </div>
+        <div class="ap-edit" id="edit">
+          <textarea id="text" spellcheck="true" aria-label="The note" placeholder="Markdown"></textarea>
+          <div class="prev md-body" id="preview" hidden></div>
+        </div>
+      </div>
+    </div>
+
+<script>
+/* Notes over the desktop's filesystem.
+
+   There is no note format and no note database. A note is a markdown file in
+   Documents/Notes, which is why Files can see them, the viewer never has to,
+   and exporting all of them is a zip of one folder rather than a serialiser
+   written for this page. Its first heading, or failing that its first line,
+   is what the list calls it, so a note is named by being written.
+
+   Saving is not a button. Typing schedules a write six hundred milliseconds
+   later, leaving the field writes at once, and closing the window writes
+   whatever is outstanding. The line by the title says which of those three
+   just happened, because an editor that never says it saved is an editor you
+   do not trust. */
+(function () {
+  "use strict";
+
+  var FS = window.OSFS;
+  var DIR = "/Documents/Notes";
+  var SAVE_MS = 600;
+
+  var app = document.getElementById("app");
+  var listEl = document.getElementById("list");
+  var findEl = document.getElementById("find");
+  var textEl = document.getElementById("text");
+  var prevEl = document.getElementById("preview");
+  var editEl = document.getElementById("edit");
+  var titleEl = document.getElementById("title");
+  var stateEl = document.getElementById("state");
+  var tallyEl = document.getElementById("tally");
+
+  var K_OPEN = "sayer:os:notes:open";
+  var K_PREV = "sayer:os:notes:preview";
+
+  var notes = [];          /* every note, with its first line kept for the list */
+  var shown = [];          /* after the search */
+  var open = null;         /* the path of the note in the editor */
+  var dirty = false, timer = 0, preview = false, cursor = -1;
+
+  function read(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+  function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function say(s) {
+    stateEl.textContent = s;
+    if (s) { setTimeout(function () { if (stateEl.textContent === s) { stateEl.textContent = ""; } }, 2200); }
+  }
+  function when(ms) {
+    if (!ms) { return ""; }
+    var d = new Date(ms), now = new Date();
+    if (d.toDateString() === now.toDateString()) {
+      return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    }
+    return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  }
+  /* what the list calls a note: its first heading, else its first line of
+     words, else the file's own name */
+  function headline(body, name) {
+    var lines = String(body || "").split("\n");
+    for (var i = 0; i < lines.length && i < 12; i++) {
+      var t = lines[i].replace(/^#{1,6}\s+/, "").trim();
+      if (t) { return t.length > 70 ? t.slice(0, 70) : t; }
+    }
+    return name.replace(/\.md$/, "");
+  }
+
+  /* ---------- the list ---------- */
+  function load() {
+    return FS.mkdir(DIR).then(function () { return FS.list(DIR); }).then(function (rows) {
+      var files = rows.filter(function (n) { return !n.dir; });
+      return Promise.all(files.map(function (n) {
+        return FS.readText(n.path).then(function (body) {
+          return { path: n.path, name: n.name, body: body,
+                   modified: n.modified, size: n.size };
+        }, function () { return { path: n.path, name: n.name, body: "", modified: n.modified, size: n.size }; });
+      }));
+    }).then(function (all) {
+      all.sort(function (a, b) { return b.modified - a.modified; });
+      notes = all;
+      paintList();
+    });
+  }
+
+  function paintList() {
+    var q = findEl.value.trim().toLowerCase();
+    shown = q ? notes.filter(function (n) {
+      return n.name.toLowerCase().indexOf(q) >= 0 || n.body.toLowerCase().indexOf(q) >= 0;
+    }) : notes;
+    if (!shown.length) {
+      listEl.innerHTML = '<div class="ap-empty"><b>' +
+        (q ? "Nothing matches that." : "No notes yet.") + "</b>" +
+        (q ? "Try fewer words." : "Press the plus, or ctrl N, and start writing.") + "</div>";
+    } else {
+      listEl.innerHTML = shown.map(function (n, i) {
+        return '<button class="ap-row' + (n.path === open ? " on" : "") + '" type="button" role="option"' +
+          ' aria-selected="' + (n.path === open ? "true" : "false") + '" tabindex="' +
+          (i === cursor ? "0" : "-1") + '" data-i="' + i + '" data-path="' + esc(n.path) + '">' +
+          '<svg class="pi" aria-hidden="true" focusable="false"><use href="#pi-notes"></use></svg>' +
+          "<b>" + esc(headline(n.body, n.name)) + "</b><i>" + esc(when(n.modified)) + "</i></button>";
+      }).join("");
+    }
+    tallyEl.textContent = notes.length
+      ? notes.length + (notes.length === 1 ? " note" : " notes") +
+        (q ? ", " + shown.length + " shown" : "")
+      : "no notes yet";
+  }
+
+  function noteAt(path) {
+    for (var i = 0; i < notes.length; i++) { if (notes[i].path === path) { return notes[i]; } }
+    return null;
+  }
+
+  /* ---------- the editor ---------- */
+  function show(path) {
+    return flush().then(function () {
+      var n = noteAt(path);
+      open = n ? n.path : null;
+      put(K_OPEN, open || "");
+      textEl.value = n ? n.body : "";
+      textEl.disabled = !n;
+      titleEl.textContent = n ? headline(n.body, n.name) : "No note open";
+      document.title = (n ? headline(n.body, n.name) + " · " : "") + "Notes · sayer";
+      dirty = false;
+      paintPreview();
+      paintList();
+      ["ren", "save", "del"].forEach(function (id) { document.getElementById(id).disabled = !n; });
+    });
+  }
+
+  function paintPreview() {
+    editEl.classList.toggle("split", preview);
+    prevEl.hidden = !preview;
+    if (preview && window.Markdown) {
+      /* images off: a note may point at anything, and nothing on this site
+         fetches from another server while a page is being read */
+      prevEl.innerHTML = window.Markdown.render(textEl.value, { images: false });
+    }
+  }
+
+  function schedule() {
+    dirty = true;
+    clearTimeout(timer);
+    timer = setTimeout(function () { flush("Saved"); }, SAVE_MS);
+  }
+  function flush(word) {
+    clearTimeout(timer);
+    if (!dirty || !open) { return Promise.resolve(); }
+    var path = open, body = textEl.value;
+    dirty = false;
+    return FS.write(path, body, "text/markdown").then(function () {
+      var n = noteAt(path);
+      if (n) { n.body = body; n.modified = Date.now(); }
+      if (path === open) { titleEl.textContent = headline(body, FS.basename(path)); }
+      notes.sort(function (a, b) { return b.modified - a.modified; });
+      paintList();
+      if (word) { say(word); }
+    }, function (e) { dirty = true; say(String(e.message || e)); });
+  }
+
+  function create() {
+    return flush().then(function () {
+      return FS.uniquePath(FS.join(DIR, "Note.md"));
+    }).then(function (p) {
+      return FS.write(p, "", "text/markdown").then(function () { return p; });
+    }).then(function (p) {
+      return load().then(function () { return show(p); });
+    }).then(function () {
+      textEl.focus();
+    });
+  }
+
+  /* ---------- one field asking for a name ---------- */
+  function ask(title, value, label) {
+    return new Promise(function (resolve) {
+      var box = document.createElement("div");
+      box.className = "ap-ask";
+      box.innerHTML = '<form><h3>' + esc(title) + '</h3>' +
+        '<input class="ap-in" type="text" aria-label="' + esc(title) + '">' +
+        '<div class="row"><button class="ap-b" type="button" data-no="1">Cancel</button>' +
+        '<button class="ap-b go" type="submit">' + esc(label || "Do it") + "</button></div></form>";
+      app.appendChild(box);
+      var field = box.querySelector("input");
+      field.value = value || "";
+      field.focus();
+      var dot = (value || "").lastIndexOf(".");
+      if (dot > 0) { field.setSelectionRange(0, dot); } else { field.select(); }
+      function close(v) { box.remove(); resolve(v); }
+      box.querySelector("form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        close(field.value.trim() || null);
+      });
+      box.querySelector("[data-no]").addEventListener("click", function () { close(null); });
+      box.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(null); }
+      });
+      box.addEventListener("pointerdown", function (e) { if (e.target === box) { close(null); } });
+    });
+  }
+
+  function rename() {
+    if (!open) { return; }
+    var was = FS.basename(open);
+    ask("Rename this note", was, "Rename").then(function (name) {
+      if (!name || name === was) { return; }
+      if (!/\.md$/i.test(name)) { name += ".md"; }
+      var to = FS.join(DIR, FS.safeName(name));
+      return flush().then(function () { return FS.move(open, to); })
+        .then(function () { return load(); })
+        .then(function () { return show(to); });
+    }).catch(function (e) { say(String(e.message || e)); });
+  }
+
+  function del() {
+    if (!open) { return; }
+    var path = open;
+    dirty = false;
+    FS.trash(path).then(function () {
+      return load();
+    }).then(function () {
+      return show(notes.length ? notes[0].path : null);
+    }).then(function () { say("In the Trash"); })
+      .catch(function (e) { say(String(e.message || e)); });
+  }
+
+  /* ---------- wiring ---------- */
+  document.getElementById("new").addEventListener("click", function () { create(); });
+  document.getElementById("ren").addEventListener("click", rename);
+  document.getElementById("del").addEventListener("click", del);
+  document.getElementById("save").addEventListener("click", function () {
+    if (!open) { return; }
+    flush().then(function () {
+      var name = FS.basename(open);
+      if (window.Shell && window.Shell.saveFile) { window.Shell.saveFile(new Blob([textEl.value], { type: "text/markdown" }), name, "/Downloads"); }
+      else { FS.download(new Blob([textEl.value], { type: "text/markdown" }), name); }
+      say("Exported");
+    });
+  });
+  document.getElementById("all").addEventListener("click", function () {
+    flush().then(function () { return FS.exportZip(DIR); }).then(function (b) {
+      FS.download(b, "notes-" + new Date().toISOString().slice(0, 10) + ".zip");
+      say(FS.fmtBytes(b.size) + " written");
+    }, function (e) { say(String(e.message || e)); });
+  });
+  document.getElementById("prev").addEventListener("click", function () {
+    preview = !preview;
+    put(K_PREV, preview ? "1" : "0");
+    this.classList.toggle("on", preview);
+    this.setAttribute("aria-pressed", preview ? "true" : "false");
+    paintPreview();
+  });
+
+  textEl.addEventListener("input", function () { schedule(); paintPreview(); });
+  textEl.addEventListener("blur", function () { flush("Saved"); });
+
+  findEl.addEventListener("input", function () { cursor = -1; paintList(); });
+  findEl.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { findEl.value = ""; paintList(); }
+    else if (e.key === "Enter" || e.key === "ArrowDown") {
+      e.preventDefault();
+      if (shown.length) { cursor = 0; show(shown[0].path); }
+    }
+  });
+
+  listEl.addEventListener("click", function (e) {
+    var b = e.target.closest(".ap-row");
+    if (!b) { return; }
+    cursor = parseInt(b.getAttribute("data-i"), 10);
+    show(b.getAttribute("data-path")).then(function () { textEl.focus(); });
+  });
+  listEl.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!shown.length) { return; }
+      cursor = Math.max(0, Math.min(shown.length - 1, (cursor < 0 ? 0 : cursor) + (e.key === "ArrowDown" ? 1 : -1)));
+      show(shown[cursor].path).then(function () {
+        var el = listEl.querySelector('[data-i="' + cursor + '"]');
+        if (el) { el.focus(); el.scrollIntoView({ block: "nearest" }); }
+      });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      textEl.focus();
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      del();
+    }
+  });
+
+  app.addEventListener("keydown", function (e) {
+    if (app.querySelector(".ap-ask")) { return; }
+    var c = e.ctrlKey || e.metaKey;
+    if (c && (e.key === "n" || e.key === "N")) { e.preventDefault(); create(); }
+    else if (c && (e.key === "f" || e.key === "F")) { e.preventDefault(); findEl.focus(); findEl.select(); }
+    else if (c && (e.key === "s" || e.key === "S")) { e.preventDefault(); flush("Saved"); }
+    else if (c && (e.key === "e" || e.key === "E")) { e.preventDefault(); document.getElementById("prev").click(); }
+    else if (e.key === "F2") { e.preventDefault(); rename(); }
+  });
+
+  /* Files renamed one, or a tool wrote one: the list follows, and the note
+     in the editor is left alone unless it is the one that changed. */
+  FS.watch(function (ev) {
+    var mine = (ev.paths || []).some(function (p) { return FS.inside(DIR, p); });
+    if (!mine && ev.op !== "reset") { return; }
+    load().then(function () {
+      if (open && !noteAt(open)) { show(notes.length ? notes[0].path : null); }
+    });
+  });
+
+  window.addEventListener("pagehide", function () { flush(); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) { flush(); } });
+
+  /* two steps, measured against the app's own box rather than the viewport,
+     because in a window the viewport is the desktop */
+  function narrow() {
+    var w = app.clientWidth;
+    app.classList.toggle("narrow", w < 900);
+    app.classList.toggle("tiny", w < 560);
+  }
+  if (window.ResizeObserver) { new ResizeObserver(narrow).observe(app); }
+  narrow();
+
+  preview = read(K_PREV, "0") === "1";
+  document.getElementById("prev").classList.toggle("on", preview);
+  document.getElementById("prev").setAttribute("aria-pressed", preview ? "true" : "false");
+
+  var want = decodeURI((location.hash || "").replace(/^#/, "")) || read(K_OPEN, "");
+  FS.ready().then(load).then(function () {
+    return show(want && noteAt(want) ? want : (notes.length ? notes[0].path : null));
+  }).catch(function (e) { say(String(e.message || e)); });
+
+  window.addEventListener("hashchange", function () {
+    var p = decodeURI((location.hash || "").replace(/^#/, ""));
+    if (p && noteAt(p)) { show(p); }
+  });
+})();
+</script>

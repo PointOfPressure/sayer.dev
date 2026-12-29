@@ -1,0 +1,339 @@
+<!--
+title: 3D Model Optimiser · sayer
+desc: Open a .glb or .gltf to see what is in it, then weld, simplify, shrink its textures and compress it, with a before and after preview.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>3D Model Optimiser</h1>
+        <p>Open a .glb, or a .gltf together with its .bin and texture files. Dedup merges copies of the same data, Prune drops anything nothing uses, Weld joins vertices that sit on the same spot. Simplify removes triangles until the ratio is met or the shape would change by more than the accuracy allows. Textures can be scaled down and re-encoded. Meshopt compression packs the geometry with EXT_meshopt_compression, which three.js, Babylon.js and most engines can read.</p>
+        <p>Engines: <a href="https://github.com/donmccurdy/glTF-Transform" target="_blank" rel="noopener">glTF-Transform</a> by Don McCurdy and <a href="https://github.com/zeux/meshoptimizer" target="_blank" rel="noopener">meshoptimizer</a> by Arseny Kapoulkine, MIT licence. Preview: <a href="https://github.com/mrdoob/three.js" target="_blank" rel="noopener">three.js</a>, MIT licence. Sample model: <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Lantern" target="_blank" rel="noopener">Lantern</a> from the Khronos glTF sample assets, © 2017 Microsoft, CC0.</p>
+      </div>
+    </header>
+
+    <style>
+      .mo-drop { border: 1.5px dashed rgba(255,255,255,.28); border-radius: 18px; padding: 26px 20px; text-align: center; }
+      .mo-drop.over { border-color: #f5f5f7; background: rgba(255,255,255,.05); }
+      .mo-drop p { margin: 0 0 14px; font-size: 15px; }
+      .mo-drop .t-row { justify-content: center; }
+      .mo-name { font-size: 15px; font-weight: 600; margin: 14px 0 0; overflow-wrap: anywhere; }
+      .mo-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; align-items: start; }
+      .mo-stats { width: 100%; border-collapse: collapse; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+      .mo-stats th { text-align: left; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; padding: 0 0 10px; }
+      .mo-stats th + th, .mo-stats td + td { text-align: right; padding-left: 12px; }
+      .mo-stats td { padding: 7px 0; border-top: 1px solid rgba(255,255,255,.08); }
+      .mo-big { font-size: clamp(22px, 3.4vw, 32px); font-weight: 650; letter-spacing: -.02em; margin: 0 0 16px; font-variant-numeric: tabular-nums; }
+      .mo-opts { display: grid; gap: 14px 18px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+      .mo-opts > div { min-width: 0; }
+      .mo-opts .t-field { width: 100%; }
+      .mo-check { display: flex; align-items: center; gap: 9px; font-size: 14.5px; min-height: 34px; }
+      .mo-check input { width: 18px; height: 18px; accent-color: #f5f5f7; flex: none; }
+      .mo-range { display: flex; align-items: center; gap: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+      .mo-range input { flex: 1; min-width: 0; }
+      .mo-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .mo-seg > button { height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .mo-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .mo-seg > button:disabled { cursor: default; }
+      .mo-view { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: #0c0c0e; margin-top: 12px; touch-action: none; }
+      .mo-view canvas { display: block; width: 100%; height: 100%; }
+      .mo-view p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font-size: 14.5px; text-align: center; padding: 20px; }
+      .mo-status { font-size: 14px; margin: 12px 0 0; min-height: 1.4em; }
+      .mo-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 860px) { .mo-grid { grid-template-columns: minmax(0, 1fr); } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="mo-drop" id="drop">
+          <p>Drop a .glb or .gltf here.</p>
+          <div class="t-row">
+            <label class="btn btn-primary" for="file">Open a model</label>
+            <input id="file" type="file" accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.ktx2,model/gltf-binary,model/gltf+json" multiple hidden>
+            <button class="btn" id="sampleBtn" type="button">Try the lantern (9.1 MB)</button>
+          </div>
+        </div>
+        <p class="mo-name" id="name" hidden></p>
+        <p class="t-err" id="err" hidden style="margin:12px 0 0"></p>
+      </div>
+
+      <div class="mo-grid" id="work" hidden>
+        <div class="t-wrap" style="margin:0">
+          <div class="t-panel">
+            <p class="mo-big" id="big"></p>
+            <table class="mo-stats">
+              <thead><tr><th></th><th>Before</th><th>After</th></tr></thead>
+              <tbody id="stats"></tbody>
+            </table>
+          </div>
+          <div class="t-panel">
+            <span class="t-label">Clean up</span>
+            <div class="mo-opts">
+              <label class="mo-check"><input type="checkbox" id="oDedup" checked> Dedup</label>
+              <label class="mo-check"><input type="checkbox" id="oPrune" checked> Prune</label>
+              <label class="mo-check"><input type="checkbox" id="oWeld" checked> Weld</label>
+            </div>
+            <span class="t-label" style="margin-top:18px">Geometry</span>
+            <div class="mo-opts">
+              <div>
+                <label class="mo-check"><input type="checkbox" id="oSimp"> Simplify</label>
+                <div class="mo-range"><input type="range" id="ratio" min="0.02" max="1" step="0.01" value="0.5" aria-label="Keep this share of triangles"><span id="ratioV">50%</span></div>
+              </div>
+              <div>
+                <label class="t-label" for="acc">Accuracy</label>
+                <select class="t-field" id="acc"><option value="0.001">Careful</option><option value="0.01" selected>Balanced</option><option value="0.1">Rough</option></select>
+              </div>
+              <label class="mo-check"><input type="checkbox" id="oMeshopt"> Meshopt compression</label>
+            </div>
+            <span class="t-label" style="margin-top:18px">Textures</span>
+            <div class="mo-opts">
+              <div>
+                <label class="t-label" for="tSize">Largest side</label>
+                <select class="t-field" id="tSize"><option value="0" selected>As they are</option><option>2048</option><option>1024</option><option>512</option><option>256</option></select>
+              </div>
+              <div>
+                <label class="t-label" for="tFmt">Format</label>
+                <select class="t-field" id="tFmt"><option value="" selected>As they are</option><option value="webp">WebP</option><option value="jpeg">JPEG</option><option value="png">PNG</option></select>
+              </div>
+            </div>
+            <div class="mo-acts">
+              <button class="btn btn-primary" id="goBtn" type="button">Optimise</button>
+              <button class="btn" id="dlBtn" type="button" disabled>Download</button>
+            </div>
+            <p class="mo-status" id="status" aria-live="polite"></p>
+          </div>
+        </div>
+        <div class="t-panel">
+          <div class="mo-seg" role="group" aria-label="Preview">
+            <button type="button" data-view="before" aria-pressed="true">Before</button>
+            <button type="button" data-view="after" aria-pressed="false" disabled>After</button>
+          </div>
+          <div class="mo-view" id="view"><p id="viewMsg">Loading the preview</p></div>
+          <div class="mo-acts">
+            <label class="mo-check"><input type="checkbox" id="wire"> Wireframe</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+import { WebIO, ALL_EXTENSIONS, EXTMeshoptCompression, dedup, prune, weld, simplify, textureCompress, reorder, quantize } from "/assets/js/vendor/gltf-transform/gltf-transform.mjs";
+import { MeshoptSimplifier, MeshoptEncoder, MeshoptDecoder } from "/assets/js/vendor/meshoptimizer/meshoptimizer.mjs";
+
+const $ = id => document.getElementById(id);
+await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
+const io = new WebIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
+
+let src = null, srcName = "", before = null, after = null, afterBytes = null, view = "before";
+const mb = n => n >= 1048576 ? (n / 1048576).toFixed(n >= 10485760 ? 1 : 2) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " bytes";
+const int = n => n.toLocaleString("en-GB");
+
+/* ---------- reading ---------- */
+async function readDoc(input) {
+  if (input.glb) { return io.readBinary(input.glb); }
+  return io.readJSON({ json: input.json, resources: input.resources });
+}
+async function load(files) {
+  $("err").hidden = true;
+  const list = [...files];
+  const glb = list.find(f => /\.glb$/i.test(f.name)), gltf = list.find(f => /\.gltf$/i.test(f.name));
+  try {
+    if (glb) {
+      src = { glb: new Uint8Array(await glb.arrayBuffer()) }; srcName = glb.name; src.size = glb.size;
+    } else if (gltf) {
+      const json = JSON.parse(await gltf.text());
+      const resources = {};
+      for (const f of list) { if (f !== gltf) { resources[f.name] = new Uint8Array(await f.arrayBuffer()); } }
+      /* every external file the model names has to have come with it */
+      const need = [...(json.buffers || []), ...(json.images || [])].map(x => x.uri).filter(u => u && !u.startsWith("data:")).map(decodeURIComponent);
+      const missing = need.filter(u => !resources[u] && !resources[u.split("/").pop()]);
+      if (missing.length) { throw new Error("this .gltf needs " + missing.join(", ") + ". Open it together with those files."); }
+      for (const u of need) { if (!resources[u]) { resources[u] = resources[u.split("/").pop()]; } }
+      src = { json, resources }; srcName = gltf.name;
+      src.size = gltf.size + Object.values(resources).reduce((a, b) => a + b.byteLength, 0);
+    } else { throw new Error("pick a .glb or a .gltf file."); }
+    $("status").textContent = "Reading";
+    const doc = await readDoc(src);
+    before = { doc, stats: stats(doc, src.size) };
+    /* the preview wants one binary file, so a .gltf is packed into one */
+    before.bytes = src.glb || await io.writeBinary(doc);
+    after = null; afterBytes = null;
+    $("name").hidden = false; $("name").textContent = srcName + ", " + mb(src.size);
+    $("work").hidden = false; $("dlBtn").disabled = true;
+    document.querySelector('[data-view="after"]').disabled = true;
+    table(); setView("before");
+    $("status").textContent = "";
+  } catch (e) {
+    const m = String(e.message || e);
+    $("err").hidden = false;
+    $("err").textContent = /draco/i.test(m) ? "This file uses Draco mesh compression, which cannot be opened here." : "Could not open it: " + m;
+  }
+}
+
+/* ---------- counting ---------- */
+function stats(doc, size) {
+  const root = doc.getRoot();
+  let prims = 0, verts = 0, tris = 0, texBytes = 0, biggest = 0;
+  const seen = new Set();
+  for (const mesh of root.listMeshes()) {
+    for (const p of mesh.listPrimitives()) {
+      prims++;
+      const pos = p.getAttribute("POSITION"), idx = p.getIndices();
+      if (pos && !seen.has(pos)) { seen.add(pos); verts += pos.getCount(); }
+      const n = idx ? idx.getCount() : pos ? pos.getCount() : 0, mode = p.getMode();
+      tris += mode === 4 ? n / 3 : mode === 5 || mode === 6 ? Math.max(0, n - 2) : 0;
+    }
+  }
+  for (const t of root.listTextures()) {
+    const img = t.getImage(); texBytes += img ? img.byteLength : 0;
+    const s = t.getSize(); if (s) { biggest = Math.max(biggest, s[0], s[1]); }
+  }
+  return { size, meshes: root.listMeshes().length, prims, verts, tris: Math.round(tris), materials: root.listMaterials().length,
+           textures: root.listTextures().length, texBytes, biggest, anims: root.listAnimations().length };
+}
+function table() {
+  const a = before.stats, b = after ? after.stats : null;
+  const rows = [["File size", s => mb(s.size)], ["Meshes", s => int(s.meshes)], ["Primitives", s => int(s.prims)], ["Vertices", s => int(s.verts)],
+    ["Triangles", s => int(s.tris)], ["Materials", s => int(s.materials)], ["Textures", s => int(s.textures)],
+    ["Texture data", s => mb(s.texBytes)], ["Largest texture", s => s.biggest ? s.biggest + " px" : "none"], ["Animations", s => int(s.anims)]];
+  $("stats").innerHTML = rows.map(([n, f]) => "<tr><td>" + n + "</td><td>" + f(a) + "</td><td>" + (b ? f(b) : "–") + "</td></tr>").join("");
+  if (b) {
+    const pct = Math.round((1 - b.size / a.size) * 100);
+    $("big").textContent = mb(a.size) + " → " + mb(b.size) + (pct > 0 ? ", " + pct + "% smaller" : pct < 0 ? ", " + (-pct) + "% bigger" : ", the same");
+  } else { $("big").textContent = mb(a.size); }
+}
+
+/* ---------- optimising: always from the original, so settings do not stack ---------- */
+async function optimise() {
+  if (!src) { return; }
+  const btn = $("goBtn"); btn.disabled = true;
+  const t0 = performance.now(), say = t => { $("status").textContent = t; };
+  try {
+    say("Reading");
+    const doc = await readDoc(src);
+    const steps = [];
+    if ($("oDedup").checked) { steps.push(["Dedup", dedup()]); }
+    if ($("oPrune").checked) { steps.push(["Prune", prune()]); }
+    if ($("oWeld").checked || $("oSimp").checked) { steps.push(["Weld", weld()]); }
+    if ($("oSimp").checked) { steps.push(["Simplify", simplify({ simplifier: MeshoptSimplifier, ratio: +$("ratio").value, error: +$("acc").value })]); }
+    const size = +$("tSize").value, fmt = $("tFmt").value;
+    if (size || fmt) {
+      const o = {};
+      if (size) { o.resize = [size, size]; }
+      if (fmt) { o.targetFormat = fmt; }
+      steps.push(["Textures", textureCompress(o)]);
+    }
+    if ($("oMeshopt").checked) { steps.push(["Reorder", reorder({ encoder: MeshoptEncoder })], ["Quantize", quantize()]); }
+    for (const [name, fn] of steps) {
+      say(name + "…");
+      await new Promise(r => setTimeout(r, 0));
+      await doc.transform(fn);
+    }
+    if ($("oMeshopt").checked) {
+      doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
+    } else {
+      const ext = doc.getRoot().listExtensionsUsed().find(e => e.extensionName === "EXT_meshopt_compression");
+      if (ext) { ext.dispose(); }
+    }
+    say("Writing");
+    afterBytes = await io.writeBinary(doc);
+    after = { stats: stats(doc, afterBytes.byteLength), bytes: afterBytes };
+    table();
+    $("dlBtn").disabled = false; $("dlBtn").textContent = "Download (" + mb(afterBytes.byteLength) + ")";
+    document.querySelector('[data-view="after"]').disabled = false;
+    setView("after");
+    say("Done in " + ((performance.now() - t0) / 1000).toFixed(1) + " s: " + (steps.map(s => s[0]).join(", ") || "nothing changed, only rewritten") + ".");
+  } catch (e) {
+    say("It stopped: " + (e.message || e));
+  }
+  btn.disabled = false;
+}
+$("goBtn").addEventListener("click", optimise);
+$("dlBtn").addEventListener("click", () => {
+  if (!afterBytes) { return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([afterBytes], { type: "model/gltf-binary" }));
+  a.download = srcName.replace(/\.(glb|gltf)$/i, "") + "-optimised.glb";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+$("ratio").addEventListener("input", () => { $("ratioV").textContent = Math.round($("ratio").value * 100) + "%"; $("oSimp").checked = true; });
+
+/* ---------- the preview: three.js, loaded the first time it is needed ---------- */
+let T = null, renderer, scene, camera, controls, current = null, viewSeq = 0;
+async function three() {
+  if (T) { return T; }
+  T = await import("/assets/js/vendor/three/three-viewer.mjs");
+  const host = $("view");
+  renderer = new T.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  host.insertBefore(renderer.domElement, host.firstChild);
+  scene = new T.Scene();
+  scene.background = new T.Color(0x0c0c0e);
+  const pm = new T.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new T.RoomEnvironment(), 0.04).texture;
+  camera = new T.PerspectiveCamera(40, 4 / 3, 0.01, 1000);
+  controls = new T.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  const size = () => { const r = host.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); };
+  new ResizeObserver(size).observe(host); size();
+  renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+  return T;
+}
+async function show(bytes) {
+  const seq = ++viewSeq;
+  $("viewMsg").hidden = false; $("viewMsg").textContent = "Loading the preview";
+  try {
+    await three();
+    const loader = new T.GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const gltf = await loader.parseAsync(buf, "");
+    if (seq !== viewSeq) { return; }
+    if (current) { scene.remove(current); current.traverse(o => { if (o.geometry) { o.geometry.dispose(); } }); }
+    current = gltf.scene; scene.add(current);
+    wire();
+    /* frame it, keeping the camera angle from one view to the other */
+    const box = new T.Box3().setFromObject(current), c = box.getCenter(new T.Vector3()), r = box.getSize(new T.Vector3()).length() / 2 || 1;
+    const dir = camera.position.clone().sub(controls.target);
+    if (dir.lengthSq() < 1e-9) { dir.set(1, 0.6, 1.4); }
+    dir.normalize();
+    controls.target.copy(c);
+    camera.position.copy(c).add(dir.multiplyScalar(r / Math.sin((camera.fov * Math.PI) / 360) * 1.05));
+    camera.near = r / 100; camera.far = r * 100; camera.updateProjectionMatrix();
+    $("viewMsg").hidden = true;
+  } catch (e) {
+    if (seq === viewSeq) { $("viewMsg").textContent = "The preview could not show this model: " + (e.message || e); }
+  }
+}
+function wire() {
+  if (!current) { return; }
+  const on = $("wire").checked;
+  current.traverse(o => { if (o.isMesh) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.wireframe = on; }); } });
+}
+$("wire").addEventListener("change", wire);
+function setView(v) {
+  view = v;
+  document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+  show(v === "after" && after ? after.bytes : before.bytes);
+}
+document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => { if (!b.disabled) { setView(b.dataset.view); } }));
+
+/* ---------- getting a file in ---------- */
+$("file").addEventListener("change", e => { if (e.target.files.length) { load(e.target.files); } e.target.value = ""; });
+const drop = $("drop");
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files.length) { load(e.dataTransfer.files); } });
+$("sampleBtn").addEventListener("click", async () => {
+  const b = $("sampleBtn"); b.disabled = true; b.textContent = "Fetching the lantern";
+  try {
+    const r = await fetch("/assets/data/models/lantern.glb");
+    const blob = await r.blob();
+    await load([new File([blob], "lantern.glb")]);
+  } finally { b.disabled = false; b.textContent = "Try the lantern (9.1 MB)"; }
+});
+window.__mo = { load, optimise, before: () => before && before.stats, after: () => after && after.stats, bytes: () => afterBytes, io };
+</script>

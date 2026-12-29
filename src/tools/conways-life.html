@@ -1,0 +1,142 @@
+<!--
+title: Conway's Life · sayer
+desc: Conway's Game of Life on a wrapping grid: draw, step or run.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Conway's Life</h1>
+        <p>A live cell with 2 or 3 live neighbours survives; a dead cell with exactly 3 comes alive. The grid wraps.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage" id="stage">
+      <canvas id="c" aria-label="Life grid"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="playBtn" type="button">Run</button>
+      <button class="btn" id="stepBtn" type="button">Step</button>
+      <button class="btn" id="randomBtn" type="button">Random fill</button>
+      <button class="btn" id="clearBtn" type="button">Clear</button>
+      <label class="cl-speed">Speed <input type="range" id="speed" min="1" max="30" value="10"></label>
+    </div>
+    <div class="g-keys">Click or drag to toggle cells, running or paused</div>
+
+<style>
+  .cl-speed { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-2); min-width: 160px; }
+  .cl-speed input { width: 110px; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var COLS = 60, ROWS = 40, CELL = 12;
+  var W = COLS * CELL, H = ROWS * CELL;
+  var view = Shell.canvas(document.getElementById("c"), W, H);
+  var ctx = view.ctx;
+  var setGen = Shell.stat(document.getElementById("stats"), "Generation");
+  var setPop = Shell.stat(document.getElementById("stats"), "Population");
+
+  var grid = new Uint8Array(COLS * ROWS);
+  var next = new Uint8Array(COLS * ROWS);
+  var gen = 0, playing = false, acc = 0, speed = 10;
+
+  function idx(x, y) { return y * COLS + x; }
+
+  function randomFill() {
+    for (var i = 0; i < grid.length; i++) { grid[i] = Math.random() < 0.28 ? 1 : 0; }
+    gen = 0; setGen(0); updatePop();
+  }
+  function clearGrid() { grid.fill(0); gen = 0; setGen(0); updatePop(); }
+  function updatePop() {
+    var n = 0; for (var i = 0; i < grid.length; i++) { n += grid[i]; }
+    setPop(n);
+  }
+
+  function neighbours(x, y) {
+    var n = 0;
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) { continue; }
+        var nx = (x + dx + COLS) % COLS, ny = (y + dy + ROWS) % ROWS;
+        n += grid[idx(nx, ny)];
+      }
+    }
+    return n;
+  }
+
+  function generation() {
+    for (var y = 0; y < ROWS; y++) {
+      for (var x = 0; x < COLS; x++) {
+        var alive = grid[idx(x, y)];
+        var n = neighbours(x, y);
+        next[idx(x, y)] = alive ? (n === 2 || n === 3 ? 1 : 0) : (n === 3 ? 1 : 0);
+      }
+    }
+    var tmp = grid; grid = next; next = tmp;
+    gen++; setGen(gen); updatePop();
+  }
+
+  function step(dt) {
+    if (!playing) { return; }
+    acc += dt;
+    var interval = 1 / speed;
+    while (acc >= interval) { generation(); acc -= interval; }
+  }
+
+  function draw() {
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(255,255,255,0.035)"; ctx.lineWidth = 1;
+    for (var gx = 1; gx < COLS; gx++) { ctx.beginPath(); ctx.moveTo(gx * CELL + .5, 0); ctx.lineTo(gx * CELL + .5, H); ctx.stroke(); }
+    for (var gy = 1; gy < ROWS; gy++) { ctx.beginPath(); ctx.moveTo(0, gy * CELL + .5); ctx.lineTo(W, gy * CELL + .5); ctx.stroke(); }
+
+    ctx.fillStyle = "#f5f5f7";
+    for (var y = 0; y < ROWS; y++) {
+      for (var x = 0; x < COLS; x++) {
+        if (grid[idx(x, y)]) {
+          ctx.beginPath(); ctx.roundRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2, 2); ctx.fill();
+        }
+      }
+    }
+  }
+
+  var el = document.getElementById("c");
+  var painting = false, paintValue = 1, lastCell = null;
+  function cellFromEvent(e) {
+    var r = el.getBoundingClientRect();
+    var x = Math.floor((e.clientX - r.left) / r.width * COLS);
+    var y = Math.floor((e.clientY - r.top) / r.height * ROWS);
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) { return null; }
+    return { x: x, y: y };
+  }
+  el.addEventListener("pointerdown", function (e) {
+    var c = cellFromEvent(e); if (!c) { return; }
+    painting = true;
+    paintValue = grid[idx(c.x, c.y)] ? 0 : 1;
+    grid[idx(c.x, c.y)] = paintValue; lastCell = c; updatePop();
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener("pointermove", function (e) {
+    if (!painting) { return; }
+    var c = cellFromEvent(e); if (!c) { return; }
+    if (lastCell && c.x === lastCell.x && c.y === lastCell.y) { return; }
+    grid[idx(c.x, c.y)] = paintValue; lastCell = c; updatePop();
+  });
+  window.addEventListener("pointerup", function () { painting = false; lastCell = null; });
+
+  document.getElementById("playBtn").addEventListener("click", function () {
+    playing = !playing; acc = 0;
+    this.textContent = playing ? "Pause" : "Run";
+  });
+  document.getElementById("stepBtn").addEventListener("click", function () { generation(); });
+  document.getElementById("randomBtn").addEventListener("click", randomFill);
+  document.getElementById("clearBtn").addEventListener("click", clearGrid);
+  document.getElementById("speed").addEventListener("input", function () { speed = parseFloat(this.value); });
+
+  randomFill();
+  setGen(0);
+  Shell.loop(step, draw);
+})();
+</script>

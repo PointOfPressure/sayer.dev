@@ -1,0 +1,503 @@
+<!--
+title: SVG Path Editor · sayer
+desc: Edit an SVG path by dragging its points or its numbers: every command, arcs too, scale, move, rotate, relative or absolute, optimise and reverse.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/vendor/svgpath/svgpath.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>SVG Path Editor</h1>
+        <p class="x-credits">Path engine: <a href="https://github.com/Yqnn/svg-path-editor/tree/master/src/lib" target="_blank" rel="noopener">svg-path-editor-lib</a> by Yann Armelin, Apache-2.0.</p>
+        <p class="x-notes">Drag a point to move it. Click empty space to add a point after the selected one, drag empty space to pan, scroll or use + and − to zoom. Arrow keys nudge the selected point, Delete removes it, Ctrl+Z undoes.</p>
+      </div>
+    </header>
+
+    <style>
+      .sp-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 14px; align-items: start; }
+      .sp-side { display: grid; gap: 14px; min-width: 0; }
+      .sp-canvas { position: relative; padding: 0 !important; overflow: hidden; }
+      .sp-svg { display: block; width: 100%; height: min(72vh, 720px); min-height: 320px; touch-action: none;
+                background: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+      .sp-svg.panning { cursor: grabbing; }
+      .sp-svg:focus-visible { outline: 2px solid #f5f5f7; outline-offset: 3px; }
+      .sp-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+      .sp-zoom > button { flex: none; width: 36px; padding: 0; }
+      .sp-zoom > #spFit { width: auto; padding: 0 14px; }
+      /* fullscreen: one screen, the canvas taking what the command list leaves */
+      .t-wrap:is(:fullscreen, .t-max) { overflow: hidden; }
+      .t-wrap:is(:fullscreen, .t-max) .sp-layout { height: calc(100vh - 40px); align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+      .t-wrap:is(:fullscreen, .t-max) .sp-layout > .sp-side:first-child { grid-template-rows: minmax(0, 1fr) auto; height: 100%; }
+      .t-wrap:is(:fullscreen, .t-max) .sp-canvas { min-height: 0; }
+      .t-wrap:is(:fullscreen, .t-max) .sp-svg { height: 100%; min-height: 0; }
+      .t-wrap:is(:fullscreen, .t-max) .sp-list { max-height: 170px; }
+      .t-wrap:is(:fullscreen, .t-max) .sp-layout > .sp-side:last-child { max-height: 100%; overflow: auto; scrollbar-width: none; align-content: start; }
+      .t-wrap:is(:fullscreen, .t-max) { scrollbar-width: none; }
+
+      .sp-grid { fill: none; stroke: rgba(255,255,255,.06); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+      .sp-grid-major { fill: none; stroke: rgba(255,255,255,.13); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+      .sp-axis { fill: none; stroke: rgba(255,255,255,.3); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+      .sp-fill { fill: rgba(245,245,247,.14); stroke: none; pointer-events: none; }
+      .sp-stroke { fill: none; stroke: #f5f5f7; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round;
+                   vector-effect: non-scaling-stroke; pointer-events: none; }
+      .sp-seg { fill: none; stroke: #f5f5f7; stroke-width: 4.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+      .sp-clink { stroke: rgba(255,255,255,.45); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+      .sp-anchor { fill: #000; stroke: #f5f5f7; stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+      .sp-anchor.sel { fill: #f5f5f7; stroke: #000; stroke-width: 1.5; }
+      .sp-ctrl { fill: #f5f5f7; stroke: #000; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+
+      .sp-out { white-space: pre-wrap; word-break: break-all; }
+      textarea#spD { min-height: 120px; }
+      .sp-opts { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 12px; }
+      .sp-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); cursor: pointer; user-select: none; }
+      .sp-num { width: 76px; }
+      .sp-xf { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 8px; align-items: center; }
+      .sp-xf + .sp-xf { margin-top: 8px; }
+      .sp-xf > span { font-size: 14px; min-width: 70px; }
+      .sp-xf .t-field { min-width: 0; width: 100%; }
+      .sp-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+      .sp-list { display: grid; gap: 2px; max-height: 420px; overflow: auto; margin: 0 -6px; padding: 0 6px; }
+      .sp-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 10px; flex-wrap: wrap; }
+      .sp-row:nth-child(odd) { background-color: rgba(255,255,255,.03); }
+      .sp-row.sel { background-color: rgba(255,255,255,.12); }
+      .sp-letter { width: 32px; height: 30px; border-radius: 8px; border: 0; font: 600 14px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+                   background: rgba(255,255,255,.09); color: #f5f5f7; cursor: pointer; flex: none; }
+      .sp-row.sel .sp-letter { background: #f5f5f7; color: #000; }
+      .sp-row input { width: 66px; height: 30px; padding: 0 8px; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .sp-err { margin: 10px 0 0; }
+      @media (max-width: 900px) {
+        .sp-layout { grid-template-columns: minmax(0, 1fr); }
+        .sp-svg { height: min(64vh, 560px); }
+      }
+      /* rows of small actions are one segmented bar: a single fill, flat
+         buttons in it, no pill per button */
+      .seg-bar { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .seg-bar > button { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 12px; border: 0; border-radius: 999px;
+        background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap;
+        transition: background-color .15s; }
+      .seg-bar > button:hover { background-color: rgba(255,255,255,.1); }
+      .seg-bar > button:active { background-color: rgba(255,255,255,.16); }
+      .seg-float { background-color: #1c1c1f; }
+    </style>
+
+    <div class="t-wrap" data-os-stage>
+      <div class="sp-layout">
+        <div class="sp-side">
+          <div class="t-panel sp-canvas">
+            <svg class="sp-svg" id="spSvg" tabindex="0" aria-label="Path canvas"></svg>
+            <div class="sp-zoom seg-bar seg-float">
+              <button id="spOut" type="button" aria-label="Zoom out">−</button>
+              <button id="spIn" type="button" aria-label="Zoom in">+</button>
+              <button id="spFit" type="button">Fit</button>
+            </div>
+          </div>
+
+          <div class="t-panel">
+            <div class="t-row" style="justify-content:space-between; margin-bottom:10px">
+              <label class="t-label" style="margin:0">Commands</label>
+              <div class="t-row" style="gap:8px">
+                <select class="t-field" id="spType" aria-label="Command type" style="width:auto">
+                  <option value="M">M move</option><option value="L">L line</option>
+                  <option value="H">H horizontal</option><option value="V">V vertical</option>
+                  <option value="C">C cubic</option><option value="S">S smooth cubic</option>
+                  <option value="Q">Q quadratic</option><option value="T">T smooth quadratic</option>
+                  <option value="A">A arc</option><option value="Z">Z close</option>
+                </select>
+                <button class="btn" id="spAdd" type="button">Add after</button>
+                <button class="btn" id="spDel" type="button">Delete</button>
+              </div>
+            </div>
+            <div class="sp-list" id="spList"></div>
+          </div>
+        </div>
+
+        <div class="sp-side">
+          <div class="t-panel">
+            <label class="t-label" for="spD">Path</label>
+            <textarea class="t-field t-mono" id="spD" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+            <p class="t-err sp-err" id="spErr" role="status" hidden></p>
+            <div class="sp-opts">
+              <label class="sp-check">Decimals <input class="t-field sp-num" id="spDec" type="number" min="0" max="8" value="2"></label>
+              <label class="sp-check"><input type="checkbox" id="spMin"> Minify</label>
+              <button class="t-copy" id="spCopyD" type="button" style="margin-left:auto">Copy</button>
+            </div>
+          </div>
+
+          <div class="t-panel">
+            <label class="t-label">Transform</label>
+            <div class="sp-xf"><span>Scale</span>
+              <input class="t-field" id="spSx" type="number" step="any" value="1" aria-label="Scale X">
+              <input class="t-field" id="spSy" type="number" step="any" value="1" aria-label="Scale Y">
+              <button class="btn" id="spScale" type="button">Apply</button></div>
+            <div class="sp-xf"><span>Move</span>
+              <input class="t-field" id="spTx" type="number" step="any" value="0" aria-label="Move X">
+              <input class="t-field" id="spTy" type="number" step="any" value="0" aria-label="Move Y">
+              <button class="btn" id="spMove" type="button">Apply</button></div>
+            <div class="sp-xf"><span>Rotate</span>
+              <input class="t-field" id="spRot" type="number" step="any" value="90" aria-label="Degrees">
+              <span>degrees</span>
+              <button class="btn" id="spRotate" type="button">Apply</button></div>
+          </div>
+
+          <div class="t-panel">
+            <label class="t-label">Tidy</label>
+            <div class="sp-btns">
+              <button class="btn" id="spRel" type="button">All relative</button>
+              <button class="btn" id="spAbs" type="button">All absolute</button>
+              <button class="btn" id="spOpt" type="button">Optimise</button>
+              <button class="btn" id="spRev" type="button">Reverse</button>
+              <button class="btn" id="spUndo" type="button">Undo</button>
+              <button class="btn" id="spRedo" type="button">Redo</button>
+            </div>
+            <div class="sp-opts">
+              <label class="sp-check"><input type="checkbox" id="spSnap"> Snap to grid</label>
+              <label class="sp-check"><input type="checkbox" id="spFill" checked> Fill</label>
+            </div>
+          </div>
+
+          <div class="t-panel">
+            <label class="t-label">SVG</label>
+            <div class="t-out"><span class="v sp-out t-mono" id="spSnip"></span><button class="t-copy" id="spCopySnip" type="button">Copy</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var L = window.SvgPathLib;
+  var NS = "http://www.w3.org/2000/svg";
+  var svg = document.getElementById("spSvg");
+  var dField = document.getElementById("spD");
+  var errEl = document.getElementById("spErr");
+  var listEl = document.getElementById("spList");
+  var typeSel = document.getElementById("spType");
+  var decEl = document.getElementById("spDec"), minEl = document.getElementById("spMin");
+  var snapEl = document.getElementById("spSnap"), fillEl = document.getElementById("spFill");
+  var snipEl = document.getElementById("spSnip");
+
+  var path = new L.SvgPath("M 4 8 L 10 1 L 13 0 L 12 3 L 5 9 C 6 10 6 11 7 10 C 7 11 8 12 7 12 A 1.42 1.42 0 0 1 6 13 A 5 5 0 0 0 4 10 Q 3.5 9.9 3.5 10.5 T 2 11.8 T 1.2 11 T 2.5 9.5 T 3 9 A 5 5 90 0 0 0 7 A 1.42 1.42 0 0 1 1 6 C 1 5 2 6 3 6 C 2 7 3 7 4 8 M 10 1 L 10 3 L 12 3 L 10 1");
+  var sel = 0;              /* index of the selected item in path.path */
+  var view = { x: 0, y: 0, w: 1, h: 1 };
+  var undo = [], redo = [];
+  var drag = null;          /* { pt, moved } on a handle, or { pan, cx, cy, vx, vy, moved } */
+
+  function mk(tag, attrs) { var e = document.createElementNS(NS, tag); for (var k in attrs) { e.setAttribute(k, attrs[k]); } return e; }
+  var gGrid = mk("path", { "class": "sp-grid" }), gMajor = mk("path", { "class": "sp-grid-major" }), gAxis = mk("path", { "class": "sp-axis" });
+  var pFill = mk("path", { "class": "sp-fill" }), pStroke = mk("path", { "class": "sp-stroke" }), pSeg = mk("path", { "class": "sp-seg" });
+  var gHandles = mk("g", {});
+  [gGrid, gMajor, gAxis, pFill, pStroke, pSeg, gHandles].forEach(function (n) { svg.appendChild(n); });
+
+  function dec() { var d = parseInt(decEl.value, 10); return isFinite(d) ? Math.max(0, Math.min(8, d)) : 2; }
+  function full() { return path.asString(10); }
+  /* rounding can leave a lone -0, which reads as a typo */
+  function out() { return path.asString(dec(), minEl.checked).replace(/(^|[^0-9.])-0(?![0-9.])/g, "$10"); }
+
+  /* ---------- history: whole path strings, cheap at this size ---------- */
+  function remember() { undo.push(full()); if (undo.length > 200) { undo.shift(); } redo = []; }
+  function restore(from, to) {
+    if (!from.length) { return; }
+    to.push(full()); path = new L.SvgPath(from.pop());
+    sel = Math.min(sel, path.path.length - 1); render(true);
+  }
+
+  /* ---------- view ---------- */
+  function bounds() {
+    var pts = path.targetLocations().concat(path.controlLocations());
+    if (!pts.length) { return { x: 0, y: 0, w: 10, h: 10 }; }
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    pts.forEach(function (p) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); });
+    return { x: x0, y: y0, w: Math.max(x1 - x0, 1e-6), h: Math.max(y1 - y0, 1e-6) };
+  }
+  function aspect() { var r = svg.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r.height / r.width : 1; }
+  function fit() {
+    var b = bounds(), a = aspect(), m = Math.max(b.w, b.h) * 0.12 || 1;
+    var w = b.w + 2 * m, h = b.h + 2 * m;
+    if (h / w > a) { w = h / a; } else { h = w * a; }
+    view = { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w: w, h: h };
+  }
+  function zoom(k, cx, cy) {
+    if (cx == null) { cx = view.x + view.w / 2; cy = view.y + view.h / 2; }
+    view = { x: cx - (cx - view.x) * k, y: cy - (cy - view.y) * k, w: view.w * k, h: view.h * k };
+    draw();
+  }
+  function toPath(clientX, clientY) {
+    var r = svg.getBoundingClientRect();
+    return { x: view.x + (clientX - r.left) / r.width * view.w, y: view.y + (clientY - r.top) / r.height * view.h };
+  }
+  function unitsPerPx() { var r = svg.getBoundingClientRect(); return view.w / (r.width || 1); }
+  function niceStep(span) {
+    var raw = span / 16, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p;
+  }
+  function snap(v) {
+    if (!snapEl.checked) { return v; }
+    var s = niceStep(view.w); return Math.round(v / s) * s;
+  }
+
+  /* ---------- drawing ---------- */
+  function drawGrid() {
+    var s = niceStep(view.w), minor = [], major = [];
+    var x0 = Math.floor(view.x / s) * s, y0 = Math.floor(view.y / s) * s;
+    for (var x = x0; x <= view.x + view.w; x += s) {
+      var big = Math.abs(Math.round(x / s) % 5) === 0;
+      (big ? major : minor).push("M" + x + " " + view.y + "V" + (view.y + view.h));
+    }
+    for (var y = y0; y <= view.y + view.h; y += s) {
+      var bigY = Math.abs(Math.round(y / s) % 5) === 0;
+      (bigY ? major : minor).push("M" + view.x + " " + y + "H" + (view.x + view.w));
+    }
+    gGrid.setAttribute("d", minor.join(""));
+    gMajor.setAttribute("d", major.join(""));
+    gAxis.setAttribute("d", "M0 " + view.y + "V" + (view.y + view.h) + "M" + view.x + " 0H" + (view.x + view.w));
+  }
+
+  function draw() {
+    svg.setAttribute("viewBox", view.x + " " + view.y + " " + view.w + " " + view.h);
+    drawGrid();
+    var d = full();
+    pStroke.setAttribute("d", d);
+    pFill.setAttribute("d", d);
+    pFill.style.display = fillEl.checked ? "" : "none";
+
+    /* the selected segment, drawn thicker on its own */
+    var it = path.path[sel];
+    if (it && sel > 0) {
+      var prev = it.previousPoint;
+      pSeg.setAttribute("d", "M" + prev.x + " " + prev.y + " " + it.asStandaloneString());
+    } else { pSeg.setAttribute("d", ""); }
+
+    while (gHandles.firstChild) { gHandles.removeChild(gHandles.firstChild); }
+    var u = unitsPerPx();
+    path.controlLocations().forEach(function (c) {
+      c.relations.forEach(function (r) { gHandles.appendChild(mk("line", { "class": "sp-clink", x1: r.x, y1: r.y, x2: c.x, y2: c.y })); });
+    });
+    path.controlLocations().forEach(function (c) {
+      gHandles.appendChild(mk("rect", { "class": "sp-ctrl", x: c.x - 3.5 * u, y: c.y - 3.5 * u, width: 7 * u, height: 7 * u }));
+    });
+    path.targetLocations().forEach(function (p) {
+      var s = path.path.indexOf(p.itemReference) === sel;
+      gHandles.appendChild(mk("circle", { "class": "sp-anchor" + (s ? " sel" : ""), cx: p.x, cy: p.y, r: (s ? 6 : 4.5) * u }));
+    });
+  }
+
+  function textOut() {
+    var d = out();
+    if (document.activeElement !== dField) { dField.value = d; }
+    var b = bounds(), m = Math.max(b.w, b.h) * 0.05;
+    var vb = [b.x - m, b.y - m, b.w + 2 * m, b.h + 2 * m].map(function (n) { return L.formatNumber(n, dec()); }).join(" ");
+    snipEl.textContent = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + vb + '">\n  <path d="' + d + '" fill="' +
+      (fillEl.checked ? "currentColor" : "none") + '"' + (fillEl.checked ? "" : ' stroke="currentColor"') + '/>\n</svg>';
+  }
+
+  /* ---------- the command list ---------- */
+  var listInputs = [];
+  function buildList() {
+    listEl.textContent = ""; listInputs = [];
+    path.path.forEach(function (it, i) {
+      var row = document.createElement("div");
+      row.className = "sp-row" + (i === sel ? " sel" : "");
+      var letter = document.createElement("button");
+      letter.type = "button"; letter.className = "sp-letter"; letter.textContent = it.getType();
+      letter.title = "Select. Click again to switch relative and absolute.";
+      letter.addEventListener("click", function () {
+        if (sel === i && i > 0) { remember(); it.setRelative(!it.relative); path.refreshAbsolutePositions(); }
+        sel = i; render(true);
+      });
+      row.appendChild(letter);
+      var ins = [];
+      it.values.forEach(function (v, k) {
+        var inp = document.createElement("input");
+        inp.className = "t-field"; inp.type = "number"; inp.step = "any";
+        inp.value = L.formatNumber(v, 4);
+        inp.addEventListener("focus", function () { if (sel !== i) { sel = i; markSel(); draw(); } remember(); });
+        inp.addEventListener("input", function () {
+          var n = parseFloat(inp.value); if (!isFinite(n)) { return; }
+          it.values[k] = n; path.refreshAbsolutePositions(); draw(); textOut();
+        });
+        row.appendChild(inp); ins.push(inp);
+      });
+      listInputs.push(ins);
+      listEl.appendChild(row);
+    });
+  }
+  function markSel() {
+    Array.prototype.forEach.call(listEl.children, function (r, i) { r.classList.toggle("sel", i === sel); });
+    var it = path.path[sel]; if (it) { typeSel.value = it.getType(true); }
+  }
+  function syncList() {
+    path.path.forEach(function (it, i) {
+      (listInputs[i] || []).forEach(function (inp, k) { if (document.activeElement !== inp) { inp.value = L.formatNumber(it.values[k], 4); } });
+    });
+  }
+
+  function render(rebuild) {
+    sel = Math.max(0, Math.min(sel, path.path.length - 1));
+    draw(); textOut();
+    if (rebuild) { buildList(); }
+    markSel();
+    var row = listEl.children[sel]; if (rebuild && row && row.scrollIntoView) { row.scrollIntoView({ block: "nearest" }); }
+  }
+
+  function err(msg) { errEl.textContent = msg || ""; errEl.hidden = !msg; }
+
+  /* ---------- editing ---------- */
+  function addAfter(at) {
+    var it = path.path[sel]; if (!it) { return; }
+    remember();
+    var to = at || (function () {
+      var next = path.path[sel + 1], a = it.targetLocation();
+      if (next) { var b = next.targetLocation(); return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+      var s = niceStep(view.w) * 2; return { x: a.x + s, y: a.y + s };
+    })();
+    var item = L.SvgItem.Make(["L", String(snap(to.x)), String(snap(to.y))]);
+    path.insert(item, it);
+    var want = typeSel.value;
+    if (want !== "L") { item = path.changeType(item, it.relative && sel > 0 ? want.toLowerCase() : want) || item; }
+    else if (it.relative && sel > 0) { item.setRelative(true); path.refreshAbsolutePositions(); }
+    sel = path.path.indexOf(item);
+    render(true);
+  }
+  function del() {
+    if (path.path.length <= 1) { return; }
+    remember();
+    var it = path.path[sel];
+    if (sel === 0) {
+      /* the first command has to stay a move: the next one becomes it */
+      var n = path.path[1], t = n.targetLocation();
+      path.delete(n);
+      path.setLocation(path.path[0].targetLocation(), t);
+    } else { path.delete(it); }
+    sel = Math.max(0, sel - 1);
+    render(true);
+  }
+  typeSel.addEventListener("change", function () {
+    var it = path.path[sel]; if (!it || sel === 0) { markSel(); return; }
+    remember();
+    var t = it.relative ? typeSel.value.toLowerCase() : typeSel.value;
+    path.changeType(it, t);
+    render(true);
+  });
+  document.getElementById("spAdd").addEventListener("click", function () { addAfter(null); });
+  document.getElementById("spDel").addEventListener("click", function () { del(); });
+
+  /* ---------- pointer ---------- */
+  function hit(v) {
+    var r = 12 * unitsPerPx(), best = null, bd = r;
+    path.controlLocations().concat(path.targetLocations()).forEach(function (p) {
+      var d = Math.hypot(v.x - p.x, v.y - p.y);
+      if (d <= bd) { bd = d; best = p; }
+    });
+    return best;
+  }
+  svg.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    try { svg.focus({ preventScroll: true }); } catch (x) {}
+    var v = toPath(e.clientX, e.clientY), h = hit(v);
+    if (h) {
+      remember();
+      sel = path.path.indexOf(h.itemReference); markSel();
+      drag = { pt: h, moved: false };
+    } else {
+      drag = { pan: true, cx: e.clientX, cy: e.clientY, vx: view.x, vy: view.y, moved: false };
+    }
+    try { svg.setPointerCapture(e.pointerId); } catch (x) {}
+    draw();
+  });
+  svg.addEventListener("pointermove", function (e) {
+    if (!drag) { return; }
+    if (drag.pan) {
+      var r = svg.getBoundingClientRect(), dx = e.clientX - drag.cx, dy = e.clientY - drag.cy;
+      if (!drag.moved && Math.hypot(dx, dy) < 4) { return; }
+      drag.moved = true; svg.classList.add("panning");
+      view.x = drag.vx - dx / r.width * view.w; view.y = drag.vy - dy / r.height * view.h;
+      draw(); return;
+    }
+    var v = toPath(e.clientX, e.clientY);
+    drag.moved = true;
+    path.setLocation(drag.pt, { x: snap(v.x), y: snap(v.y) });
+    draw(); textOut(); syncList();
+  });
+  function up(e) {
+    if (!drag) { return; }
+    if (drag.pan && !drag.moved) { addAfter(toPath(e.clientX, e.clientY)); }
+    else if (!drag.pan && !drag.moved) { undo.pop(); render(false); }
+    drag = null; svg.classList.remove("panning");
+  }
+  svg.addEventListener("pointerup", up);
+  svg.addEventListener("pointercancel", function () { drag = null; svg.classList.remove("panning"); });
+  svg.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    var v = toPath(e.clientX, e.clientY);
+    zoom(Math.exp(e.deltaY * 0.0015), v.x, v.y);
+  }, { passive: false });
+  svg.addEventListener("keydown", function (e) {
+    var it = path.path[sel]; if (!it) { return; }
+    var s = (e.shiftKey ? 10 : 1) * niceStep(view.w) / 4, dx = 0, dy = 0;
+    if (e.key === "ArrowLeft") { dx = -s; } else if (e.key === "ArrowRight") { dx = s; }
+    else if (e.key === "ArrowUp") { dy = -s; } else if (e.key === "ArrowDown") { dy = s; }
+    else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); del(); return; }
+    else { return; }
+    e.preventDefault(); remember();
+    var t = it.targetLocation();
+    path.setLocation(t, { x: t.x + dx, y: t.y + dy });
+    render(false); syncList();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") { return; }
+    var t = e.target; if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT")) { return; }
+    e.preventDefault(); if (e.shiftKey) { restore(redo, undo); } else { restore(undo, redo); }
+  });
+  document.getElementById("spIn").addEventListener("click", function () { zoom(1 / 1.4); });
+  document.getElementById("spOut").addEventListener("click", function () { zoom(1.4); });
+  document.getElementById("spFit").addEventListener("click", function () { fit(); draw(); });
+
+  /* ---------- transforms and tidying, all the library's ---------- */
+  function num(id, d) { var n = parseFloat(document.getElementById(id).value); return isFinite(n) ? n : d; }
+  function act(fn) { return function () { remember(); fn(); render(true); }; }
+  document.getElementById("spScale").addEventListener("click", act(function () { path.scale(num("spSx", 1), num("spSy", 1)); fit(); }));
+  document.getElementById("spMove").addEventListener("click", act(function () { path.translate(num("spTx", 0), num("spTy", 0)); }));
+  document.getElementById("spRotate").addEventListener("click", act(function () {
+    var b = bounds(); path.rotate(b.x + b.w / 2, b.y + b.h / 2, num("spRot", 90));
+  }));
+  document.getElementById("spRel").addEventListener("click", act(function () { path.setRelative(true); }));
+  document.getElementById("spAbs").addEventListener("click", act(function () { path.setRelative(false); }));
+  document.getElementById("spOpt").addEventListener("click", act(function () {
+    L.optimizePath(path, { removeUselessCommands: true, removeOrphanDots: true, useShorthands: true,
+      useHorizontalAndVerticalLines: true, useRelativeAbsolute: true, useReverse: true, useClosePath: true });
+  }));
+  document.getElementById("spRev").addEventListener("click", act(function () { L.reversePath(path); }));
+  document.getElementById("spUndo").addEventListener("click", function () { restore(undo, redo); });
+  document.getElementById("spRedo").addEventListener("click", function () { restore(redo, undo); });
+  [decEl, minEl].forEach(function (el) { el.addEventListener("input", textOut); el.addEventListener("change", textOut); });
+  fillEl.addEventListener("change", function () { draw(); textOut(); });
+
+  /* ---------- typed path in ---------- */
+  var typed = null;
+  dField.addEventListener("focus", function () { typed = full(); });
+  dField.addEventListener("input", Tool.debounce(function () {
+    var p;
+    try { p = new L.SvgPath(dField.value); } catch (x) { err("Can't read that path. " + (x && x.message ? x.message : "")); return; }
+    if (!p.path.length) { err("That path has no commands in it."); return; }
+    err("");
+    if (typed != null) { undo.push(typed); redo = []; typed = null; }
+    path = p; render(true);
+  }, 150));
+  dField.addEventListener("blur", function () { typed = null; err(""); textOut(); });
+
+  Tool.copy(document.getElementById("spCopyD"), out);
+  Tool.copy(document.getElementById("spCopySnip"), function () { return snipEl.textContent; });
+
+  var lastAspect = 0;
+  window.addEventListener("resize", Tool.debounce(function () {
+    var a = aspect(); if (Math.abs(a - lastAspect) > 0.001) { var cy = view.y + view.h / 2; view.h = view.w * a; view.y = cy - view.h / 2; lastAspect = a; }
+    draw();
+  }, 100));
+
+  window.__svgPathDebug = { get d() { return full(); }, get sel() { return sel; }, get count() { return path.path.length; },
+    get view() { return view; }, toClient: function (x, y) { var r = svg.getBoundingClientRect();
+      return { x: r.left + (x - view.x) / view.w * r.width, y: r.top + (y - view.y) / view.h * r.height }; } };
+
+  lastAspect = aspect(); fit(); render(true);
+})();
+</script>

@@ -1,0 +1,880 @@
+<!--
+title: Blackjack · sayer
+desc: Blackjack with six decks, insurance, doubles, splits and surrender.
+keys: none
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/cards.js"></script><script src="/assets/js/jukebox.js" defer></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Blackjack</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="jukebox" data-jukebox="jazz"></div>
+
+    <div class="g-stage" id="stage">
+      <div class="bj" id="table" role="group" aria-label="Blackjack table">
+        <div class="bj-top">
+          <div class="bj-shoe" id="shoe">
+            <div class="bj-shoe-stack" id="shoeStack" aria-hidden="true">
+              <div class="pc down"><div class="pc-back"></div></div>
+              <div class="pc down"><div class="pc-back"></div></div>
+              <div class="pc down"><div class="pc-back"></div></div>
+            </div>
+            <span class="bj-shoe-n" id="shoeCount"></span>
+          </div>
+          <div class="bj-dealer">
+            <div class="bj-cards" id="dealerCards" aria-label="Dealer's cards"></div>
+            <div class="bj-tag" id="dealerTag"></div>
+          </div>
+          <div class="bj-tray" id="tray" aria-hidden="true">
+            <span class="chip" data-v="500"></span><span class="chip" data-v="100"></span><span class="chip" data-v="25"></span>
+          </div>
+        </div>
+        <svg class="bj-arc" viewBox="0 0 720 96" aria-hidden="true" focusable="false">
+          <path id="bjArc" d="M16 94Q360 -58 704 94" fill="none"/>
+          <text dy="-8"><textPath href="#bjArc" startOffset="50%" text-anchor="middle">Blackjack pays 3 to 2 &middot; dealer stands on soft 17 &middot; insurance pays 2 to 1</textPath></text>
+        </svg>
+        <div class="bj-hands" id="hands"></div>
+        <div class="bj-note" id="note" aria-live="polite"></div>
+        <div class="bj-rail">
+          <div class="bj-bank"><span>Bankroll</span><b id="bank">0</b></div>
+          <div class="bj-actions" id="actions"></div>
+          <div class="bj-lim" id="lim">Min 5 &middot; Max 500</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="g-keys">
+      Chips <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd>, <kbd>Enter</kbd> deals &middot; <kbd>H</kbd> hit,
+      <kbd>S</kbd> stand, <kbd>D</kbd> double, <kbd>P</kbd> split, <kbd>R</kbd> surrender, <kbd>Y</kbd> or <kbd>N</kbd>
+      for insurance &middot; any tap or key skips the dealer's pause &middot; double takes one card and ends the hand;
+      pairs split up to three hands, split aces take one card each; surrender gives half the bet back on your
+      first two cards &middot; the shoe is six decks and is shuffled when the cut card comes out
+    </div>
+
+<style>
+  .g-stage { --stage-w: 760px; }
+  .bj { --cw: 88px; position: relative; width: 100%; box-sizing: border-box;
+        display: grid; grid-template-rows: auto auto 1fr auto auto; row-gap: clamp(6px, 1.2vw, 12px);
+        padding: clamp(10px, 2vw, 18px) clamp(10px, 2vw, 18px) clamp(8px, 1.6vw, 14px);
+        background-image: radial-gradient(120% 70% at 50% -10%, rgba(255,255,255,.06), rgba(255,255,255,0) 60%);
+        font-variant-numeric: tabular-nums; }
+  .g-full .bj { height: 100%; }
+  /* the screen is the frame in fullscreen; the table's rows keep a table's width inside it,
+     and the tray drops below the shell's row, which sits in that corner */
+  .g-full .bj-top, .g-full .bj-hands, .g-full .bj-rail, .g-full .bj-note { width: 100%; max-width: 1100px; margin-inline: auto; box-sizing: border-box; }
+  .g-full .bj-tray { margin-top: 52px; }
+  .bj-short { row-gap: 4px; }
+  .bj-short .bj-arc { display: none; }
+
+  /* the top row: the shoe on the left, the dealer in the middle, the tray on the right */
+  .bj-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;
+            min-height: calc(var(--cw) * 1.4 + 34px); }
+  .bj-shoe { justify-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .bj { --shoe-w: calc(var(--cw) * .56); }
+  .bj-shoe-stack { position: relative; width: calc(var(--shoe-w) + 10px); height: calc(var(--shoe-w) * 1.4 + 6px); }
+  .bj-shoe-stack .pc { --cw: var(--shoe-w); position: absolute; left: 0; top: 0; box-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  .bj-shoe-stack .pc:nth-child(2) { left: 3px; top: 2px; }
+  .bj-shoe-stack .pc:nth-child(3) { left: 6px; top: 4px; }
+  .bj-shoe-n { font-size: 11px; line-height: 1.45; letter-spacing: .06em; color: var(--text-3); white-space: nowrap; }
+  .bj-tray { justify-self: end; position: relative; width: calc(var(--cw) * .5 + 14px); height: calc(var(--cw) * .5 + 8px); opacity: .75; }
+  .bj-tray .chip { position: absolute; top: 0; left: 0; }
+  .bj-tray .chip:nth-child(2) { left: 7px; top: 4px; }
+  .bj-tray .chip:nth-child(3) { left: 14px; top: 8px; }
+  .bj-dealer { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: calc(var(--cw) * 2.6); }
+
+  /* a hand is a row of overlapping cards */
+  .bj-cards { position: relative; display: flex; align-items: flex-start; height: calc(var(--cw) * 1.4); min-width: var(--cw); }
+  .bj-cards .pc { flex: none; }
+  .bj-cards .pc + .pc { margin-left: calc(var(--cw) * -.58); }
+  .bj-cards .pc.bj-side { transform: rotate(90deg); }
+  .bj-tag { min-height: 22px; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; color: var(--text-2);
+            padding: 2px 10px; border-radius: var(--r-pill); background-color: var(--mat); border: 1px solid var(--mat-edge);
+            white-space: nowrap; }
+  .bj-tag:empty { visibility: hidden; }
+  .bj-tag.bust { color: var(--text-3); }
+  .bj-tag.bj { color: #f5f5f7; border-color: var(--mat-edge-hi); }
+
+  .bj-arc { display: block; width: 100%; max-width: 640px; height: auto; margin: 0 auto; overflow: visible; }
+  .bj-arc path { stroke: rgba(255,255,255,.13); stroke-width: 1; }
+  .bj-arc text { font-size: 12.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; fill: var(--text-3); }
+
+  .bj-hands { display: flex; justify-content: center; align-items: flex-start; flex-wrap: wrap;
+              gap: 10px clamp(14px, 3vw, 34px); min-height: calc(var(--cw) * 1.4 + 88px); align-self: end; }
+  .bj-hand { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; }
+  .bj-hand .bj-cards { justify-content: center; }
+  .bj-playing .bj-hand.done:not(.on) .bj-cards { opacity: .8; }
+  .bj-res { min-height: 18px; font-size: 13px; font-weight: 600; letter-spacing: .01em; color: #f5f5f7; white-space: nowrap; }
+  .bj-res.lose { color: var(--text-3); }
+  .bj-res:empty { visibility: hidden; }
+
+  /* the bet spot: a hairline ring the chips sit in; the active hand's ring is lit */
+  .bj-spot { position: relative; width: calc(var(--chip) + 14px); height: calc(var(--chip) + 14px); border-radius: 50%;
+             border: 1px solid var(--mat-edge-hi); display: grid; place-items: center; }
+  .bj-hand.on .bj-spot { border-color: rgba(245,245,247,.85); box-shadow: 0 0 0 3px rgba(245,245,247,.16); }
+  .bj-spot .chip { position: absolute; left: 6px; }
+  .bj-bet-n { font-size: 12px; color: var(--text-2); font-weight: 600; min-height: 15px; }
+  .bj-bet-n:empty { visibility: hidden; }
+  .bj-ins { display: flex; align-items: center; gap: 8px; }
+  .bj-ins span { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+  .bj-hand.gone { visibility: hidden; }
+
+  /* chips: the site's greys, the value in the site's type, a dashed ring inside */
+  .bj { --chip: clamp(30px, calc(var(--cw) * .44), 44px); }
+  .chip { position: relative; display: inline-grid; place-items: center; width: var(--chip); height: var(--chip);
+          border-radius: 50%; font-size: calc(var(--chip) * .3); font-weight: 650; letter-spacing: -.02em;
+          color: #f5f5f7; background-color: #2c2c31; box-shadow: 0 1px 2px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.12);
+          user-select: none; -webkit-user-select: none; }
+  .chip::after { content: ""; position: absolute; inset: 14%; border-radius: 50%; border: 2px dashed rgba(255,255,255,.32); }
+  .chip[data-v="25"] { background-color: #4b4b52; }
+  .chip[data-v="100"] { background-color: #9a9aa1; color: #0a0a0b; }
+  .chip[data-v="100"]::after { border-color: rgba(0,0,0,.3); }
+  .chip[data-v="500"] { background-color: #f5f5f7; color: #0a0a0b; }
+  .chip[data-v="500"]::after { border-color: rgba(0,0,0,.28); }
+  .chip.flying { box-shadow: 0 6px 14px rgba(0,0,0,.55); }
+
+  .bj-note { min-height: 18px; text-align: center; font-size: 13px; color: var(--text-2); }
+  .bj-note:empty { visibility: hidden; }
+
+  /* the rail: bankroll, the actions for the moment, the limits */
+  .bj-rail { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px 14px; }
+  .bj-bank { display: flex; flex-direction: column; gap: 1px; }
+  .bj-bank span { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--text-3); }
+  .bj-bank b { font-size: 1.15rem; font-weight: 600; letter-spacing: -.02em; }
+  .bj-bank.pulse b { color: #fff; }
+  .bj-lim { justify-self: end; font-size: 11px; letter-spacing: .06em; color: var(--text-3); white-space: nowrap; }
+  .bj-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; min-height: 44px; }
+  .bj-actions .btn { padding: 9px 16px; font-size: 13.5px; min-height: 0; }
+  .bj-actions .btn:disabled { opacity: .38; cursor: default; pointer-events: none; }
+  .bj-actions.busy .btn, .bj-actions.busy .bj-chipb { pointer-events: none; opacity: .5; }
+  .bj-chipb { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; font: inherit; }
+  .bj-chipb:focus-visible { outline: 2px solid #0a84ff; outline-offset: 3px; }
+  .bj-chipb:disabled { opacity: .35; cursor: default; }
+  .bj-chipb .chip { display: grid; }
+  .bj-q { font-size: 13px; color: var(--text-2); margin-right: 4px; }
+
+  @media (max-width: 640px) {
+    .bj-rail { grid-template-columns: 1fr 1fr; }
+    .bj-actions { grid-column: 1 / -1; order: 2; }
+    .bj-lim { order: 1; }
+    .bj-hands { min-height: calc(var(--cw) * 1.4 + 80px); }
+    .bj-arc text { font-size: 11px; letter-spacing: .1em; }
+  }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  var MIN = 5, MAX = 500, START = 1000, DECKS = 6, CHIPS = [5, 25, 100, 500];
+  var KEY = "sayer:blackjack";
+
+  var stage = document.getElementById("stage");
+  var table = document.getElementById("table");
+  var dealerCardsEl = document.getElementById("dealerCards");
+  var dealerTagEl = document.getElementById("dealerTag");
+  var handsEl = document.getElementById("hands");
+  var actionsEl = document.getElementById("actions");
+  var bankEl = document.getElementById("bank");
+  var bankBox = bankEl.parentNode;
+  var noteEl = document.getElementById("note");
+  var shoeStack = document.getElementById("shoeStack");
+  var shoeCount = document.getElementById("shoeCount");
+  var trayEl = document.getElementById("tray");
+
+  Sfx.use();
+  var ov = Shell.overlay(stage);
+  Shell.fullscreen(stage);
+  /* the shell's row goes above the table: the table's own controls are on
+     the felt, and the row would otherwise separate the two */
+  (function () {
+    var row = Shell.bar(stage);
+    var slot = row.el.parentNode;
+    if (slot && slot.classList.contains("g-bar-slot") && stage.parentNode) {
+      slot.classList.add("g-bar-slot-top");
+      stage.parentNode.insertBefore(slot, stage);
+    }
+  })();
+
+  var statsEl = document.getElementById("stats");
+  var setBank = Shell.stat(statsEl, "Bankroll");
+  var setWon = Shell.stat(statsEl, "Won");
+  var setPlayed = Shell.stat(statsEl, "Played");
+  var setBest = Shell.stat(statsEl, "Best");
+
+  /* ---------- money ---------- */
+  function fmt(n) {
+    n = Math.round(n * 100) / 100;
+    return Number.isInteger(n) ? String(n) : n.toFixed(2);
+  }
+  var save = { bank: START, best: START, won: 0, played: 0, lastBet: 0 };
+  try {
+    var raw = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (raw && typeof raw === "object") {
+      ["bank", "best", "won", "played", "lastBet"].forEach(function (k) { if (typeof raw[k] === "number" && isFinite(raw[k])) { save[k] = raw[k]; } });
+    }
+  } catch (e) {}
+  function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} }
+  function showBank() {
+    bankEl.textContent = fmt(save.bank);
+    setBank(fmt(save.bank));
+    if (save.bank > save.best) { save.best = save.bank; }
+    setBest(fmt(save.best));
+    setWon(save.won); setPlayed(save.played);
+  }
+  /* the counter runs up or down rather than jumping */
+  function countBank(to) {
+    var from = parseFloat(bankEl.textContent) || 0;
+    if (from === to) { showBank(); return Promise.resolve(); }
+    bankBox.classList.add("pulse");
+    return Shell.tween(Cards.ms(420), "out", function (k) {
+      bankEl.textContent = fmt(from + (to - from) * k);
+    }).then(function () { showBank(); bankBox.classList.remove("pulse"); });
+  }
+
+  /* ---------- the shoe ---------- */
+  var shoe = [], cutAt = 0, drawn = 0, needShuffle = true;
+  function shuffleShoe() {
+    shoe = Cards.shuffle(Cards.deck(DECKS));
+    drawn = 0;
+    cutAt = Math.floor(shoe.length * (0.62 + Math.random() * 0.18));
+    needShuffle = false;
+    showShoe();
+  }
+  function draw() {
+    if (!shoe.length) { shuffleShoe(); }
+    var c = shoe.pop();
+    drawn++;
+    if (drawn >= cutAt) { needShuffle = true; }
+    showShoe();
+    return c;
+  }
+  function showShoe() {
+    var left = shoe.length;
+    var toCut = Math.max(0, cutAt - drawn);
+    shoeCount.innerHTML = left + " in the shoe<br>" + (toCut ? "cut card in " + toCut : "cut card out");
+  }
+
+  /* ---------- hands ---------- */
+  function value(cards) {
+    var s = 0, aces = 0;
+    for (var i = 0; i < cards.length; i++) {
+      s += cards[i].rank === 1 ? 1 : Math.min(10, cards[i].rank);
+      if (cards[i].rank === 1) { aces++; }
+    }
+    var soft = false;
+    if (aces && s + 10 <= 21) { s += 10; soft = true; }
+    return { total: s, soft: soft };
+  }
+  function tenValue(c) { return Math.min(10, c.rank); }
+  function isBJ(h) { return !h.split && h.cards.length === 2 && value(h.cards).total === 21; }
+  function tagText(cards, hideHole) {
+    var v = value(hideHole ? cards.slice(0, 1) : cards);
+    if (!cards.length) { return ""; }
+    if (v.total > 21) { return "Bust " + v.total; }
+    if (!hideHole && cards.length === 2 && v.total === 21) { return "21"; }
+    return (v.soft && v.total !== 21 ? "Soft " : "") + v.total;
+  }
+
+  var phase = "bet";        /* bet | dealing | insurance | player | dealer | settle */
+  var hands = [], dealer = { cards: [], cardsEl: dealerCardsEl, tagEl: dealerTagEl };
+  var active = 0, bet = 0, betChips = [], insurance = 0, insChips = [], insEl = null;
+  var pendingSpot = null, shown = false;
+
+  function newHand(betAmount) {
+    var el = document.createElement("div");
+    el.className = "bj-hand";
+    el.innerHTML = '<div class="bj-cards"></div><div class="bj-tag"></div><div class="bj-spot"></div><div class="bj-bet-n"></div><div class="bj-res"></div>';
+    return { cards: [], bet: betAmount, chips: [], done: false, bust: false, doubled: false, split: false,
+             aces: false, surrendered: false, result: null, pay: 0, el: el,
+             cardsEl: el.children[0], tagEl: el.children[1], spotEl: el.children[2], betEl: el.children[3], resEl: el.children[4] };
+  }
+  function updateTag(t, hideHole) {
+    var txt = tagText(t.cards, hideHole);
+    t.tagEl.textContent = txt;
+    t.tagEl.classList.toggle("bust", /Bust/.test(txt));
+    var v = value(t.cards);
+    t.tagEl.classList.toggle("bj", !hideHole && t.cards.length === 2 && v.total === 21 && !t.split);
+  }
+  function markActive() {
+    table.classList.toggle("bj-playing", phase === "player" && hands.length > 1);
+    for (var i = 0; i < hands.length; i++) {
+      hands[i].el.classList.toggle("on", phase === "player" && i === active);
+      hands[i].el.classList.toggle("done", hands[i].done);
+    }
+  }
+
+  /* ---------- chips ---------- */
+  function chipEl(v) {
+    var c = document.createElement("span");
+    c.className = "chip"; c.setAttribute("data-v", String(v)); c.textContent = String(v);
+    return c;
+  }
+  function decompose(n) {
+    var out = [], left = Math.round(n * 100) / 100;
+    for (var i = CHIPS.length - 1; i >= 0; i--) {
+      while (left >= CHIPS[i] - 1e-9 && out.length < 12) { out.push(CHIPS[i]); left -= CHIPS[i]; }
+    }
+    if (left > 0.001) { out.push(Math.round(left * 100) / 100); }
+    return out;
+  }
+  function stackChip(spotEl, list, v, fromRect) {
+    var c = chipEl(v);
+    c.style.top = (6 - Math.min(list.length, 9) * 2.5) + "px";
+    c.style.zIndex = String(10 + list.length);
+    spotEl.appendChild(c);
+    list.push(c);
+    var p = fromRect ? Cards.arrive(c, fromRect, { ms: 260, arc: 24, spin: 40, lift: 0.2 }) : Promise.resolve();
+    return p;
+  }
+  function betLabel(h) { h.betEl.textContent = h.bet ? fmt(h.bet) : ""; }
+  /* a chip that leaves: to the tray, to the bank counter, or back to the player */
+  function flyAway(c, toRect, opts) {
+    opts = opts || {};
+    var r = c.getBoundingClientRect();
+    var dx = (toRect.left + toRect.width / 2) - (r.left + r.width / 2);
+    var dy = (toRect.top + toRect.height / 2) - (r.top + r.height / 2);
+    var dist = Math.hypot(dx, dy);
+    var arc = Math.min(40, dist * 0.14), nx = 0, ny = 0;
+    if (dist > 0.5) { nx = -dy / dist; ny = dx / dist; if (ny > 0) { nx = -nx; ny = -ny; } }
+    c.classList.add("flying");
+    c.style.zIndex = "3000";
+    return Shell.tween(Cards.ms(opts.ms || Math.max(220, Math.min(460, 120 + dist * 0.4))), "inOut", function (k) {
+      var b = Math.sin(Math.PI * k);
+      c.style.transform = "translate(" + (dx * k + nx * arc * b).toFixed(2) + "px," + (dy * k + ny * arc * b).toFixed(2) + "px) rotate(" + (k * 90).toFixed(1) + "deg) scale(" + (1 - 0.35 * k).toFixed(3) + ")";
+      c.style.opacity = String(1 - 0.25 * k);
+    }).then(function () { if (c.parentNode) { c.parentNode.removeChild(c); } });
+  }
+  function clearChips(list, toRect, stagger) {
+    var ps = [];
+    list.slice().reverse().forEach(function (c, i) {
+      ps.push(Shell.wait(i * (stagger || 45)).then(function () { return flyAway(c, toRect); }));
+    });
+    list.length = 0;
+    return Promise.all(ps);
+  }
+
+  /* ---------- notes, actions ---------- */
+  function note(t) { noteEl.textContent = t || ""; }
+  function button(label, cls, fn, disabled) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "btn " + (cls || ""); b.textContent = label;
+    b.disabled = !!disabled;
+    b.addEventListener("click", function () { if (!Shell.busy()) { fn(); } });
+    return b;
+  }
+  function renderActions() {
+    actionsEl.innerHTML = "";
+    if (phase === "bet") {
+      CHIPS.forEach(function (v) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "bj-chipb"; b.setAttribute("aria-label", "Add a " + v + " chip");
+        b.appendChild(chipEl(v));
+        b.disabled = bet + v > MAX || bet + v > save.bank;
+        b.addEventListener("click", function () { if (!Shell.busy()) { addChip(v, b.getBoundingClientRect()); } });
+        actionsEl.appendChild(b);
+      });
+      actionsEl.appendChild(button("Clear", "", clearBet, bet <= 0));
+      if (!bet && save.lastBet >= MIN && save.lastBet <= save.bank) {
+        actionsEl.appendChild(button("Rebet " + fmt(save.lastBet), "", rebet));
+      }
+      actionsEl.appendChild(button("Deal", "btn-primary", deal, bet < MIN));
+    } else if (phase === "insurance") {
+      var q = document.createElement("span"); q.className = "bj-q"; q.textContent = "Insurance? Pays 2 to 1.";
+      actionsEl.appendChild(q);
+      var half = hands[0].bet / 2;
+      actionsEl.appendChild(button("Take it for " + fmt(half), "btn-primary", function () { takeInsurance(true); }, save.bank < half));
+      actionsEl.appendChild(button("No", "", function () { takeInsurance(false); }));
+    } else if (phase === "player") {
+      var h = hands[active];
+      actionsEl.appendChild(button("Hit", "", hit));
+      actionsEl.appendChild(button("Stand", "btn-primary", stand));
+      actionsEl.appendChild(button("Double", "", doubleDown, !canDouble(h)));
+      actionsEl.appendChild(button("Split", "", split, !canSplit(h)));
+      actionsEl.appendChild(button("Surrender", "", surrender, !canSurrender(h)));
+    }
+  }
+  function setBusy(on) { actionsEl.classList.toggle("busy", !!on); }
+
+  /* ---------- betting ---------- */
+  function pendingHandEl() {
+    if (!pendingSpot) {
+      pendingSpot = newHand(0);
+      pendingSpot.el.classList.add("pending");
+    }
+    return pendingSpot;
+  }
+  function addChip(v, fromRect) {
+    if (phase !== "bet") { return; }
+    if (shown) { clearTable(); }
+    if (bet + v > MAX) { note("The table takes " + MAX + " at most"); Sfx.play("error", { gain: 0.5 }); return; }
+    if (bet + v > save.bank) { note("Not enough in the bankroll"); Sfx.play("error", { gain: 0.5 }); return; }
+    note("");
+    var h = pendingHandEl();
+    if (!h.el.parentNode) { handsEl.appendChild(h.el); }
+    bet += v;
+    h.bet = bet;
+    betLabel(h);
+    Sfx.play("tock", { rate: 1.7, gain: 0.7 });
+    stackChip(h.spotEl, betChips, v, fromRect);
+    renderActions();
+  }
+  function clearBet() {
+    if (phase !== "bet" || !bet) { return; }
+    bet = 0;
+    var h = pendingHandEl();
+    h.bet = 0; betLabel(h);
+    Sfx.play("slide", { gain: 0.6 });
+    clearChips(betChips, bankEl.getBoundingClientRect(), 30);
+    renderActions();
+  }
+  function rebet() {
+    if (phase !== "bet" || bet) { return; }
+    if (shown) { clearTable(); }
+    var amount = Math.min(save.lastBet, save.bank, MAX);
+    if (amount < MIN) { return; }
+    var h = pendingHandEl();
+    if (!h.el.parentNode) { handsEl.appendChild(h.el); }
+    bet = amount; h.bet = bet; betLabel(h);
+    var parts = decompose(amount), from = bankEl.getBoundingClientRect();
+    setBusy(true);
+    Shell.sequence(parts.map(function (v) {
+      return function () { Sfx.play("tock", { rate: 1.7, gain: 0.6 }); return stackChip(h.spotEl, betChips, v, from); };
+    }), { gap: 40 }).then(function () { setBusy(false); renderActions(); });
+    renderActions();
+  }
+
+  /* a finished round stays on the table until the next bet touches it */
+  function clearTable() {
+    shown = false;
+    var tray = trayEl.getBoundingClientRect();
+    var all = Array.prototype.slice.call(table.querySelectorAll(".bj-cards .pc"));
+    all.forEach(function (el, i) {
+      var r = el.getBoundingClientRect();
+      var dx = tray.left - r.left, dy = tray.top - r.top;
+      el.style.zIndex = String(500 + i);
+      Shell.tween(Cards.ms(300), "in", function (k) {
+        el.style.transform = "translate(" + (dx * k).toFixed(1) + "px," + (dy * k).toFixed(1) + "px) rotate(" + (k * 40).toFixed(1) + "deg) scale(" + (1 - 0.5 * k).toFixed(3) + ")";
+        el.style.opacity = String(1 - k);
+      }).then(function () { if (el.parentNode) { el.parentNode.removeChild(el); } });
+    });
+    hands.forEach(function (h) { h.el.classList.add("gone"); Shell.wait(Cards.ms(300)).then(function () { if (h.el.parentNode) { h.el.parentNode.removeChild(h.el); } }); });
+    hands = [];
+    dealer.cards = [];
+    dealer.tagEl.textContent = "";
+    if (insEl && insEl.parentNode) { insEl.parentNode.removeChild(insEl); }
+    insEl = null; insChips = [];
+    note("");
+  }
+
+  /* ---------- the deal ---------- */
+  function dealTo(t, up, opts) {
+    opts = opts || {};
+    var c = draw();
+    var el = Cards.make(c, { up: up });
+    t.cards.push(c);
+    t.cardsEl.appendChild(el);
+    if (opts.endSpin) { el.classList.add("bj-side"); }
+    Sfx.play("deal");
+    return Cards.arrive(el, shoeStack.getBoundingClientRect(), { ms: 300, arc: 28, spin: -14 + Math.random() * 10, endSpin: opts.endSpin || 0 })
+      .then(function () { updateTag(t, t === dealer && !dealer.revealed); });
+  }
+  function deal() {
+    if (phase !== "bet" || bet < MIN || bet > save.bank) { return; }
+    if (shown) { clearTable(); }
+    phase = "dealing";
+    var h = pendingHandEl();
+    pendingSpot = null;
+    h.el.classList.remove("pending");
+    h.bet = bet; h.chips = betChips; betChips = [];
+    hands = [h];
+    if (!h.el.parentNode) { handsEl.appendChild(h.el); }
+    dealer.cards = []; dealer.revealed = false; dealer.tagEl.textContent = "";
+    save.bank -= bet; save.lastBet = bet; persist(); showBank();
+    insurance = 0; active = 0;
+    note("");
+    renderActions(); setBusy(true);
+    var steps = [];
+    if (needShuffle) {
+      steps.push(function () {
+        Sfx.play("dice", { gain: 0.7 });
+        return Shell.think(function () { shuffleShoe(); }, { min: 700, max: 1000, label: "Shuffling" });
+      });
+    }
+    steps.push(function () { return dealTo(h, true); });
+    steps.push(function () { return dealTo(dealer, true); });
+    steps.push(function () { return dealTo(h, true); });
+    steps.push(function () { return dealTo(dealer, false); });
+    Shell.sequence(steps, { gap: 240 }).then(function () {
+      var up = dealer.cards[0];
+      if (up.rank === 1) {
+        phase = "insurance";
+        setBusy(false); renderActions();
+        note("The dealer shows an ace.");
+        return;
+      }
+      return afterDeal();
+    });
+  }
+  function takeInsurance(yes) {
+    if (phase !== "insurance") { return; }
+    var h = hands[0], half = h.bet / 2;
+    if (yes && save.bank >= half) {
+      insurance = half;
+      save.bank -= half; persist(); showBank();
+      insEl = document.createElement("div");
+      insEl.className = "bj-ins";
+      insEl.innerHTML = '<div class="bj-spot"></div><span>Insurance ' + fmt(half) + '</span>';
+      dealerCardsEl.parentNode.appendChild(insEl);
+      var spot = insEl.firstChild, from = bankEl.getBoundingClientRect();
+      phase = "dealing"; setBusy(true); renderActions();
+      Shell.sequence(decompose(half).map(function (v) {
+        return function () { Sfx.play("tock", { rate: 1.7, gain: 0.6 }); return stackChip(spot, insChips, v, from); };
+      }), { gap: 50 }).then(afterDeal);
+    } else {
+      phase = "dealing"; setBusy(true); renderActions();
+      afterDeal();
+    }
+  }
+  /* the peek, then either a dealer blackjack settles at once or play begins */
+  function afterDeal() {
+    var up = dealer.cards[0], h = hands[0];
+    var peek = up.rank === 1 || tenValue(up) === 10;
+    var p = Promise.resolve();
+    if (peek) {
+      p = Shell.think(function () {}, { min: 650, max: 1000, label: "Dealer checks" });
+    }
+    return p.then(function () {
+      var dealerBJ = value(dealer.cards).total === 21;
+      if (dealerBJ) {
+        note("Dealer has blackjack.");
+        return dealerTurn();
+      }
+      if (peek && !isBJ(h)) { note("No blackjack. Your play."); }
+      if (isBJ(h)) {
+        h.done = true;
+        updateTag(h);
+        Sfx.play("coin");
+        return dealerTurn();
+      }
+      phase = "player";
+      setBusy(false); markActive(); renderActions();
+    });
+  }
+
+  /* ---------- the player's decisions ---------- */
+  function canDouble(h) { return h && !h.done && h.cards.length === 2 && !h.aces && save.bank >= h.bet; }
+  function canSplit(h) {
+    return h && !h.done && h.cards.length === 2 && hands.length < 3 && !h.aces &&
+           tenValue(h.cards[0]) === tenValue(h.cards[1]) && save.bank >= h.bet;
+  }
+  function canSurrender(h) { return h && !h.done && h.cards.length === 2 && !h.split && hands.length === 1; }
+  function endHand(h) {
+    h.done = true;
+    markActive();
+    var i = active;
+    while (i < hands.length && hands[i].done) { i++; }
+    if (i >= hands.length) { return dealerTurn(); }
+    active = i;
+    phase = "player";
+    setBusy(false); markActive(); renderActions();
+    return Promise.resolve();
+  }
+  function hit() {
+    if (phase !== "player" || Shell.busy()) { return; }
+    var h = hands[active];
+    if (!h || h.done) { return; }
+    phase = "dealing"; setBusy(true);
+    dealTo(h, true).then(function () {
+      var v = value(h.cards).total;
+      if (v > 21) {
+        h.bust = true;
+        Sfx.play("hit", { rate: 0.6, gain: 0.8 });
+        setResult(h, "Bust", true);
+        return Shell.wait(Cards.ms(380)).then(function () { return endHand(h); });
+      }
+      if (v === 21) { return endHand(h); }
+      phase = "player"; setBusy(false); markActive(); renderActions();
+    });
+  }
+  function stand() {
+    if (phase !== "player" || Shell.busy()) { return; }
+    var h = hands[active];
+    if (!h || h.done) { return; }
+    Sfx.play("tick", { gain: 0.6 });
+    phase = "dealing"; setBusy(true);
+    endHand(h);
+  }
+  function doubleDown() {
+    if (phase !== "player" || Shell.busy()) { return; }
+    var h = hands[active];
+    if (!canDouble(h)) { return; }
+    phase = "dealing"; setBusy(true); renderActions();
+    save.bank -= h.bet; persist(); showBank();
+    var extra = h.bet; h.bet *= 2; h.doubled = true;
+    betLabel(h);
+    var from = bankEl.getBoundingClientRect();
+    Shell.sequence(decompose(extra).map(function (v) {
+      return function () { Sfx.play("tock", { rate: 1.7, gain: 0.6 }); return stackChip(h.spotEl, h.chips, v, from); };
+    }), { gap: 45 }).then(function () {
+      return dealTo(h, true, { endSpin: 90 });
+    }).then(function () {
+      if (value(h.cards).total > 21) {
+        h.bust = true;
+        Sfx.play("hit", { rate: 0.6, gain: 0.8 });
+        setResult(h, "Bust", true);
+        return Shell.wait(Cards.ms(380)).then(function () { return endHand(h); });
+      }
+      return endHand(h);
+    });
+  }
+  function split() {
+    if (phase !== "player" || Shell.busy()) { return; }
+    var h = hands[active];
+    if (!canSplit(h)) { return; }
+    phase = "dealing"; setBusy(true); renderActions();
+    save.bank -= h.bet; persist(); showBank();
+    var second = newHand(h.bet);
+    second.split = true; h.split = true;
+    var wasAces = h.cards[0].rank === 1;
+    if (wasAces) { h.aces = true; second.aces = true; }
+    hands.splice(active + 1, 0, second);
+    var moving = h.cards.pop();
+    var fromRect = moving.el.getBoundingClientRect();
+    second.cards.push(moving);
+    if (h.el.nextSibling) { handsEl.insertBefore(second.el, h.el.nextSibling); } else { handsEl.appendChild(second.el); }
+    second.cardsEl.appendChild(moving.el);
+    betLabel(second); updateTag(h); updateTag(second);
+    Sfx.play("slide");
+    var from = bankEl.getBoundingClientRect();
+    var steps = [
+      function () { return Cards.arrive(moving.el, fromRect, { ms: 320, arc: 20 }); },
+      function () {
+        return Shell.sequence(decompose(second.bet).map(function (v) {
+          return function () { Sfx.play("tock", { rate: 1.7, gain: 0.6 }); return stackChip(second.spotEl, second.chips, v, from); };
+        }), { gap: 40, skippable: false });
+      },
+      function () { return dealTo(h, true); },
+      function () { return dealTo(second, true); }
+    ];
+    Shell.sequence(steps, { gap: 200 }).then(function () {
+      if (wasAces) {
+        h.done = true; second.done = true;
+        markActive();
+        return endHand(h);
+      }
+      if (value(h.cards).total === 21) { h.done = true; }
+      if (value(second.cards).total === 21) { second.done = true; }
+      if (h.done) { return endHand(h); }
+      phase = "player"; setBusy(false); markActive(); renderActions();
+    });
+  }
+  function surrender() {
+    if (phase !== "player" || Shell.busy()) { return; }
+    var h = hands[active];
+    if (!canSurrender(h)) { return; }
+    phase = "dealing"; setBusy(true); renderActions();
+    h.surrendered = true;
+    setResult(h, "Surrendered", true);
+    Sfx.play("slide", { rate: 0.8 });
+    endHand(h);
+  }
+
+  /* ---------- the dealer, and the settling, one thing at a time ---------- */
+  function setResult(h, text, lose) {
+    h.resEl.textContent = text;
+    h.resEl.classList.toggle("lose", !!lose);
+    return Shell.tween(Cards.ms(260), "back", function (k) {
+      h.resEl.style.transform = "scale(" + (0.6 + 0.4 * k).toFixed(3) + ")";
+      h.resEl.style.opacity = String(Math.min(1, k * 1.5));
+    }).then(function () { h.resEl.style.transform = ""; h.resEl.style.opacity = ""; });
+  }
+  function live(h) { return !h.bust && !h.surrendered && !isBJ(h); }
+  function dealerTurn() {
+    phase = "dealer";
+    setBusy(true); renderActions(); markActive();
+    var anyLive = hands.some(live);
+    var hole = dealer.cards[1];
+    var steps = [];
+    steps.push(function () {
+      Sfx.play("flip");
+      dealer.revealed = true;
+      return Cards.flip(hole.el, true, { ms: 380 }).then(function () { updateTag(dealer, false); return Shell.wait(Cards.ms(520)); });
+    });
+    if (anyLive && value(dealer.cards).total !== 21) {
+      steps.push(function () {
+        function more() {
+          var v = value(dealer.cards);
+          if (v.total >= 17) { return Promise.resolve(); }
+          return Shell.think(function () {}, { min: 520, max: 880, label: "Dealer" })
+            .then(function () { return dealTo(dealer, true); })
+            .then(function () { return Shell.wait(Cards.ms(260)); })
+            .then(more);
+        }
+        return more();
+      });
+      steps.push(function () {
+        var v = value(dealer.cards);
+        if (v.total > 21) { Sfx.play("hit", { rate: 0.6 }); note("Dealer busts with " + v.total + "."); }
+        else { note("Dealer stands on " + v.total + "."); }
+        return Cards.ms(300);
+      });
+    }
+    var dv = 0;
+    steps.push(function () { dv = value(dealer.cards).total; return 0; });
+    hands.forEach(function (h) {
+      steps.push(function () { return settleHand(h, dv); });
+    });
+    if (insurance) {
+      steps.push(function () { return settleInsurance(dv); });
+    }
+    steps.push(function () { return collect(); });
+    return Shell.sequence(steps, { gap: 380 }).then(finishRound);
+  }
+  function settleHand(h, dv) {
+    var dealerBJ = dealer.cards.length === 2 && dv === 21;
+    var pv = value(h.cards).total;
+    var result, pay = 0, text;
+    if (h.surrendered) { result = "surrender"; pay = h.bet / 2; text = "Half back, " + fmt(pay); }
+    else if (h.bust) { result = "lose"; pay = 0; text = "Bust"; }
+    else if (isBJ(h)) {
+      if (dealerBJ) { result = "push"; pay = h.bet; text = "Both blackjack, push"; }
+      else { result = "blackjack"; pay = h.bet * 2.5; text = "Blackjack, pays " + fmt(h.bet * 1.5); }
+    }
+    else if (dealerBJ) { result = "lose"; pay = 0; text = "Dealer blackjack"; }
+    else if (dv > 21) { result = "win"; pay = h.bet * 2; text = "Win, " + fmt(h.bet); }
+    else if (pv > dv) { result = "win"; pay = h.bet * 2; text = "Win, " + fmt(h.bet); }
+    else if (pv < dv) { result = "lose"; pay = 0; text = "Lose"; }
+    else { result = "push"; pay = h.bet; text = "Push"; }
+    h.result = result; h.pay = pay;
+    save.played++;
+    if (result === "win" || result === "blackjack") { save.won++; }
+    h.el.classList.add("on");
+    var lose = result === "lose";
+    var p = setResult(h, text, lose);
+    if (result === "win" || result === "blackjack") {
+      Sfx.play(result === "blackjack" ? "win" : "coin");
+      var winnings = pay - h.bet, from = trayEl.getBoundingClientRect();
+      p = p.then(function () {
+        return Shell.sequence(decompose(winnings).map(function (v) {
+          return function () { Sfx.play("tock", { rate: 1.7, gain: 0.6 }); return stackChip(h.spotEl, h.chips, v, from); };
+        }), { gap: 55, skippable: false });
+      });
+    } else if (lose) {
+      Sfx.play("lose", { gain: 0.7 });
+      p = p.then(function () { return clearChips(h.chips, trayEl.getBoundingClientRect()); });
+    } else if (result === "surrender") {
+      Sfx.play("slide", { rate: 0.8 });
+      p = p.then(function () {
+        var half = h.chips.splice(0, Math.ceil(h.chips.length / 2));
+        return clearChips(half, trayEl.getBoundingClientRect());
+      });
+    } else { Sfx.play("select"); }
+    return p.then(function () { h.el.classList.remove("on"); h.betEl.textContent = pay ? fmt(pay) : ""; });
+  }
+  function settleInsurance(dv) {
+    var dealerBJ = dealer.cards.length === 2 && dv === 21;
+    var spot = insEl ? insEl.firstChild : null;
+    if (!spot) { return 0; }
+    if (dealerBJ) {
+      Sfx.play("coin");
+      insEl.lastChild.textContent = "Insurance pays " + fmt(insurance * 2);
+      var from = trayEl.getBoundingClientRect();
+      return Shell.sequence(decompose(insurance * 2).map(function (v) {
+        return function () { Sfx.play("tock", { rate: 1.7, gain: 0.6 }); return stackChip(spot, insChips, v, from); };
+      }), { gap: 55, skippable: false }).then(function () { insurance = insurance * 3; });
+    }
+    insEl.lastChild.textContent = "Insurance lost";
+    Sfx.play("slide", { rate: 0.7, gain: 0.6 });
+    return clearChips(insChips, trayEl.getBoundingClientRect()).then(function () { insurance = 0; });
+  }
+  /* everything left on the spots goes back to the bankroll */
+  function collect() {
+    var total = 0, ps = [];
+    var to = bankEl.getBoundingClientRect();
+    hands.forEach(function (h) { total += h.pay; ps.push(clearChips(h.chips, to, 40)); h.betEl.textContent = ""; });
+    if (insurance) { total += insurance; ps.push(clearChips(insChips, to, 40)); }
+    if (total > 0) { Sfx.play("coin", { gain: 0.6, delay: 120 }); }
+    save.bank += total;
+    persist();
+    return Promise.all(ps).then(function () { return countBank(save.bank); });
+  }
+  function finishRound() {
+    phase = "bet";
+    bet = 0; betChips = []; insurance = 0;
+    shown = true;
+    setBusy(false); markActive(); renderActions(); showBank(); persist();
+    if (save.bank < MIN) {
+      ov.show("Out of chips", "The bankroll is below the table minimum.", "Buy back in for " + START, function () {
+        save.bank = START; persist(); showBank(); ov.hide(); renderActions();
+      }, 500);
+    }
+  }
+
+  /* ---------- keys ---------- */
+  window.addEventListener("keydown", function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) { return; }
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { return; }
+    if (Shell.busy()) { return; }
+    var k = e.key.toLowerCase();
+    if (phase === "bet") {
+      var idx = ["1", "2", "3", "4"].indexOf(k);
+      if (idx >= 0) { var b = actionsEl.querySelectorAll(".bj-chipb")[idx]; if (b && !b.disabled) { addChip(CHIPS[idx], b.getBoundingClientRect()); } }
+      else if (k === "enter") { e.preventDefault(); if (bet >= MIN) { deal(); } else { rebet(); } }
+      else if (k === "backspace") { clearBet(); }
+    } else if (phase === "insurance") {
+      if (k === "y") { takeInsurance(true); } else if (k === "n" || k === "escape") { takeInsurance(false); }
+    } else if (phase === "player") {
+      if (k === "h") { hit(); } else if (k === "s") { stand(); } else if (k === "d") { doubleDown(); }
+      else if (k === "p") { split(); } else if (k === "r") { surrender(); }
+    }
+  });
+
+  /* ---------- size ---------- */
+  function fit() {
+    var full = stage.classList.contains("g-full");
+    var W = table.clientWidth || 720;
+    var cw = W / 6.6;
+    if (full) {
+      var H = table.clientHeight || 0;
+      if (H) { cw = Math.min(cw, H / 7.1); }
+      table.classList.toggle("bj-short", H > 0 && H < 480);
+    } else { table.classList.remove("bj-short"); }
+    Cards.size(table, Math.max(44, Math.min(96, cw)));
+  }
+  if (window.ResizeObserver) { new ResizeObserver(fit).observe(table); }
+  window.addEventListener("resize", fit);
+  document.addEventListener("fullscreenchange", function () { fit(); requestAnimationFrame(fit); });
+  fit();
+
+  showBank();
+  shuffleShoe();
+  renderActions();
+
+  /* ---------- test hook: the real actions, the real gates ---------- */
+  window.__blackjackDebug = {
+    state: function () {
+      return {
+        phase: phase, bank: save.bank, bet: bet, insurance: insurance, shoe: shoe.length, active: active,
+        dealer: { cards: dealer.cards.map(function (c) { return c.suit + c.rank; }), revealed: !!dealer.revealed, value: value(dealer.cards) },
+        hands: hands.map(function (h) { return { cards: h.cards.map(function (c) { return c.suit + c.rank; }), bet: h.bet, done: h.done, bust: h.bust,
+                                                  split: h.split, doubled: h.doubled, result: h.result, pay: h.pay, value: value(h.cards) }; })
+      };
+    },
+    addChip: function (v) { addChip(v, null); }, clearBet: clearBet, deal: deal, hit: hit, stand: stand, doubleDown: doubleDown,
+    split: split, surrender: surrender, insurance: takeInsurance,
+    /* the next cards to come out of the shoe, first first */
+    forceShoe: function (list) {
+      var next = list.map(function (s) {
+        var m = /^([SHDC])(\d+)$/.exec(s);
+        return { id: m[1] + m[2] + ".t" + Math.random().toString(36).slice(2, 6), suit: m[1], rank: +m[2], up: false, el: null };
+      });
+      shoe = shoe.concat(next.slice().reverse());
+      needShuffle = false; cutAt = shoe.length + 999; drawn = 0; showShoe();
+    },
+    setBank: function (n) { save.bank = n; persist(); showBank(); renderActions(); }
+  };
+})();
+</script>

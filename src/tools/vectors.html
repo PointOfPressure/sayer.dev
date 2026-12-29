@@ -1,0 +1,133 @@
+<!--
+title: Vectors · sayer
+desc: Dot and cross products, magnitude, unit vectors, angles, projections and the triple product.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/maths/kit.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Vectors</h1>
+      </div>
+    </header>
+
+    <style>
+      .vc-set { display: grid; gap: 10px; grid-template-columns: repeat(3, 1fr); }
+      .vc-set input { width: 100%; min-width: 0; text-align: center; }
+      .vc-name { font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+                 color: var(--text-3); margin-bottom: 8px; }
+      .vc-row { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap;
+                font-size: 13.5px; line-height: 1.75; }
+      .vc-row b { flex: none; min-width: 150px; color: var(--text-3); font-weight: 500;
+                  font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+      .vc-row code { font-variant-numeric: tabular-nums; }
+      .vc-row .vc-na { color: var(--text-3); }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="t-row" style="margin-bottom:14px">
+          <div>
+            <label class="t-label" for="dims">Dimensions</label>
+            <select class="t-field" id="dims" style="width:90px">
+              <option value="2">2</option>
+              <option value="3" selected>3</option>
+            </select>
+          </div>
+        </div>
+        <div class="vc-name">Vector a</div>
+        <div class="vc-set" id="aset"></div>
+        <div class="vc-name" style="margin-top:16px">Vector b</div>
+        <div class="vc-set" id="bset"></div>
+        <div class="vc-name" style="margin-top:16px">Vector c <span style="text-transform:none; letter-spacing:0">(scalar triple product only)</span></div>
+        <div class="vc-set" id="cset"></div>
+      </div>
+
+      <div class="t-panel">
+        <div id="out"></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var V = MathsKit.Vector, K = MathsKit;
+  var LABEL = ["i", "j", "k"];
+  var DEFAULTS = { a: [1, 2, 3], b: [4, -5, 6], c: [0, 0, 1] };
+
+  function build(host, key, n) {
+    var old = [];
+    host.querySelectorAll("input").forEach(function (i) { old.push(i.value); });
+    host.innerHTML = "";
+    host.style.gridTemplateColumns = "repeat(" + n + ", minmax(0,1fr))";
+    for (var i = 0; i < n; i++) {
+      var wrap = document.createElement("div");
+      var v = old[i] !== undefined ? old[i] : DEFAULTS[key][i];
+      wrap.innerHTML = '<label class="t-label" for="' + key + i + '">' + LABEL[i] + "</label>" +
+        '<input class="t-field t-mono" id="' + key + i + '" value="' + v + '">';
+      host.appendChild(wrap);
+    }
+    host.querySelectorAll("input").forEach(function (inp) { inp.addEventListener("input", update); });
+  }
+
+  function read(key, n) {
+    var out = [];
+    for (var i = 0; i < n; i++) {
+      var el = document.getElementById(key + i);
+      var v = parseFloat(el && el.value);
+      out.push(isFinite(v) ? v : 0);
+    }
+    return out;
+  }
+
+  var out = document.getElementById("out");
+  function f(v) { return K.tidy(K.round(v, 6)); }
+  function vec(v) { return "(" + v.map(f).join(", ") + ")"; }
+  function row(label, body, muted) {
+    return '<div class="vc-row"><b>' + label + "</b>" +
+      (muted ? '<span class="vc-na">' + body + "</span>" : "<code>" + body + "</code>") + "</div>";
+  }
+
+  function update() {
+    var n = Number(document.getElementById("dims").value);
+    var a = read("a", n), b = read("b", n), c = read("c", n);
+    var html = "";
+    html += row("a", vec(a));
+    html += row("b", vec(b));
+    html += row("a + b", vec(V.add(a, b)));
+    html += row("a &minus; b", vec(V.sub(a, b)));
+    html += row("|a|", f(V.mag(a)));
+    html += row("|b|", f(V.mag(b)));
+    var ua = V.unit(a);
+    html += ua ? row("unit vector of a", vec(ua)) : row("unit vector of a", "the zero vector has no direction", true);
+    html += row("a &middot; b", f(V.dot(a, b)));
+
+    var ang = V.angle(a, b);
+    html += isFinite(ang)
+      ? row("angle between", f(ang) + " rad &nbsp;(" + f(ang * 180 / Math.PI) + "&deg;)")
+      : row("angle between", "undefined against a zero vector", true);
+    html += row("perpendicular?", Math.abs(V.dot(a, b)) < 1e-12 ? "yes, a &middot; b = 0" : "no");
+
+    var proj = V.projection(a, b);
+    html += proj ? row("a projected onto b", vec(proj)) : row("a projected onto b", "b is the zero vector", true);
+
+    if (n === 3) {
+      var cr = V.cross(a, b);
+      html += row("a &times; b", vec(cr));
+      html += row("|a &times; b|", f(V.mag(cr)) + " &nbsp;(the area of the parallelogram)");
+      html += row("a &middot; (b &times; c)", f(V.scalarTriple(a, b, c)) + " &nbsp;(the volume of the parallelepiped)");
+    } else {
+      html += row("a &times; b", "the cross product only exists in three dimensions", true);
+    }
+    out.innerHTML = html;
+  }
+
+  function rebuild() {
+    var n = Number(document.getElementById("dims").value);
+    build(document.getElementById("aset"), "a", n);
+    build(document.getElementById("bset"), "b", n);
+    build(document.getElementById("cset"), "c", n);
+    update();
+  }
+  document.getElementById("dims").addEventListener("change", rebuild);
+  rebuild();
+})();
+</script>

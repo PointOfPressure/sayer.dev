@@ -1,0 +1,68 @@
+<!--
+title: Commander Keen · sayer
+desc: Commander Keen: Marooned on Mars (1990), the shareware episode, in DOSBox.
+keys: arrows
+scripts: <link rel="stylesheet" href="/assets/css/dos.css"><script src="/assets/js/game.js"></script><script src="/assets/js/dos.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Commander Keen: Marooned on Mars</h1>
+      </div>
+    </header>
+
+    <div class="dz-stage" id="stage">
+      <div class="dz-host" id="host" aria-label="Commander Keen: Marooned on Mars running in DOSBox"></div>
+      <div class="dz-veil" id="veil">
+        <div>
+          <h2 id="veilTitle">Commander Keen: Marooned on Mars</h2>
+          <p id="veilText">About 0.1&nbsp;MB, cached after the first load.</p>
+          <div class="dz-choice">
+            <button class="btn btn-primary" id="play" type="button">Play</button>
+          </div>
+          <div class="dz-bar" id="bar" hidden><i></i></div>
+          <p class="dz-note" id="note">Keen starts on the map of Mars. Walk into a city and press Ctrl to go in.</p>
+        </div>
+      </div>
+      <div class="dz-aim" id="aim" hidden></div>
+    </div>
+
+    <dl class="dz-keys">
+      <dt><kbd>W</kbd> <kbd>S</kbd> <kbd>A</kbd> <kbd>D</kbd> or the arrows</dt><dd>move, and pick a place on the map</dd>
+      <dt><kbd>Ctrl</kbd></dt><dd>jump, and enter a place on the map</dd>
+      <dt><kbd>Alt</kbd></dt><dd>pogo stick on and off, once found</dd>
+      <dt><kbd>Ctrl</kbd> and <kbd>Alt</kbd> together</dt><dd>fire the raygun</dd>
+      <dt><kbd>Space</kbd></dt><dd>status screen</dd>
+      <dt><kbd>F5</kbd></dt><dd>save</dd>
+      <dt><kbd>Esc</kbd></dt><dd>quit to the menu</dd>
+      <dt><kbd>F</kbd></dt><dd>fullscreen</dd>
+    </dl>
+
+    <p class="dz-src">
+      Commander Keen is id Software's, copyright 1990, licensed to Apogee
+      Software for distribution. This is the shareware episode from Apogee's
+      own ftp site, whose vendor.doc says everyone can and is encouraged to
+      copy, upload and pass the program around without charging for it; the
+      files are in the bundle unchanged. The other two episodes are sold by
+      id's owners today. Where every game in the arcade comes from, with its terms, is on
+      <a href="/arcade/#terms">the arcade page</a>.
+    </p>
+
+<script>
+(function () {
+  "use strict";
+  Arcade.boot({
+    stage: document.getElementById("stage"),
+    host: document.getElementById("host"),
+    veil: document.getElementById("veil"),
+    veilTitle: document.getElementById("veilTitle"),
+    veilText: document.getElementById("veilText"),
+    play: document.getElementById("play"),
+    bar: document.getElementById("bar"),
+    note: document.getElementById("note"),
+    aim: document.getElementById("aim"),
+    bundle: "/dos/keen.jsdos",
+    aspect: "4/3",
+    mouse: false
+  });
+})();
+</script>

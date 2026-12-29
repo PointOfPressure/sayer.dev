@@ -1,0 +1,150 @@
+<!--
+title: Last Bus · sayer
+desc: A short piece of interactive fiction: the last bus out of a Devon seaside town, and the people still on it.
+scripts: <script src="/assets/js/game.js"></script>
+keys: none
+-->
+    <header class="g-head">
+      <div>
+        <h1>Last Bus</h1>
+        <p>A short story in which you choose what happens next. It takes about ten minutes to read once, and there is more than one way off the bus. Your place is kept on this device, so you can close the page and come back to it.</p>
+        <p>Written for this site. Story engine: <a href="https://github.com/y-lohse/inkjs" target="_blank" rel="noopener">inkjs</a> by Yannick Lohse, the JavaScript port of <a href="https://github.com/inkle/ink" target="_blank" rel="noopener">ink</a> by inkle, both MIT licence.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="t-panel fi-panel">
+      <article class="fi-story" id="story" aria-live="polite"></article>
+      <div class="fi-choices" id="choices"></div>
+      <div class="fi-end" id="endBox" hidden>
+        <p class="fi-endline" id="endLine"></p>
+        <button class="btn btn-primary" id="againBtn" type="button">Read it again</button>
+      </div>
+    </div>
+
+    <div class="g-controls fi-controls">
+      <div role="toolbar" aria-label="Story" class="fi-acts">
+        <button class="btn" id="restartBtn" type="button">Start again</button>
+      </div>
+    </div>
+
+<style>
+  .fi-panel { padding: clamp(22px, 5vw, 56px) clamp(18px, 5vw, 56px); }
+  .fi-story, .fi-choices, .fi-end { max-width: 40em; margin: 0 auto; }
+  .fi-story { font-size: clamp(17px, 2.1vw, 20px); line-height: 1.68; }
+  .fi-story p { margin: 0 0 1em; font-family: "Iowan Old Style", "Charter", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif; }
+  .fi-story h2 { font-size: 12px; font-weight: 650; letter-spacing: .18em; text-transform: uppercase; line-height: 1.3; margin: 2.4em 0 1.2em; }
+  .fi-story h2:first-child { margin-top: 0; }
+  .fi-story .fi-said { font-style: italic; margin: 1.4em 0; padding-left: 14px; border-left: 2px solid #f5f5f7; }
+  .fi-story .fi-new { animation: fi-in .5s ease both; }
+  @keyframes fi-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .fi-story .fi-new { animation: none; } }
+  .fi-choices { display: grid; gap: 10px; margin-top: 1.6em; }
+  .fi-choices button { text-align: left; font: inherit; font-size: 16px; line-height: 1.4; padding: 13px 18px; border-radius: 16px; border: 0;
+                       background-color: rgba(255,255,255,.08); color: var(--text); cursor: pointer; }
+  .fi-choices button:hover { background-color: rgba(255,255,255,.14); }
+  .fi-choices button:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+  .fi-end { margin-top: 2em; padding-top: 1.4em; border-top: 1px solid rgba(255,255,255,.14); }
+  .fi-end[hidden] { display: none; }
+  .fi-endline { font-size: 16px; margin: 0 0 14px; }
+  .fi-controls { margin-top: 14px; }
+</style>
+
+<script type="module">
+import { Story } from "/assets/js/vendor/inkjs/ink.mjs";
+
+const $ = id => document.getElementById(id);
+const KEY = "sayer:fiction:last-bus";
+const ENDINGS = ["Home", "The Steps", "The coat", "The hill", "The depot", "The lift"];
+const setFound = Shell.stat($("stats"), "Endings found");
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(KEY + ":" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(KEY + ":" + k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(KEY + ":" + k); } catch (e) {} }
+};
+
+/* the story's text is plain, apart from <i> for things written down */
+const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/&lt;(\/?)i&gt;/g, "<$1i>");
+
+const json = await (await fetch("/assets/data/fiction/last-bus.json")).text();
+let story, log = [], ending = null;
+const storyEl = $("story"), choicesEl = $("choices");
+
+function found() { const f = store.get("endings", []); setFound(f.length + " of " + ENDINGS.length); return f; }
+
+function render(items, fresh) {
+  for (const it of items) {
+    const el = document.createElement(it.k === "h" ? "h2" : "p");
+    if (it.k === "c") { el.className = "fi-said"; }
+    el.innerHTML = esc(it.t);
+    if (fresh) { el.classList.add("fi-new"); }
+    storyEl.appendChild(el);
+  }
+}
+/* run the story on to its next choice, keeping what it says */
+function advance() {
+  const out = [];
+  while (story.canContinue) {
+    const t = story.Continue().trim();
+    for (const tag of story.currentTags) {
+      const m = /^(\w+):\s*(.*)$/.exec(tag);
+      if (m && m[1] === "chapter") { out.push({ k: "h", t: m[2] }); }
+      if (m && m[1] === "ending") { ending = m[2]; }
+    }
+    if (t) { out.push({ k: "p", t }); }
+  }
+  log.push(...out);
+  render(out, true);
+  choices();
+  save();
+}
+function choices() {
+  choicesEl.textContent = "";
+  $("endBox").hidden = true;
+  if (story.currentChoices.length) {
+    story.currentChoices.forEach((c, i) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.innerHTML = esc(c.text);
+      b.addEventListener("click", () => choose(i, c.text));
+      choicesEl.appendChild(b);
+    });
+    return;
+  }
+  /* the end: say which, and how many of them have been reached here */
+  const f = found();
+  if (ending && !f.includes(ending)) { f.push(ending); store.set("endings", f); }
+  const n = found().length;
+  $("endLine").textContent = "The end" + (ending ? ": " + ending : "") + ". " + (n === ENDINGS.length ? "That is every ending." : n + " of " + ENDINGS.length + " endings found.");
+  $("endBox").hidden = false;
+}
+function choose(i, text) {
+  const first = storyEl.children.length;
+  story.ChooseChoiceIndex(i);
+  const said = { k: "c", t: text };
+  log.push(said); render([said], true);
+  advance();
+  /* bring the new part into view, from the choice that was made */
+  const el = storyEl.children[first];
+  if (el) { el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); }
+}
+function save() { store.set("save", { state: story.state.toJson(), log, ending }); }
+function begin(fromSave) {
+  story = new Story(json);
+  storyEl.textContent = ""; log = []; ending = null;
+  if (fromSave) {
+    try {
+      story.state.LoadJson(fromSave.state);
+      log = fromSave.log || []; ending = fromSave.ending || null;
+      render(log, false); choices(); return;
+    } catch (e) { story = new Story(json); log = []; }
+  }
+  advance();
+}
+function restart() { store.del("save"); begin(null); window.scrollTo({ top: 0 }); }
+$("restartBtn").addEventListener("click", restart);
+$("againBtn").addEventListener("click", restart);
+
+found();
+begin(store.get("save", null));
+window.__fiction = { story: () => story, choose, log: () => log, ending: () => ending };
+</script>

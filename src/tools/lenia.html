@@ -1,0 +1,1632 @@
+<!--
+title: Lenia · sayer
+desc: Lenia: continuous cellular automata with moving creatures.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Lenia</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Lenia field"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="playBtn" type="button">Pause</button>
+      <button class="btn" id="stepBtn" type="button">Step</button>
+      <button class="btn" id="clearBtn" type="button">Clear</button>
+      <button class="btn" id="pngBtn" type="button">Save image</button>
+
+      <div class="ln-row" id="life"></div>
+
+      <div class="ln-row">
+        <label class="ln-sel">Brush
+          <select id="brush">
+            <option value="draw">Draw</option>
+            <option value="rub">Rub out</option>
+          </select>
+        </label>
+        <label class="ln-sel">Colour
+          <select id="palette">
+            <option value="0">Bone</option>
+            <option value="1">Ember</option>
+            <option value="2">Ink</option>
+            <option value="3">Orchid</option>
+          </select>
+        </label>
+        <button class="btn ln-mini" id="nudgeBtn" type="button">Nudge the rule</button>
+        <button class="btn ln-mini" id="restoreBtn" type="button">Put it back</button>
+      </div>
+
+      <div class="ln-grid" id="sliders"></div>
+
+      <details class="ln-more" id="more">
+        <summary>The shape of the rule<span class="ln-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="ln-more-in">
+          <div class="ln-sec">
+            <span class="ln-h">Kernel and growth</span>
+            <canvas class="ln-plot" id="plot" width="640" height="220" aria-label="The weighting each cell reads with, and how much it rises or falls"></canvas>
+          </div>
+          <div class="ln-sec">
+            <span class="ln-h">Rings</span>
+            <div class="ln-row">
+              <label class="ln-sel">Count
+                <select id="rings">
+                  <option value="1">One</option>
+                  <option value="2">Two</option>
+                  <option value="3">Three</option>
+                </select>
+              </label>
+            </div>
+            <div class="ln-grid" id="ringSliders"></div>
+          </div>
+          <div class="ln-sec">
+            <span class="ln-h">Field</span>
+            <div class="ln-row">
+              <label class="ln-sel">Size
+                <select id="gridSel">
+                  <option value="0">Tiny</option>
+                  <option value="1">Small</option>
+                  <option value="2">Medium</option>
+                  <option value="3">Large</option>
+                  <option value="4">Huge</option>
+                </select>
+              </label>
+              <label class="ln-sel">Brush size
+                <select id="brushSize">
+                  <option value="0.7">Small</option>
+                  <option value="1.1" selected>Medium</option>
+                  <option value="1.8">Large</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <p class="ln-note" id="note" hidden></p>
+    </div>
+    <div class="g-keys">Drag to draw, or set the brush to <b>Rub out</b> to erase &middot; the edges wrap &middot; <kbd>F</kbd> fullscreen</div>
+
+<style>
+  /* The field is the page. 640px is a board size and this is a picture, so
+     .g-bleed lets it have the frame; the 1040px it used to stop at was the
+     same headroom the slime mould gets, minus 40px of mat down each side. */
+  /* A black drop shadow on a black page, re-rasterised on every one of sixty
+     repaints a second. The lit top edge is the only part of it that draws
+     anything. */
+  .g-stage { box-shadow: inset 0 1px 0 var(--mat-lip); }
+
+  .ln-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; }
+  .ln-sel { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); }
+  .ln-sel select { padding: 10px 34px 10px 13px; font-size: 13.5px; border-radius: var(--r-sm); }
+  .ln-grid { width: 100%; display: grid; gap: 12px 24px; margin-top: 2px;
+             grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); }
+  .ln-s { display: grid; gap: 1px; }
+  .ln-l { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+          font-size: 12px; color: var(--text-2); }
+  .ln-v { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .btn.ln-mini { padding: 9px 16px; font-size: 13px; }
+  /* the creature that is running borrows the primary button's solid, so which
+     one you are looking at needs no second row of state */
+  .btn.ln-on { background-color: #f5f5f7; color: #000; border-color: transparent; box-shadow: none; }
+  .btn.ln-on:hover { background-color: #ffffff; border-color: transparent; }
+  .ln-note { width: 100%; margin: 4px 0 0; font-size: 13px; color: var(--text-3); line-height: 1.6; }
+
+  /* Ring weights, the field size and the two curves are worth having and are
+     not worth the screen they would cost on a phone, where the five sliders
+     above already run most of its height. */
+  .ln-more { width: 100%; margin-top: 2px; min-width: 0; }
+  .ln-more summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+                     list-style: none; padding: 10px 2px; font-size: 13px; color: var(--text-2);
+                     transition: color .22s var(--ease); }
+  .ln-more summary::-webkit-details-marker { display: none; }
+  .ln-more summary:hover { color: var(--text); }
+  .ln-chev { font-size: 10px; transition: transform .22s var(--ease); }
+  .ln-more[open] .ln-chev { transform: rotate(180deg); }
+  .ln-more-in { display: grid; gap: 20px; padding: 4px 0 6px; min-width: 0; }
+  .ln-sec { display: grid; gap: 9px; min-width: 0; }
+  .ln-h { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .ln-cap { margin: 0; font-size: 12.5px; color: var(--text-3); line-height: 1.6; max-width: 62ch; }
+  .ln-plot { display: block; width: 100%; max-width: 460px; height: auto; border-radius: 12px;
+             background-color: rgba(255,255,255,.03); border: 1px solid var(--mat-edge); }
+
+  /* [hidden] is one attribute selector and loses to any author rule that sets
+     display, which .btn and .ln-sec both do. */
+  .btn[hidden], .ln-sel[hidden], .ln-sec[hidden], .ln-s[hidden] { display: none; }
+</style>
+
+<script>
+/* Lenia, from Bert Chan's 2019 paper "Lenia: Biology of Artificial Life".
+   Conway's Life generalised three ways at once: a cell holds a value between
+   nought and one instead of a bit, the neighbourhood is a smooth ring rather
+   than eight squares, and a step moves time by a fraction of a tick.
+   The rule is two curves. One says how much a cell weighs each neighbour by
+   how far away it is; the other says how fast the cell rises or falls given
+   the weighted average that comes back. Nothing in either curve mentions an
+   organism, and organisms are what come out: Orbium swims, holds its shape
+   against a collision, and dies if you move the rule half a percent.
+
+   It runs on the GPU because the neighbourhood is the whole cost. At the
+   radius the swimmers were found at, every cell reads roughly seven hundred
+   others, every step, and a field worth looking at holds a hundred and sixty
+   thousand cells. That is a hundred million reads per step, which is nothing
+   for a fragment shader and about four seconds of JavaScript. */
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("c");
+  var noteEl = document.getElementById("note");
+  var statsHost = document.getElementById("stats");
+  var setStepStat = Shell.stat(statsHost, "Steps");
+  var setMassStat = Shell.stat(statsHost, "Mass");
+  var setFpsStat = Shell.stat(statsHost, "FPS");
+
+  cv.style.aspectRatio = "8 / 5";
+
+  /* ---------------- the rule ----------------
+     R is in cells and everything else is dimensionless. T is how many steps
+     make one unit of time, so the step a cell actually takes is 1/T. */
+  var P = {
+    R: 13,
+    T: 10,
+    mu: 0.15,
+    sigma: 0.015,
+    speed: 2
+  };
+  var beta = [1];          /* one weight per ring, outermost last */
+
+  var RMAX = 24;           /* the largest neighbourhood the sliders will ask for */
+  /* and the largest this machine will actually be asked for, which the CPU
+     fallback pulls down to something a JavaScript loop can finish in a frame */
+  var RCAP = RMAX;
+  var KN = 512;            /* samples in the ring profile handed to the shader */
+
+  /* Five field sizes, all 8 by 5 and all whole multiples of the 128 by 80
+     block grid the mass and centre of mass are reduced through. The bottom one
+     is there for a machine with no graphics driver, where the browser hands
+     out a WebGL context that a CPU is quietly rendering. */
+  var GRIDS = [[128, 80], [256, 160], [384, 240], [512, 320], [768, 480]];
+  var SW = 128, SH = 80;   /* the reduction target, fixed */
+
+  /* Three stops each, in the order the ramp climbs. Every one of them is one
+     material lit from inside rather than a hue dial with the saturation turned
+     down: a colony reads as coral, or as coals, or as ink, and never as four
+     versions of the same picture. */
+  var PALETTES = [
+    [[0.15, 0.16, 0.18], [0.56, 0.58, 0.62], [0.98, 0.99, 1.00]],   /* Bone */
+    [[0.34, 0.06, 0.02], [0.92, 0.36, 0.06], [1.00, 0.84, 0.52]],   /* Ember */
+    [[0.02, 0.12, 0.28], [0.08, 0.56, 0.76], [0.68, 0.95, 1.00]],   /* Ink */
+    [[0.20, 0.03, 0.26], [0.70, 0.18, 0.68], [1.00, 0.80, 0.94]]    /* Orchid */
+  ];
+
+  var SLIDERS = [
+    { key: "R", label: "Neighbourhood size", min: 9, max: RMAX, step: 1, unit: " cells" },
+    { key: "mu", label: "Growth centre", min: 0.02, max: 0.45, step: 0.001 },
+    /* Two decades of useful range, and the top half of a linear slider would
+       be one picture: every creature on this page lives between 0.01 and 0.04
+       and the interesting failures are just outside that. */
+    { key: "sigma", label: "Growth width", log: [0.002, 0.08] },
+    { key: "T", label: "Time step", min: 2, max: 40, step: 1, recip: true },
+    { key: "speed", label: "Speed", min: 1, max: 8, step: 1, unit: "x" }
+  ];
+
+  /* ---------------- the ring profile ----------------
+     K(r) for r from 0 at the cell out to 1 at the edge of the neighbourhood.
+     Chan's exponential core is a bump that is zero at both ends and one in the
+     middle. With more than one ring the radius is divided into equal bands and
+     each band gets its own copy of the bump, scaled by that ring's weight. */
+  function bump(q) {
+    if (q <= 0 || q >= 1) { return 0; }
+    return Math.exp(4 - 1 / (q * (1 - q)));
+  }
+  var kTable = new Float32Array(KN);
+  function buildProfile() {
+    var B = beta.length;
+    for (var i = 0; i < KN; i++) {
+      var r = i / (KN - 1);
+      var br = r * B, k = Math.floor(br);
+      kTable[i] = (k >= B || r >= 1) ? 0 : beta[k] * bump(br - k);
+    }
+  }
+  /* The same lookup the shader does, so the CPU path and the curve drawing
+     never disagree with what is on screen. */
+  function profileAt(r) {
+    if (r < 0 || r >= 1) { return 0; }
+    var f = r * (KN - 1), i = Math.floor(f), t = f - i;
+    if (i >= KN - 1) { return kTable[KN - 1]; }
+    return kTable[i] * (1 - t) + kTable[i + 1] * t;
+  }
+  function growth(u) {
+    var d = u - P.mu;
+    return 2 * Math.exp(-d * d / (2 * P.sigma * P.sigma)) - 1;
+  }
+
+  /* ---------------- creatures ----------------
+     Orbium unicaudatus, the one everybody has seen. Twenty by twenty cells at
+     R = 13, written down in Chan's paper and reproduced here to three decimal
+     places. It is an attractor rather than a fixed arrangement, so it tidies
+     itself up in the first few dozen steps and then swims in a straight line
+     for as long as the field lets it. */
+  var ORBIUM = [
+    [0,0,0,0,0,0,0.1,0.14,0.1,0,0,0.03,0.03,0,0,0.3,0,0,0,0],
+    [0,0,0,0,0,0.08,0.24,0.3,0.3,0.18,0.14,0.15,0.16,0.15,0.09,0.2,0,0,0,0],
+    [0,0,0,0,0,0.15,0.34,0.44,0.46,0.38,0.18,0.14,0.11,0.13,0.19,0.18,0.45,0,0,0],
+    [0,0,0,0,0.06,0.13,0.39,0.5,0.5,0.37,0.06,0,0,0,0.02,0.16,0.68,0,0,0],
+    [0,0,0,0.11,0.17,0.17,0.33,0.4,0.38,0.28,0.14,0,0,0,0,0,0.18,0.42,0,0],
+    [0,0,0.09,0.18,0.13,0.06,0.08,0.26,0.32,0.32,0.27,0,0,0,0,0,0,0.82,0,0],
+    [0.27,0,0.16,0.12,0,0,0,0.25,0.38,0.44,0.45,0.34,0,0,0,0,0,0.22,0.17,0],
+    [0,0.07,0.2,0.02,0,0,0,0.31,0.48,0.57,0.6,0.57,0,0,0,0,0,0,0.49,0],
+    [0,0.59,0.19,0,0,0,0,0.2,0.57,0.69,0.76,0.76,0.49,0,0,0,0,0,0.36,0],
+    [0,0.58,0.19,0,0,0,0,0,0.67,0.83,0.9,0.92,0.87,0.12,0,0,0,0,0.22,0.07],
+    [0,0,0.46,0,0,0,0,0,0.7,0.93,1,1,1,0.61,0,0,0,0,0.18,0.11],
+    [0,0,0.82,0,0,0,0,0,0.47,1,1,0.98,1,0.96,0.27,0,0,0,0.19,0.1],
+    [0,0,0.46,0,0,0,0,0,0.25,1,1,0.84,0.92,0.97,0.54,0.14,0.04,0.1,0.21,0.05],
+    [0,0,0,0.4,0,0,0,0,0.09,0.8,1,0.82,0.8,0.85,0.63,0.31,0.18,0.19,0.2,0.01],
+    [0,0,0,0.36,0.1,0,0,0,0.05,0.54,0.86,0.79,0.74,0.72,0.6,0.39,0.28,0.24,0.13,0],
+    [0,0,0,0.01,0.3,0.07,0,0,0.08,0.36,0.64,0.7,0.64,0.6,0.51,0.39,0.29,0.19,0.04,0],
+    [0,0,0,0,0.1,0.24,0.14,0.1,0.15,0.29,0.45,0.53,0.52,0.46,0.4,0.31,0.21,0.08,0,0],
+    [0,0,0,0,0,0.08,0.21,0.21,0.22,0.29,0.36,0.39,0.37,0.33,0.26,0.18,0.09,0,0,0],
+    [0,0,0,0,0,0,0.03,0.13,0.19,0.22,0.24,0.24,0.23,0.18,0.13,0.05,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0.02,0.06,0.08,0.09,0.07,0.05,0.01,0,0,0,0,0]
+  ];
+  var ORBIUM_R = 13;
+
+  function flatten(rows) {
+    var h = rows.length, w = rows[0].length, a = new Float32Array(w * h);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) { a[y * w + x] = rows[y][x]; }
+    }
+    return { w: w, h: h, data: a };
+  }
+  var ORB = flatten(ORBIUM);
+
+  /* Deterministic, so a named start is the same start every time. */
+  function rng(seed) {
+    var s = seed >>> 0;
+    return function () {
+      s = (s + 0x6D2B79F5) | 0;
+      var t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /* The presets are parameters and a way of filling the field. They were found
+     by running the thing and watching, which is the only method that works
+     here: the living settings sit in bands a percent wide and everything
+     between them is either an empty field or a field that fills solid. */
+  /* `fit` is how many creatures would stand end to end up the field. A creature
+     is a fixed number of cells across and the field is not, so pinning the
+     neighbourhood to the field's height is what keeps a swimmer the same size
+     on screen whether it is running on a phone or across a desk. The rule does
+     not mind: scale the pattern and the neighbourhood together and it is the
+     same creature, which is the one thing this model is generous about. */
+  var LIFE = [
+    { name: "Orbium", p: { fit: 14, T: 10, mu: 0.15, sigma: 0.017, beta: [1] },
+      seed: { kind: "orbium", n: 1 } },
+    { name: "School", p: { fit: 14, T: 10, mu: 0.15, sigma: 0.017, beta: [1] },
+      seed: { kind: "orbium", n: 5 } },
+    { name: "Soup", p: { fit: 14, T: 10, mu: 0.15, sigma: 0.017, beta: [1] },
+      seed: { kind: "patches", n: 14, seed: 21 } },
+    { name: "Bloom", p: { fit: 18, T: 10, mu: 0.145, sigma: 0.023, beta: [1] },
+      seed: { kind: "orbium", n: 3 } },
+    { name: "Coral", p: { fit: 18, T: 10, mu: 0.26, sigma: 0.036, beta: [0.5, 1, 0.667] },
+      seed: { kind: "patches", n: 16, seed: 11 } },
+    { name: "Labyrinth", p: { fit: 18, T: 10, mu: 0.35, sigma: 0.06, beta: [1] },
+      seed: { kind: "patches", n: 16, seed: 11 } }
+  ];
+
+  /* ---------------- context ---------------- */
+  /* A canvas hands out one kind of context for its whole life, so the way to
+     not use WebGL is to not ask for it. cpu=1 in the address is how the CPU
+     path gets exercised on a machine that has a graphics card. */
+  var gl = null;
+  if (!/[?&]cpu=1/.test(location.search)) {
+    try {
+      gl = cv.getContext("webgl2", { alpha: false, antialias: false, depth: false,
+                                     stencil: false, preserveDrawingBuffer: false,
+                                     powerPreference: "high-performance" });
+    } catch (e) { gl = null; }
+  }
+
+  /* A cell value is a shade, and eight bits of it is not enough: the step a
+     cell takes is a tenth of the growth, which is under a bit at the bottom of
+     the range, and a creature that cannot take small steps dissolves. Float
+     render targets are what this extension buys, and without it the GPU path
+     is off rather than quietly wrong. */
+  var canFloat = !!(gl && gl.getExtension("EXT_color_buffer_float"));
+
+  var dbgExt = gl && gl.getExtension("WEBGL_debug_renderer_info");
+  var rendName = String((gl && dbgExt && gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL)) ||
+                        (gl && gl.getParameter(gl.RENDERER)) || "");
+  var softGl = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(rendName);
+  var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  var devMem = navigator.deviceMemory || 0;
+  var devCpu = navigator.hardwareConcurrency || 0;
+  var tiny = (devMem > 0 && devMem <= 2) || (devCpu > 0 && devCpu <= 2);
+
+  /* Opening size, before anything has been measured. A phone runs the same
+     shader as a desktop and runs it perfectly well; it just gets a smaller
+     field, because a smaller field on a smaller screen is the same picture. */
+  var gridLevel = softGl ? 0 : tiny ? 1 : coarse ? 2 : 3;
+  var autoDrops = 0;       /* at most two of these, and only downwards */
+  /* A machine rendering this on its processor is already spending a whole core
+     on one step, so it is not asked for two of them per frame. */
+  if (softGl) { P.speed = 1; }
+
+  /* ---------------- shaders ---------------- */
+  var VS_QUAD = `#version 300 es
+void main() {
+  /* one triangle over the clip box, so there is no vertex buffer to own */
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+  var HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+`;
+
+  /* One pass is the whole simulation. Every cell walks the square that
+     contains its neighbourhood, weights each neighbour by the ring profile at
+     that distance, divides by the total weight it used, and moves a fraction
+     of the way that the growth curve tells it to.
+
+     The corners of the square are outside the ring and are skipped before the
+     field is read, which is a fifth of the work gone for one comparison. The
+     weight total is accumulated here rather than handed in as a number worked
+     out on the CPU: it costs one add per neighbour and it means the shader can
+     never disagree with itself about what it just divided by. */
+  var FS_STEP = HEAD + `
+uniform sampler2D uA;
+uniform sampler2D uK;
+uniform vec2 uTexel;
+uniform int uR;
+uniform float uMu, uSigma, uDt, uKScale, uKOff;
+out vec4 outC;
+void main() {
+  vec2 uv = gl_FragCoord.xy * uTexel;
+  float invR = 1.0 / float(uR);
+  float sum = 0.0, wsum = 0.0;
+  for (int dy = -uR; dy <= uR; dy++) {
+    float fy = float(dy);
+    for (int dx = -uR; dx <= uR; dx++) {
+      float fx = float(dx);
+      float r = sqrt(fx * fx + fy * fy) * invR;
+      if (r >= 1.0) { continue; }
+      /* an explicit level again, and for a harder reason than tidiness: this
+         sample sits after a branch that not every neighbour takes, and an
+         implicit level inside control flow that varies across a quad is
+         undefined rather than merely wasteful */
+      float w = textureLod(uK, vec2(r * uKScale + uKOff, 0.5), 0.0).r;
+      /* an explicit level: neighbouring fragments here are neighbouring cells
+         and the derivative an implicit sampler would take is meaningless */
+      float a = textureLod(uA, uv + vec2(fx, fy) * uTexel, 0.0).r;
+      sum += w * a;
+      wsum += w;
+    }
+  }
+  float u = sum / max(wsum, 1e-9);
+  float d = u - uMu;
+  float g = 2.0 * exp(-(d * d) / (2.0 * uSigma * uSigma)) - 1.0;
+  float a0 = textureLod(uA, uv, 0.0).r;
+  outC = vec4(clamp(a0 + uDt * g, 0.0, 1.0), 0.0, 0.0, 1.0);
+}`;
+
+  /* Three colours up from black, and the top of the ramp is the colour rather
+     than white. A field of this thing is not a few bright specks on black: at
+     the settings that build a colony a third of every cell sits pinned at one,
+     so a ramp that ends in white ends in a page of white. Ending in the hue
+     keeps the structure legible and leaves the pale end for the few cells that
+     are actually the brightest thing on screen. */
+  var FS_PRESENT = HEAD + `
+uniform sampler2D uA;
+uniform vec2 uOut;
+uniform vec3 uC1, uC2, uC3;
+out vec4 outC;
+void main() {
+  float v = clamp(texture(uA, gl_FragCoord.xy / uOut).r, 0.0, 1.0);
+  /* a small lift, so the halo a creature carries is visible without the core
+     of it flattening off */
+  float t = pow(v, 0.9);
+  vec3 c = t < 0.3333 ? mix(vec3(0.0), uC1, t * 3.0)
+         : t < 0.6667 ? mix(uC1, uC2, (t - 0.3333) * 3.0)
+                      : mix(uC2, uC3, (t - 0.6667) * 3.0);
+  outC = vec4(c, 1.0);
+}`;
+
+  /* A brush and a creature are the same operation: draw a small quad into the
+     field and take whichever of the two values is larger. Maximum blending is
+     what keeps a stroke inside nought to one without reading the field back,
+     and rubbing out is the same quad with the minimum taken instead. */
+  var VS_STAMP = `#version 300 es
+precision highp float;
+uniform vec2 uCentre, uHalf, uHalfGrid;
+uniform float uRot;
+out vec2 vT;
+void main() {
+  vec2 q = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
+  vT = q * 0.5 + 0.5;
+  /* the quad is laid out in cells and only then mapped to clip space, so a
+     rotation is a rotation and not a shear on a field that is not square */
+  vec2 pc = q * uHalf;
+  float c = cos(uRot), s = sin(uRot);
+  vec2 pr = vec2(pc.x * c - pc.y * s, pc.x * s + pc.y * c);
+  gl_Position = vec4(uCentre + pr / uHalfGrid, 0.0, 1.0);
+}`;
+
+  /* The pen does not lay down a solid blob, and the reason is worth the two
+     lines it costs. A flat disc of ones is the one thing this rule certainly
+     kills: every cell inside it reads an average of one, which is nowhere near
+     the window the growth curve opens, so the whole thing decays from the
+     inside and is gone in ten steps. What starts life here is a patch of
+     roughly one neighbourhood across with a rough texture in it, which is how
+     every creature anyone has found was found, so that is what the pen lays.
+     The value is a hash of the cell, not of the dab, so dragging paints one
+     continuous patch instead of stacking to a solid the further you drag. */
+  var FS_BRUSH = HEAD + `
+in vec2 vT;
+uniform float uErase, uAmt;
+uniform uint uSeed;
+out vec4 outC;
+uint hash(uint x) {
+  x ^= x >> 16; x *= 0x7feb352du;
+  x ^= x >> 15; x *= 0x846ca68bu;
+  x ^= x >> 16; return x;
+}
+void main() {
+  vec2 p = vT * 2.0 - 1.0;
+  float d = dot(p, p);
+  if (d > 1.0) { discard; }
+  float f = 1.0 - d;
+  if (uErase > 0.5) {
+    /* Rubbing out is a flatter disc taken as a minimum: the complement of the
+       pen's own shape would clear the middle of a stroke and leave the last
+       faint ring of it standing as an outline, which reads as the rubber
+       having missed. */
+    outC = vec4(clamp(1.0 - f * 3.2, 0.0, 1.0), 0.0, 0.0, 1.0);
+    return;
+  }
+  uvec2 c = uvec2(gl_FragCoord.xy);
+  float n = float(hash(c.x * 1973u + c.y * 9277u + uSeed)) * (1.0 / 4294967296.0);
+  outC = vec4(uAmt * n * smoothstep(0.0, 0.22, f), 0.0, 0.0, 1.0);
+}`;
+
+  var FS_PAT = HEAD + `
+in vec2 vT;
+uniform sampler2D uPat;
+out vec4 outC;
+void main() {
+  if (vT.x < 0.0 || vT.x > 1.0 || vT.y < 0.0 || vT.y > 1.0) { discard; }
+  outC = vec4(texture(uPat, vT).r, 0.0, 0.0, 1.0);
+}`;
+
+  /* The measuring pass. Every block of the field is reduced to its mean and to
+     where inside the block its weight sits, which is enough for the whole
+     field's mass and centre of mass without reading a hundred and sixty
+     thousand cells back across the bus. The mean is carried in two bytes
+     because one byte of it, summed over ten thousand blocks, is a percent of
+     error on the number that says whether a creature is alive. */
+  var FS_STATS = HEAD + `
+uniform sampler2D uA;
+uniform vec2 uTexel;
+uniform ivec2 uBlock;
+out vec4 outC;
+void main() {
+  ivec2 base = ivec2(gl_FragCoord.xy) * uBlock;
+  float sum = 0.0, sx = 0.0, sy = 0.0;
+  for (int j = 0; j < uBlock.y; j++) {
+    for (int i = 0; i < uBlock.x; i++) {
+      vec2 uv = (vec2(base + ivec2(i, j)) + 0.5) * uTexel;
+      float a = textureLod(uA, uv, 0.0).r;
+      sum += a;
+      sx += a * (float(i) + 0.5);
+      sy += a * (float(j) + 0.5);
+    }
+  }
+  float n = float(uBlock.x * uBlock.y);
+  float q = clamp(sum / n, 0.0, 1.0) * 255.0;
+  outC = vec4(floor(q) / 255.0, fract(q),
+              sum > 0.0 ? sx / sum / float(uBlock.x) : 0.5,
+              sum > 0.0 ? sy / sum / float(uBlock.y) : 0.5);
+}`;
+
+  /* ---------------- gl plumbing ---------------- */
+  var progStep = null, progPresent = null, progBrush = null, progPat = null, progStats = null;
+  var fbo = null, fieldTex = [null, null], cur = 0;
+  var kTex = null, statsTex = null, patTex = null;
+  var GW = 0, GH = 0, outW = 0, outH = 0;
+  var statsPix = new Uint8Array(SW * SH * 4);
+
+  function shader(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s));
+      return null;
+    }
+    return s;
+  }
+  function program(vsrc, fsrc) {
+    var v = shader(gl.VERTEX_SHADER, vsrc), f = shader(gl.FRAGMENT_SHADER, fsrc);
+    if (!v || !f) { return null; }
+    var p = gl.createProgram();
+    gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(p));
+      return null;
+    }
+    var u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (var i = 0; i < n; i++) {
+      var nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
+      u[nm] = gl.getUniformLocation(p, nm);
+    }
+    return { p: p, u: u };
+  }
+  function makeTex(w, h, internal, format, type, filter, wrap) {
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    return t;
+  }
+  function target(tex) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  }
+
+  function uploadProfile() {
+    buildProfile();
+    gl.bindTexture(gl.TEXTURE_2D, kTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, KN, 1, gl.RED, gl.FLOAT, kTable);
+    drawPlot();
+  }
+
+  function allocField(level) {
+    gridLevel = Math.max(0, Math.min(GRIDS.length - 1, level));
+    GW = GRIDS[gridLevel][0]; GH = GRIDS[gridLevel][1];
+    for (var i = 0; i < 2; i++) {
+      if (fieldTex[i]) { gl.deleteTexture(fieldTex[i]); }
+      /* Half float, linear, and wrapping at both edges: the field is a torus,
+         which is what lets a swimmer keep going forever in a box. */
+      fieldTex[i] = makeTex(GW, GH, gl.R16F, gl.RED, gl.HALF_FLOAT, gl.LINEAR, gl.REPEAT);
+    }
+    cur = 0;
+    clearField();
+  }
+  function clearField() {
+    for (var i = 0; i < 2; i++) {
+      target(fieldTex[i]);
+      gl.viewport(0, 0, GW, GH);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    cur = 0;
+    steps = 0;
+    resetTravel();
+  }
+
+  /* ---------------- stamping ----------------
+     Anything drawn into the field goes in as a quad, and the field wraps, so a
+     stamp that hangs over an edge is drawn again on the far side. Only the
+     copies that can actually land are asked for: near the middle that is one
+     draw, which is the case that happens sixty times a second. */
+  function stampOffsets(c, half, span) {
+    var o = [0];
+    if (c - half < 0) { o.push(span); }
+    if (c + half > span) { o.push(-span); }
+    return o;
+  }
+  function drawStamp(pr, cx, cy, halfX, halfY, rot) {
+    var ox = stampOffsets(cx, Math.abs(halfX) + Math.abs(halfY), GW);
+    var oy = stampOffsets(cy, Math.abs(halfX) + Math.abs(halfY), GH);
+    gl.uniform2f(pr.u.uHalf, halfX, halfY);
+    gl.uniform2f(pr.u.uHalfGrid, GW / 2, GH / 2);
+    gl.uniform1f(pr.u.uRot, rot || 0);
+    for (var i = 0; i < ox.length; i++) {
+      for (var j = 0; j < oy.length; j++) {
+        gl.uniform2f(pr.u.uCentre,
+                     (cx + ox[i]) / (GW / 2) - 1, (cy + oy[j]) / (GH / 2) - 1);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+    }
+  }
+
+  var brushMode = "draw", brushScale = 1.1, brushSeed = 1;
+  function brushAt(cx, cy) {
+    target(fieldTex[cur]);
+    gl.viewport(0, 0, GW, GH);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(brushMode === "rub" ? gl.MIN : gl.MAX);
+    gl.useProgram(progBrush.p);
+    gl.uniform1f(progBrush.u.uErase, brushMode === "rub" ? 1 : 0);
+    gl.uniform1f(progBrush.u.uAmt, 1.0);
+    /* one texture per stroke, so two strokes over the same ground are two
+       different patches rather than the same one drawn twice */
+    gl.uniform1ui(progBrush.u.uSeed, brushSeed);
+    /* The rubber reaches slightly wider than the pen, so that rubbing out a
+       stroke you just drew takes the whole of it rather than leaving the last
+       faint ring of it behind as an outline. */
+    var r = P.R * brushScale * (brushMode === "rub" ? 1.2 : 1);
+    drawStamp(progBrush, cx, cy, r, r, 0);
+    gl.disable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+  }
+
+  /* A creature is written down at the radius it was found at and is redrawn at
+     whatever radius the rule is running now, which is the one transformation
+     Lenia is honest about: scale the pattern and the neighbourhood together
+     and it is the same creature. */
+  function stampPattern(pat, cx, cy, scale, rot) {
+    if (!patTex) {
+      patTex = gl.createTexture();
+    }
+    gl.bindTexture(gl.TEXTURE_2D, patTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, pat.w, pat.h, 0, gl.RED, gl.FLOAT, pat.data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    target(fieldTex[cur]);
+    gl.viewport(0, 0, GW, GH);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.MAX);
+    gl.useProgram(progPat.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, patTex);
+    gl.uniform1i(progPat.u.uPat, 0);
+    drawStamp(progPat, cx, cy, pat.w * scale / 2, pat.h * scale / 2, rot || 0);
+    gl.disable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+  }
+
+  /* ---------------- filling the field ---------------- */
+  function noiseField(n, seedN) {
+    /* Chan's own way in: a handful of small squares of pure noise. A square of
+       noise on its own dies, because the average a cell reads in the middle of
+       it is far above anything the growth curve rewards. What lives is the
+       band around the outside where the average falls through the window, and
+       that band is where every creature anyone has found came from. */
+    var r = rng(seedN);
+    var pats = [];
+    for (var i = 0; i < n; i++) {
+      var s = Math.max(6, Math.round(P.R * (1.4 + r() * 1.0)));
+      var d = new Float32Array(s * s);
+      for (var k = 0; k < d.length; k++) { d[k] = r(); }
+      pats.push({ pat: { w: s, h: s, data: d },
+                  x: r() * GW, y: r() * GH });
+    }
+    return pats;
+  }
+
+  function applySeed(spec) {
+    if (spec.kind === "orbium") {
+      var scale = P.R / ORBIUM_R;
+      if (spec.n === 1) {
+        stampPattern(ORB, GW * 0.35, GH * 0.5, scale, 0);
+      } else {
+        /* All on one heading, spread evenly across the field the long way and
+           stepped down it by the golden ratio so that no two of them line up.
+           They travel at the same speed, so whatever gap they start with they
+           keep, and the school stays a school for as long as you leave it.
+
+           The obvious arrangement, five random headings, does not survive: two
+           of them meet inside a hundred steps and the lump the collision makes
+           reads a much higher average than either of them did, lands on the
+           wrong side of the growth curve and grows until it has eaten the
+           field. Worth seeing, and it is what Bloom is for. */
+        var ang = -0.35;
+        for (var i = 0; i < spec.n; i++) {
+          stampPattern(ORB,
+                       (i + 0.5) / spec.n * GW,
+                       ((i * 0.618034) % 1) * GH,
+                       scale, ang);
+        }
+      }
+    } else if (spec.kind === "patches") {
+      var ps = noiseField(spec.n, spec.seed);
+      for (var j = 0; j < ps.length; j++) {
+        stampPattern(ps[j].pat, ps[j].x, ps[j].y, 1, 0);
+      }
+    }
+  }
+
+  /* ---------------- the frame ---------------- */
+  var steps = 0, paused = false, palette = 0;
+  var stepAcc = 0, frameNo = 0;
+  var drawCpu = function () {};
+
+  function stepOnce() {
+    gl.useProgram(progStep.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fieldTex[cur]);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, kTex);
+    gl.uniform1i(progStep.u.uA, 0);
+    gl.uniform1i(progStep.u.uK, 1);
+    gl.uniform2f(progStep.u.uTexel, 1 / GW, 1 / GH);
+    gl.uniform1i(progStep.u.uR, Math.round(P.R));
+    gl.uniform1f(progStep.u.uMu, P.mu);
+    gl.uniform1f(progStep.u.uSigma, P.sigma);
+    gl.uniform1f(progStep.u.uDt, 1 / P.T);
+    gl.uniform1f(progStep.u.uKScale, (KN - 1) / KN);
+    gl.uniform1f(progStep.u.uKOff, 0.5 / KN);
+    target(fieldTex[1 - cur]);
+    gl.viewport(0, 0, GW, GH);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    cur = 1 - cur;
+    steps++;
+  }
+
+  function present(w, h) {
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(progPresent.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fieldTex[cur]);
+    gl.uniform1i(progPresent.u.uA, 0);
+    gl.uniform2f(progPresent.u.uOut, w, h);
+    var s = PALETTES[palette] || PALETTES[0];
+    gl.uniform3f(progPresent.u.uC1, s[0][0], s[0][1], s[0][2]);
+    gl.uniform3f(progPresent.u.uC2, s[1][0], s[1][1], s[1][2]);
+    gl.uniform3f(progPresent.u.uC3, s[2][0], s[2][1], s[2][2]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function resize() {
+    var r = cv.getBoundingClientRect();
+    var cw = Math.max(64, r.width || 640), ch = Math.max(40, r.height || 400);
+    var dpr = Math.min(window.devicePixelRatio || 1, softGl ? 1 : 2);
+    var bw = Math.round(cw * dpr), bh = Math.round(ch * dpr);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    outW = bw; outH = bh;
+  }
+
+  /* ---------------- measuring ----------------
+     Mass is the field summed, which says whether anything is alive. The centre
+     of mass is taken as a circular mean rather than a plain average, because
+     the field wraps: a creature sitting astride the seam has half its weight
+     at one edge and half at the other, and a plain average would put it in the
+     middle of the field where there is nothing at all. */
+  var mass = 0, comX = 0, comY = 0, travel = 0, lastX = 0, lastY = 0, haveLast = false;
+  function resetTravel() { travel = 0; haveLast = false; }
+
+  function measure() {
+    if (!ready) { return measureCpu ? measureCpu() : dbg; }
+    var bx = GW / SW, by = GH / SH;
+    gl.useProgram(progStats.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fieldTex[cur]);
+    gl.uniform1i(progStats.u.uA, 0);
+    gl.uniform2f(progStats.u.uTexel, 1 / GW, 1 / GH);
+    gl.uniform2i(progStats.u.uBlock, bx, by);
+    target(statsTex);
+    gl.viewport(0, 0, SW, SH);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, SW, SH, gl.RGBA, gl.UNSIGNED_BYTE, statsPix);
+
+    var total = 0, sx = 0, cxs = 0, sy = 0, cys = 0;
+    var kx = Math.PI * 2 / GW, ky = Math.PI * 2 / GH;
+    for (var oy = 0; oy < SH; oy++) {
+      for (var ox = 0; ox < SW; ox++) {
+        var o = (oy * SW + ox) * 4;
+        var mean = (statsPix[o] + statsPix[o + 1] / 255) / 255;
+        if (mean <= 0) { continue; }
+        var m = mean * bx * by;
+        var x = (ox + statsPix[o + 2] / 255) * bx;
+        var y = (oy + statsPix[o + 3] / 255) * by;
+        total += m;
+        sx += m * Math.sin(x * kx); cxs += m * Math.cos(x * kx);
+        sy += m * Math.sin(y * ky); cys += m * Math.cos(y * ky);
+      }
+    }
+    mass = total;
+    comX = total > 0 ? ((Math.atan2(sx, cxs) / kx) + GW) % GW : 0;
+    comY = total > 0 ? ((Math.atan2(sy, cys) / ky) + GH) % GH : 0;
+    accumulateTravel();
+    publish();
+    return dbg;
+  }
+
+  function accumulateTravel() {
+    if (mass <= 0.5) { haveLast = false; return; }
+    if (haveLast) {
+      var dx = comX - lastX, dy = comY - lastY;
+      if (dx > GW / 2) { dx -= GW; } else if (dx < -GW / 2) { dx += GW; }
+      if (dy > GH / 2) { dy -= GH; } else if (dy < -GH / 2) { dy += GH; }
+      travel += Math.sqrt(dx * dx + dy * dy);
+    }
+    lastX = comX; lastY = comY; haveLast = true;
+  }
+
+  /* Exposed so a creature's survival and movement are numbers rather than an
+     opinion about a video. measure() forces a fresh reading. */
+  var dbg = { engine: "webgl2", params: {}, grid: [0, 0], steps: 0, mass: 0,
+              com: [0, 0], travel: 0, alive: false, preset: "", measure: measure };
+  function publish() {
+    dbg.params = { R: P.R, T: P.T, dt: 1 / P.T, mu: P.mu, sigma: P.sigma,
+                   beta: beta.slice() };
+    dbg.grid = [GW, GH];
+    dbg.steps = steps;
+    dbg.mass = mass;
+    dbg.com = [comX, comY];
+    dbg.travel = travel;
+    dbg.alive = mass > 1;
+    dbg.preset = currentName;
+  }
+  window.__leniaDebug = dbg;
+
+  /* ---------------- the meter ----------------
+     The field size is chosen from what the machine is, then checked against
+     what it does. A machine that cannot hold the size it was given drops one
+     rung, twice at most, and never climbs back: this is a simulation with a
+     creature in it, and resizing the field starts that creature again, so it
+     is not a thing to do repeatedly in search of a spare millisecond. */
+  var fpsAcc = 0, fpsN = 0, fpsAt = 0, meterAcc = 0, meterN = 0, meterSeen = 0;
+  function meter(dt) {
+    if (document.hidden || autoDrops >= 2 || gridLevel === 0) { return; }
+    if (meterSeen++ < 15) { return; }   /* shader compiles and a cold cache */
+    meterAcc += dt; meterN++;
+    if (meterAcc < 1.2) { return; }
+    /* Per step, not per frame. Winding the speed up asks for more steps in the
+       same frame and is a choice the visitor just made; shrinking the field
+       underneath them for it, and starting their creature again to do it,
+       would be the page arguing with the control it offered. */
+    var avg = meterAcc / meterN / Math.max(1, P.speed);
+    meterAcc = 0; meterN = 0;
+    if (avg > 0.019) {
+      autoDrops++;
+      allocField(gridLevel - 1);
+      gridSel.value = String(gridLevel);
+      spawn(currentIndex);
+    }
+  }
+
+  var raf = 0, prevT = 0, brushPoint = null, brushLast = null;
+
+  /* Stamped along the whole segment since the last frame rather than at the
+     point the pointer happens to be sitting when a frame lands. A finger
+     crosses a third of the field in one frame and a stamp per frame draws that
+     as three dots. */
+  function paintStroke() {
+    var from = brushLast || brushPoint;
+    var dx = brushPoint.x - from.x, dy = brushPoint.y - from.y;
+    var n = Math.max(1, Math.min(64, Math.ceil(Math.sqrt(dx * dx + dy * dy) / (P.R * 0.22))));
+    for (var i = 1; i <= n; i++) {
+      var f = i / n;
+      brushAt(from.x + dx * f, from.y + dy * f);
+    }
+    brushLast = brushPoint;
+  }
+
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    var dt = prevT ? (t - prevT) / 1000 : 0.016;
+    prevT = t;
+    if (document.hidden) { return; }
+
+    if (brushPoint) { paintStroke(); }
+    if (!paused) {
+      stepAcc += P.speed;
+      var n = Math.min(16, Math.floor(stepAcc));
+      stepAcc -= n;
+      for (var i = 0; i < n; i++) { stepOnce(); }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    present(outW, outH);
+
+    frameNo++;
+    /* Reading the reduction back stalls the pipeline, so it happens five times
+       a second rather than sixty. The numbers it feeds are a stat panel and a
+       debug hook, and neither is worth a frame. */
+    if (frameNo % 12 === 0) { measure(); setMassStat(fmtMass(mass)); setStepStat(steps); }
+    fpsAcc += dt; fpsN++;
+    if (t - fpsAt > 400) {
+      fpsAt = t;
+      setFpsStat(fpsAcc > 0 ? Math.round(fpsN / fpsAcc) : 0);
+      fpsAcc = 0; fpsN = 0;
+    }
+    meter(dt);
+  }
+
+  /* ---------------- pointer ---------------- */
+  function pointAt(e) {
+    var r = cv.getBoundingClientRect();
+    var x = (e.clientX - r.left) / r.width;
+    var y = 1 - (e.clientY - r.top) / r.height;   /* the field counts y upward */
+    if (x < 0 || y < 0 || x > 1 || y > 1) { return null; }
+    return { x: x * GW, y: y * GH };
+  }
+  function bindBrush(set) {
+    var down = false;
+    cv.addEventListener("pointerdown", function (e) {
+      var p = pointAt(e); if (!p) { return; }
+      down = true;
+      set(p);
+      try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    cv.addEventListener("pointermove", function (e) {
+      if (!down) { return; }
+      var p = pointAt(e); if (p) { set(p); }
+    });
+    function up() { if (!down) { return; } down = false; set(null); }
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  /* ---------------- controls ---------------- */
+  function fmtNum(v) {
+    var t = v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(4);
+    return t.indexOf(".") < 0 ? t : t.replace(/0+$/, "").replace(/\.$/, "");
+  }
+  function fmtMass(m) {
+    return m >= 10000 ? Math.round(m / 1000) + "k" : Math.round(m);
+  }
+  function fromRaw(d, raw) {
+    if (!d.log) { return raw; }
+    return d.log[0] * Math.pow(d.log[1] / d.log[0], raw / 1000);
+  }
+  function toRaw(d, v) {
+    if (!d.log) { return v; }
+    return Math.round(1000 * Math.log(v / d.log[0]) / Math.log(d.log[1] / d.log[0]));
+  }
+
+  var sliderEls = {};
+  function buildSliders(host, defs, get, set) {
+    for (var i = 0; i < defs.length; i++) {
+      (function (d) {
+        var wrap = document.createElement("div");
+        wrap.className = "ln-s";
+        var lab = document.createElement("label");
+        lab.className = "ln-l";
+        var nm = document.createElement("span"); nm.textContent = d.label;
+        var val = document.createElement("span"); val.className = "ln-v";
+        lab.appendChild(nm); lab.appendChild(val);
+        var inp = document.createElement("input");
+        inp.type = "range";
+        inp.min = d.log ? 0 : d.min;
+        inp.max = d.log ? 1000 : d.max;
+        inp.step = d.log ? 1 : d.step;
+        lab.htmlFor = inp.id = "ln-" + d.key;
+        wrap.appendChild(lab); wrap.appendChild(inp);
+        host.appendChild(wrap);
+        sliderEls[d.key] = { input: inp, out: val, def: d, wrap: wrap, set: set, get: get };
+        inp.addEventListener("input", function () {
+          set(d, fromRaw(d, parseFloat(inp.value)));
+          showValue(d.key);
+        });
+      })(defs[i]);
+    }
+  }
+  function showValue(key) {
+    var s = sliderEls[key];
+    if (!s) { return; }
+    var v = s.get(s.def);
+    s.out.textContent = s.def.recip ? fmtNum(1 / v) : fmtNum(v) + (s.def.unit || "");
+  }
+  function syncSliders() {
+    for (var k in sliderEls) {
+      var s = sliderEls[k];
+      s.input.value = toRaw(s.def, s.get(s.def));
+      showValue(k);
+    }
+  }
+
+  buildSliders(document.getElementById("sliders"), SLIDERS,
+    function (d) { return P[d.key]; },
+    function (d, v) {
+      P[d.key] = d.step === 1 ? Math.round(v) : v;
+      if (d.key === "R") { P.R = Math.min(RCAP, P.R); }
+      /* how fast it is being watched is not part of the rule, so it does not
+         count as having wandered off the preset */
+      if (d.key !== "speed") { markLife(-1); }
+      drawPlot();
+    });
+
+  /* Ring weights live behind the disclosure because two of the five presets
+     never touch them and a phone has better uses for the height. */
+  var ringDefs = [
+    { key: "b0", label: "Inner ring", min: 0, max: 1, step: 0.01, ring: 0 },
+    { key: "b1", label: "Middle ring", min: 0, max: 1, step: 0.01, ring: 1 },
+    { key: "b2", label: "Outer ring", min: 0, max: 1, step: 0.01, ring: 2 }
+  ];
+  buildSliders(document.getElementById("ringSliders"), ringDefs,
+    function (d) { return beta[d.ring] === undefined ? 0 : beta[d.ring]; },
+    function (d, v) {
+      if (d.ring >= beta.length) { return; }
+      beta[d.ring] = v;
+      markLife(-1);
+      applyProfile();
+    });
+  var ringsSel = document.getElementById("rings");
+  function syncRings() {
+    ringsSel.value = String(beta.length);
+    for (var i = 0; i < ringDefs.length; i++) {
+      sliderEls[ringDefs[i].key].wrap.hidden = i >= beta.length;
+    }
+    syncSliders();
+  }
+  ringsSel.addEventListener("change", function () {
+    var n = parseInt(this.value, 10) || 1;
+    var next = [];
+    for (var i = 0; i < n; i++) { next.push(beta[i] === undefined ? 1 : beta[i]); }
+    beta = next;
+    markLife(-1);
+    syncRings();
+    applyProfile();
+  });
+
+  /* ---------------- the two curves ----------------
+     The ring on the left and the rise and fall on the right, drawn from the
+     same table and the same function the field is running. It is the fastest
+     way to see why a creature dies when a slider moves: the window the growth
+     curve opens is a percent wide and the sliders can walk it off the average
+     the field is actually producing. */
+  var plot = document.getElementById("plot");
+  var pctx = plot.getContext("2d");
+  function drawPlot() {
+    if (!pctx) { return; }
+    var W = plot.width, H = plot.height, pad = 18, half = W / 2;
+    pctx.clearRect(0, 0, W, H);
+    pctx.fillStyle = "rgba(255,255,255,0.02)";
+    pctx.fillRect(0, 0, W, H);
+
+    function axes(x0, w, label) {
+      pctx.strokeStyle = "rgba(255,255,255,0.13)";
+      pctx.lineWidth = 1;
+      pctx.beginPath();
+      pctx.moveTo(x0 + pad, pad); pctx.lineTo(x0 + pad, H - pad); pctx.lineTo(x0 + w - pad, H - pad);
+      pctx.stroke();
+      pctx.fillStyle = "#f5f5f7";
+      pctx.font = "13px -apple-system, system-ui, sans-serif";
+      pctx.fillText(label, x0 + pad + 4, pad + 13);
+    }
+
+    axes(0, half, "Distance out");
+    pctx.strokeStyle = "#f5f5f7";
+    pctx.lineWidth = 2;
+    pctx.beginPath();
+    for (var i = 0; i <= 200; i++) {
+      var r = i / 200;
+      var x = pad + r * (half - 2 * pad);
+      var y = (H - pad) - profileAt(r) * (H - 2 * pad);
+      if (i === 0) { pctx.moveTo(x, y); } else { pctx.lineTo(x, y); }
+    }
+    pctx.stroke();
+
+    axes(half, half, "Rise and fall");
+    /* the zero line, because half this curve is a fall and that is the half
+       that kills things */
+    var mid = (H - pad) - 0.5 * (H - 2 * pad);
+    pctx.strokeStyle = "rgba(255,255,255,0.13)";
+    pctx.setLineDash([3, 4]);
+    pctx.beginPath();
+    pctx.moveTo(half + pad, mid); pctx.lineTo(W - pad, mid);
+    pctx.stroke();
+    pctx.setLineDash([]);
+    pctx.strokeStyle = "#f5f5f7";
+    pctx.lineWidth = 2;
+    pctx.beginPath();
+    /* the axis follows the centre, because a window a percent wide plotted
+       against a fixed nought to one is a vertical line with no shape in it */
+    var span = Math.min(0.8, Math.max(0.24, P.mu * 2.4));
+    for (var j = 0; j <= 300; j++) {
+      var u = j / 300 * span;
+      var gx = half + pad + (u / span) * (half - 2 * pad);
+      var gy = (H - pad) - (growth(u) + 1) / 2 * (H - 2 * pad);
+      if (j === 0) { pctx.moveTo(gx, gy); } else { pctx.lineTo(gx, gy); }
+    }
+    pctx.stroke();
+  }
+
+  var applyProfile = function () { buildProfile(); drawPlot(); };
+
+  /* ---------------- presets ---------------- */
+  var lifeBtns = [], currentIndex = 0, currentName = LIFE[0].name;
+  var lastPreset = null;
+  function markLife(n) {
+    for (var i = 0; i < lifeBtns.length; i++) {
+      lifeBtns[i].classList.toggle("ln-on", i === n);
+    }
+    currentIndex = n < 0 ? currentIndex : n;
+  }
+  function applyParams(p) {
+    /* Nine is the floor because eight is where the swimmers stop working: a
+       creature written down as twenty cells across, redrawn at thirteen, keeps
+       its shape, and redrawn at nine it is already a rough sketch that the
+       rule can still hold. Below that it dissolves in the first fifty steps,
+       which is not a smaller creature, it is no creature. */
+    P.R = Math.max(9, Math.min(RCAP, p.fit ? Math.round(GH / p.fit) : p.R));
+    P.T = p.T; P.mu = p.mu; P.sigma = p.sigma;
+    beta = p.beta.slice();
+    syncRings();
+    applyProfile();
+  }
+  var spawn = function () {};
+
+  function buildLife(host) {
+    for (var i = 0; i < LIFE.length; i++) {
+      (function (item, n) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn ln-mini";
+        b.textContent = item.name;
+        host.appendChild(b);
+        lifeBtns.push(b);
+        b.addEventListener("click", function () { spawn(n); });
+      })(LIFE[i], i);
+    }
+  }
+  buildLife(document.getElementById("life"));
+
+  /* ---------------- keeping one ----------------
+     Rendered again at twice the size rather than read off the canvas: the
+     canvas is not asked to keep its buffer, and reading one that has already
+     been composited hands back an empty rectangle. */
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function stampName() {
+    var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" +
+           p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function savePng() {
+    if (!ready) {
+      cv.toBlob(function (b) { if (b) { download(b, "lenia-" + stampName() + ".png"); } });
+      return;
+    }
+    var W2 = Math.min(3840, Math.max(1600, outW * 2));
+    var H2 = Math.max(1, Math.round(W2 * outH / outW));
+    var tex = makeTex(W2, H2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST, gl.CLAMP_TO_EDGE);
+    target(tex);
+    present(W2, H2);
+    var px = new Uint8Array(W2 * H2 * 4);
+    gl.readPixels(0, 0, W2, H2, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.deleteTexture(tex);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    var oc = document.createElement("canvas");
+    oc.width = W2; oc.height = H2;
+    var octx = oc.getContext("2d");
+    var img = octx.createImageData(W2, H2);
+    for (var y = 0; y < H2; y++) {
+      img.data.set(px.subarray((H2 - 1 - y) * W2 * 4, (H2 - y) * W2 * 4), y * W2 * 4);
+    }
+    octx.putImageData(img, 0, 0);
+    oc.toBlob(function (b) { if (b) { download(b, "lenia-" + stampName() + ".png"); } });
+  }
+
+  /* ---------------- wiring ---------------- */
+  var gridSel = document.getElementById("gridSel");
+  var measureCpu = null;
+
+  document.getElementById("playBtn").addEventListener("click", function () {
+    paused = !paused;
+    this.textContent = paused ? "Run" : "Pause";
+  });
+  document.getElementById("stepBtn").addEventListener("click", function () {
+    if (!paused) {
+      paused = true;
+      document.getElementById("playBtn").textContent = "Run";
+    }
+    singleStep();
+  });
+  document.getElementById("clearBtn").addEventListener("click", function () {
+    doClear();
+    markLife(-1);
+  });
+  document.getElementById("pngBtn").addEventListener("click", savePng);
+  document.getElementById("palette").addEventListener("change", function () {
+    palette = parseInt(this.value, 10) || 0;
+    if (!ready) { drawCpu(); }
+  });
+  document.getElementById("brush").addEventListener("change", function () {
+    brushMode = this.value;
+  });
+  document.getElementById("brushSize").addEventListener("change", function () {
+    brushScale = parseFloat(this.value) || 1.1;
+  });
+  gridSel.addEventListener("change", function () {
+    setGrid(parseInt(this.value, 10) || 0);
+  });
+
+  /* Nudging is the whole point of having the sliders and nobody finds it by
+     dragging one: the living band is a percent wide, so a random half percent
+     is the difference between a creature that swims on and one that folds up
+     over the next fifty steps. Put it back restores the preset it came from. */
+  document.getElementById("nudgeBtn").addEventListener("click", function () {
+    P.mu = Math.max(0.02, Math.min(0.45, P.mu + (Math.random() - 0.5) * 0.012));
+    P.sigma = Math.max(0.002, Math.min(0.08, P.sigma * (1 + (Math.random() - 0.5) * 0.16)));
+    syncSliders();
+    markLife(-1);
+    applyProfile();
+  });
+  document.getElementById("restoreBtn").addEventListener("click", function () {
+    if (!lastPreset) { return; }
+    applyParams(lastPreset.p);
+    syncSliders();
+    markLife(currentIndex);
+  });
+
+  window.addEventListener("keydown", function (e) {
+    /* Space already presses whatever button has focus, so taking it here as
+       well would run two things off one key. */
+    var tag = e.target && e.target.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" ||
+        tag === "BUTTON" || tag === "SUMMARY") { return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) { return; }
+    if (e.key === " ") {
+      e.preventDefault();
+      document.getElementById("playBtn").click();
+    }
+  });
+
+  /* ---------------- start ---------------- */
+  var ready = false;
+  var doClear = function () {};
+  var singleStep = function () {};
+  var setGrid = function () {};
+
+  if (gl && canFloat) {
+    progStep = program(VS_QUAD, FS_STEP);
+    progPresent = program(VS_QUAD, FS_PRESENT);
+    progBrush = program(VS_STAMP, FS_BRUSH);
+    progPat = program(VS_STAMP, FS_PAT);
+    progStats = program(VS_QUAD, FS_STATS);
+    ready = !!(progStep && progPresent && progBrush && progPat && progStats);
+  }
+
+  if (ready) {
+    fbo = gl.createFramebuffer();
+    gl.disable(gl.DEPTH_TEST);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+
+    kTex = makeTex(KN, 1, gl.R16F, gl.RED, gl.HALF_FLOAT, gl.LINEAR, gl.CLAMP_TO_EDGE);
+    statsTex = makeTex(SW, SH, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST, gl.CLAMP_TO_EDGE);
+    applyProfile = uploadProfile;
+
+    allocField(gridLevel);
+    gridSel.value = String(gridLevel);
+    resize();
+
+    spawn = function (n) {
+      var item = LIFE[n];
+      currentIndex = n;
+      currentName = item.name;
+      lastPreset = item;
+      applyParams(item.p);
+      syncSliders();
+      clearField();
+      applySeed(item.seed);
+      markLife(n);
+      measure();
+      setMassStat(fmtMass(mass));
+      setStepStat(0);
+    };
+    doClear = function () { clearField(); measure(); setMassStat(0); setStepStat(0); };
+    singleStep = function () { stepOnce(); measure(); setMassStat(fmtMass(mass)); setStepStat(steps); };
+    setGrid = function (lv) {
+      allocField(lv);
+      spawn(currentIndex);
+    };
+
+    bindBrush(function (p) {
+      if (!p) { brushPoint = null; brushLast = null; brushSeed = (brushSeed * 1664525 + 1013904223) >>> 0; return; }
+      brushPoint = p;
+    });
+
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () { resize(); }).observe(cv);
+    } else {
+      window.addEventListener("resize", resize);
+    }
+    document.addEventListener("fullscreenchange", function () {
+      requestAnimationFrame(resize);
+    });
+
+    cv.addEventListener("webglcontextlost", function (e) {
+      e.preventDefault();
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      noteEl.hidden = false;
+      noteEl.textContent = "The browser took the graphics context back, which usually means another tab wanted it. Reload to start again.";
+    });
+
+    spawn(1);
+    syncRings();
+    Shell.fullscreen(stage);
+    raf = requestAnimationFrame(frame);
+  } else {
+    startCpu();
+  }
+
+  /* ---------------- the fallback ----------------
+     No WebGL2, or no float render targets, which here amount to the same
+     thing: a shade cannot survive in eight bits when the step it takes is a
+     tenth of a growth. Rather than show nothing, the same rule runs on a small
+     field on the CPU. Every control still does what it says. The neighbourhood
+     is the cost, so it is walked from a list of offsets built once per change
+     of the rule, with everything outside the ring already gone. */
+  function startCpu() {
+    var CW = 192, CH = 120;
+    /* A neighbourhood of ten is roughly three hundred neighbours per cell, and
+       three hundred by twenty three thousand cells is about as much as one
+       step can cost and still land inside a frame. */
+    RCAP = 10;
+    sliderEls.R.input.max = RCAP;
+    var A = new Float32Array(CW * CH), Bf = new Float32Array(CW * CH);
+    var offs = null, offW = null, wtotal = 0;
+    var img = null, octx = null, oc = null, ctx2 = null;
+
+    if (gl) {
+      var fresh = cv.cloneNode(false);
+      cv.parentNode.replaceChild(fresh, cv);
+      cv = fresh;
+    }
+    ctx2 = cv.getContext("2d");
+    if (!ctx2) {
+      noteEl.hidden = false;
+      noteEl.textContent = "This browser gives neither WebGL2 with float render targets nor a 2D canvas, so there is nothing to run the rule on.";
+      return;
+    }
+    oc = document.createElement("canvas");
+    oc.width = CW; oc.height = CH;
+    octx = oc.getContext("2d");
+    img = octx.createImageData(CW, CH);
+
+    GW = CW; GH = CH;
+    dbg.engine = "cpu";
+    noteEl.hidden = false;
+    noteEl.textContent = (gl ?
+      "This browser has WebGL2 but not float render targets, " :
+      "This browser has no WebGL2, ") +
+      "so the rule is running on the CPU over a " + CW + " by " + CH +
+      " field rather than on the GPU over a much larger one. Same rule, coarser " +
+      "picture, and the neighbourhood is capped at ten cells to keep a step inside a frame.";
+    document.getElementById("gridSel").parentNode.hidden = true;
+
+    function rebuild() {
+      var R = Math.min(RCAP, Math.round(P.R));
+      var o = [], w = [];
+      wtotal = 0;
+      for (var dy = -R; dy <= R; dy++) {
+        for (var dx = -R; dx <= R; dx++) {
+          var r = Math.sqrt(dx * dx + dy * dy) / R;
+          if (r >= 1) { continue; }
+          var q = profileAt(r);
+          if (q <= 0) { continue; }
+          o.push(dx, dy); w.push(q); wtotal += q;
+        }
+      }
+      offs = new Int32Array(o); offW = new Float32Array(w);
+    }
+    applyProfile = function () { buildProfile(); rebuild(); drawPlot(); };
+    applyProfile();
+
+    function stepCpu() {
+      var dt = 1 / P.T, mu = P.mu, s2 = 2 * P.sigma * P.sigma;
+      var n = offW.length;
+      for (var y = 0; y < CH; y++) {
+        for (var x = 0; x < CW; x++) {
+          var sum = 0;
+          for (var k = 0; k < n; k++) {
+            var nx = x + offs[k * 2], ny = y + offs[k * 2 + 1];
+            nx = nx < 0 ? nx + CW : nx >= CW ? nx - CW : nx;
+            ny = ny < 0 ? ny + CH : ny >= CH ? ny - CH : ny;
+            sum += offW[k] * A[ny * CW + nx];
+          }
+          var d = sum / wtotal - mu;
+          var g = 2 * Math.exp(-d * d / s2) - 1;
+          var v = A[y * CW + x] + dt * g;
+          Bf[y * CW + x] = v < 0 ? 0 : v > 1 ? 1 : v;
+        }
+      }
+      A.set(Bf);
+      steps++;
+    }
+
+    /* the same bilinear resample the GPU gets from a LINEAR sampler */
+    function stampCpu(pat, cx, cy, scale, rot) {
+      var hw = pat.w * scale / 2, hh = pat.h * scale / 2;
+      var c = Math.cos(rot || 0), si = Math.sin(rot || 0);
+      var rad = Math.ceil(Math.sqrt(hw * hw + hh * hh)) + 1;
+      for (var dy = -rad; dy <= rad; dy++) {
+        for (var dx = -rad; dx <= rad; dx++) {
+          var lx = dx * c + dy * si, ly = -dx * si + dy * c;
+          var u = (lx / hw + 1) / 2, v = (ly / hh + 1) / 2;
+          if (u < 0 || u > 1 || v < 0 || v > 1) { continue; }
+          var fx = u * (pat.w - 1), fy = v * (pat.h - 1);
+          var x0 = Math.floor(fx), y0 = Math.floor(fy);
+          var tx = fx - x0, ty = fy - y0;
+          var x1 = Math.min(pat.w - 1, x0 + 1), y1 = Math.min(pat.h - 1, y0 + 1);
+          var val = pat.data[y0 * pat.w + x0] * (1 - tx) * (1 - ty) +
+                    pat.data[y0 * pat.w + x1] * tx * (1 - ty) +
+                    pat.data[y1 * pat.w + x0] * (1 - tx) * ty +
+                    pat.data[y1 * pat.w + x1] * tx * ty;
+          var gx = Math.round(cx + dx), gy = Math.round(cy + dy);
+          gx = ((gx % CW) + CW) % CW; gy = ((gy % CH) + CH) % CH;
+          var i = gy * CW + gx;
+          if (val > A[i]) { A[i] = val; }
+        }
+      }
+    }
+
+    function seedCpu(spec) {
+      if (spec.kind === "orbium") {
+        var scale = Math.min(RCAP, P.R) / ORBIUM_R;
+        if (spec.n === 1) { stampCpu(ORB, CW * 0.35, CH * 0.5, scale, 0); }
+        else {
+          /* the same formation the GPU path uses, and for the same reason */
+          for (var i = 0; i < spec.n; i++) {
+            stampCpu(ORB, (i + 0.5) / spec.n * CW, ((i * 0.618034) % 1) * CH, scale, -0.35);
+          }
+        }
+      } else {
+        var rr = rng(spec.seed);
+        for (var j = 0; j < spec.n; j++) {
+          var sz = Math.max(6, Math.round(Math.min(RCAP, P.R) * (1.4 + rr() * 1.0)));
+          var d = new Float32Array(sz * sz);
+          for (var k = 0; k < d.length; k++) { d[k] = rr(); }
+          stampCpu({ w: sz, h: sz, data: d }, rr() * CW, rr() * CH, 1, 0);
+        }
+      }
+    }
+
+    measureCpu = function () {
+      var total = 0, sx = 0, cxs = 0, sy = 0, cys = 0;
+      var kx = Math.PI * 2 / CW, ky = Math.PI * 2 / CH;
+      for (var y = 0; y < CH; y++) {
+        for (var x = 0; x < CW; x++) {
+          var m = A[y * CW + x];
+          if (m <= 0) { continue; }
+          total += m;
+          sx += m * Math.sin(x * kx); cxs += m * Math.cos(x * kx);
+          sy += m * Math.sin(y * ky); cys += m * Math.cos(y * ky);
+        }
+      }
+      mass = total;
+      comX = total > 0 ? ((Math.atan2(sx, cxs) / kx) + CW) % CW : 0;
+      comY = total > 0 ? ((Math.atan2(sy, cys) / ky) + CH) % CH : 0;
+      accumulateTravel();
+      publish();
+      return dbg;
+    };
+
+    /* the same three stops the shader climbs, so switching engines changes the
+       frame rate and nothing else */
+    var ramp = new Uint8Array(256 * 3), rampPal = -1;
+    function buildRamp() {
+      var s = PALETTES[palette] || PALETTES[0];
+      for (var i = 0; i < 256; i++) {
+        var t = Math.pow(i / 255, 0.9), a, b, k;
+        if (t < 1 / 3) { a = [0, 0, 0]; b = s[0]; k = t * 3; }
+        else if (t < 2 / 3) { a = s[0]; b = s[1]; k = (t - 1 / 3) * 3; }
+        else { a = s[1]; b = s[2]; k = (t - 2 / 3) * 3; }
+        for (var c = 0; c < 3; c++) {
+          ramp[i * 3 + c] = Math.round((a[c] + (b[c] - a[c]) * k) * 255);
+        }
+      }
+      rampPal = palette;
+    }
+    drawCpu = function () {
+      if (rampPal !== palette) { buildRamp(); }
+      var d = img.data;
+      for (var i = 0, n = CW * CH; i < n; i++) {
+        var v = A[i] < 0 ? 0 : A[i] > 1 ? 1 : A[i];
+        var q = (v * 255) | 0, o = i * 4;
+        d[o] = ramp[q * 3]; d[o + 1] = ramp[q * 3 + 1]; d[o + 2] = ramp[q * 3 + 2];
+        d[o + 3] = 255;
+      }
+      octx.putImageData(img, 0, 0);
+      var r = cv.getBoundingClientRect();
+      var bw = Math.max(1, Math.round(r.width)), bh = Math.max(1, Math.round(r.height));
+      if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+      ctx2.imageSmoothingEnabled = true;
+      ctx2.save();
+      ctx2.translate(0, cv.height);
+      ctx2.scale(1, -1);
+      ctx2.drawImage(oc, 0, 0, cv.width, cv.height);
+      ctx2.restore();
+    };
+
+    spawn = function (n) {
+      var item = LIFE[n];
+      currentIndex = n; currentName = item.name; lastPreset = item;
+      applyParams(item.p);
+      syncSliders();
+      A.fill(0); steps = 0; resetTravel();
+      seedCpu(item.seed);
+      markLife(n);
+      measureCpu();
+      setMassStat(fmtMass(mass));
+      setStepStat(0);
+    };
+    doClear = function () { A.fill(0); steps = 0; resetTravel(); measureCpu(); setMassStat(0); setStepStat(0); };
+    singleStep = function () { stepCpu(); measureCpu(); setMassStat(fmtMass(mass)); setStepStat(steps); };
+
+    var brushCpu = null, brushCpuLast = null;
+    bindBrush(function (p) {
+      if (!p) {
+        brushCpu = null; brushCpuLast = null;
+        brushSeed = (brushSeed * 1664525 + 1013904223) >>> 0;
+        return;
+      }
+      brushCpu = { x: p.x / GW * CW, y: p.y / GH * CH };
+    });
+    /* the same integer mixer the shader uses, so the pen lays the same kind of
+       patch on either engine */
+    function hash32(x) {
+      x = (x ^ (x >>> 16)) >>> 0;
+      x = Math.imul(x, 0x7feb352d) >>> 0;
+      x = (x ^ (x >>> 15)) >>> 0;
+      x = Math.imul(x, 0x846ca68b) >>> 0;
+      return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+    }
+    function dab(cx, cy, r) {
+      for (var dy = -Math.ceil(r); dy <= r; dy++) {
+        for (var dx = -Math.ceil(r); dx <= r; dx++) {
+          var q = (dx * dx + dy * dy) / (r * r);
+          if (q > 1) { continue; }
+          var f = 1 - q;
+          var gx = ((Math.round(cx + dx) % CW) + CW) % CW;
+          var gy = ((Math.round(cy + dy) % CH) + CH) % CH;
+          var i = gy * CW + gx;
+          if (brushMode === "rub") {
+            A[i] = Math.min(A[i], Math.max(0, Math.min(1, 1 - f * 3.2)));
+          } else {
+            var s = f < 0.22 ? f / 0.22 : 1;
+            var n = hash32((gx * 1973 + gy * 9277 + brushSeed) >>> 0) * s * s * (3 - 2 * s);
+            if (n > A[i]) { A[i] = n; }
+          }
+        }
+      }
+    }
+    function paintCpu() {
+      if (!brushCpu) { return; }
+      var r = Math.min(RCAP, P.R) * brushScale * (brushMode === "rub" ? 1.2 : 1);
+      var from = brushCpuLast || brushCpu;
+      var dx = brushCpu.x - from.x, dy = brushCpu.y - from.y;
+      var n = Math.max(1, Math.min(32, Math.ceil(Math.sqrt(dx * dx + dy * dy) / (r * 0.3))));
+      for (var i = 1; i <= n; i++) { dab(from.x + dx * i / n, from.y + dy * i / n, r); }
+      brushCpuLast = brushCpu;
+    }
+
+    var cPrev = 0, cAcc = 0, cN = 0, cAt = 0, cStepAcc = 0, cFrame = 0;
+    function loopCpu(t) {
+      requestAnimationFrame(loopCpu);
+      var dt = cPrev ? (t - cPrev) / 1000 : 0.016;
+      cPrev = t;
+      if (document.hidden) { return; }
+      paintCpu();
+      if (!paused) {
+        cStepAcc += P.speed;
+        var n = Math.min(4, Math.floor(cStepAcc));
+        cStepAcc -= n;
+        for (var i = 0; i < n; i++) { stepCpu(); }
+      }
+      drawCpu();
+      cFrame++;
+      if (cFrame % 6 === 0) { measureCpu(); setMassStat(fmtMass(mass)); setStepStat(steps); }
+      cAcc += dt; cN++;
+      if (t - cAt > 400) { cAt = t; setFpsStat(Math.round(cN / cAcc)); cAcc = 0; cN = 0; }
+    }
+    spawn(0);
+    syncRings();
+    Shell.fullscreen(stage);
+    requestAnimationFrame(loopCpu);
+  }
+})();
+</script>

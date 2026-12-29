@@ -1,0 +1,1903 @@
+<!--
+title: Sorting · sayer
+desc: 38 sorting algorithms recorded step by step, plus your own.
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/sortlab.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Sorting</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="A sorting algorithm running on an array, drawn as it works."></canvas>
+    </div>
+
+    <div class="so-panel">
+      <div class="so-transport">
+        <button class="g-ib so-play" id="playBtn" type="button" aria-label="Play" title="Play or pause, or press space"></button>
+        <button class="g-ib" id="backBtn" type="button" data-icon="previous" aria-label="One step back" title="One step back"></button>
+        <button class="g-ib" id="fwdBtn" type="button" data-icon="next" aria-label="One step on" title="One step on"></button>
+        <button class="g-ib" id="restartBtn" type="button" data-icon="restart" aria-label="Back to the start" title="Back to the start"></button>
+        <button class="g-ib" id="endBtn" type="button" data-icon="forward" aria-label="Straight to the end" title="Straight to the end"></button>
+        <input type="range" id="scrub" class="so-scrub" min="0" max="1000" value="0" step="1" aria-label="Position in the run">
+        <span class="so-pos" id="posOut">0 of 0</span>
+      </div>
+      <p class="so-hint so-legend">
+        <span><i class="so-k so-k1"></i>being touched this instant</span>
+        <span><i class="so-k so-k2"></i>settled for good</span>
+        <span><i class="so-k so-k3"></i>not there yet</span>
+        <span><i class="so-k so-k4"></i>the pivot, and the edges of the range it is working on</span>
+      </p>
+
+      <div class="so-line so-pick">
+        <label class="so-sel so-grow">Algorithm
+          <select id="algoSel" aria-label="Algorithm"></select>
+        </label>
+        <button class="btn" id="raceBtn" type="button">Race several</button>
+        <button class="btn" id="newBtn" type="button" data-icon="shuffle">New array</button>
+      </div>
+      <p class="so-note" id="note"></p>
+
+      <div class="so-race" id="raceBox" hidden>
+        <span class="so-h">In the race <b id="laneCount">4 of 6 lanes</b></span>
+        <div class="so-chips" id="chips"></div>
+        <p class="so-cap">Tap a name to add or remove it, up to six. All lanes share one array and step rate.</p>
+      </div>
+
+      <div class="so-grid">
+        <label class="so-sel">Starting order
+          <select id="distSel" aria-label="Starting order"></select>
+        </label>
+        <label class="so-sel">Draw it as
+          <select id="viewSel" aria-label="View"></select>
+        </label>
+        <div class="so-s">
+          <span class="so-l">Elements <b id="sizeOut">180</b></span>
+          <span class="so-sub" id="sizeSub">how many things to sort</span>
+          <input type="range" id="size" min="20" max="16382" value="180" step="1" aria-label="Array size">
+        </div>
+        <div class="so-s">
+          <span class="so-l">Whole run in <b id="speedOut">12s</b></span>
+          <span class="so-sub" id="rateSub">&nbsp;</span>
+          <input type="range" id="speed" min="0" max="1000" value="475" step="1" aria-label="How long the run takes">
+        </div>
+        <div class="so-s">
+          <span class="so-l">Sound <b id="volOut">on</b></span>
+          <input type="range" id="vol" min="0" max="100" value="55" step="1" aria-label="Volume">
+        </div>
+        <div class="so-s">
+          <span class="so-l">Seed <b id="seedNote">&nbsp;</b></span>
+          <div class="so-seed">
+            <input type="text" id="seed" class="so-field" inputmode="numeric" value="1" aria-label="Seed">
+            <button class="g-ib" id="reseed" type="button" data-icon="dice" aria-label="A new seed" title="A new seed"></button>
+          </div>
+        </div>
+      </div>
+
+      <details class="so-more" id="moreBox">
+        <summary>Sound, look, and typing your own array<span class="so-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="so-grid so-grid-more">
+          <label class="so-sel">Tone
+            <select id="waveSel" aria-label="Tone">
+              <option value="triangle" selected>Soft</option>
+              <option value="sine">Softer</option>
+              <option value="square">Hard</option>
+              <option value="sawtooth">Buzzy</option>
+            </select>
+          </label>
+          <div class="so-s">
+            <span class="so-l">Pitch range <b id="octOut">2.6 octaves</b></span>
+            <input type="range" id="oct" min="8" max="45" value="26" step="1" aria-label="Pitch range">
+          </div>
+          <div class="so-s">
+            <span class="so-l">Contrast <b id="conOut">normal</b></span>
+            <input type="range" id="con" min="0" max="100" value="50" step="1" aria-label="Contrast">
+          </div>
+          <div class="so-s">
+            <span class="so-l">Glow <b id="glowOut">on</b></span>
+            <input type="range" id="glow" min="0" max="100" value="55" step="1" aria-label="Glow">
+          </div>
+          <div class="so-wide so-checks">
+            <label class="so-check"><input type="checkbox" id="showAux" checked> <span>Show the working buffer under the array</span></label>
+            <label class="so-check"><input type="checkbox" id="showMarks" checked> <span>Show the pivot and range markers</span></label>
+          </div>
+          <div class="so-s so-wide">
+            <span class="so-l">Your own array</span>
+            <span class="so-sub">numbers with any separator, then pick "the one you typed in" above</span>
+            <div class="so-seed">
+              <input type="text" id="ownArr" class="so-field" value="" placeholder="5 3 9 1 7 2 8" aria-label="Your own array">
+              <button class="btn" id="ownGo" type="button">Use it</button>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <div class="so-read" id="read"></div>
+
+      <details class="so-code" id="codeBox">
+        <summary>Write a sort of your own<span class="so-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="so-code-in">
+          <p class="so-cap">Write the body of a sort in JavaScript using <code>n</code> (element count) and <code>R</code>, the recorder. Values are hidden: <code>R</code> compares and moves positions. It runs in a worker.</p>
+          <div class="so-code-row">
+            <input type="text" id="cName" class="so-field" value="My sort" aria-label="A name for it">
+            <select id="cExample" aria-label="Start from an example">
+              <option value="">Start from an example</option>
+            </select>
+            <button class="btn btn-primary" id="cRun" type="button">Run it</button>
+            <button class="btn" id="cSave" type="button">Save</button>
+            <button class="btn" id="cShare" type="button" data-icon="link">Copy a link</button>
+          </div>
+          <textarea id="cSrc" class="so-editor" spellcheck="false" rows="14" aria-label="Your sort"></textarea>
+          <p class="so-code-msg" id="cMsg"></p>
+          <div class="so-saved" id="cSaved"></div>
+          <div class="so-api">
+            <span class="so-h">What R gives you</span>
+            <dl class="so-api-list">
+              <dt>R.cmp(i, j)</dt><dd>compare the two positions. Negative if i belongs before j, zero if they match, positive otherwise. Counts one comparison.</dd>
+              <dt>R.swap(i, j)</dt><dd>exchange them. Counts one swap and two writes.</dd>
+              <dt>R.move(dst, src)</dt><dd>copy src over dst. One write.</dd>
+              <dt>R.hold(i)</dt><dd>pick position i up into the one spare register.</dd>
+              <dt>R.drop(i)</dt><dd>put the register down at position i. One write.</dd>
+              <dt>R.cmpH(i)</dt><dd>compare position i against whatever is in the register.</dd>
+              <dt>R.exch(i)</dt><dd>swap the register with position i in one move. One write.</dd>
+              <dt>R.read(i)</dt><dd>the actual value at i, for a sort that does not compare, like a radix pass. Counts a read.</dd>
+              <dt>R.range()</dt><dd>the smallest and largest values, as a pair. Costs n reads.</dd>
+              <dt>R.needAux(m)</dt><dd>ask for m cells of scratch space before you use any of it.</dd>
+              <dt>R.toAux(k, i)</dt><dd>copy position i into scratch cell k. <b>R.frAux(i, k)</b> brings it back.</dd>
+              <dt>R.cmpAux(i, k)</dt><dd>compare position i with scratch cell k. <b>R.cmpAA(k, l)</b> compares two scratch cells.</dd>
+              <dt>R.holdAux(k)</dt><dd>and <b>R.dropAux(k)</b>, the register again but for scratch. <b>R.auxMove(d, s)</b> is both at once.</dd>
+              <dt>R.done(i)</dt><dd>say that position i is now final, so it draws as settled. <b>R.doneRange(lo, hi)</b> for a stretch.</dd>
+              <dt>R.mark(slot, i)</dt><dd>put a named marker at a position. Slots: 0 pivot, 1 low, 2 high, 3 middle, 4 heap, 5 second pivot, 6 sorted so far, 7 current.</dd>
+              <dt>R.mem(cells)</dt><dd>say how much extra memory you are using at this moment, for the readout.</dd>
+              <dt>R.buckets(k)</dt><dd>declare k buckets, then <b>R.bump(b)</b> each time one gains an item, and the histogram appears under the picture.</dd>
+              <dt>R.net(i, j)</dt><dd>record that a comparator joined those two wires, for the network drawing.</dd>
+              <dt>R.rnd()</dt><dd>a random number between nought and one, from the run's seed, so the same seed gives the same run.</dd>
+            </dl>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="g-keys">
+      <kbd>space</kbd> play and pause &middot; <kbd>&larr;</kbd> <kbd>&rarr;</kbd> one step,
+      with <kbd>shift</kbd> for a hundred &middot; <kbd>R</kbd> a new array &middot;
+      <kbd>F</kbd> fullscreen. Races are decided by work done, not time.
+    </div>
+
+<style>
+  /* tidier: the algorithm is a dropdown the size of its names, not a bar
+     across the page; the small print under two of the sliders goes, so the
+     row of controls lines up on one baseline; the seed keeps to its cell */
+  .so-pick .so-grow { flex: 0 1 auto !important; }
+  .so-pick select#algoSel { width: auto; min-width: 220px; max-width: 320px; }
+  .so-sub { display: none !important; }
+  .so-seed { min-width: 0; max-width: 100%; }
+  .so-seed .so-field { min-width: 0; width: 100%; }
+  .so-grid { align-items: end; }
+</style>
+<script>
+  /* what the algorithm does, and the colour key, read in the (i) */
+  (function () {
+    function go() {
+      if (!window.SiteInfo) { return; }
+      var key = document.querySelector(".so-key, p.so-legend") || (document.querySelector(".so-k") || {}).closest && document.querySelector(".so-k").closest("p");
+      if (key) { SiteInfo.put(key, true); }
+      var note = document.getElementById("note");
+      if (note) { SiteInfo.put(note, true); }
+    }
+    if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", go); } else { go(); }
+  })();
+</script>
+<style>
+  /* The picture is the page, so it gets the shell's whole width and the
+     controls sit under it in one block rather than a scattering of buttons.
+     Everything here is written to survive a phone, where the grid collapses
+     to one column and the transport row keeps its buttons at touch size. */
+  .g-stage { --stage-w: 1060px; }
+  .g-stage canvas { cursor: crosshair; }
+
+  .so-panel { margin-top: 14px; display: grid; gap: 12px; }
+  .so-line { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .so-h { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .so-h b { color: var(--text-2); font-weight: 500; letter-spacing: normal; text-transform: none;
+            margin-left: 8px; font-variant-numeric: tabular-nums; }
+
+  .so-transport { display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+                  padding: 8px 12px; border-radius: var(--r-pill);
+                  background-color: rgba(255,255,255,.07); border: 1px solid transparent;
+                  box-shadow: inset 0 1px 0 var(--mat-lip); }
+  .so-play { background-color: #f5f5f7; color: #000; border-color: transparent; }
+  .so-play:hover { background-color: #ffffff; color: #000; border-color: transparent; }
+  .so-scrub { flex: 1 1 220px; min-width: 140px; }
+  .so-pos { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums;
+            white-space: nowrap; min-width: 11ch; text-align: right; }
+  .so-hint { margin: -4px 0 0; font-size: 12.5px; color: var(--text-3); line-height: 1.6; max-width: 82ch; }
+  .so-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; max-width: none; }
+  .so-legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .so-k { width: 13px; height: 13px; border-radius: 3px; flex: none; }
+  .so-k1 { background-color: #f5f5f7; }
+  .so-k2 { background-color: rgba(245,245,247,.55); }
+  .so-k3 { background-color: rgba(245,245,247,.26); }
+  .so-k4 { background-color: #0a84ff; }
+
+  .so-sel { display: grid; gap: 5px; font-size: 11px; letter-spacing: .14em;
+            text-transform: uppercase; color: var(--text-3); min-width: 0; }
+  .so-sel select { padding: 11px 34px 11px 13px; font-size: 13.5px; border-radius: var(--r-sm);
+                   letter-spacing: normal; text-transform: none; color: var(--text); }
+  .so-grow { flex: 1 1 300px; }
+  .so-pick .btn { align-self: end; min-height: 44px; padding: 11px 18px; font-size: 14px; }
+
+  .so-note { margin: 0; font-size: 13px; color: var(--text-2); line-height: 1.6; max-width: 82ch; }
+
+  .so-grid { display: grid; gap: 14px 22px; align-items: end;
+             grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .so-grid-more { padding: 4px 0 6px; }
+  .so-s { display: grid; gap: 4px; min-width: 0; }
+  .so-wide { grid-column: 1 / -1; }
+  .so-l { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .so-l b { color: var(--text); font-weight: 600; letter-spacing: normal; text-transform: none;
+            font-variant-numeric: tabular-nums; }
+  /* every cell carries a second line so the row of sliders stays on one
+     baseline whatever the numbers grow to */
+  .so-sub { font-size: 11.5px; color: var(--text-3); line-height: 1.35; min-height: 1.35em; }
+  .so-seed { display: flex; gap: 8px; align-items: center; }
+  .so-field { flex: 1; min-width: 0; padding: 10px 12px; border-radius: var(--r-sm);
+              background-color: rgba(255,255,255,.04); border: 1px solid var(--mat-edge);
+              color: var(--text); font: inherit; font-size: 13.5px; }
+  #seed { font-variant-numeric: tabular-nums; }
+  .so-field:focus { outline: none; border-color: rgba(255,255,255,.28);
+                    background-color: rgba(255,255,255,.06); }
+  .so-check { display: inline-flex; align-items: center; gap: 9px; font-size: 13px;
+              color: var(--text-2); cursor: pointer; align-self: end; min-height: 34px; }
+  .so-check input { width: 16px; height: 16px; accent-color: #f5f5f7; }
+  .so-checks { display: flex; gap: 10px 26px; flex-wrap: wrap; }
+
+  .so-race { display: grid; gap: 9px; padding: 15px 16px; border-radius: var(--r-lg);
+             background-color: var(--mat); border: 1px solid var(--mat-edge);
+             box-shadow: inset 0 1px 0 var(--mat-lip); }
+  .so-race[hidden] { display: none; }
+  .so-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .so-chip { border: 1px solid var(--mat-edge); background-color: rgba(255,255,255,.03);
+             color: var(--text-3); cursor: pointer; font: inherit; font-size: 12.5px;
+             padding: 8px 14px; border-radius: 999px; min-height: 36px;
+             transition: color .2s var(--ease), background-color .2s var(--ease),
+                         border-color .2s var(--ease); }
+  .so-chip:hover { color: var(--text); background-color: var(--mat-hover); }
+  .so-chip.on { color: #000; background-color: #f5f5f7; border-color: transparent; }
+  .so-chip:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
+  .so-cap { margin: 0; font-size: 12.5px; color: var(--text-3); line-height: 1.65; max-width: 82ch; }
+  .so-cap code, .so-api code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                               font-size: 12px; color: var(--text-2); }
+
+  .so-read { font-size: 12.5px; color: var(--text-3); line-height: 1.7;
+             font-variant-numeric: tabular-nums; }
+  .so-read b { color: var(--text-2); font-weight: 500; }
+
+  .so-more, .so-code { width: 100%; min-width: 0; }
+  .so-more summary, .so-code summary {
+    display: inline-flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
+    padding: 10px 2px; font-size: 13px; color: var(--text-2);
+    transition: color .22s var(--ease); }
+  .so-more summary::-webkit-details-marker, .so-code summary::-webkit-details-marker { display: none; }
+  .so-more summary:hover, .so-code summary:hover { color: var(--text); }
+  .so-chev { font-size: 10px; transition: transform .22s var(--ease); }
+  .so-more[open] .so-chev, .so-code[open] .so-chev { transform: rotate(180deg); }
+
+  .so-code-in { display: grid; gap: 12px; padding: 4px 0 6px; min-width: 0; }
+  .so-code-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .so-code-row .so-field { flex: 0 1 200px; }
+  .so-code-row select { padding: 11px 34px 11px 13px; font-size: 13.5px; border-radius: var(--r-sm); }
+  .so-code-row .btn { min-height: 42px; padding: 10px 17px; font-size: 13.5px; }
+  .so-editor { width: 100%; min-width: 0; resize: vertical; padding: 14px 15px;
+               border-radius: var(--r-sm); background-color: rgba(255,255,255,.04);
+               border: 1px solid var(--mat-edge); color: var(--text);
+               font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+               font-size: 13px; line-height: 1.65; tab-size: 2; }
+  .so-editor:focus { outline: none; border-color: rgba(255,255,255,.28); }
+  .so-code-msg { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text-2); min-height: 1.6em; }
+  .so-code-msg.bad { color: #ff6b60; }
+  .so-saved { display: flex; gap: 6px; flex-wrap: wrap; }
+  .so-saved:empty { display: none; }
+  .so-saved .so-chip { padding-right: 6px; display: inline-flex; align-items: center; gap: 6px; }
+  .so-saved .so-x { border: none; background: none; color: inherit; cursor: pointer;
+                    font: inherit; opacity: .55; padding: 0 6px; line-height: 1; }
+  .so-saved .so-x:hover { opacity: 1; }
+  .so-api { display: grid; gap: 9px; padding: 15px 16px; border-radius: var(--r-lg);
+            background-color: var(--mat); border: 1px solid var(--mat-edge);
+            box-shadow: inset 0 1px 0 var(--mat-lip); }
+  .so-api-list { margin: 0; display: grid; gap: 7px 18px; grid-template-columns: 1fr;
+                 font-size: 12.5px; line-height: 1.6; }
+  .so-api-list dt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                    font-size: 12px; color: var(--text); }
+  .so-api-list dd { margin: 0 0 4px; color: var(--text-3); }
+  .so-api-list dd b { color: var(--text-2); font-weight: 400;
+                      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  @media (min-width: 760px) {
+    .so-api-list { grid-template-columns: 20ch 1fr; }
+    .so-api-list dt { grid-column: 1; }
+    .so-api-list dd { grid-column: 2; margin-bottom: 0; }
+  }
+
+  @media (max-width: 640px) {
+    .so-transport { border-radius: var(--r-lg); }
+    .so-transport .g-ib { width: 42px; height: 42px; }
+    .so-pos { min-width: 0; }
+    .so-grid { grid-template-columns: 1fr; }
+    .so-pick .btn { flex: 1 1 auto; }
+    .so-code-row .so-field, .so-code-row select { flex: 1 1 100%; }
+  }
+</style>
+
+<script>
+/* The sorting page.
+
+   None of the sorting happens here. assets/js/sortlab.js runs an algorithm
+   once, writes down every comparison and every write as a 32 bit word, and
+   hands back a tape. This file is the instrument around that tape: it says
+   what to record, moves the playhead, draws whatever the playhead currently
+   says the array looks like, and makes a noise about it.
+
+   TWO THINGS THAT WERE WRONG AND ARE FIXED HERE
+
+   The first version read prefers-reduced-motion and, where it was set, ran
+   every sort straight to completion before the first frame. On a desktop
+   with animations off, which is most Linux desktops, the page went from
+   shuffled to sorted with nothing in between, so the whole content of the
+   page was withheld from exactly the people whose setting said they did not
+   want decoration. There is no such flag anywhere in here now.
+
+   The second was the lag. Shell.loop is a fixed step loop: it runs step(1/60)
+   as many times as fit in the frame that actually elapsed, up to fifteen.
+   The first version did its work inside step, and that work was a write to
+   the scrubber, a write to the position readout, a pass over the heat array,
+   a counter update and up to four freshly allocated Web Audio nodes. One
+   slow frame therefore made the next frame do all of that twice, which made
+   it slower still. Measured: a forty five millisecond stall took the page
+   from one scrubber write a frame to three, and it does not come back down
+   on its own. So step now only adds up elapsed time and everything else
+   happens exactly once a frame, the DOM is written at about twelve times a
+   second rather than sixty, the sound plays through a fixed pool of voices
+   that are never reallocated, and a frame where nothing changed is not drawn
+   at all. Recording moved off the main thread into a worker as well, so
+   changing the array no longer stalls the page for the length of the sort. */
+(function () {
+  "use strict";
+
+  var L = window.SortLab;
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("c");
+
+  var ACCENT = "#0a84ff";
+  var INK = "#f5f5f7";
+  var MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
+  var LSKEY = "sayer:sorting:custom";
+
+  var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+
+  /* ---------------- state ---------------- */
+  var S = {
+    algo: "bubble", race: false,
+    lanes: ["bubble", "merge", "quickmed", "heap"],
+    dist: "random", size: 180, seed: 1, view: "auto",
+    speed: 475, vol: 0.55, wave: "triangle", octaves: 2.6,
+    contrast: 0.5, glow: 0.55, showAux: true, showMarks: true,
+    own: null, playing: true
+  };
+  var RACE_MAX_N = 1200, LANE_MAX = 6;
+  /* the tape describes an index in fourteen bits, so this is the format
+     talking rather than a number somebody picked */
+  var MAXSIZE = Math.min(L.MAX_N, coarse ? 4000 : 16382);
+
+  var runs = [], players = [], source = [];
+  var sweep = -1, gen = 0, busy = false, lastErr = "";
+  var customs = [];                        /* the ones saved in this browser */
+
+  /* ---------------- canvas ----------------
+     There was a render buffer here that drew the picture at half size and
+     blitted it up whenever the governor decided frames were running long.
+     It is gone. A picture that is cheaper by being less true is not a
+     cheaper picture, it is a different picture, and the governor is not
+     allowed to make that trade. Everything is drawn at the canvas's real
+     device resolution, always. */
+  var W = coarse ? 760 : 1000, H = coarse ? 620 : 540;
+  var view = Shell.canvas(cv, W, H);
+  var bar = Shell.fullscreen(stage);
+  var quality = 3, workAvg = 4, dirty = true, frameN = 0;
+
+  function resize(w, h) {
+    if (w === W && h === H) { return; }
+    W = w; H = h;
+    view = Shell.canvas(cv, W, H);
+    dirty = true;
+  }
+
+  /* ---------------- header counters ---------------- */
+  var statHost = document.getElementById("stats");
+  var setters = {};
+  function buildStats(labels) {
+    statHost.innerHTML = "";
+    setters = {};
+    labels.forEach(function (l) { setters[l] = Shell.stat(statHost, l); });
+  }
+  function num(v) {
+    v = Math.round(v);
+    if (v >= 1e7) { return Math.round(v / 1e6) + "M"; }
+    if (v >= 1e5) { return Math.round(v / 1000) + "k"; }
+    return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+
+  /* ---------------- the recording worker ----------------
+     One worker, made from a blob whose entire body is an importScripts of
+     sortlab.js, so there is one copy of the engine and nothing to keep in
+     step. Recording a big array used to block the page for the length of the
+     sort; now it does not block it at all. A sort that never finishes, which
+     is a thing somebody's own code can easily be, is a terminated worker and
+     a line of text rather than a tab that has to be killed. */
+  var WK = { w: null, jobs: {}, next: 1, ok: true };
+  function workerUrl() {
+    var src = 'importScripts("' + location.origin + '/assets/js/sortlab.js");';
+    return URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+  }
+  function startWorker() {
+    if (!window.Worker) { WK.ok = false; return; }
+    try { WK.w = new Worker(workerUrl()); }
+    catch (e) { WK.ok = false; return; }
+    WK.w.onmessage = function (e) {
+      var j = WK.jobs[e.data.id];
+      if (!j) { return; }
+      delete WK.jobs[e.data.id];
+      clearTimeout(j.timer);
+      if (e.data.ok) { j.res(e.data); } else { j.rej(new Error(e.data.error || "it stopped")); }
+    };
+    WK.w.onerror = function () { killWorker("the worker could not start"); };
+  }
+  function killWorker(why) {
+    if (WK.w) { try { WK.w.terminate(); } catch (e) {} }
+    WK.w = null;
+    Object.keys(WK.jobs).forEach(function (k) {
+      var j = WK.jobs[k]; delete WK.jobs[k]; clearTimeout(j.timer); j.rej(new Error(why));
+    });
+    startWorker();
+  }
+  function ask(msg, timeout) {
+    return new Promise(function (res, rej) {
+      if (!WK.w) { startWorker(); }
+      if (!WK.w) { rej(new Error("no worker")); return; }
+      var id = WK.next++;
+      msg.id = id;
+      WK.jobs[id] = { res: res, rej: rej, timer: setTimeout(function () {
+        killWorker("it was still running after " + Math.round(timeout / 1000) + " seconds, so the worker was stopped");
+      }, timeout) };
+      var vals = Int32Array.from(msg.values);
+      msg.values = vals;
+      try { WK.w.postMessage(msg, [vals.buffer]); }
+      catch (e) { delete WK.jobs[id]; rej(e); }
+    });
+  }
+  startWorker();
+
+  /* the same job, on this thread, for a browser with no workers */
+  function askHere(msg) {
+    if (msg.src != null) { L.define({ id: "custom:" + msg.name, name: msg.name, src: msg.src }); }
+    var id = msg.src != null ? "custom:" + msg.name : msg.algo;
+    var run = L.record(msg.values, id, { seed: msg.seed, limit: msg.limit || 0 });
+    var parts = {
+      buf: run.buf ? run.buf.subarray(0, run.len) : new Uint32Array(0), len: run.len,
+      over: run.over, auxLen: run.auxLen, init: run.init, final: run.final, target: run.target,
+      cmp: run.cmp, swaps: run.swaps, writes: run.writes, reads: run.reads,
+      peak: run.peak, ms: run.ms, maxKey: run.maxKey
+    };
+    if (msg.src != null) { parts.problem = L.check(run); parts.stable = parts.problem ? null : L.probeStable(id, msg.seed); }
+    return Promise.resolve(parts);
+  }
+  function record(values, algoId, src, name, limit) {
+    var msg = { values: values, algo: algoId, src: src || null, name: name || "", seed: S.seed, limit: limit || 0 };
+    if (!WK.ok || !WK.w) { try { return askHere(msg); } catch (e) { return Promise.reject(e); } }
+    return ask(msg, src ? 6000 : 20000);
+  }
+
+  /* ---------------- controls ---------------- */
+  var algoSel = document.getElementById("algoSel");
+  function fillAlgoSelect() {
+    var keep = algoSel.value;
+    algoSel.innerHTML = "";
+    L.GROUPS.forEach(function (g) {
+      var og = document.createElement("optgroup");
+      og.label = g.name;
+      L.ALGOS.filter(function (a) { return a.group === g.id; }).forEach(function (a) {
+        var o = document.createElement("option");
+        o.value = a.id; o.textContent = a.name;
+        og.appendChild(o);
+      });
+      algoSel.appendChild(og);
+    });
+    var names = customs.map(function (c) { return c.name; });
+    /* one that was just run, or arrived in a link, is real enough to pick
+       even though it has not been saved in this browser */
+    if (/^custom:/.test(S.algo) && names.indexOf(S.algo.slice(7)) < 0) {
+      names = names.concat([S.algo.slice(7)]);
+    }
+    if (names.length) {
+      var mine = document.createElement("optgroup");
+      mine.label = "Yours";
+      names.forEach(function (nm) {
+        var o = document.createElement("option");
+        o.value = "custom:" + nm; o.textContent = nm;
+        mine.appendChild(o);
+      });
+      algoSel.appendChild(mine);
+    }
+    algoSel.value = keep && algoSel.querySelector('option[value="' + cssq(keep) + '"]') ? keep : S.algo;
+  }
+  function cssq(v) { return String(v).replace(/"/g, '\\"'); }
+
+  var distSel = document.getElementById("distSel");
+  L.DISTS.forEach(function (d) {
+    var o = document.createElement("option");
+    o.value = d.id; o.textContent = d.name;
+    distSel.appendChild(o);
+  });
+  distSel.value = S.dist;
+
+  var viewSel = document.getElementById("viewSel");
+  (function () {
+    var o = document.createElement("option");
+    o.value = "auto"; o.textContent = "What the sort prefers";
+    viewSel.appendChild(o);
+    L.VIEWS.forEach(function (v) {
+      var e = document.createElement("option");
+      e.value = v.id; e.textContent = v.name;
+      viewSel.appendChild(e);
+    });
+  })();
+  viewSel.value = S.view;
+
+  var chips = document.getElementById("chips");
+  var laneCount = document.getElementById("laneCount");
+  function fillChips() {
+    chips.innerHTML = "";
+    L.ALGOS.concat(customs.map(function (c) { return L.byId("custom:" + c.name) || { id: "custom:" + c.name, name: c.name }; }))
+      .forEach(function (a) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "so-chip"; b.textContent = a.name;
+        b.setAttribute("data-id", a.id);
+        b.addEventListener("click", function () {
+          var i = S.lanes.indexOf(a.id);
+          if (i >= 0) { if (S.lanes.length <= 2) { return; } S.lanes.splice(i, 1); }
+          else { if (S.lanes.length >= LANE_MAX) { return; } S.lanes.push(a.id); }
+          syncChips();
+          rebuild();
+        });
+        chips.appendChild(b);
+      });
+    syncChips();
+  }
+  function syncChips() {
+    Array.prototype.forEach.call(chips.children, function (b) {
+      var on = S.lanes.indexOf(b.getAttribute("data-id")) >= 0;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    laneCount.textContent = S.lanes.length + " of " + LANE_MAX + " lanes";
+  }
+
+  var el = {};
+  ["size", "sizeOut", "sizeSub", "speed", "speedOut", "rateSub", "vol", "volOut", "seed",
+   "seedNote", "scrub", "posOut", "note", "read", "raceBox", "raceBtn", "playBtn",
+   "waveSel", "oct", "octOut", "con", "conOut", "glow", "glowOut", "showAux", "showMarks",
+   "ownArr", "ownGo", "cName", "cSrc", "cMsg", "cSaved", "cExample", "moreBox", "codeBox"]
+    .forEach(function (k) { el[k] = document.getElementById(k); });
+
+  el.size.max = String(MAXSIZE);
+  el.size.value = String(S.size);
+  el.sizeSub.textContent = "twenty to " + num(MAXSIZE) + ", though a slow sort stops sooner";
+
+  /* The speed control is a duration, not a rate. A rate would mean the same
+     slider position finishing in a blink on twenty elements and running for
+     an hour on two thousand; a duration behaves the same whatever is loaded,
+     and its slow end really is slow: ten minutes on a twenty element bubble
+     sort is about four seconds a comparison. */
+  var T_MIN = 0.35, T_MAX = 600;
+  function runSeconds(p) { return T_MIN * Math.pow(T_MAX / T_MIN, p / 1000); }
+  function fmtTime(s) {
+    if (s < 1) { return (Math.round(s * 10) / 10) + "s"; }
+    if (s < 60) { return Math.round(s) + "s"; }
+    var m = Math.floor(s / 60);
+    return m + "m " + Math.round(s - m * 60) + "s";
+  }
+
+  /* ---------------- sound ----------------
+     A tone whose pitch follows the value being touched. Two layers, because
+     one grain per comparison is a machine gun at a thousand a second: under
+     about twenty six touches a frame you hear discrete grains, above that
+     they fade out and a filtered drone takes over, tracking the middle of
+     what is being touched. Everything goes through a compressor, so the mix
+     cannot get louder than one voice however many are running.
+
+     The voices are a fixed pool of eight oscillators that start once and
+     never stop. The first version made an oscillator, a gain and a panner
+     per grain, which at four grains a frame is seven hundred nodes a second
+     of allocation and collection on the thread that is also drawing. */
+  var A = { ctx: null, master: null, comp: null, voices: [], vi: 0 };
+
+  function audioReady() {
+    if (A.ctx) { return A.ctx; }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { return null; }
+    try { A.ctx = new AC(); } catch (e) { A.ctx = null; return null; }
+    var c = A.ctx;
+    A.comp = c.createDynamicsCompressor();
+    A.comp.threshold.value = -20; A.comp.knee.value = 22;
+    A.comp.ratio.value = 9; A.comp.attack.value = 0.004; A.comp.release.value = 0.2;
+    A.master = c.createGain();
+    A.master.gain.value = 0;
+    A.comp.connect(A.master);
+    A.master.connect(c.destination);
+
+    for (var i = 0; i < 8; i++) {
+      var o = c.createOscillator(), g = c.createGain(), p = null;
+      o.type = S.wave;
+      o.frequency.value = 220;
+      g.gain.value = 0.0001;
+      o.connect(g);
+      if (c.createStereoPanner) { p = c.createStereoPanner(); g.connect(p); p.connect(A.comp); }
+      else { g.connect(A.comp); }
+      o.start();
+      A.voices.push({ o: o, g: g, p: p });
+    }
+    A.dFilt = c.createBiquadFilter();
+    A.dFilt.type = "lowpass"; A.dFilt.frequency.value = 900; A.dFilt.Q.value = 0.7;
+    A.dGain = c.createGain(); A.dGain.gain.value = 0;
+    A.drone = c.createOscillator(); A.drone.type = "sawtooth"; A.drone.frequency.value = 220;
+    A.sub = c.createOscillator(); A.sub.type = "triangle"; A.sub.frequency.value = 110;
+    var sg = c.createGain(); sg.gain.value = 0.5;
+    A.drone.connect(A.dFilt);
+    A.sub.connect(sg); sg.connect(A.dFilt);
+    A.dFilt.connect(A.dGain); A.dGain.connect(A.comp);
+    A.drone.start(); A.sub.start();
+    return c;
+  }
+
+  function muted() { return window.Sfx ? window.Sfx.muted() : false; }
+  function applyVolume() {
+    if (!A.master) { return; }
+    A.master.gain.setTargetAtTime(muted() ? 0 : S.vol * 0.7, A.ctx.currentTime, 0.03);
+  }
+  if (window.Sfx) { window.Sfx.use(); }
+  window.addEventListener("sayer:mute", function () { applyVolume(); syncVolLabel(); });
+  ["pointerdown", "keydown", "touchend"].forEach(function (t) {
+    window.addEventListener(t, function () {
+      var c = audioReady();
+      if (c && c.state === "suspended") { try { c.resume(); } catch (e) {} }
+      applyVolume();
+    }, { capture: true, passive: true });
+  });
+
+  function pitch(v, maxv) {
+    var t = Math.max(0, Math.min(1, v / Math.max(1, maxv)));
+    return 130 * Math.pow(2, t * S.octaves);
+  }
+  function grain(f, gain, pan, dur) {
+    var v = A.voices[A.vi++ & 7], t = A.ctx.currentTime;
+    v.o.frequency.setValueAtTime(f, t);
+    v.g.gain.cancelScheduledValues(t);
+    v.g.gain.setValueAtTime(0.0001, t);
+    v.g.gain.linearRampToValueAtTime(gain, t + 0.006);
+    v.g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    if (v.p) { v.p.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), t); }
+  }
+  function sing(vals, maxv, density, spread) {
+    if (!A.ctx || A.ctx.state !== "running" || muted() || S.vol <= 0) { return; }
+    /* the crossover: individual tones all the way up to ten operations a
+       frame, thinning out as it gets busier, gone by a hundred and twenty,
+       which is where they would be a rattle anyway. At the page's own
+       default speed this sits at about three quarters tones. */
+    var mix = Math.max(0, Math.min(1, 1 - (density - 10) / 110));
+    var n = Math.min(vals.length, 4), i;
+    if (mix > 0.02) {
+      for (i = 0; i < n; i++) {
+        grain(pitch(vals[i], maxv), 0.16 * mix / Math.sqrt(n),
+              spread ? (i / Math.max(1, n - 1)) * 1.4 - 0.7 : 0, 0.075 + 0.06 * mix);
+      }
+    }
+    var lvl = Math.max(0, Math.min(1, (density - 15) / 90)), mid = 0;
+    for (i = 0; i < vals.length; i++) { mid += vals[i]; }
+    mid = vals.length ? mid / vals.length : 0;
+    var t = A.ctx.currentTime;
+    A.drone.frequency.setTargetAtTime(pitch(mid, maxv) * 0.5, t, 0.05);
+    A.sub.frequency.setTargetAtTime(pitch(mid, maxv) * 0.25, t, 0.08);
+    A.dFilt.frequency.setTargetAtTime(300 + 2200 * lvl, t, 0.06);
+    A.dGain.gain.setTargetAtTime(0.11 * lvl, t, 0.05);
+  }
+  function hush() { if (A.ctx) { A.dGain.gain.setTargetAtTime(0, A.ctx.currentTime, 0.09); } }
+
+  /* ---------------- recording a run ---------------- */
+  function effSize() { return S.race ? Math.min(S.size, RACE_MAX_N) : S.size; }
+
+  function rebuild() {
+    var my = ++gen;
+    var ids = S.race ? S.lanes.slice() : [S.algo];
+    var want = effSize(), n = want;
+    ids.forEach(function (id) { n = Math.min(n, L.sizeFor(id, want)); });
+    n = Math.max(2, n);
+    source = L.makeArray(n, S.dist, S.seed, S.own);
+    busy = true; lastErr = "";
+    describeBusy(ids, n);
+    Promise.all(ids.map(function (id) {
+      var d = L.byId(id);
+      var src = d && d.custom ? d.src : null;
+      return record(source, id, src, d ? d.name : id).then(function (parts) {
+        return L.assemble(parts, d || L.byId("bubble"));
+      });
+    })).then(function (list) {
+      if (my !== gen) { return; }
+      busy = false;
+      runs = list;
+      players = list.map(function (r) { return L.player(r); });
+      ignore = 3;
+      sweep = -1;
+      layout();
+      var m = maxLen();
+      el.scrub.max = String(Math.max(1, m));
+      el.scrub.value = "0";
+      seekAll(0);
+      S.playing = true;
+      syncPlay(); describe(); syncSpeedLabel();
+      dirty = true;
+    }, function (err) {
+      if (my !== gen) { return; }
+      busy = false;
+      lastErr = String(err && err.message ? err.message : err);
+      el.read.innerHTML = "<b>That did not run.</b> " + esc(lastErr);
+      dirty = true;
+    });
+  }
+
+  function pos() { return players.length ? players[0].pos : 0; }
+  function maxLen() { var m = 0; runs.forEach(function (r) { m = Math.max(m, r.len); }); return m; }
+  function seekAll(p) {
+    /* a seek backwards builds the keyframe index the first time, which is
+       one long frame that says nothing about how fast the drawing is */
+    if (players.length && p < players[0].pos) { ignore = 3; }
+    players.forEach(function (pl) { pl.seek(Math.min(p, pl.run.len)); });
+    dirty = true;
+    uiAcc = 1;
+  }
+
+  /* ---------------- layout ----------------
+     A phone gets a squarer picture, because a sixteen by nine strip across
+     390 points is two hundred points tall and a bar chart needs height more
+     than a phone needs width. */
+  var lay = null;
+  function layout() {
+    var auxRoom = S.showAux && runs.length === 1 && runs[0].auxLen > 0;
+    if (!S.race) {
+      resize(coarse ? 760 : 1000, coarse ? 620 : 540);
+      var top = 34, h = H - top;
+      var main = auxRoom ? Math.round(h * 0.72) : h;
+      lay = { mode: "single",
+              panels: [{ x: 0, y: top, w: W, h: main }],
+              aux: auxRoom ? { x: 0, y: top + main + 6, w: W, h: h - main - 6 } : null };
+      return;
+    }
+    var k = runs.length;
+    var cols = coarse ? 1 : (k <= 3 ? 1 : 2);
+    var rows = Math.ceil(k / cols);
+    var top = 30, gap = 10;
+    var ph = rows <= 2 ? 240 : rows === 3 ? 168 : 132;
+    resize(coarse ? 760 : 1000, top + rows * ph + (rows - 1) * gap);
+    var pw = Math.floor((W - (cols - 1) * gap) / cols);
+    var panels = [];
+    for (var i = 0; i < k; i++) {
+      var c = i % cols, r = (i / cols) | 0;
+      panels.push({ x: c * (pw + gap), y: top + r * (ph + gap), w: pw, h: ph });
+    }
+    lay = { mode: "race", panels: panels, top: top, aux: null };
+  }
+
+  /* ---------------- drawing ----------------
+     No colour on the picture. A bar's state is light: dim when it is just
+     sitting there, bright the instant something touches it, and a settled
+     step brighter once it is home for good. The one accent is the structural
+     markers, which are the only things drawn that are not a value.
+
+     Two things keep the cost flat as the array grows. Alpha is quantised and
+     every bar at one level goes into one path, so two thousand fills become
+     eight. And when there are more elements than there are pixels to draw
+     them in, the loop runs over columns rather than elements, taking the
+     tallest and the hottest of whatever falls in each column, so the cost
+     stops growing at about a thousand however big the array gets. */
+  var LEVELS = 16;
+  var paths = [];
+  function batchStart() { for (var i = 0; i < LEVELS; i++) { paths[i] = new Path2D(); } paths.length = LEVELS; }
+  function lvlOf(a) { return a <= 0 ? 0 : a >= 1 ? LEVELS - 1 : Math.max(1, Math.round(a * (LEVELS - 1))); }
+  function batchRect(a, x, y, w, h) { paths[lvlOf(a)].rect(x, y, w, h); }
+  function batchFlush(g, colour) {
+    g.fillStyle = colour || INK;
+    for (var i = 1; i < LEVELS; i++) { g.globalAlpha = i / (LEVELS - 1); g.fill(paths[i]); }
+    g.globalAlpha = 1;
+  }
+
+  /* The floor everything else is measured against. It went up when the
+     columns started carrying coverage rather than just the tallest value:
+     an array with more elements than pixels is genuinely only half covered
+     in most of every column, and half of a dim number is not visible. This
+     is a page wide brightness, not a claim about any column, so raising it
+     costs nothing in truth. */
+  function baseAlpha() { return 0.16 + (1 - S.contrast) * 0.38; }
+  function alphaOf(pl, i, floor) {
+    var a = pl.settled[i] ? 0.55 : (floor === undefined ? baseAlpha() : floor);
+    a += pl.heat[i] * 0.7;
+    return a > 1 ? 1 : a;
+  }
+
+  function txt(g, s, x, y, size, alpha, align, colour) {
+    g.font = size + "px " + MONO;
+    g.textAlign = align || "left";
+    g.textBaseline = "alphabetic";
+    g.globalAlpha = alpha;
+    g.fillStyle = colour || INK;
+    g.fillText(s, x, y);
+    g.globalAlpha = 1;
+  }
+
+  /* Device pixels per logical unit. The shell backs the canvas at the size
+     it is actually displayed at, so on a 4K screen a thousand logical units
+     are a bit over two thousand real pixels, and drawing a thousand columns
+     into them would be throwing half the picture away before anything else
+     happened. */
+  function dpx() { return Math.max(1, (cv.width || W) / W); }
+
+  /* One column per device pixel, never fewer. The governor may not touch
+     this: if the drawing costs too much it drops the frame rate, not the
+     resolution. */
+  function colsFor(pl, p) {
+    return Math.max(2, Math.min(pl.n, Math.round(p.w * dpx())));
+  }
+
+  /* What one column of the picture is allowed to say about the elements
+     that fall inside it.
+
+     The bug this replaces: the column took the tallest of its group and drew
+     that. A column holding 900 and 3 came out as a solid bar at 900, so an
+     array that was nowhere near sorted could be drawn as a clean ramp, and
+     everything below the tallest element in each column simply vanished.
+     The picture claimed something the array had not said.
+
+     A column now draws two things. Solid, from the baseline up to the
+     SMALLEST value in it: the height every element here reaches. Fainter,
+     from there up to the LARGEST: the part only some of them reach. Where a
+     column holds one element the two are the same and it is the ordinary bar
+     it always was. Where it holds several, a shuffled array draws as a tall
+     faint wash because that is what shuffled is, and a sorted one draws as a
+     crisp diagonal because neighbouring values really are close together.
+
+     Settled is the proportion of the column that has settled, not whether
+     any of it has. Heat is the maximum, and that one is deliberate: a
+     highlight saying "something here is being touched" is allowed to be
+     generous, because it is about the algorithm's attention and not about
+     the data. */
+  function colStat(pl, i0, i1) {
+    var lo = Infinity, hi = -Infinity, ht = 0, st = 0, i, v;
+    for (i = i0; i < i1; i++) {
+      v = pl.arr[i];
+      if (v < lo) { lo = v; }
+      if (v > hi) { hi = v; }
+      if (pl.heat[i] > ht) { ht = pl.heat[i]; }
+      if (pl.settled[i]) { st++; }
+    }
+    return { lo: lo, hi: hi, heat: ht, settled: st / (i1 - i0) };
+  }
+  function colAlpha(cs, floor) {
+    var b = floor === undefined ? baseAlpha() : floor;
+    var a = b + cs.settled * (0.55 - b) + cs.heat * 0.7;
+    return a > 1 ? 1 : a;
+  }
+  /* the faint part is always a step below the solid part but never so faint
+     it disappears, because it is the half of the truth that used to be lost */
+  function spanAlpha(a) { return Math.max(0.13, a * 0.5); }
+
+  /* How bright a column is at a given height is how much of that height is
+     actually covered by a bar. Below the smallest value in the column every
+     bar covers it, so it is solid. Above the largest, none do. In between it
+     falls off one step per element, and drawing those steps is the whole
+     difference between a picture that says what is there and one that says
+     only how high the tallest thing was. */
+  var TMP = new Int32Array(8);
+  function drawBars(g, pl, run, p) {
+    var n = pl.n, arr = pl.arr, mx = run.maxKey;
+    var cols = colsFor(pl, p), cw = p.w / cols;
+    var wide = cw > 3;
+    var bw = wide ? Math.max(1, cw - Math.min(cw * 0.2, 2.4)) : cw;
+    var base = p.y + p.h, fl = baseAlpha();
+    batchStart();
+    for (var c = 0; c < cols; c++) {
+      var i0 = Math.floor(c * n / cols), i1 = Math.max(i0 + 1, Math.floor((c + 1) * n / cols));
+      var cnt = i1 - i0, i, j, k = 0, t;
+      var lo = Infinity, hi = -Infinity, ht = 0, st = 0;
+      for (i = i0; i < i1; i++) {
+        var v = arr[i];
+        if (v < lo) { lo = v; }
+        if (v > hi) { hi = v; }
+        if (pl.heat[i] > ht) { ht = pl.heat[i]; }
+        if (pl.settled[i]) { st++; }
+      }
+      /* up to eight steps, which covers every column exactly until there are
+         more than eight elements to a pixel; past that they are sampled and
+         the true smallest and largest put back at the ends */
+      if (cnt <= 8) { for (i = i0; i < i1; i++) { TMP[k++] = arr[i]; } }
+      else { for (j = 0; j < 8; j++) { TMP[k++] = arr[i0 + ((j * cnt / 8) | 0)]; } }
+      for (i = 1; i < k; i++) { t = TMP[i]; for (j = i - 1; j >= 0 && TMP[j] > t; j--) { TMP[j + 1] = TMP[j]; } TMP[j + 1] = t; }
+      TMP[0] = lo; TMP[k - 1] = hi;
+      var a = fl + (st / cnt) * (0.55 - fl) + ht * 0.7;
+      if (a > 1) { a = 1; }
+      var x = p.x + c * cw + (wide ? (cw - bw) / 2 : 0);
+      /* the solid part: a value of one in an array of five thousand is a
+         fifth of a pixel tall, and a bar that thin has to be nudged up to a
+         whole pixel to exist. It is nudged UP, into the panel: hanging it
+         below the baseline drew it off the bottom of the canvas, which is how
+         an array that was half ones came out with no floor on it. */
+      var yLo = base - (TMP[0] / mx) * p.h;
+      var yb = Math.min(yLo, base - 1);
+      batchRect(a, x, yb, bw, base - yb);
+      for (j = 1; j < k; j++) {
+        var yA = base - (TMP[j] / mx) * p.h, yB = base - (TMP[j - 1] / mx) * p.h;
+        if (yB - yA <= 0.4) { continue; }
+        batchRect(Math.max(0.12, a * (k - j) / k), x, yA, bw, yB - yA);
+      }
+    }
+    batchFlush(g, INK);
+    beams(g, pl, p, cols, cw);
+  }
+
+  /* the scanner: wherever the sort is working right now, a faint column of
+     light the full height of the picture, which is what makes a fast run
+     readable when the bars are a pixel wide. A beam is a full height fill,
+     so a few dozen are free and a thousand are the whole frame budget: they
+     are counted first and dropped when the whole array is warm, which is
+     when they say nothing anyway. */
+  function beams(g, pl, p, cols, cw) {
+    if (S.glow <= 0.01 || quality < 3) { return; }
+    var n = pl.n, heat = pl.heat, lit = 0, c, i, i0, i1, ht;
+    var hot = [];
+    for (c = 0; c < cols; c++) {
+      i0 = Math.floor(c * n / cols); i1 = Math.max(i0 + 1, Math.floor((c + 1) * n / cols));
+      ht = 0;
+      for (i = i0; i < i1; i++) { if (heat[i] > ht) { ht = heat[i]; } }
+      if (ht >= 0.62) { hot.push(c, ht); lit++; if (lit > 40) { return; } }
+    }
+    if (!lit) { return; }
+    g.fillStyle = INK;
+    for (i = 0; i < hot.length; i += 2) {
+      g.globalAlpha = (hot[i + 1] - 0.62) * 0.24 * S.glow * 1.8;
+      g.fillRect(p.x + hot[i] * cw, p.y, Math.max(1, cw), p.h);
+    }
+    g.globalAlpha = 1;
+  }
+
+  function drawDots(g, pl, run, p) {
+    var n = pl.n, mx = run.maxKey;
+    var cols = colsFor(pl, p), cw = p.w / cols;
+    var d = Math.max(1.2, Math.min(5, cw * 0.8));
+    var fl = Math.min(1, baseAlpha() + 0.16);
+    batchStart();
+    for (var c = 0; c < cols; c++) {
+      var i0 = Math.floor(c * n / cols), i1 = Math.max(i0 + 1, Math.floor((c + 1) * n / cols));
+      var cs = colStat(pl, i0, i1);
+      var a = colAlpha(cs, fl), x = p.x + c * cw + (cw - d) / 2;
+      batchRect(a, x, p.y + p.h - (cs.hi / mx) * (p.h - d) - d, d, d);
+      if (cs.lo !== cs.hi) {
+        batchRect(a, x, p.y + p.h - (cs.lo / mx) * (p.h - d) - d, d, d);
+        /* and the ground between them, so a column covering a wide range
+           reads as a range rather than as two unrelated dots */
+        var yA = p.y + p.h - (cs.hi / mx) * (p.h - d) - d + d / 2;
+        var yB = p.y + p.h - (cs.lo / mx) * (p.h - d) - d + d / 2;
+        batchRect(spanAlpha(a) * 0.7, p.x + c * cw + cw / 2 - 0.5, yA, Math.max(0.8, d * 0.3), yB - yA);
+      }
+    }
+    batchFlush(g, INK);
+    beams(g, pl, p, cols, cw);
+  }
+
+  function drawField(g, pl, run, p) {
+    var n = pl.n, mx = run.maxKey;
+    var cols = colsFor(pl, p), cw = p.w / cols;
+    g.fillStyle = INK;
+    for (var c = 0; c < cols; c++) {
+      var i0 = Math.floor(c * n / cols), i1 = Math.max(i0 + 1, Math.floor((c + 1) * n / cols));
+      var cs = colStat(pl, i0, i1);
+      if (cs.lo === cs.hi) {
+        var a = 0.06 + (cs.hi / mx) * 0.72 + cs.heat * 0.28;
+        g.globalAlpha = a > 1 ? 1 : a;
+        g.fillRect(p.x + c * cw, p.y, cw + 0.6, p.h);
+      } else {
+        /* two bands rather than an average, because the average of three and
+           nine hundred is a number that is not in the column at all */
+        var half = p.h / 2;
+        var aH = 0.06 + (cs.hi / mx) * 0.72 + cs.heat * 0.28;
+        var aL = 0.06 + (cs.lo / mx) * 0.72 + cs.heat * 0.28;
+        g.globalAlpha = aH > 1 ? 1 : aH;
+        g.fillRect(p.x + c * cw, p.y, cw + 0.6, half);
+        g.globalAlpha = aL > 1 ? 1 : aL;
+        g.fillRect(p.x + c * cw, p.y + half, cw + 0.6, p.h - half);
+      }
+    }
+    g.globalAlpha = 1;
+  }
+
+  function drawCircle(g, pl, run, p) {
+    var n = pl.n, mx = run.maxKey;
+    var cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    var R = Math.min(p.w, p.h) / 2;
+    /* one slot per pixel of circumference, the circle's version of one
+       column per pixel */
+    var cols = Math.max(8, Math.min(n, Math.round(2 * Math.PI * R * dpx())));
+    var step = (Math.PI * 2) / cols;
+    g.lineWidth = Math.max(0.7, (R * step) * 0.95);
+    g.strokeStyle = INK;
+    g.lineCap = "butt";
+    var lvl;
+    for (lvl = 0; lvl < LEVELS; lvl++) { paths[lvl] = new Path2D(); }
+    for (var c = 0; c < cols; c++) {
+      var i0 = Math.floor(c * n / cols), i1 = Math.max(i0 + 1, Math.floor((c + 1) * n / cols));
+      var cs = colStat(pl, i0, i1);
+      var a = colAlpha(cs);
+      var ang = c * step - Math.PI / 2, ca = Math.cos(ang), sa = Math.sin(ang);
+      var rLo = (cs.lo / mx) * R, rHi = (cs.hi / mx) * R;
+      var li = lvlOf(a);
+      paths[li].moveTo(cx, cy);
+      paths[li].lineTo(cx + ca * rLo, cy + sa * rLo);
+      if (rHi - rLo > 0.4) {
+        var lj = lvlOf(spanAlpha(a));
+        paths[lj].moveTo(cx + ca * rLo, cy + sa * rLo);
+        paths[lj].lineTo(cx + ca * rHi, cy + sa * rHi);
+      }
+    }
+    for (lvl = 1; lvl < LEVELS; lvl++) { g.globalAlpha = lvl / (LEVELS - 1); g.stroke(paths[lvl]); }
+    g.globalAlpha = 1;
+  }
+
+  function drawSpiral(g, pl, run, p) {
+    var n = pl.n, mx = run.maxKey;
+    var cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    var R = Math.min(p.w, p.h) / 2;
+    var turns = Math.max(2, Math.min(7, Math.round(Math.sqrt(Math.min(n, 6000)) / 3) + 1));
+    var cols = Math.max(8, Math.min(n, Math.round(turns * Math.PI * R * dpx())));
+    var d = Math.max(1.6, Math.min(11, R / (turns * 1.7)));
+    var fl = Math.min(1, baseAlpha() + 0.2);
+    batchStart();
+    for (var c = 0; c < cols; c++) {
+      var i0 = Math.floor(c * n / cols), i1 = Math.max(i0 + 1, Math.floor((c + 1) * n / cols));
+      var cs = colStat(pl, i0, i1);
+      var a = colAlpha(cs, fl);
+      var t = c / Math.max(1, cols - 1);
+      var ang = t * turns * Math.PI * 2 - Math.PI / 2;
+      var rad = R * (0.07 + 0.93 * t);
+      var px = cx + Math.cos(ang) * rad, py = cy + Math.sin(ang) * rad;
+      if (cs.lo !== cs.hi) {
+        var szH = d * (0.3 + 0.7 * (cs.hi / mx));
+        batchRect(spanAlpha(a), px - szH / 2, py - szH / 2, szH, szH);
+      }
+      var szL = d * (0.3 + 0.7 * (cs.lo / mx));
+      batchRect(a, px - szL / 2, py - szL / 2, szL, szL);
+    }
+    batchFlush(g, INK);
+  }
+
+  /* how far every value is from where it will end up. A sorted array is a
+     flat line on the middle, and you can watch a merge sort pull whole
+     blocks onto it at once while insertion sort creeps. A column covering
+     several elements spans from the furthest one below the line to the
+     furthest above, taking in the line itself, so a single element gives the
+     ordinary bar from the centre. */
+  function drawDisparity(g, pl, run, p) {
+    var n = pl.n, arr = pl.arr, tg = run.target;
+    var cols = colsFor(pl, p), cw = p.w / cols;
+    var mid = p.y + p.h / 2, scale = (p.h / 2) / Math.max(1, n - 1);
+    g.globalAlpha = 0.14; g.fillStyle = INK;
+    g.fillRect(p.x, mid - 0.5, p.w, 1);
+    g.globalAlpha = 1;
+    batchStart();
+    for (var c = 0; c < cols; c++) {
+      var i0 = Math.floor(c * n / cols), i1 = Math.max(i0 + 1, Math.floor((c + 1) * n / cols));
+      var lo = 0, hi = 0, ht = 0, st = 0;
+      for (var i = i0; i < i1; i++) {
+        var off = i - (tg[arr[i]] || 0);
+        if (off < lo) { lo = off; }
+        if (off > hi) { hi = off; }
+        if (pl.heat[i] > ht) { ht = pl.heat[i]; }
+        if (pl.settled[i]) { st++; }
+      }
+      var a = colAlpha({ heat: ht, settled: st / (i1 - i0) });
+      var yTop = mid - hi * scale, yBot = mid - lo * scale;
+      batchRect(a, p.x + c * cw, yTop, Math.max(0.7, cw * 0.8), Math.max(1, yBot - yTop));
+    }
+    batchFlush(g, INK);
+  }
+
+  var DRAW = { bars: drawBars, dots: drawDots, field: drawField,
+               circle: drawCircle, spiral: drawSpiral, disparity: drawDisparity };
+  function viewFor(run) { return S.view !== "auto" ? S.view : (run.algo.view || "bars"); }
+
+  /* the working buffer, drawn under the array when a sort has one */
+  function drawAux(g, pl, run, p) {
+    var m = run.auxLen;
+    if (!m) { return; }
+    var cols = Math.max(2, Math.min(m, Math.round(p.w * dpx())));
+    var cw = p.w / cols, mx = run.maxKey, base = p.y + p.h, fl = baseAlpha() * 0.75;
+    batchStart();
+    for (var c = 0; c < cols; c++) {
+      var i0 = Math.floor(c * m / cols), i1 = Math.max(i0 + 1, Math.floor((c + 1) * m / cols));
+      var lo = Infinity, hi = -Infinity, ht = 0, i;
+      for (i = i0; i < i1; i++) {
+        var v = pl.aux[i];
+        if (v < lo) { lo = v; }
+        if (v > hi) { hi = v; }
+        if (pl.auxHeat[i] > ht) { ht = pl.auxHeat[i]; }
+      }
+      if (hi <= 0) { continue; }
+      /* an empty cell is a nought, which means nothing is there yet rather
+         than a value of nothing, so the solid part starts at the smallest
+         cell that actually holds something */
+      if (lo <= 0) { lo = hi; }
+      var a2 = Math.min(1, fl + ht * 0.7);
+      var yLo = base - (lo / mx) * p.h, yHi = base - (hi / mx) * p.h;
+      var bw = Math.max(0.7, cw - (cw > 3 ? 1.4 : 0));
+      var yb = Math.min(yLo, base - 1);
+      batchRect(a2, p.x + c * cw, yb, bw, base - yb);
+      if (yLo - yHi > 0.4) { batchRect(spanAlpha(a2), p.x + c * cw, yHi, bw, yLo - yHi); }
+    }
+    batchFlush(g, INK);
+  }
+
+  /* --- overlays, drawn at full resolution so the lines stay hairlines --- */
+  function overlayMarks(g, pl, p, radial) {
+    if (!S.showMarks || radial) { return; }
+    var M = L.MARKS, n = pl.n, cw = p.w / n;
+    function line(i, alpha, wdt) {
+      if (i < 0 || i >= n) { return; }
+      g.globalAlpha = alpha; g.fillStyle = ACCENT;
+      g.fillRect(p.x + i * cw + cw / 2 - wdt / 2, p.y, wdt, p.h);
+      g.globalAlpha = 1;
+    }
+    line(pl.marks[M.LO], 0.20, 1);
+    line(pl.marks[M.HI], 0.20, 1);
+    line(pl.marks[M.MID], 0.16, 1);
+    line(pl.marks[M.SORTED], 0.22, 1);
+    line(pl.marks[M.HEAP], 0.22, 1);
+    line(pl.marks[M.P2], 0.42, 1.6);
+    line(pl.marks[M.PIVOT], 0.5, 1.8);
+  }
+
+  /* the histogram is an outline, not a block, so it reads over a bar chart
+     and over a solid field alike without putting a slab of the site's one
+     accent colour across the bottom of the picture */
+  function overlayBuckets(g, pl, p) {
+    var k = pl.phases[L.PHASES.BUCKETS];
+    if (!k || k < 2) { return; }
+    var strip = Math.min(44, p.h * 0.2), base = p.y + p.h - 1;
+    var cw = p.w / k, mx = 1, i;
+    for (i = 0; i < k; i++) { if (pl.bins[i] > mx) { mx = pl.bins[i]; } }
+    g.strokeStyle = ACCENT; g.lineWidth = 1.2;
+    if (k <= 20) {
+      g.globalAlpha = 0.28;
+      g.beginPath();
+      for (i = 0; i <= k; i++) { g.moveTo(p.x + i * cw, p.y); g.lineTo(p.x + i * cw, base); }
+      g.stroke();
+    }
+    g.globalAlpha = 0.9;
+    g.beginPath();
+    for (i = 0; i < k; i++) {
+      var h = (pl.bins[i] / mx) * strip;
+      g.moveTo(p.x + i * cw + 0.6, base - h);
+      g.lineTo(p.x + (i + 1) * cw - 0.6, base - h);
+    }
+    g.stroke();
+    g.globalAlpha = 1;
+  }
+
+  /* every comparator that has fired recently, drawn as an arc between the
+     two wires it joins, the oldest fading out */
+  function overlayNet(g, pl, p) {
+    if (!pl.netN) { return; }
+    var n = pl.n, cw = p.w / n, mid = p.y + p.h * 0.5;
+    g.strokeStyle = ACCENT; g.lineWidth = 1.1;
+    var take = pl.netN;
+    for (var band = 0; band < 4; band++) {
+      g.globalAlpha = 0.10 + band * 0.13;
+      g.beginPath();
+      var lo = Math.floor((band / 4) * take), hi = Math.floor(((band + 1) / 4) * take);
+      for (var i = lo; i < hi; i++) {
+        var slot = (pl.netP - take + i + pl.netCap * 2) % pl.netCap;
+        var a = p.x + pl.netI[slot] * cw + cw / 2;
+        var b = p.x + pl.netJ[slot] * cw + cw / 2;
+        var lift = Math.min(p.h * 0.46, Math.abs(b - a) * 0.7 + 4);
+        g.moveTo(a, mid);
+        g.quadraticCurveTo((a + b) / 2, mid - lift, b, mid);
+      }
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
+  function overlayRuns(g, pl, p) {
+    var w = pl.phases[L.PHASES.RUN];
+    if (!w || w >= pl.n) { return; }
+    var cw = p.w / pl.n;
+    g.globalAlpha = 0.13; g.fillStyle = INK;
+    for (var x = 0; x < pl.n; x += w) { g.fillRect(p.x + x * cw, p.y + p.h - 3, 1, 3); }
+    g.globalAlpha = 1;
+  }
+
+  /* spaghetti sort's hand, which is a value rather than a position */
+  function overlayHand(g, pl, run, p) {
+    var v = pl.phases[L.PHASES.HAND];
+    if (!v) { return; }
+    var y = p.y + p.h - (v / run.maxKey) * p.h;
+    g.globalAlpha = 0.5; g.fillStyle = ACCENT;
+    g.fillRect(p.x, y - 0.6, p.w, 1.2);
+    g.globalAlpha = 1;
+  }
+
+  function phaseLine(pl, run) {
+    var P = L.PHASES, bits = [];
+    if (pl.phases[P.GAP]) { bits.push("gap " + pl.phases[P.GAP]); }
+    if (pl.phases[P.RUN]) { bits.push("run " + num(pl.phases[P.RUN])); }
+    if (run.id === "radixlsd" || run.id === "radixmsd" || run.id === "americanflag") {
+      bits.push("digit " + (pl.phases[P.DIGIT] + 1));
+    }
+    if (run.id === "radixexchange") { bits.push("bit " + (pl.phases[P.DIGIT] + 1)); }
+    if (pl.phases[P.BUCKETS] > 1) { bits.push(pl.phases[P.BUCKETS] + " buckets"); }
+    if (run.id === "intro") { bits.push(["partitioning", "heapsort on this range", "insertion pass"][pl.phases[P.MODE]] || ""); }
+    if (run.id === "heap") { bits.push(pl.phases[P.MODE] ? "taking the heap apart" : "building the heap"); }
+    if (run.id === "library" && pl.phases[P.PASS]) { bits.push("shelf spread at " + pl.phases[P.PASS]); }
+    if (pl.phases[P.LAYER]) { bits.push("layer " + pl.phases[P.LAYER]); }
+    if (run.id === "bogo" && pl.phases[P.PASS]) { bits.push(num(pl.phases[P.PASS]) + " shuffles"); }
+    if (pl.mem) { bits.push(num(pl.mem) + " extra cells"); }
+    return bits.filter(Boolean).join("   ");
+  }
+
+  function drawPanel(g, ctx, i, p) {
+    var pl = players[i], run = runs[i];
+    if (!pl) { return; }
+    var v = viewFor(run), radial = v === "circle" || v === "spiral";
+    (DRAW[v] || drawBars)(g, pl, run, p);
+    if (!radial) {
+      overlayNet(ctx, pl, p);
+      overlayMarks(ctx, pl, p, false);
+      overlayRuns(ctx, pl, p);
+      overlayHand(ctx, pl, run, p);
+      overlayBuckets(ctx, pl, p);
+    }
+  }
+
+  function render() {
+    var ctx = view.ctx, g = ctx;
+    g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+    if (!players.length) {
+      txt(ctx, busy ? "recording" : lastErr ? "that did not run" : "", W / 2, H / 2, 13, 0.5, "center");
+      return;
+    }
+
+    if (lay.mode === "single") {
+      var run = runs[0], pl = players[0];
+      var v = viewFor(run), radial = v === "circle" || v === "spiral";
+      (DRAW[v] || drawBars)(g, pl, run, lay.panels[0]);
+      if (lay.aux) { drawAux(g, pl, run, lay.aux); }
+      if (!radial) {
+        if (quality >= 2) { overlayNet(ctx, pl, lay.panels[0]); }
+        overlayMarks(ctx, pl, lay.panels[0], false);
+        overlayRuns(ctx, pl, lay.panels[0]);
+        overlayHand(ctx, pl, run, lay.panels[0]);
+        overlayBuckets(ctx, pl, lay.panels[0]);
+      }
+      txt(ctx, run.algo.name, 12, 21, 12.5, 0.62);
+      var line = phaseLine(pl, run);
+      if (line) { txt(ctx, line, W - 12, 21, 11.5, 0.42, "right"); }
+      if (pl.done()) { txt(ctx, "sorted", W / 2, 21, 12, 0.5, "center"); }
+      if (lay.aux) { txt(ctx, "working buffer", 12, lay.aux.y + 11, 10.5, 0.3); }
+      if (sweep >= 0 && sweep < 1) {
+        var cut = Math.min(1, sweep) * lay.panels[0].w;
+        ctx.globalAlpha = 0.2; ctx.fillStyle = INK;
+        ctx.fillRect(lay.panels[0].x + cut, lay.panels[0].y, 2, lay.panels[0].h);
+        ctx.globalAlpha = 1;
+      }
+    } else {
+      var leader = raceLeader();
+      for (var i = 0; i < players.length; i++) {
+        var p = lay.panels[i];
+        var inner = { x: p.x, y: p.y + 22, w: p.w, h: p.h - 22 };
+        var pv = viewFor(runs[i]), rad = pv === "circle" || pv === "spiral";
+        (DRAW[pv] || drawBars)(g, players[i], runs[i], inner);
+        if (!rad) {
+          if (quality >= 2) { overlayNet(ctx, players[i], inner); }
+          overlayMarks(ctx, players[i], inner, false);
+          overlayRuns(ctx, players[i], inner);
+          overlayBuckets(ctx, players[i], inner);
+        }
+        txt(ctx, runs[i].algo.name, p.x + 2, p.y + 14, 11.5, 0.6);
+        var q = players[i];
+        txt(ctx, num(q.cmp) + " cmp   " + num(q.writes) + " writes   " +
+                 (q.done() ? "done in " + num(q.run.len) + " steps" : ""),
+            p.x + p.w - 2, p.y + 14, 11, 0.42, "right");
+        if (leader.doneAll && leader.i === i) {
+          ctx.strokeStyle = ACCENT; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.2;
+          ctx.strokeRect(p.x + 0.6, p.y + 0.6, p.w - 1.2, p.h - 1.2);
+          ctx.globalAlpha = 1;
+        }
+      }
+      txt(ctx, players.length + " lanes, " + num(players[0].n) + " elements, same array, same steps a second",
+          12, 20, 11.5, 0.42);
+      if (leader.doneAll) {
+        txt(ctx, runs[leader.i].algo.name + " got there first, " + num(runs[leader.i].len) + " steps",
+            W - 12, 20, 11.5, 0.55, "right");
+      }
+    }
+    if (quality < 2) {
+      txt(ctx, quality === 1 ? "drawing every other frame" : "drawing every third frame",
+          W - 12, H - 8, 10, 0.3, "right");
+    }
+  }
+
+  function raceLeader() {
+    var best = 0, bestLen = Infinity, all = true;
+    for (var i = 0; i < runs.length; i++) {
+      if (!players[i].done()) { all = false; }
+      if (runs[i].len < bestLen) { bestLen = runs[i].len; best = i; }
+    }
+    return { i: best, doneAll: all };
+  }
+
+  /* ---------------- the frame ----------------
+     step only adds up time. Everything else happens once, here, whatever
+     Shell.loop decided the fixed step count was. */
+  var pending = 0, carry = 0, uiAcc = 0, scrubbing = false;
+
+  function advance(dt) {
+    var m = maxLen();
+    if (!m || !players.length) { return; }
+    var moved = 0;
+    if (S.playing && pos() < m) {
+      carry += (m / runSeconds(S.speed)) * dt;
+      var take = Math.floor(carry);
+      if (take > 0) {
+        carry -= take;
+        var to = Math.min(m, pos() + take);
+        moved = to - pos();
+        players.forEach(function (pl) { pl.seek(Math.min(to, pl.run.len)); });
+        if (to >= m) { sweep = 0; }
+        dirty = true;
+      }
+    } else if (S.playing && sweep >= 0 && sweep < 1) {
+      sweep = Math.min(1, sweep + dt * 1.6);
+      dirty = true;
+    }
+    var anyHeat = false;
+    players.forEach(function (pl) {
+      pl.decay(Math.pow(0.82, Math.max(1, dt * 60)));
+      if (!anyHeat) { for (var i = 0; i < pl.heat.length; i += 7) { if (pl.heat[i] > 0) { anyHeat = true; break; } } }
+    });
+    if (anyHeat) { dirty = true; }
+
+    var lead = players[0];
+    if (moved > 0 && lead) {
+      sing(lead.samples(4), runs[0].maxKey, Math.min(120, moved / Math.max(1, players.length)),
+           lay.mode === "single");
+    } else { hush(); }
+    if (sweep >= 0 && sweep < 1 && lead) {
+      var idx = Math.min(lead.n - 1, Math.floor(sweep * lead.n));
+      if (A.ctx && A.ctx.state === "running" && !muted() && S.vol > 0) {
+        grain(pitch(lead.arr[idx], runs[0].maxKey), 0.09, 0, 0.09);
+      }
+      lead.heat[idx] = 1;
+    }
+
+    /* the DOM at twelve a second, not sixty. A write to a range input moves
+       a styled thumb and a write to the readout lays out text, and both are
+       far more expensive than the number they carry is worth. */
+    uiAcc += dt;
+    if (uiAcc >= 0.08) {
+      uiAcc = 0;
+      var p = pos(), mm = maxLen();
+      if (!scrubbing) { el.scrub.value = String(p); }
+      el.posOut.textContent = num(p) + " of " + num(mm);
+      updateStats();
+    }
+  }
+
+  function updateStats() {
+    if (!players.length) { return; }
+    if (!S.race) {
+      var pl = players[0], run = runs[0];
+      if (setters.Comparisons) {
+        setters.Comparisons(num(pl.cmp));
+        setters.Swaps(num(pl.swaps));
+        setters.Writes(num(pl.writes));
+        setters["Extra cells"](num(pl.mem));
+        setters["Sort time"](run.ms < 1 ? "under 1 ms" : Math.round(run.ms) + " ms");
+      }
+    } else if (setters.Elements) {
+      var lead = raceLeader();
+      setters.Elements(num(players[0].n));
+      setters.Lanes(players.length);
+      setters.Ahead(runs[lead.i].algo.name);
+      setters["Its steps"](num(runs[lead.i].len));
+      setters["Its writes"](num(runs[lead.i].writes));
+    }
+  }
+
+  /* The governor.
+
+     It used to measure the interval between frames and compare that against
+     fixed numbers, which was wrong twice over. A display locked to vsync
+     cannot report less than 16.7ms however fast the page is, and the
+     threshold for coming back up was 13.5ms, so quality could only ever go
+     down: once, on the first hiccup, and then never back for the rest of the
+     session. And what it did on the way down was halve the drawing
+     resolution, which is the one thing it must never touch.
+
+     It now measures how long this page spends inside its own frame, which
+     really does fall when there is less to do, so it recovers. The only
+     things it may drop are cosmetic: the scanner glow, then the comparator
+     arcs, then the frame rate. The resolution of the picture is not on the
+     list. Given the choice it draws the truth less often rather than drawing
+     something else more often, and it says in the corner which it did. */
+  var qAt = 0, qSamples = 0, warm = 0, ignore = 0;
+  function governor(cost) {
+    if (warm < 60) { warm++; return; }
+    /* A frame that built the keyframe index, or that a new recording landed
+       in, is not the drawing being slow. Those are marked rather than
+       guessed at by size: a fixed millisecond cutoff threw away exactly the
+       frames worth measuring on a machine slow enough to need the governor
+       at all, which is why it never once dropped under throttling. */
+    if (ignore > 0) { ignore--; return; }
+    workAvg += (cost - workAvg) * 0.08;
+    /* the window is a length of time, not a count of frames. Forty five
+       frames on a machine crawling at five a second is nine seconds before
+       it is allowed to help, which is most of the way through the run. */
+    /* the window is wall time since the last decision, so it makes one at
+       the same rate whether the page is drawing sixty frames a second or
+       twenty, which is what lets it climb back out of a low level */
+    qSamples++;
+    var now = performance.now();
+    if (now - qAt < 700 || qSamples < 8) { return; }
+    qAt = now; qSamples = 0;
+    stage.setAttribute("data-cost", workAvg.toFixed(1));
+    if (workAvg > 9 && quality > 0) { quality--; dirty = true; sayQuality(); }
+    else if (workAvg < 5 && quality < 3) { quality++; dirty = true; sayQuality(); }
+  }
+  /* said in the DOM as well as in the corner of the picture, so it can be
+     read back rather than guessed at */
+  function sayQuality() {
+    stage.setAttribute("data-cost", workAvg.toFixed(1));
+    stage.setAttribute("data-draw",
+      quality >= 3 ? "full" : quality === 2 ? "no glow" : quality === 1 ? "half rate" : "third rate");
+  }
+  sayQuality();
+
+  Shell.loop(function (dt) { pending += dt; }, function () {
+    var t0 = performance.now();
+    var dt = pending; pending = 0;
+    if (dt > 0.25) { dt = 0.25; }
+    if (dt > 0) { advance(dt); }
+    frameN++;
+    var every = quality >= 2 ? 1 : quality === 1 ? 2 : 3;
+    if (dirty && frameN % every === 0) {
+      dirty = false;
+      render();
+      /* only frames that actually drew are measured. Counting the skipped
+         ones too halves the average the moment it drops a level, which had
+         it stepping straight back up and hunting. */
+      governor(performance.now() - t0);
+    }
+  });
+
+  /* ---------------- the copy under the controls ---------------- */
+  function describeBusy(ids, n) {
+    el.read.innerHTML = "<b>Recording</b> " + esc(ids.map(function (i) {
+      var d = L.byId(i); return d ? d.name : i;
+    }).join(", ")) + " on " + num(n) + " elements.";
+  }
+  function describe() {
+    if (!runs.length) { return; }
+    var a = runs[0].algo;
+    if (!S.race) {
+      el.note.textContent = a.note;
+      var r = runs[0], n = players[0].n;
+      var line = "<b>" + esc(a.name) + "</b> &middot; " +
+        (a.stable === null ? (r.stable === true ? "stable on this array" : r.stable === false ? "not stable" : "stability not checked")
+                           : (a.stable ? "stable" : "not stable")) +
+        " &middot; extra memory " + esc(a.space) +
+        " &middot; best " + esc(a.best) + ", average " + esc(a.avg) + ", worst " + esc(a.worst) +
+        " &middot; on this array it did " + num(r.cmp) + " comparisons, " + num(r.swaps) +
+        " swaps and " + num(r.writes) + " writes in " + num(r.len) + " recorded steps, peaking at " +
+        num(r.peak) + " extra cells. Watch: " + esc(a.shows) + ".";
+      if (n !== effSize()) {
+        line += " Held at " + num(n) + " here: " +
+          (a.size && a.size.pow2 ? "a sorting network wants a power of two."
+           : a.size && a.size.max ? "any more and it would not finish this century."
+           : "any more and the recording would be bigger than this tab should hold.");
+      }
+      if (r.problem) { line += " <b>The check says</b> " + esc(r.problem) + "."; }
+      el.read.innerHTML = line;
+    } else {
+      el.note.textContent = "Same array, same starting order, same number of steps a second in every lane.";
+      el.read.innerHTML = runs.map(function (r) {
+        return "<b>" + esc(r.algo.name) + "</b> " + num(r.len) + " steps, " + num(r.cmp) +
+               " cmp, " + num(r.writes) + " writes, " + (r.ms < 1 ? "under 1" : Math.round(r.ms)) + " ms";
+      }).join(" &middot; ");
+    }
+  }
+
+  /* ---------------- wiring ---------------- */
+  function syncPlay() {
+    el.playBtn.innerHTML = Shell.icon(S.playing ? "pause" : "play");
+    el.playBtn.setAttribute("aria-label", S.playing ? "Pause" : "Play");
+  }
+  function syncVolLabel() {
+    el.volOut.textContent = muted() ? "muted" : S.vol <= 0 ? "off" : Math.round(S.vol * 100) + "%";
+  }
+  function syncSpeedLabel() {
+    var s = runSeconds(S.speed), m = maxLen();
+    el.speedOut.textContent = fmtTime(s);
+    el.rateSub.textContent = m ? num(Math.round(m / s)) + " steps a second" : " ";
+  }
+  function nudge(d) {
+    S.playing = false; sweep = -1; syncPlay();
+    seekAll(Math.max(0, Math.min(maxLen(), pos() + d)));
+  }
+
+  el.playBtn.addEventListener("click", function () {
+    if (pos() >= maxLen()) { seekAll(0); sweep = -1; }
+    S.playing = !S.playing; syncPlay(); dirty = true;
+  });
+  document.getElementById("restartBtn").addEventListener("click", function () {
+    sweep = -1; seekAll(0); S.playing = true; syncPlay();
+  });
+  document.getElementById("endBtn").addEventListener("click", function () {
+    seekAll(maxLen()); sweep = 0; S.playing = false; syncPlay();
+  });
+  document.getElementById("backBtn").addEventListener("click", function () { nudge(-1); });
+  document.getElementById("fwdBtn").addEventListener("click", function () { nudge(1); });
+
+  el.scrub.addEventListener("pointerdown", function () { scrubbing = true; });
+  window.addEventListener("pointerup", function () { scrubbing = false; });
+  el.scrub.addEventListener("input", function () {
+    S.playing = false; sweep = -1; syncPlay();
+    seekAll(parseInt(el.scrub.value, 10) || 0);
+  });
+
+  algoSel.addEventListener("change", function () { S.algo = algoSel.value; rebuild(); });
+  distSel.addEventListener("change", function () { S.dist = distSel.value; rebuild(); });
+  viewSel.addEventListener("change", function () { S.view = viewSel.value; layout(); dirty = true; });
+
+  el.size.addEventListener("input", function () {
+    S.size = parseInt(el.size.value, 10) || 20;
+    el.sizeOut.textContent = num(S.size);
+  });
+  el.size.addEventListener("change", rebuild);
+  el.speed.addEventListener("input", function () {
+    S.speed = parseInt(el.speed.value, 10) || 0; syncSpeedLabel();
+  });
+  el.vol.addEventListener("input", function () {
+    S.vol = (parseInt(el.vol.value, 10) || 0) / 100;
+    if (S.vol > 0 && muted() && window.Sfx) { window.Sfx.mute(false); }
+    applyVolume(); syncVolLabel();
+  });
+  el.waveSel.addEventListener("change", function () {
+    S.wave = el.waveSel.value;
+    A.voices.forEach(function (v) { v.o.type = S.wave; });
+  });
+  el.oct.addEventListener("input", function () {
+    S.octaves = (parseInt(el.oct.value, 10) || 26) / 10;
+    el.octOut.textContent = S.octaves.toFixed(1) + " octaves";
+  });
+  el.con.addEventListener("input", function () {
+    S.contrast = (parseInt(el.con.value, 10) || 0) / 100;
+    el.conOut.textContent = S.contrast < 0.3 ? "low" : S.contrast > 0.7 ? "high" : "normal";
+    dirty = true;
+  });
+  el.glow.addEventListener("input", function () {
+    S.glow = (parseInt(el.glow.value, 10) || 0) / 100;
+    el.glowOut.textContent = S.glow <= 0.01 ? "off" : Math.round(S.glow * 100) + "%";
+    dirty = true;
+  });
+  el.showAux.addEventListener("change", function () { S.showAux = el.showAux.checked; layout(); dirty = true; });
+  el.showMarks.addEventListener("change", function () { S.showMarks = el.showMarks.checked; dirty = true; });
+
+  el.seed.addEventListener("change", function () {
+    var v = parseInt(el.seed.value, 10);
+    S.seed = isFinite(v) && v > 0 ? (v >>> 0) : 1;
+    el.seed.value = String(S.seed);
+    rebuild();
+  });
+  function reseed() {
+    S.seed = 1 + ((Math.random() * 999998) | 0);
+    el.seed.value = String(S.seed);
+    rebuild();
+  }
+  document.getElementById("reseed").addEventListener("click", reseed);
+  document.getElementById("newBtn").addEventListener("click", reseed);
+
+  el.ownGo.addEventListener("click", function () {
+    var nums = (el.ownArr.value || "").split(/[^0-9.\-]+/).map(parseFloat)
+      .filter(function (v) { return isFinite(v); }).map(function (v) { return Math.max(1, Math.round(v)); });
+    if (nums.length < 2) { el.ownArr.value = ""; el.ownArr.placeholder = "at least two numbers, please"; return; }
+    S.own = nums;
+    S.dist = "custom"; distSel.value = "custom";
+    S.size = nums.length; el.size.value = String(Math.min(MAXSIZE, nums.length));
+    el.sizeOut.textContent = num(nums.length);
+    rebuild();
+  });
+
+  el.raceBtn.addEventListener("click", function () {
+    S.race = !S.race;
+    el.raceBox.hidden = !S.race;
+    el.raceBtn.classList.toggle("btn-primary", S.race);
+    el.raceBtn.textContent = S.race ? "One at a time" : "Race several";
+    buildStats(S.race ? ["Elements", "Lanes", "Ahead", "Its steps", "Its writes"]
+                      : ["Comparisons", "Swaps", "Writes", "Extra cells", "Sort time"]);
+    rebuild();
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) { return; }
+    if (e.key === " ") {
+      e.preventDefault();
+      if (pos() >= maxLen()) { seekAll(0); sweep = -1; }
+      S.playing = !S.playing; syncPlay(); dirty = true;
+    } else if (e.key === "ArrowLeft") { e.preventDefault(); nudge(e.shiftKey ? -100 : -1); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); nudge(e.shiftKey ? 100 : 1); }
+    else if (e.key === "r" || e.key === "R") { reseed(); }
+  });
+
+  /* ---------------- your own sorts ---------------- */
+  var EXAMPLES = [
+    { name: "Insertion sort", src:
+"/* Hold one element, walk back over the ones before it while they are\n" +
+"   bigger, sliding each up a place, then put it down in the hole. */\n" +
+"for (var i = 1; i < n; i++) {\n" +
+"  R.mark(6, i);                 // 6 is the sorted-so-far marker\n" +
+"  if (R.cmp(i - 1, i) <= 0) { continue; }\n" +
+"  R.hold(i);\n" +
+"  var j = i - 1;\n" +
+"  while (j >= 0 && R.cmpH(j) > 0) { R.move(j + 1, j); j--; }\n" +
+"  R.drop(j + 1);\n" +
+"}\n" },
+    { name: "Selection sort", src:
+"/* Find the smallest thing left, swap it into place, and say that place\n" +
+"   is finished so it draws as settled. */\n" +
+"for (var i = 0; i < n - 1; i++) {\n" +
+"  var m = i;\n" +
+"  R.mark(1, i);\n" +
+"  for (var j = i + 1; j < n; j++) { if (R.cmp(j, m) < 0) { m = j; } }\n" +
+"  if (m !== i) { R.swap(i, m); }\n" +
+"  R.done(i);\n" +
+"}\n" +
+"R.done(n - 1);\n" },
+    { name: "Quicksort, and a stack", src:
+"/* Lomuto partition with the last element as the pivot, and an explicit\n" +
+"   stack so a bad pivot cannot blow the recursion up. */\n" +
+"var st = [0, n - 1];\n" +
+"while (st.length) {\n" +
+"  var hi = st.pop(), lo = st.pop();\n" +
+"  if (lo >= hi) { if (lo === hi) { R.done(lo); } continue; }\n" +
+"  R.mark(0, hi); R.mark(1, lo); R.mark(2, hi);\n" +
+"  R.mem((st.length >> 1) + 1);\n" +
+"  var i = lo - 1;\n" +
+"  for (var j = lo; j < hi; j++) {\n" +
+"    if (R.cmp(j, hi) < 0) { i++; if (i !== j) { R.swap(i, j); } }\n" +
+"  }\n" +
+"  var p = i + 1;\n" +
+"  if (p !== hi) { R.swap(p, hi); }\n" +
+"  R.done(p);\n" +
+"  st.push(lo, p - 1); st.push(p + 1, hi);\n" +
+"}\n" },
+    { name: "Merge sort, with a buffer", src:
+"/* Ask for scratch space first, then merge every pair of runs through it.\n" +
+"   Turn on the working buffer under Sound and look to watch it fill. */\n" +
+"R.needAux(n);\n" +
+"R.mem(n);\n" +
+"for (var w = 1; w < n; w *= 2) {\n" +
+"  R.phase(0, w * 2);            // phase 0 is the run length readout\n" +
+"  for (var lo = 0; lo + w < n; lo += 2 * w) {\n" +
+"    var mid = lo + w - 1, hi = Math.min(lo + 2 * w - 1, n - 1), i;\n" +
+"    for (i = lo; i <= hi; i++) { R.toAux(i, i); }\n" +
+"    var p = lo, q = mid + 1;\n" +
+"    for (i = lo; i <= hi; i++) {\n" +
+"      if (p > mid) { R.frAux(i, q++); }\n" +
+"      else if (q > hi) { R.frAux(i, p++); }\n" +
+"      else if (R.cmpAA(p, q) <= 0) { R.frAux(i, p++); }\n" +
+"      else { R.frAux(i, q++); }\n" +
+"    }\n" +
+"  }\n" +
+"}\n" },
+    { name: "Counting sort, no comparisons", src:
+"/* R.read gives you the value rather than a comparison, which is the only\n" +
+"   way a sort that never compares anything can work. */\n" +
+"var rg = R.range(), lo = rg[0], K = rg[1] - rg[0] + 1;\n" +
+"var cnt = new Int32Array(K + 1), i, v;\n" +
+"R.buckets(K); R.mem(K);\n" +
+"for (i = 0; i < n; i++) { v = R.read(i) - lo; cnt[v]++; R.bump(v); }\n" +
+"var s = 0;\n" +
+"for (i = 0; i < K; i++) { var c = cnt[i]; cnt[i] = s; s += c; }\n" +
+"R.needAux(n); R.mem(K + n);\n" +
+"for (i = 0; i < n; i++) { v = R.read(i) - lo; R.toAux(cnt[v]++, i); }\n" +
+"for (i = 0; i < n; i++) { R.frAux(i, i); }\n" },
+    { name: "One that does not work", src:
+"/* Deliberately wrong: the inner loop stops one short, so the array comes\n" +
+"   out nearly sorted and the checker says so underneath. */\n" +
+"for (var i = 0; i < n - 1; i++) {\n" +
+"  for (var j = 0; j < n - 2 - i; j++) {\n" +
+"    if (R.cmp(j, j + 1) > 0) { R.swap(j, j + 1); }\n" +
+"  }\n" +
+"}\n" }
+  ];
+  EXAMPLES.forEach(function (x, i) {
+    var o = document.createElement("option");
+    o.value = String(i); o.textContent = x.name;
+    el.cExample.appendChild(o);
+  });
+  el.cExample.addEventListener("change", function () {
+    var x = EXAMPLES[parseInt(el.cExample.value, 10)];
+    if (!x) { return; }
+    el.cSrc.value = x.src;
+    if (!el.cName.value || /^My sort$|^Insertion sort$/.test(el.cName.value)) { el.cName.value = x.name; }
+    el.cExample.value = "";
+  });
+  el.cSrc.value = EXAMPLES[0].src;
+  el.cName.value = "My sort";
+
+  function loadCustoms() {
+    try { customs = JSON.parse(localStorage.getItem(LSKEY) || "[]") || []; }
+    catch (e) { customs = []; }
+    if (!Array.isArray(customs)) { customs = []; }
+    customs = customs.filter(function (c) { return c && c.name && typeof c.src === "string"; }).slice(0, 24);
+    customs.forEach(function (c) { L.define({ id: "custom:" + c.name, name: c.name, src: c.src }); });
+    drawSaved();
+    fillAlgoSelect();
+    fillChips();
+  }
+  function saveCustoms() {
+    try { localStorage.setItem(LSKEY, JSON.stringify(customs)); } catch (e) {}
+  }
+  function drawSaved() {
+    el.cSaved.innerHTML = "";
+    customs.forEach(function (c) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "so-chip";
+      b.innerHTML = "<span></span><span class='so-x' aria-hidden='true'>&times;</span>";
+      b.firstChild.textContent = c.name;
+      b.addEventListener("click", function (e) {
+        if (e.target.classList.contains("so-x")) {
+          customs = customs.filter(function (x) { return x !== c; });
+          L.forget("custom:" + c.name);
+          S.lanes = S.lanes.filter(function (x) { return x !== "custom:" + c.name; });
+          if (S.lanes.length < 2) { S.lanes = ["bubble", "merge"]; }
+          if (S.algo === "custom:" + c.name) { S.algo = "bubble"; }
+          saveCustoms(); drawSaved(); fillAlgoSelect(); fillChips(); rebuild();
+          return;
+        }
+        el.cName.value = c.name; el.cSrc.value = c.src;
+        runCustom();
+      });
+      el.cSaved.appendChild(b);
+    });
+  }
+
+  function msg(text, bad) {
+    el.cMsg.textContent = text;
+    el.cMsg.classList.toggle("bad", !!bad);
+  }
+
+  function runCustom() {
+    var name = (el.cName.value || "My sort").trim().slice(0, 40).replace(/[|~]/g, "");
+    if (!name) { name = "My sort"; }
+    var src = el.cSrc.value;
+    try { new Function("n", "R", src); }
+    catch (e) { msg("That will not compile: " + e.message, true); return; }
+    L.define({ id: "custom:" + name, name: name, src: src });
+    S.algo = "custom:" + name;
+    S.race = false; el.raceBox.hidden = true;
+    el.raceBtn.classList.remove("btn-primary"); el.raceBtn.textContent = "Race several";
+    buildStats(["Comparisons", "Swaps", "Writes", "Extra cells", "Sort time"]);
+    fillAlgoSelect();
+    algoSel.value = S.algo;
+    msg("Recording " + name + ".");
+    var my = ++gen;
+    var want = Math.min(S.size, 4000);
+    source = L.makeArray(want, S.dist, S.seed, S.own);
+    busy = true; dirty = true;
+    record(source, S.algo, src, name, 12000000).then(function (parts) {
+      if (my !== gen) { return; }
+      busy = false;
+      var d = L.byId(S.algo);
+      runs = [L.assemble(parts, d)];
+      players = [L.player(runs[0])];
+      sweep = -1; layout();
+      el.scrub.max = String(Math.max(1, maxLen()));
+      seekAll(0); S.playing = true; syncPlay(); describe(); syncSpeedLabel();
+      dirty = true;
+      if (parts.problem) { msg("It ran, and then " + parts.problem + ". Have another look.", true); }
+      else { msg("It sorted " + num(want) + " elements in " + num(parts.cmp) + " comparisons and " +
+                 num(parts.writes) + " writes, and it is " + (parts.stable ? "stable" : "not stable") + "."); }
+    }, function (err) {
+      if (my !== gen) { return; }
+      busy = false; dirty = true;
+      msg(String(err && err.message ? err.message : err), true);
+    });
+  }
+
+  document.getElementById("cRun").addEventListener("click", runCustom);
+  document.getElementById("cSave").addEventListener("click", function () {
+    var name = (el.cName.value || "My sort").trim().slice(0, 40).replace(/[|~]/g, "");
+    customs = customs.filter(function (c) { return c.name !== name; });
+    customs.unshift({ name: name, src: el.cSrc.value });
+    customs = customs.slice(0, 24);
+    L.define({ id: "custom:" + name, name: name, src: el.cSrc.value });
+    saveCustoms(); drawSaved(); fillAlgoSelect(); fillChips();
+    msg("Saved in this browser as " + name + ".");
+  });
+
+  function b64(str) {
+    var bytes = new TextEncoder().encode(str), s = "", i;
+    for (i = 0; i < bytes.length; i += 4096) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
+    }
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function unb64(t) {
+    t = t.replace(/-/g, "+").replace(/_/g, "/");
+    var raw = atob(t), u = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) { u[i] = raw.charCodeAt(i); }
+    return new TextDecoder().decode(u);
+  }
+  document.getElementById("cShare").addEventListener("click", function () {
+    var name = (el.cName.value || "My sort").trim().replace(/[|~]/g, "");
+    var url = location.origin + location.pathname + "#s=" + encodeURIComponent(name) + "~" + b64(el.cSrc.value);
+    if (url.length > 7000) { msg("That is too long to put in a link. Save it instead.", true); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () { msg("Link copied. Anyone who opens it gets this sort."); },
+                                             function () { location.hash = url.split("#")[1]; msg("Copy the address bar."); });
+    } else { location.hash = url.split("#")[1]; msg("Copy the address bar."); }
+  });
+
+  function fromHash() {
+    var h = location.hash || "";
+    var m = /^#s=([^~]*)~(.+)$/.exec(h);
+    if (!m) { return false; }
+    var name, src;
+    try { name = decodeURIComponent(m[1]) || "Shared sort"; src = unb64(m[2]); }
+    catch (e) { return false; }
+    el.cName.value = name;
+    el.cSrc.value = src;
+    el.codeBox.open = true;
+    msg("This one came from a link. Have a read before you run it.");
+    L.define({ id: "custom:" + name, name: name, src: src });
+    S.algo = "custom:" + name;
+    fillAlgoSelect();
+    algoSel.value = S.algo;
+    return true;
+  }
+
+  /* ---------------- go ---------------- */
+  buildStats(["Comparisons", "Swaps", "Writes", "Extra cells", "Sort time"]);
+  loadCustoms();
+  Shell.icons(document);
+  syncPlay(); syncVolLabel();
+  el.vol.value = String(Math.round(S.vol * 100));
+  el.sizeOut.textContent = num(S.size);
+  el.octOut.textContent = S.octaves.toFixed(1) + " octaves";
+  el.conOut.textContent = "normal";
+  el.glowOut.textContent = Math.round(S.glow * 100) + "%";
+  el.seedNote.textContent = " ";
+  var shared = fromHash();
+  fillAlgoSelect();
+  algoSel.value = S.algo;
+  rebuild();
+  syncSpeedLabel();
+})();
+</script>

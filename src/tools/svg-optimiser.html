@@ -1,0 +1,203 @@
+<!--
+title: SVG Optimiser · sayer
+desc: Shrink an SVG file: editor leftovers stripped, paths and numbers shortened, the result shown beside the original.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>SVG Optimiser</h1>
+        <p>Paste an SVG or open a file. The optimised copy updates as the options change.</p>
+        <p>Engine: <a href="https://github.com/svg/svgo" target="_blank" rel="noopener">SVGO</a> by Kir Belevich and contributors, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .so-opts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .so-opts .btn[aria-pressed="true"] { color: #000; background-color: #f5f5f7; }
+      .so-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+      .so-cell { padding: 14px 16px; border-radius: 13px; background: rgba(255,255,255,.06); }
+      .so-cell b { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.02em;
+                   font-variant-numeric: tabular-nums; }
+      .so-cell span { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; }
+      .so-views { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 14px; }
+      .so-view { position: relative; border-radius: 14px; background: #f5f5f7; height: 240px; overflow: hidden; }
+      .so-view img { position: absolute; inset: 16px; width: calc(100% - 32px); height: calc(100% - 32px);
+                     object-fit: contain; }
+      .so-cap { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; margin: 0 0 6px; }
+      .so-drift { color: #e8a33d; font-size: 13px; margin: 12px 0 0; }
+      #src, #out { min-height: 200px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                   font-size: 13px; font-variant-ligatures: none; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label" for="src">SVG</label>
+        <textarea class="t-field t-mono" id="src" rows="9" spellcheck="false"></textarea>
+        <input type="file" id="file" accept=".svg,image/svg+xml" hidden />
+        <div class="t-row" style="gap:8px; margin-top:12px">
+          <button class="btn" id="open" type="button">Open a file</button>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label">Options</label>
+        <div class="so-opts" role="toolbar" aria-label="Options">
+          <button class="btn" type="button" data-opt="multipass" aria-pressed="true">Multipass</button>
+          <button class="btn" type="button" data-opt="ids" aria-pressed="false">Keep IDs</button>
+          <button class="btn" type="button" data-opt="title" aria-pressed="false">Remove title</button>
+          <button class="btn" type="button" data-opt="size" aria-pressed="false">Drop width and height</button>
+          <button class="btn" type="button" data-opt="pretty" aria-pressed="false">Indent</button>
+          <select class="t-field" id="prec" aria-label="Decimal places" style="width:auto">
+            <option value="0">0 places</option><option value="1">1 place</option><option value="2">2 places</option>
+            <option value="3" selected>3 places</option><option value="4">4 places</option><option value="5">5 places</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="so-stats" id="stats"></div>
+        <p class="t-err" id="err" hidden style="margin:12px 0 0"></p>
+        <p class="so-drift" id="drift" hidden>The optimised copy draws differently from the original. More decimal places usually puts it right.</p>
+        <div class="so-views">
+          <div><p class="so-cap">Original</p><div class="so-view"><img id="before" alt="Original SVG" /></div></div>
+          <div><p class="so-cap">Optimised</p><div class="so-view"><img id="after" alt="Optimised SVG" /></div></div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label" for="out">Optimised</label>
+        <textarea class="t-field t-mono" id="out" rows="9" readonly spellcheck="false"></textarea>
+        <div class="t-row" style="gap:8px; margin-top:12px">
+          <button class="btn btn-primary" id="copy" type="button">Copy</button>
+          <button class="btn" id="save" type="button">Download</button>
+          <button class="btn" id="uri" type="button">Copy as data URI</button>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+import { optimize } from "/assets/js/vendor/svgo/svgo.min.mjs";
+
+const $ = (id) => document.getElementById(id);
+const src = $("src"), out = $("out"), err = $("err");
+let name = "image.svg", result = "", gen = 0;
+
+const SAMPLE = `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+<svg xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns="http://www.w3.org/2000/svg"
+   width="120.00000" height="120.00000" viewBox="0 0 120.00000 120.00000" version="1.1" id="svg8"
+   inkscape:version="1.3 (0e150ed6c4, 2023-07-21)" sodipodi:docname="sun.svg">
+  <title id="title1">Sun</title>
+  <metadata id="metadata5"><dc:format>image/svg+xml</dc:format></metadata>
+  <sodipodi:namedview id="base" pagecolor="#ffffff" inkscape:zoom="2.8" inkscape:cx="60" inkscape:cy="60" />
+  <g inkscape:label="Layer 1" inkscape:groupmode="layer" id="layer1">
+    <g id="g12">
+      <circle style="fill:#ffb000;fill-opacity:1.000000;stroke:none;stroke-width:1.000000" id="path10"
+         cx="60.000000" cy="60.000000" r="24.000000" />
+    </g>
+    <path style="fill:none;stroke:#ff8000;stroke-width:6.000000;stroke-linecap:round;stroke-opacity:1"
+       d="M 60.000000,8.000000 L 60.000000,22.000000 M 60.000000,98.000000 L 60.000000,112.000000 M 8.000000,60.000000 L 22.000000,60.000000 M 98.000000,60.000000 L 112.000000,60.000000 M 23.230000,23.230000 L 33.130000,33.130000 M 86.870000,86.870000 L 96.770000,96.770000 M 23.230000,96.770000 L 33.130000,86.870000 M 86.870000,33.130000 L 96.770000,23.230000"
+       id="path14" />
+  </g>
+</svg>`;
+
+const opt = (k) => document.querySelector(`[data-opt="${k}"]`).getAttribute("aria-pressed") === "true";
+
+function bytes(n) {
+  return n < 1024 ? n + " B" : (n / 1024).toFixed(n < 10240 ? 2 : 1) + " kB";
+}
+async function gzipSize(text) {
+  if (!window.CompressionStream) { return null; }
+  const s = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  return (await new Response(s).arrayBuffer()).byteLength;
+}
+function dataUrl(text) { return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text); }
+/* both drawn at the same size and compared pixel by pixel, so a shape that
+   moved when its numbers were rounded is caught even on a tiny icon */
+function pixels(url, n) {
+  return new Promise((ok, bad) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas"); c.width = c.height = n;
+      const x = c.getContext("2d", { willReadFrequently: true });
+      const w = img.naturalWidth || n, h = img.naturalHeight || n, k = Math.min(n / w, n / h);
+      x.drawImage(img, (n - w * k) / 2, (n - h * k) / 2, w * k, h * k);
+      ok(x.getImageData(0, 0, n, n).data);
+    };
+    img.onerror = bad; img.src = url;
+  });
+}
+async function drifted(a, b) {
+  const [p, q] = await Promise.all([pixels(a, 192), pixels(b, 192)]);
+  let off = 0;
+  for (let i = 0; i < p.length; i += 4) {
+    if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) + Math.abs(p[i + 3] - q[i + 3]) > 96) { off++; }
+  }
+  return off / (p.length / 4) > 0.004;
+}
+function cell(label, value) { return `<div class="so-cell"><b>${value}</b><span>${label}</span></div>`; }
+
+async function run() {
+  const my = ++gen, input = src.value;
+  const plugins = [{ name: "preset-default", params: { overrides: opt("ids") ? { cleanupIds: false } : {} } }];
+  if (opt("title")) { plugins.push("removeTitle"); }
+  if (opt("size")) { plugins.push("removeDimensions"); }
+  let data;
+  try {
+    data = optimize(input, {
+      multipass: opt("multipass"), floatPrecision: Number($("prec").value), plugins,
+      js2svg: { pretty: opt("pretty"), indent: 2 }
+    }).data;
+  } catch (e) {
+    err.hidden = false; err.textContent = String(e.message || e).split("\n")[0];
+    return;
+  }
+  err.hidden = true;
+  result = data; out.value = data;
+  $("before").src = dataUrl(input); $("after").src = dataUrl(data);
+  drifted(dataUrl(input), dataUrl(data)).then((d) => { if (my === gen) { $("drift").hidden = !d; } }, () => { $("drift").hidden = true; });
+  const a = new Blob([input]).size, b = new Blob([data]).size;
+  const [ga, gb] = await Promise.all([gzipSize(input), gzipSize(data)]);
+  if (my !== gen) { return; }
+  $("stats").innerHTML = cell("original", bytes(a)) + cell("optimised", bytes(b)) +
+    cell("saved", a ? Math.round((1 - b / a) * 100) + "%" : "0%") +
+    (gb !== null ? cell("gzipped", bytes(ga) + " → " + bytes(gb)) : "");
+}
+
+let t = 0;
+src.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 150); });
+document.querySelectorAll("[data-opt]").forEach((b) => b.addEventListener("click", () => {
+  b.setAttribute("aria-pressed", opt(b.dataset.opt) ? "false" : "true"); run();
+}));
+$("prec").addEventListener("change", run);
+
+function load(file) {
+  if (!file) { return; }
+  name = file.name.replace(/(\.min)?\.svg$/i, "") + ".min.svg";
+  file.text().then((text) => { src.value = text; run(); });
+}
+$("open").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", () => load($("file").files[0]));
+src.addEventListener("dragover", (e) => e.preventDefault());
+src.addEventListener("drop", (e) => {
+  if (!e.dataTransfer.files.length) { return; }
+  e.preventDefault(); load(e.dataTransfer.files[0]);
+});
+
+function flash(btn, text) {
+  const old = btn.textContent; btn.textContent = text;
+  setTimeout(() => { btn.textContent = old; }, 1200);
+}
+$("copy").addEventListener("click", (e) => navigator.clipboard.writeText(result).then(() => flash(e.target, "Copied")));
+$("uri").addEventListener("click", (e) => navigator.clipboard.writeText(dataUrl(result)).then(() => flash(e.target, "Copied")));
+$("save").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([result], { type: "image/svg+xml" }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+
+src.value = SAMPLE;
+run();
+</script>

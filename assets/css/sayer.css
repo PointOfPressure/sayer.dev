@@ -1,0 +1,692 @@
+/* SayerOS: the desktop, its windows, its bar and its launcher.
+
+   No skin of another operating system. Every surface here is one the site
+   already draws: the window is the glass panel, the bar is the nav bar, the
+   launcher is the site's own search palette anchored to the button that
+   opens it. The tokens are the site's, the radii are the site's three, and
+   there is no colour here that site.css does not already name.
+
+   One control, in four sizes. .os-b is the button: the bar wears it at 34,
+   a window's title bar at 26 as .os-tbb, a window's own control row at 30 as
+   .os-cb. Same fill, same hairline, same lit top edge, same weight of type,
+   same 16px glyph, so nothing on the desktop reads as having come from
+   somewhere else.
+
+   Motion is in sayer.js on Shell.tween, not here, because a window arriving
+   is meaning and the reduced-motion query must not be able to cut it. What
+   is here is hover and focus, which is decoration and may stop. Nothing here
+   moves on its own. */
+
+.os {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  height: clamp(460px, calc(100vh - 320px), 900px);
+  background-color: #000;
+  --bar: 52px;
+  --gap: 12px;
+  --tb: 42px;
+  --cbar: 42px;
+}
+/* Shell.fullscreen makes a control row under whatever it is given. The
+   desktop has a bar of its own and took the fullscreen button onto it, so
+   the row it left behind goes. */
+.os + .g-bar-slot { display: none; }
+.os:focus { outline: none; }
+/* No scrollbar anywhere on the desktop, and every box that scrolls needs to
+   be told: scrollbar-width is not inherited, so setting it on the root left
+   a bar down the navigator's Everything panel, down the (i) bubble and down
+   every menu. Both spellings, because Firefox honours the property and
+   Chromium wants the pseudo element as well. */
+.os, .os *, .os-pop, .os-pops, .os-switch { scrollbar-width: none; -ms-overflow-style: none; }
+.os::-webkit-scrollbar, .os *::-webkit-scrollbar,
+.os-pop::-webkit-scrollbar, .os-pop *::-webkit-scrollbar,
+.os-pops::-webkit-scrollbar, .os-pops *::-webkit-scrollbar {
+  width: 0; height: 0; display: none;
+}
+/* Point at the desktop and drag, and every icon label under the pointer went
+   blue. None of this is text to be taken: it is chrome, and chrome does not
+   select. Only a field the shell means you to type in does. */
+.os, .os * { user-select: none; -webkit-user-select: none;
+             -webkit-tap-highlight-color: transparent; }
+.os input, .os textarea, .os [contenteditable],
+.os-pop input, .os-pop textarea { user-select: text; -webkit-user-select: text;
+                                  -webkit-user-select: text !important; }
+.g-stage.os.g-full,
+.g-stage.os.g-full-css { display: block; height: 100vh; height: 100dvh; }
+
+/* ---------- the takeover ----------
+   The page is the app: the desktop is the viewport from the first frame and
+   the site around it is not there. sayer.js puts os-full on <html> from the
+   head, before the body is parsed, the way index.html's boot script puts
+   orr-desk on for the homepage, so none of this blinks in after a paint of
+   the ordinary page. The way back to the site is the wordmark in the bar. */
+html.os-full, html.os-full body { height: 100%; overflow: hidden; }
+html.os-full #load,
+html.os-full .nav-wrap,
+html.os-full footer.shell,
+html.os-full .rail,
+html.os-full .g-head { display: none; }
+html.os-full .page { opacity: 1; transition: none; height: 100%; }
+html.os-full main.shell { width: 100%; max-width: none; margin: 0; padding: 0; }
+html.os-full .os { position: fixed; inset: 0; z-index: 60; width: auto; height: auto; margin: 0; }
+
+.os-wins { position: absolute; left: 0; right: 0; top: 0;
+           bottom: calc(var(--bar) + var(--gap) * 2); z-index: 1; }
+
+/* ---------- a window ----------
+   The site's glass. What is behind it is another window or the black
+   desktop, and the blur is what tells the two apart at a glance. */
+/* Zorin's shape, which is what the owner runs: the two top corners take the
+   site's small radius, the two bottom ones are square, and the application
+   below the title bar is a full rectangle with nothing clipped off it. */
+/* No backdrop filter, here or anywhere else in the shell. A blur is the one
+   thing on this desktop that a low end card pays for by the pixel and that
+   says nothing: a window's ground is opaque instead, which reads the same
+   over the black desktop and costs a fill. */
+.os-win {
+  position: absolute; display: flex; flex-direction: column;
+  border-radius: var(--r-sm) var(--r-sm) 0 0; overflow: hidden;
+  background-color: #0c0c0e;
+  border: 1px solid var(--mat-edge);
+  box-shadow: var(--mat-shadow), inset 0 1px 0 var(--mat-lip);
+}
+.os-win[hidden] { display: none; }
+.os-win.on { border-color: var(--mat-edge-hi);
+             box-shadow: 0 24px 80px rgba(0,0,0,0.78), inset 0 1px 0 var(--mat-lip); }
+
+/* Maximised is the whole desktop and nothing else: square at the top, flush
+   to the screen's own edges, flush to the bar underneath with no strip of
+   black between the two, and no edge of its own on three sides because the
+   screen is the edge. Zorin's maximised window is this shape. sayer.js gives
+   it the box, height included, so the geometry and the look agree.
+   The glass goes too: behind a maximised window there is only the black
+   desktop, so the blur has nothing to say and at 3840x2160 it is an eight
+   megapixel pass per frame to say it. */
+.os-win.max { border-radius: 0; border-left: 0; border-right: 0; border-top: 0;
+              box-shadow: none; }
+.os-win.max.on { box-shadow: none; }
+/* nothing to grab: a maximised window has no size of its own to change, and
+   the handles sitting on the screen edge were what snapped it back */
+.os-win.max .os-h { display: none; }
+/* Minimised is stopped, not gone. The page stays loaded so it keeps its
+   state, and these two take it off the compositor: nothing of it is painted
+   and no layer is kept for it. The frame's own animation is stopped by the
+   pause message, which is the part that costs. */
+.os-win.mini { visibility: hidden; pointer-events: none; content-visibility: hidden; }
+/* a window under a transform gets its own layer for the length of the move,
+   and keeps it while it is being dragged so the layer is not built and torn
+   down around the frame that commits the drag */
+.os-win.anim, .os-win.drag { will-change: transform; }
+
+/* said once, when a window that had been minimised for long enough to be
+   unloaded comes back cold */
+.os-cold { position: absolute; left: 0; right: 0; top: var(--tb); z-index: 3;
+           padding: 9px 14px; font-size: 12px; letter-spacing: -0.01em;
+           color: var(--text-2); background-color: rgba(14,14,16,0.97);
+           border-bottom: 1px solid var(--mat-edge); }
+.os-cold[hidden] { display: none; }
+
+/* the title bar is the menu bar: the app's drawing, its name and one caret
+   on the left; at most two readouts; the (i) and the window's three on the
+   right. The caret and the title drop the one menu. */
+.os-tb { flex: none; height: var(--tb); display: flex; align-items: center; gap: 10px;
+         padding: 0 6px 0 7px; cursor: default; touch-action: none;
+         background-color: rgba(255,255,255,0.03);
+         border-bottom: 1px solid var(--mat-edge); }
+.os-win.on .os-tb { background-color: rgba(255,255,255,0.05); }
+.os-tt { flex: none; display: inline-flex; align-items: center; gap: 8px; max-width: 46%;
+         height: 30px; padding: 0 8px 0 6px; border: 0; border-radius: 8px;
+         background: transparent; color: var(--text-2); font: inherit; cursor: default;
+         touch-action: none; }
+.os-tt > .ic { flex: none; color: var(--text-2); }
+.os-tt > b { min-width: 0; font-size: 13px; font-weight: 550; letter-spacing: -0.02em;
+             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.os-win.on .os-tt { color: var(--text); }
+.os-win.on .os-tt > .ic { color: var(--text-2); }
+.os-tt.has { cursor: pointer; }
+.os-tt.has:hover, .os-tt.on { background-color: var(--mat-hover); color: var(--text); }
+.os-tt:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: 1px; }
+.os-caret { display: inline-flex; color: var(--text-2); margin-left: -2px; }
+.os-caret[hidden] { display: none; }
+.os-tt.on .os-caret, .os-tt.has:hover .os-caret { color: var(--text); }
+
+/* the page's readouts, which used to be three boxes at the top of the page
+   inside the window. They are the title bar's now. */
+.os-stats { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end;
+            gap: 14px; overflow: hidden; padding-right: 4px; }
+.os-stat { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.os-stat i { font-style: normal; font-size: 9.5px; letter-spacing: 0.14em;
+             text-transform: uppercase; color: var(--text-2); }
+.os-stat b { font-size: 12.5px; font-weight: 600; letter-spacing: -0.02em; color: var(--text-2);
+             font-variant-numeric: tabular-nums; }
+.os-win.on .os-stat b { color: var(--text); }
+
+.os-tbg { flex: none; display: flex; align-items: center; gap: 2px; }
+
+/* ---------- the one inline control ----------
+   An app with three plain switches or fewer and no boxes gets them beside
+   the title as one segmented control instead of a caret. Nothing else ever
+   sits in the bar. */
+.os-ctl { flex: none; display: flex; align-items: center; gap: 6px;
+          min-width: 0; margin-left: 2px; }
+.os-ctl[hidden] { display: none; }
+.os-seg { display: inline-flex; align-items: center; gap: 4px; }
+.os-seg.many { gap: 0; border-radius: var(--r-pill); overflow: hidden;
+               border: 1px solid var(--mat-edge); background-color: var(--mat); }
+.os-seg.many .os-cb { border: 0; border-radius: 0; background: transparent; box-shadow: none;
+                      height: 26px; padding: 0 10px; }
+.os-seg.many .os-cb + .os-cb { border-left: 1px solid var(--mat-edge); }
+.os-seg.many .os-cb.on { background-color: var(--mat-hover); color: var(--text); }
+.os-ctl .os-cb { height: 26px; padding: 0 11px; font-size: 12px; }
+
+/* ---------- the menu, and the menus inside it ----------
+   Drawn by os-menu.js: one level under the title, each further level to the
+   side of the row that opened it. A radio row carries a dot when it is the
+   one, a check row a tick, a row that opens a chevron. */
+.os-pop { position: absolute; z-index: 14; min-width: 200px; max-width: 340px;
+          max-height: calc(100% - 12px); overflow-y: auto; padding: 6px;
+          border-radius: var(--r-sm); outline: none;
+          background-color: rgba(14,14,16,0.98);
+          border: 1px solid var(--mat-edge-hi);
+          box-shadow: var(--mat-shadow), inset 0 1px 0 var(--mat-lip); }
+.os-pi { display: flex; align-items: center; justify-content: space-between; gap: 14px;
+         width: 100%; padding: 7px 11px 7px 28px; border: 0; border-radius: 9px; position: relative;
+         background: transparent; color: var(--text-2); font: inherit; font-size: 13px;
+         letter-spacing: -0.01em; text-align: left; cursor: pointer; white-space: nowrap; }
+.os-pi:hover, .os-pi.on, .os-pi.open { background-color: var(--mat-hover); color: var(--text); }
+.os-pi > i { font-style: normal; font-size: 12px; color: var(--text-2); overflow: hidden;
+             text-overflow: ellipsis; max-width: 45%; }
+.os-rad.tick::before { content: ""; position: absolute; left: 11px; top: 50%; margin-top: -3px;
+                       width: 6px; height: 6px; border-radius: 50%; background-color: var(--text); }
+.os-chk.tick::before { content: ""; position: absolute; left: 10px; top: 50%; margin-top: -6px;
+                       width: 4px; height: 8px; border-right: 1.5px solid var(--text);
+                       border-bottom: 1.5px solid var(--text); transform: rotate(45deg); }
+.os-psub::after { content: ""; flex: none; width: 5px; height: 5px; margin-right: 1px;
+                  border-right: 1.5px solid var(--text-2); border-top: 1.5px solid var(--text-2);
+                  transform: rotate(45deg); }
+.os-psep { height: 1px; margin: 5px 8px; border: 0; background-color: var(--mat-edge); }
+.os-ph { padding: 6px 11px 4px; font-size: 10px; font-weight: 600; letter-spacing: 0.14em;
+         text-transform: uppercase; color: var(--text-2); }
+.os-pr, .os-pf { display: flex; align-items: center; gap: 10px; padding: 6px 11px 6px 28px;
+                 font-size: 13px; color: var(--text-2); }
+.os-pr > span, .os-pf > span { flex: none; min-width: 74px; max-width: 120px; color: var(--text-2);
+                               font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.os-pr > input { flex: 1; min-width: 110px; }
+.os-pr > b { flex: none; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums;
+             font-size: 12px; color: var(--text-2); }
+.os-pf > input { flex: 1; min-width: 90px; height: 26px; padding: 0 8px; font: inherit; font-size: 12.5px;
+                 color: var(--text); background-color: var(--mat); border: 1px solid var(--mat-edge);
+                 border-radius: 8px; }
+.os-pc > input { flex: none; width: 34px; padding: 0 2px; }
+.os-pt { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+         padding: 6px 11px 6px 28px; font-size: 12.5px; color: var(--text-2); }
+.os-pt > b { font-size: 12.5px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* ---------- the (i), a bubble at its own control ---------- */
+.os-info { position: absolute; top: calc(var(--tb) + 6px); z-index: 13;
+           width: max-content; max-width: min(36ch, calc(100% - 24px));
+           max-height: calc(100% - var(--tb) - 24px); overflow-y: auto;
+           padding: 12px 15px 14px; border-radius: var(--r-sm);
+           background-color: rgba(14,14,16,0.98);
+           border: 1px solid var(--mat-edge-hi);
+           box-shadow: var(--mat-shadow), inset 0 1px 0 var(--mat-lip); }
+.os-info[hidden] { display: none; }
+.os-info::before { content: ""; position: absolute; top: -5px; right: var(--caret, 14px);
+                   width: 8px; height: 8px; transform: rotate(45deg);
+                   background-color: rgba(14,14,16,0.98);
+                   border-left: 1px solid var(--mat-edge-hi);
+                   border-top: 1px solid var(--mat-edge-hi); }
+.os-ih { font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase;
+         color: var(--text-2); margin: 12px 0 5px; }
+.os-ih:first-child { margin-top: 0; }
+.os-info p { margin: 0 0 6px; font-size: 12.5px; line-height: 1.55; color: var(--text-2);
+             letter-spacing: -0.01em; }
+.os-il { margin: 0; padding-left: 16px; }
+.os-il li { font-size: 12.5px; line-height: 1.5; color: var(--text-2); margin-bottom: 3px; }
+.os-il b { color: var(--text); font-weight: 550; }
+
+.os-body { position: relative; flex: 1; min-height: 0; }
+.os-body iframe { position: absolute; inset: 0; width: 100%; height: 100%;
+                  border: 0; display: block; background: transparent; }
+/* while a window is being dragged or sized the frames stop taking the
+   pointer, or the first one the cursor crosses swallows the rest of the drag */
+.os.busy .os-body iframe { pointer-events: none; }
+
+/* the eight edges, wide enough to hit and invisible */
+.os-h { position: absolute; z-index: 2; }
+.os-h[data-d="n"]  { top: -3px; left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
+.os-h[data-d="s"]  { bottom: -3px; left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
+.os-h[data-d="w"]  { left: -3px; top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }
+.os-h[data-d="e"]  { right: -3px; top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }
+.os-h[data-d="nw"] { top: -3px; left: -3px; width: 16px; height: 16px; cursor: nwse-resize; }
+.os-h[data-d="ne"] { top: -3px; right: -3px; width: 16px; height: 16px; cursor: nesw-resize; }
+.os-h[data-d="sw"] { bottom: -3px; left: -3px; width: 16px; height: 16px; cursor: nesw-resize; }
+.os-h[data-d="se"] { bottom: -3px; right: -3px; width: 16px; height: 16px; cursor: nwse-resize; }
+
+/* where a dragged window would land if it were let go here */
+.os-snap { position: absolute; z-index: 4; pointer-events: none;
+           border: 1px solid var(--mat-edge-hi); border-radius: var(--r-sm) var(--r-sm) 0 0;
+           background-color: rgba(255,255,255,0.03);
+           box-shadow: inset 0 1px 0 var(--mat-lip); }
+.os-snap[hidden] { display: none; }
+
+/* ---------- one button, four sizes ---------- */
+.os-b, .os-tbb, .os-cb, .os-mi, .os-row {
+  font: inherit; letter-spacing: -0.01em; cursor: pointer;
+  -webkit-appearance: none; appearance: none;
+}
+.os-b, .os-cb {
+  display: inline-flex; align-items: center; gap: 8px; flex: none;
+  border-radius: var(--r-pill);
+  background-color: var(--mat); border: 1px solid var(--mat-edge);
+  box-shadow: inset 0 1px 0 var(--mat-lip);
+  color: var(--text-2); font-size: 12.5px; font-weight: 500;
+}
+.os-b { height: 34px; padding: 0 14px; }
+.os-cb { height: 30px; padding: 0 12px; }
+.os-cb.os-cs { cursor: default; }
+.os-b:hover, .os-cb:hover { background-color: var(--mat-hover);
+                            border-color: var(--mat-edge-hi); color: var(--text); }
+.os-b:focus-visible, .os-cb:focus-visible, .os-tbb:focus-visible,
+.os-row:focus-visible, .os-mi:focus-visible, .os-home:focus-visible {
+  outline: 1px solid rgba(255,255,255,.62); outline-offset: 2px;
+}
+.os-b .ic, .os-cb .ic { flex: none; }
+.os-cb b { font-weight: 500; }
+.os-cb.on { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); color: var(--text); }
+.os-b kbd { font: inherit; font-size: 10px; letter-spacing: 0.08em; color: var(--text-2); }
+
+.os-tbb { display: grid; place-items: center; width: 26px; height: 26px; flex: none;
+          border: 0; border-radius: 8px; background: transparent; color: var(--text-2);
+          padding: 0; }
+.os-tbb[hidden] { display: none; }
+.os-tbb:hover, .os-tbb.on { background-color: var(--mat-hover); color: var(--text); }
+
+/* ---------- the bar ----------
+   The nav's shape and the nav's material: a floating pill that carries its
+   own darkness rather than a frosted one, for the reason site.css gives on
+   .nav, and one it does not have to blur anything to keep. */
+.os-bar {
+  position: absolute; left: var(--gap); right: var(--gap); bottom: var(--gap);
+  height: var(--bar); z-index: 5;
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 10px 0 12px; border-radius: var(--r-pill);
+  background-color: rgba(14,14,16,0.94);
+  border: 1px solid var(--mat-edge);
+  box-shadow: var(--mat-shadow), inset 0 1px 0 var(--mat-lip);
+}
+/* the wordmark, the site's own, and the way out of the desktop that is not
+   the browser's back button */
+.os-home { flex: none; text-decoration: none; color: var(--text);
+           font: inherit; font-weight: 590; font-size: 15px; letter-spacing: -0.02em;
+           height: 34px; padding: 0 12px 0 6px; border: 0; border-radius: 6px;
+           background: transparent; cursor: pointer; }
+.os-home:hover { color: var(--text-2); }
+
+.os-tasks { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; overflow: hidden; }
+.os-task { max-width: 200px; padding: 0 13px; }
+.os-task b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+             font-weight: 500; }
+.os-task.on { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); color: var(--text); }
+.os-task.min b { color: var(--text-2); }
+.os-task.min .ic { opacity: 0.55; }
+
+.os-right { display: flex; align-items: center; gap: 8px; flex: none; }
+.os-clock { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums;
+            letter-spacing: 0.01em; padding: 0 4px; }
+.os-ib { width: 34px; padding: 0; justify-content: center; }
+
+/* ---------- the launcher ----------
+   The site's palette, growing out of the button that opens it. Same
+   material, same radii, same row, same footer of keys, because it is the
+   same object doing the same job. */
+/* It stops at the bar rather than covering it: with the navigator open the
+   bar is still the bar, and a click on a running app went to this backdrop
+   instead of to that app. A plain scrim and nothing else: no blur, and not
+   dark enough to put the desktop out, because the navigator is a panel over
+   the machine rather than a mode the machine goes into. */
+.os-launcher { position: absolute; left: 0; right: 0; top: 0;
+               bottom: calc(var(--bar) + var(--gap) * 2); z-index: 8;
+               display: flex; align-items: flex-end; justify-content: flex-start;
+               padding: 0 var(--gap);
+               background-color: rgba(0,0,0,0.30); }
+.os-launcher[hidden] { display: none; }
+/* The navigator is a panel, not a page: sixty per cent of the screen and no
+   more than 560px of it, with the section scrolling inside and no bar drawn
+   for it. A menu longer than the screen is a list you have to travel. */
+.os-panel { width: min(100%, 1180px); max-height: min(60%, 560px);
+            display: flex; flex-direction: column;
+            border-radius: var(--r-lg); overflow: hidden;
+            background-color: rgba(14,14,16,0.98);
+            border: 1px solid var(--mat-edge-hi);
+            box-shadow: 0 24px 80px rgba(0,0,0,0.75), inset 0 1px 0 var(--mat-lip); }
+.os-ltop { flex: none; display: flex; align-items: center; gap: 12px; padding: 16px 20px;
+           border-bottom: 1px solid var(--mat-edge); }
+.os-ltop .ic { color: var(--text-2); flex: none; }
+.os-lin { flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+          color: var(--text); font: inherit; font-size: 16.5px; letter-spacing: -0.01em; }
+.os-lin::placeholder { color: var(--text-2); }
+.os-lcount { flex: none; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+             color: var(--text-2); padding: 5px 11px; border-radius: var(--r-pill);
+             background-color: var(--mat); border: 1px solid var(--mat-edge);
+             font-variant-numeric: tabular-nums; }
+.os-llist { overflow-y: auto; padding: 8px; }
+.os-lg { margin: 10px 0 3px; padding: 0 13px; font-size: 10px; font-weight: 600;
+         letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-2); }
+.os-lg:first-child { margin-top: 2px; }
+.os-lg[hidden] { display: none; }
+.os-row { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+          padding: 11px 13px; border: 1px solid transparent; border-radius: 16px;
+          background: transparent; color: inherit; }
+.os-row[hidden] { display: none; }
+.os-row .ic { flex: none; color: var(--text-2); }
+.os-row span { min-width: 0; flex: 1; }
+.os-row b { display: block; font-size: 14.5px; font-weight: 550; letter-spacing: -0.02em;
+            color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.os-row i { display: block; font-style: normal; margin-top: 2px; font-size: 12.5px; line-height: 1.45;
+            color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.os-row.on { background-color: var(--mat-hover); border-color: var(--mat-edge); }
+.os-row.on b, .os-row.on .ic { color: var(--text); }
+.os-lempty { padding: 26px 20px 30px; text-align: center; color: var(--text-2); font-size: 13.5px; }
+.os-lempty[hidden] { display: none; }
+.os-lfoot { flex: none; display: flex; gap: 16px; flex-wrap: wrap; padding: 11px 20px;
+            font-size: 11px; color: var(--text-2); border-top: 1px solid var(--mat-edge); }
+.os-lfoot kbd { font: inherit; font-size: 10.5px; padding: 2px 6px; border-radius: 6px;
+                color: var(--text-2); background-color: var(--mat); border: 1px solid var(--mat-edge); }
+
+/* ---------- settings ---------- */
+.os-menu { position: absolute; right: var(--gap); bottom: calc(var(--bar) + var(--gap) * 2);
+           z-index: 9; width: 276px; padding: 8px; border-radius: var(--r-md);
+           background-color: rgba(14,14,16,0.96);
+           border: 1px solid var(--mat-edge-hi);
+           box-shadow: var(--mat-shadow), inset 0 1px 0 var(--mat-lip); }
+.os-menu[hidden] { display: none; }
+.os-mi { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+         width: 100%; padding: 10px 12px; border: 0; border-radius: var(--r-sm);
+         background: transparent; color: var(--text-2); font-size: 13.5px; text-align: left; }
+.os-mi:hover { background-color: var(--mat-hover); color: var(--text); }
+.os-mi u { text-decoration: none; font-size: 10px; letter-spacing: 0.14em;
+           text-transform: uppercase; color: var(--text-2); }
+.os-note { padding: 12px 12px 6px; margin: 6px 0 0; border-top: 1px solid var(--mat-edge);
+           font-size: 12px; line-height: 1.55; color: var(--text-2); }
+.os-note kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 6px;
+               color: var(--text-2); background-color: var(--mat); border: 1px solid var(--mat-edge); }
+
+/* ---------- what the shell says ---------- */
+.os-toast { position: absolute; left: 50%; bottom: calc(var(--bar) + var(--gap) * 2 + 4px);
+            z-index: 9; max-width: min(92%, 460px);
+            padding: 10px 18px; border-radius: var(--r-pill);
+            background-color: rgba(14,14,16,0.96); border: 1px solid var(--mat-edge-hi);
+            box-shadow: var(--mat-shadow), inset 0 1px 0 var(--mat-lip);
+            font-size: 13px; color: var(--text-2); text-align: center; letter-spacing: -0.01em;
+            transform: translateX(-50%); }
+.os-toast[hidden] { display: none; }
+.os-toast b { color: var(--text); font-weight: 550; }
+
+/* nothing open: the desktop says what it is, once, in the site's voice */
+.os-empty { position: absolute; left: 0; right: 0; top: 50%; z-index: 1;
+            transform: translateY(-50%); text-align: center; pointer-events: none;
+            color: var(--text-2); font-size: 13.5px; letter-spacing: -0.01em; }
+.os-empty[hidden] { display: none; }
+.os-empty b { display: block; color: var(--text-2); font-size: 19px; font-weight: 600;
+              letter-spacing: -0.035em; margin-bottom: 7px; }
+.os-empty kbd { font: inherit; font-size: 11.5px; padding: 2px 7px; border-radius: 6px;
+                color: var(--text-2); background-color: var(--mat); border: 1px solid var(--mat-edge); }
+
+/* ---------- a phone ----------
+   A desktop of windows on a 390px screen is not a desktop, and a page that
+   opens with one is broken. So a phone gets the same application list, as
+   links, and no shell at all. */
+.os-plain { display: none; }
+.os-plain[hidden] { display: none; }
+html.os-phone .os { display: none; }
+html.os-phone .os-plain { display: block; }
+.os-quiet { margin: 0 0 26px; color: var(--text-2); font-size: 13.5px; }
+.os-plain h2 { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.14em;
+               text-transform: uppercase; color: var(--text-2); }
+.os-plain h2:not(:first-of-type) { margin-top: 28px; }
+.os-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px;
+           margin-top: 12px; }
+.os-grid a { display: flex; align-items: center; gap: 11px; padding: 14px 15px;
+             border-radius: var(--r-md); text-decoration: none; color: inherit;
+             background-color: var(--mat); border: 1px solid var(--mat-edge);
+             box-shadow: inset 0 1px 0 var(--mat-lip); }
+.os-grid a .ic { color: var(--text-2); flex: none; }
+.os-grid a b { font-size: 14px; font-weight: 550; letter-spacing: -0.02em;
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Decoration only, and only colour: nothing on this desktop moves unless you
+   touch it, and anything that carries meaning is tweened in sayer.js and
+   plays whatever this query says. */
+
+  .os-b, .os-cb, .os-row, .os-mi, .os-tbb, .os-grid a, .os-home,
+  .os-win { transition: background-color .12s var(--ease), border-color .12s var(--ease),
+                        color .12s var(--ease); }
+
+/* site.css gives every property on every element a 0.01ms transition under
+   prefers-reduced-motion, which is one frame of the old geometry on every
+   window that is placed, sized, maximised or restored, and one frame of the
+   old opacity on every panel that is shown. The shell sequences nothing on
+   transitionend, so in the shell there is no transition at all under it. */
+/* Animation off, from the settings menu: every movement in sayer.js lands on
+   its first frame, and every hover here stops changing over time too. */
+.os.still *, .os.still *::before, .os.still *::after {
+  transition: none !important; animation: none !important;
+}
+
+/* ---------- the desktop's icons ----------
+   The apps the site itself leads with, on the black. Double click opens one,
+   dragging puts it somewhere else in the grid, and the navigator's pin adds
+   or takes one away. */
+.os-icons { position: absolute; inset: 0; z-index: 0; }
+/* three sizes, set in Settings; the grid the shell measures a place in is
+   the same three numbers in sayer.js */
+.os.ic-small .os-icon { width: 70px; }
+.os.ic-small .os-icon .ic { width: 20px; height: 20px; padding: 10px; }
+.os.ic-small .os-icon b { font-size: 10.5px; }
+.os.ic-large .os-icon { width: 108px; }
+.os.ic-large .os-icon .ic { width: 28px; height: 28px; padding: 16px; }
+.os.ic-large .os-icon b { font-size: 12.5px; }
+.os-icon { position: absolute; width: 84px; padding: 9px 4px 8px;
+           display: flex; flex-direction: column; align-items: center; gap: 8px;
+           border: 1px solid transparent; border-radius: var(--r-sm);
+           background: transparent; color: var(--text-2); font: inherit;
+           cursor: default; text-align: center; touch-action: none; }
+/* a plaque, not a bullet: the site's material at the size a desktop icon is,
+   with the section's glyph on it */
+.os-icon .ic { color: var(--text-2); flex: none;
+               box-sizing: content-box; width: 22px; height: 22px; padding: 13px;
+               border-radius: var(--r-sm);
+               background-color: var(--mat); border: 1px solid var(--mat-edge);
+               box-shadow: inset 0 1px 0 var(--mat-lip); }
+.os-icon:hover .ic, .os-icon.on .ic { background-color: var(--mat-hover);
+                                      border-color: var(--mat-edge-hi); color: var(--text); }
+.os-icon b { font-size: 11.5px; font-weight: 500; letter-spacing: -0.01em; line-height: 1.25;
+             max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.os-icon:hover { background-color: rgba(255,255,255,0.045); border-color: var(--mat-edge); }
+.os-icon.on { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); color: var(--text); }
+.os-icon.on .ic { color: var(--text); }
+.os-icon.lift { z-index: 3; background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+.os-icon:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: 2px; }
+
+/* ---------- the navigator's two levels ---------- */
+.os-nav { flex: 1; min-height: 0; display: flex; }
+.os-nav .os-llist { flex: 1; min-width: 0; }
+.os-groups { flex: none; width: 178px; overflow-y: auto; padding: 8px;
+             border-right: 1px solid var(--mat-edge); }
+.os-g { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        width: 100%; padding: 9px 12px; margin-bottom: 2px;
+        border: 1px solid transparent; border-radius: var(--r-sm);
+        background: transparent; color: var(--text-2); font: inherit; font-size: 13px;
+        font-weight: 500; letter-spacing: -0.01em; text-align: left; cursor: pointer; }
+.os-g i { font-style: normal; font-size: 10.5px; color: var(--text-2);
+          font-variant-numeric: tabular-nums; }
+.os-g:hover { background-color: rgba(255,255,255,0.045); color: var(--text); }
+.os-g.on { background-color: var(--mat-hover); border-color: var(--mat-edge); color: var(--text); }
+.os-launcher.searching .os-groups { opacity: 0.4; pointer-events: none; }
+
+.os-rw { display: flex; align-items: center; gap: 2px; }
+.os-rw .os-row { flex: 1; min-width: 0; }
+.os-pin { flex: none; display: grid; place-items: center; width: 28px; height: 28px;
+          border: 0; border-radius: 8px; background: transparent; color: transparent;
+          cursor: pointer; padding: 0; }
+.os-rw:hover .os-pin { color: var(--text-2); }
+.os-pin:hover { background-color: var(--mat-hover); color: var(--text); }
+.os-pin.on { color: var(--text-2); }
+
+/* Browsing a section is a panel of its apps, icon and name, the way a Start
+   menu shows them. Searching is the list with the line under each name,
+   because that is what tells two near matches apart. */
+/* Forty one apps is the Arcade, and a section is not something you scroll
+   through: at 1920x1080 the panel is wide enough for eight columns and tall
+   enough for six rows, so the whole section is one look. */
+.os-llist.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+                 gap: 3px; align-content: start; }
+.os-llist.grid .os-rw { position: relative; display: block; }
+.os-llist.grid .os-row { flex-direction: column; align-items: center; gap: 7px;
+                         width: 100%; padding: 10px 5px 9px; text-align: center; }
+.os-llist.grid .os-row .ic { color: var(--text-2); box-sizing: content-box;
+                             width: 21px; height: 21px; padding: 9px; border-radius: var(--r-sm);
+                             background-color: var(--mat); border: 1px solid var(--mat-edge);
+                             box-shadow: inset 0 1px 0 var(--mat-lip); }
+.os-llist.grid .os-row b { display: block; font-size: 12px; font-weight: 500; line-height: 1.3;
+                           max-width: 100%; white-space: nowrap; overflow: hidden;
+                           text-overflow: ellipsis; color: var(--text-2); }
+.os-llist.grid .os-row:hover .ic, .os-llist.grid .os-row.on .ic {
+  background-color: var(--mat-hover); border-color: var(--mat-edge-hi); color: var(--text); }
+.os-llist.grid .os-row.on b { color: var(--text); }
+/* In the section panel a tile has no visible edge until you point at it, so
+   a pin left showing for every app that is on the desktop read as a loose
+   glyph floating in the gap between two tiles rather than as a mark on
+   either. The button is on hover only here, and the state it was reporting
+   is the tile's own: an app that is on the desktop has a ground and a
+   hairline in the panel, the same pair the desktop gives it. */
+.os-llist.grid .os-pin { position: absolute; top: 5px; right: 5px; width: 24px; height: 24px;
+                         color: transparent; }
+.os-llist.grid .os-rw:hover .os-pin,
+.os-llist.grid .os-rw:focus-within .os-pin { color: var(--text-2); }
+.os-llist.grid .os-rw.pinned .os-row { background-color: rgba(255,255,255,0.03);
+                                       border-color: var(--mat-edge); }
+
+/* ---------- notices ----------
+   The shell says one line and it goes; what it said waits here. */
+.os-note-b { position: relative; }
+.os-note-b[hidden] { display: none; }
+.os-note-b i { position: absolute; top: 2px; right: 2px; font-style: normal;
+               min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px;
+               font-size: 9px; line-height: 14px; text-align: center;
+               color: #000; background-color: var(--text); opacity: 0; }
+.os-note-b.unread i { opacity: 1; }
+.os-pops { position: absolute; right: var(--gap); bottom: calc(var(--bar) + var(--gap) * 2);
+           z-index: 11; width: 320px; max-height: 60%; overflow-y: auto; padding: 6px;
+           border-radius: var(--r-md);
+           background-color: rgba(14,14,16,0.98);
+           border: 1px solid var(--mat-edge-hi);
+           box-shadow: var(--mat-shadow), inset 0 1px 0 var(--mat-lip); }
+.os-pops[hidden] { display: none; }
+.os-nt { display: flex; gap: 12px; padding: 9px 11px; }
+.os-nt span { flex: none; font-size: 11px; color: var(--text-2);
+              font-variant-numeric: tabular-nums; padding-top: 1px; }
+.os-nt p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2);
+           letter-spacing: -0.01em; }
+.os-nt b { color: var(--text); font-weight: 550; }
+
+/* ---------- alt and tab ---------- */
+.os-switch { position: absolute; left: 50%; top: 50%; z-index: 15;
+             transform: translate(-50%, -50%);
+             display: flex; gap: 6px; padding: 10px; border-radius: var(--r-md);
+             background-color: rgba(14,14,16,0.98);
+             border: 1px solid var(--mat-edge-hi);
+             box-shadow: var(--mat-shadow), inset 0 1px 0 var(--mat-lip); }
+.os-switch[hidden] { display: none; }
+.os-sw { width: 96px; padding: 14px 6px 10px; border-radius: var(--r-sm);
+         display: flex; flex-direction: column; align-items: center; gap: 10px;
+         color: var(--text-2); border: 1px solid transparent; }
+.os-sw.on { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); color: var(--text); }
+.os-sw b { font-size: 11.5px; font-weight: 500; max-width: 100%; white-space: nowrap;
+           overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- locked ----------
+   The desktop with nothing on it but the time. No security is claimed and
+   none is meant: any key lifts it. */
+.os-lock { position: absolute; inset: 0; z-index: 20; background-color: #000;
+           display: flex; flex-direction: column; align-items: center; justify-content: center;
+           gap: 10px; }
+.os-lock[hidden] { display: none; }
+.os-lock b { font-size: 76px; font-weight: 300; letter-spacing: -0.04em; color: var(--text);
+             font-variant-numeric: tabular-nums; }
+.os-lock span { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase;
+                color: var(--text-2); }
+
+/* ---------- a box drawn on the desktop ---------- */
+.os-band { position: absolute; z-index: 3; pointer-events: none;
+           border: 1px solid var(--mat-edge-hi);
+           background-color: rgba(255,255,255,0.06); }
+
+/* ---------- the radio, in the bar ---------- */
+.os-radio { display: flex; align-items: center; gap: 2px; flex: none; padding: 0 2px;
+            border-radius: var(--r-pill);
+            background-color: var(--mat); border: 1px solid var(--mat-edge);
+            box-shadow: inset 0 1px 0 var(--mat-lip); }
+.os-radio[hidden] { display: none; }
+.os-rb { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+         height: 30px; padding: 0 9px; border: 0; border-radius: var(--r-pill);
+         background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px;
+         cursor: pointer; }
+.os-rb:hover { background-color: var(--mat-hover); color: var(--text); }
+.os-ri { width: 28px; padding: 0; }
+.os-rname b { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+              font-weight: 500; }
+.os:not(.named) .os-rname b { display: none; }
+.os:not(.named) .os-rname { width: 28px; padding: 0; }
+.os:not(.named) .os-rname::after { content: ""; width: 6px; height: 6px; border-radius: 50%;
+                                   background-color: var(--text-2); }
+
+/* the bar's running apps: their name, or only their drawing */
+.os:not(.named) .os-task b { display: none; }
+.os:not(.named) .os-task { width: 34px; padding: 0; justify-content: center; }
+
+/* what gives first when the title bar runs out of room */
+.os-stats.bare .os-stat i { display: none; }
+
+/* ---------- the context menu ---------- */
+.os-ctx { position: absolute; z-index: 12; min-width: 190px; padding: 6px;
+          border-radius: var(--r-sm);
+          background-color: rgba(14,14,16,0.97);
+          border: 1px solid var(--mat-edge-hi);
+          box-shadow: var(--mat-shadow), inset 0 1px 0 var(--mat-lip); }
+.os-ctxi { display: block; width: 100%; padding: 8px 11px; border: 0; border-radius: 9px;
+           background: transparent; color: var(--text-2); font: inherit; font-size: 13px;
+           letter-spacing: -0.01em; text-align: left; cursor: pointer; }
+.os-ctxi:hover, .os-ctxi.on { background-color: var(--mat-hover); color: var(--text); }
+.os-ctx-sep { height: 1px; margin: 5px 8px; border: 0; background-color: var(--mat-edge); }
+/* a menu about one app names it at the top, with the app's own drawing */
+.os-ctxh { display: flex; align-items: center; gap: 10px; padding: 7px 11px 9px; margin-bottom: 3px;
+           border-bottom: 1px solid var(--mat-edge); color: var(--text-2); }
+.os-ctxh b { font-size: 12.5px; font-weight: 550; letter-spacing: -0.02em; color: var(--text-2);
+             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* close every window: the last thing in the bar's strip, once there are two */
+.os-closeall { color: var(--text-2); }
+.os-closeall:hover { color: #ff453a; }
+
+/* a window in fullscreen: the whole screen, over the bar, no title. Its layer
+   is raised above the bar while it is, because the layer is what the bar is
+   stacked against. */
+.os.has-fs .os-wins { z-index: 30; }
+.os-win.os-fs { position: fixed !important; left: 0 !important; top: 0 !important; right: 0 !important; bottom: 0 !important;
+                width: 100vw !important; height: 100vh !important; height: 100dvh !important; transform: none !important;
+                border: 0 !important; border-radius: 0 !important; box-shadow: none !important; z-index: 40 !important; }
+.os-win.os-fs .os-tb, .os-win.os-fs .os-h { display: none; }
+.os-win.os-fs .os-body { position: absolute; inset: 0; }
+.os-fsx { display: none; }
+.os-win.os-fs .os-fsx { display: flex; justify-content: center; position: absolute; left: 0; right: 0; top: 0; height: 14px;
+                        z-index: 20; }
+.os-fsx button { display: inline-flex; align-items: center; gap: 7px; height: 32px; margin-top: 10px; padding: 0 14px;
+                 border-radius: 999px; cursor: pointer; font: inherit; font-size: 12.5px; color: var(--text);
+                 background-color: #0e0e10; border: 1px solid #262628; box-shadow: 0 10px 30px rgba(0,0,0,.55);
+                 opacity: 0; transform: translateY(-8px); pointer-events: none;
+                 transition: opacity .25s ease, transform .35s cubic-bezier(.2, .8, .2, 1); }
+.os-win.os-fs .os-fsx:hover { height: 60px; }
+.os-win.os-fs .os-fsx:hover button { opacity: 1; transform: none; pointer-events: auto; }

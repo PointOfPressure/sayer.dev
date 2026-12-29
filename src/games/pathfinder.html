@@ -1,0 +1,637 @@
+<!--
+title: Pathfinder · sayer
+desc: Breadth-first, Dijkstra and A* raced across a random maze.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Pathfinder</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage" id="stage">
+      <canvas id="c" aria-label="Maze grid. Click a cell to move the selected endpoint."></canvas>
+    </div>
+
+    <div class="g-controls">
+      <div class="pf-seg" role="group" aria-label="Algorithm" id="algoSeg">
+        <button type="button" class="on" data-algo="bfs" aria-pressed="true">Breadth-first</button>
+        <button type="button" data-algo="dijkstra" aria-pressed="false">Dijkstra</button>
+        <button type="button" data-algo="astar" aria-pressed="false">A*</button>
+      </div>
+      <div class="pf-seg" role="group" aria-label="Click a cell to move" id="placeSeg">
+        <button type="button" class="on" data-place="start" aria-pressed="true">Start</button>
+        <button type="button" data-place="end" aria-pressed="false">End</button>
+      </div>
+      <select id="sizeSel" aria-label="Maze size">
+        <option value="small">Small</option>
+        <option value="medium" selected>Medium</option>
+        <option value="large">Large</option>
+      </select>
+      <select id="speedSel" aria-label="Animation speed">
+        <option value="instant">Instant</option>
+        <option value="slow">Slow</option>
+        <option value="normal" selected>Normal</option>
+        <option value="fast">Fast</option>
+      </select>
+      <button class="btn" id="raceBtn" type="button">Race all three</button>
+      <button class="btn" id="newBtn" type="button">New maze</button>
+      <button class="btn" id="replayBtn" type="button">Replay</button>
+    </div>
+    <div class="g-keys">
+      Click a cell to move the selected endpoint &middot; small squares mark rough
+      ground, which costs more to enter &middot; thin lines are walls, the thick
+      line is the path found &middot; <kbd>F</kbd> fullscreen
+    </div>
+
+<style>
+  .pf-seg { display: inline-flex; padding: 3px; border-radius: 999px;
+            background-color: var(--mat); border: 1px solid var(--mat-edge); }
+  .pf-seg button { border: none; background: none; color: var(--text-3); cursor: pointer;
+                   font: inherit; font-size: 13.5px; padding: 8px 15px; border-radius: 999px;
+                   transition: color .2s var(--ease), background-color .2s var(--ease); }
+  .pf-seg button.on { color: #000; background-color: #f5f5f7; }
+  .pf-seg button:not(.on):hover { color: var(--text); }
+  #c { cursor: pointer; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- maze generation ----------
+     A perfect maze (recursive backtracker) is a spanning tree over the grid:
+     start anywhere, carve into a random unvisited neighbour, and back up the
+     stack when a cell has none left. That alone gives exactly one path
+     between any two cells, which makes every search algorithm return an
+     identical route and leaves nothing for the race to show. Two things are
+     added on top, both applied after the tree is carved so the core
+     algorithm stays exactly the textbook one:
+
+     - braiding: a small fraction of the walls the backtracker left standing
+       are knocked down too, so a few loops exist and more than one route is
+       possible between some cells.
+     - rough ground: a fraction of cells cost more to enter than others. BFS
+       ignores this entirely (it only counts hops); Dijkstra and A* route
+       around it. That is the whole reason Dijkstra is worth having next to
+       BFS at all - on a uniform-cost maze the two are mathematically the
+       same search. */
+
+  var DIRS = [
+    { dr: -1, dc: 0, a: "nWall", b: "sWall" },
+    { dr: 0, dc: 1, a: "eWall", b: "wWall" },
+    { dr: 1, dc: 0, a: "sWall", b: "nWall" },
+    { dr: 0, dc: -1, a: "wWall", b: "eWall" }
+  ];
+
+  function generateMaze(rows, cols) {
+    var n = rows * cols, i;
+    var cells = new Array(n);
+    for (i = 0; i < n; i++) { cells[i] = { nWall: true, eWall: true, sWall: true, wWall: true, weight: 1 }; }
+    var seen = new Uint8Array(n);
+    var stack = [0];
+    seen[0] = 1;
+    while (stack.length) {
+      var cur = stack[stack.length - 1];
+      var r = (cur / cols) | 0, c = cur % cols;
+      var opts = [];
+      for (i = 0; i < DIRS.length; i++) {
+        var d = DIRS[i], nr = r + d.dr, nc = c + d.dc;
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) { continue; }
+        var ni = nr * cols + nc;
+        if (!seen[ni]) { opts.push({ ni: ni, d: d }); }
+      }
+      if (!opts.length) { stack.pop(); continue; }
+      var pick = opts[(Math.random() * opts.length) | 0];
+      cells[cur][pick.d.a] = false;
+      cells[pick.ni][pick.d.b] = false;
+      seen[pick.ni] = 1;
+      stack.push(pick.ni);
+    }
+    return cells;
+  }
+
+  function braidMaze(cells, rows, cols, chance) {
+    var r, c, idx;
+    for (r = 0; r < rows; r++) {
+      for (c = 0; c < cols; c++) {
+        idx = r * cols + c;
+        if (c + 1 < cols && cells[idx].eWall && Math.random() < chance) {
+          cells[idx].eWall = false; cells[idx + 1].wWall = false;
+        }
+        if (r + 1 < rows && cells[idx].sWall && Math.random() < chance) {
+          cells[idx].sWall = false; cells[idx + cols].nWall = false;
+        }
+      }
+    }
+  }
+
+  function applyWeights(cells, startIdx, endIdx, chance, weight) {
+    for (var i = 0; i < cells.length; i++) {
+      if (i === startIdx || i === endIdx) { cells[i].weight = 1; continue; }
+      cells[i].weight = Math.random() < chance ? weight : 1;
+    }
+  }
+
+  function neighborsOf(cells, rows, cols, idx) {
+    var r = (idx / cols) | 0, c = idx % cols, cell = cells[idx], out = [];
+    if (!cell.nWall && r > 0) { var n1 = idx - cols; out.push({ idx: n1, cost: cells[n1].weight }); }
+    if (!cell.sWall && r < rows - 1) { var n2 = idx + cols; out.push({ idx: n2, cost: cells[n2].weight }); }
+    if (!cell.eWall && c < cols - 1) { var n3 = idx + 1; out.push({ idx: n3, cost: cells[n3].weight }); }
+    if (!cell.wWall && c > 0) { var n4 = idx - 1; out.push({ idx: n4, cost: cells[n4].weight }); }
+    return out;
+  }
+
+  function heuristic(idx, endIdx, cols) {
+    var r1 = (idx / cols) | 0, c1 = idx % cols, r2 = (endIdx / cols) | 0, c2 = endIdx % cols;
+    return Math.abs(r1 - r2) + Math.abs(c1 - c2);
+  }
+
+  /* ---------- frontier structures ----------
+     BFS needs nothing more than a FIFO. Dijkstra and A* need a priority
+     queue ordered by cost (Dijkstra) or cost-so-far plus heuristic (A*); a
+     binary heap gives that in O(log n) per push/pop. Stale heap entries
+     (a cell re-pushed after a cheaper route was found) are skipped lazily
+     when popped rather than removed in place, which is the usual trick for
+     keeping a binary heap simple. */
+  function Queue() { this.a = []; this.i = 0; }
+  Queue.prototype.push = function (id) { this.a.push(id); };
+  Queue.prototype.pop = function () { return this.a[this.i++]; };
+  Queue.prototype.empty = function () { return this.i >= this.a.length; };
+
+  function MinHeap() { this.a = []; }
+  MinHeap.prototype.push = function (id, key) {
+    var a = this.a; a.push({ id: id, key: key });
+    var i = a.length - 1;
+    while (i > 0) {
+      var p = (i - 1) >> 1;
+      if (a[p].key <= a[i].key) { break; }
+      var t = a[p]; a[p] = a[i]; a[i] = t; i = p;
+    }
+  };
+  MinHeap.prototype.pop = function () {
+    var a = this.a, top = a[0], last = a.pop();
+    if (a.length) {
+      a[0] = last;
+      var i = 0, n = a.length;
+      while (true) {
+        var l = 2 * i + 1, r = 2 * i + 2, s = i;
+        if (l < n && a[l].key < a[s].key) { s = l; }
+        if (r < n && a[r].key < a[s].key) { s = r; }
+        if (s === i) { break; }
+        var t = a[s]; a[s] = a[i]; a[i] = t; i = s;
+      }
+    }
+    return top.id;
+  };
+  MinHeap.prototype.empty = function () { return this.a.length === 0; };
+
+  /* ---------- search ----------
+     One shape serves all three algorithms: pop the best cell off the
+     frontier, mark it expanded, relax its neighbours. What differs is the
+     frontier (FIFO vs heap), the step cost (BFS always adds 1, ignoring
+     terrain; the other two add the real weight of the cell being entered),
+     and the priority pushed into the heap (plain distance for Dijkstra,
+     distance plus a Manhattan-distance heuristic for A*). The heuristic
+     never overestimates - the cheapest any single step can cost is 1 - so
+     A* is guaranteed to find the same shortest-cost path Dijkstra does,
+     typically while expanding fewer cells.
+     `step()` expands exactly one cell per call, which is what lets the
+     caller animate the sweep at any speed, or drain it in a loop for an
+     instant result. */
+  function createSearch(kind, cells, rows, cols, startIdx, endIdx) {
+    var n = rows * cols, i;
+    var dist = new Float64Array(n);
+    var parent = new Int32Array(n);
+    for (i = 0; i < n; i++) { dist[i] = Infinity; parent[i] = -1; }
+    var state = new Uint8Array(n); /* 0 unseen, 1 frontier, 2 expanded */
+    var order = [];
+    dist[startIdx] = 0;
+    state[startIdx] = 1;
+    var frontier = kind === "bfs" ? new Queue() : new MinHeap();
+    frontier.push(startIdx, kind === "astar" ? heuristic(startIdx, endIdx, cols) : 0);
+    var done = false, found = false;
+
+    function step() {
+      if (done) { return; }
+      while (!frontier.empty()) {
+        var cur = frontier.pop();
+        if (state[cur] === 2) { continue; } /* stale heap entry */
+        state[cur] = 2;
+        order.push(cur);
+        if (cur === endIdx) { done = true; found = true; return; }
+        var nbs = neighborsOf(cells, rows, cols, cur), k;
+        for (k = 0; k < nbs.length; k++) {
+          var nb = nbs[k].idx;
+          if (state[nb] === 2) { continue; }
+          var stepCost = kind === "bfs" ? 1 : nbs[k].cost;
+          var nd = dist[cur] + stepCost;
+          if (nd < dist[nb]) {
+            dist[nb] = nd; parent[nb] = cur; state[nb] = 1;
+            frontier.push(nb, kind === "astar" ? nd + heuristic(nb, endIdx, cols) : nd);
+          }
+        }
+        return; /* one expansion per call */
+      }
+      done = true; found = false; /* unreachable on a connected maze, kept as a guard */
+    }
+
+    function path() {
+      if (!found) { return []; }
+      var out = [endIdx], cur = endIdx;
+      while (cur !== startIdx) { cur = parent[cur]; out.push(cur); }
+      out.reverse();
+      return out;
+    }
+
+    return {
+      state: state,
+      step: step,
+      isDone: function () { return done; },
+      isFound: function () { return found; },
+      visitedCount: function () { return order.length; },
+      path: path,
+      pathLength: function () { var p = path(); return p.length ? p.length - 1 : 0; },
+      pathCost: function () {
+        var p = path(), c = 0;
+        for (var j = 1; j < p.length; j++) { c += cells[p[j]].weight; }
+        return c;
+      }
+    };
+  }
+
+  function runToCompletion(searcher) {
+    if (!searcher) { return; }
+    var guard = 0;
+    while (!searcher.isDone() && guard < 2000000) { searcher.step(); guard++; }
+  }
+
+  /* ---------- layout ----------
+     The maze area is held to a constant pixel size regardless of grid
+     size - a small maze just gets bigger cells - so changing grid size
+     never has to touch the canvas itself, only regenerate the maze and
+     redraw. Only switching between single and race mode changes the
+     canvas shape, since race mode needs three panels side by side. */
+  var ROWSCOLS = { small: 12, medium: 18, large: 26 };
+  var ALGO_LIST = ["bfs", "dijkstra", "astar"];
+  var ALGO_LABEL = { bfs: "Breadth-first", dijkstra: "Dijkstra", astar: "A*" };
+  var ROUGH_CHANCE = 0.16, ROUGH_WEIGHT = 5, BRAID_CHANCE = 0.08;
+
+  var MAZE_PX_SINGLE = 420, MARGIN_S = 2, TOP_S = 30;
+  var SINGLE_W = MAZE_PX_SINGLE + MARGIN_S * 2;
+  var SINGLE_H = MAZE_PX_SINGLE + MARGIN_S * 2 + TOP_S;
+
+  var MAZE_PX_RACE = 200, PAD_R = 8, GAP_R = 10, MARGIN_R = 4, TOP_R = 22, LABEL_R = 18, STATS_R = 40;
+  var PANEL_W_RACE = MAZE_PX_RACE + PAD_R * 2;
+  var RACE_W = PANEL_W_RACE * 3 + GAP_R * 2 + MARGIN_R * 2;
+  var RACE_H = MARGIN_R + TOP_R + LABEL_R + MAZE_PX_RACE + STATS_R + MARGIN_R;
+
+  function computeLayout(mode, sizeKey) {
+    var n = ROWSCOLS[sizeKey];
+    if (mode === "single") {
+      return {
+        mode: "single", W: SINGLE_W, H: SINGLE_H, n: n, cell: MAZE_PX_SINGLE / n,
+        ox: MARGIN_S, oy: MARGIN_S + TOP_S, mazePx: MAZE_PX_SINGLE, statusY: TOP_S * 0.66
+      };
+    }
+    var cell = MAZE_PX_RACE / n, panels = [], i;
+    for (i = 0; i < 3; i++) {
+      var px = MARGIN_R + i * (PANEL_W_RACE + GAP_R);
+      panels.push({
+        x: px, w: PANEL_W_RACE,
+        top: MARGIN_R + TOP_R,
+        bottom: MARGIN_R + TOP_R + LABEL_R + MAZE_PX_RACE + STATS_R,
+        ox: px + PAD_R, oy: MARGIN_R + TOP_R + LABEL_R, mazePx: MAZE_PX_RACE,
+        labelY: MARGIN_R + TOP_R + LABEL_R * 0.7,
+        statsY: MARGIN_R + TOP_R + LABEL_R + MAZE_PX_RACE + 15
+      });
+    }
+    return { mode: "race", W: RACE_W, H: RACE_H, n: n, cell: cell, panels: panels, bannerY: MARGIN_R + TOP_R * 0.62 };
+  }
+
+  /* ---------- state ---------- */
+  var state = { sizeKey: "medium", mode: "single", algo: "bfs", speed: "normal", placing: "start",
+                rows: 0, cols: 0, cells: null, startIdx: 0, endIdx: 0 };
+  var searchers = { single: null, race: null };
+  var winnerAlgo = null;
+  var accum = {};
+  var REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var SPEED_RATE = { slow: 9, normal: 45, fast: 170 };
+
+  var el = document.getElementById("c");
+  var layout = computeLayout(state.mode, state.sizeKey);
+  var view = Shell.canvas(el, layout.W, layout.H);
+  Shell.fullscreen(document.getElementById("stage"));
+  Sfx.use();
+
+  var statHost = document.getElementById("stats");
+  var setCells = Shell.stat(statHost, "Cells");
+  var setVisited = Shell.stat(statHost, "Visited");
+  var setPathLen = Shell.stat(statHost, "Path length");
+  var setPathCost = Shell.stat(statHost, "Path cost");
+
+  var announced = false;
+  function refreshHeaderStats() {
+    var s = searchers.single;
+    if (!s) { return; }
+    setVisited(s.visitedCount());
+    if (s.isDone() && s.isFound()) {
+      setPathLen(s.pathLength()); setPathCost(s.pathCost());
+      if (!announced) { announced = true; Sfx.play("coin"); }
+    }
+    else { setPathLen("-"); setPathCost("-"); }
+  }
+
+  function updateWinner() {
+    var allDone = true, i;
+    for (i = 0; i < ALGO_LIST.length; i++) { if (!searchers.race[ALGO_LIST[i]].isDone()) { allDone = false; break; } }
+    if (!allDone) { winnerAlgo = null; return; }
+    var best = null, bestCount = Infinity;
+    for (i = 0; i < ALGO_LIST.length; i++) {
+      var s = searchers.race[ALGO_LIST[i]];
+      if (s.isFound() && s.visitedCount() < bestCount) { bestCount = s.visitedCount(); best = ALGO_LIST[i]; }
+    }
+    winnerAlgo = best;
+  }
+
+  function startRun() {
+    announced = false;
+    accum = {}; winnerAlgo = null;
+    setCells(state.rows * state.cols);
+    if (layout.mode === "single") {
+      searchers.single = createSearch(state.algo, state.cells, state.rows, state.cols, state.startIdx, state.endIdx);
+      if (REDUCED || state.speed === "instant") { runToCompletion(searchers.single); }
+      refreshHeaderStats();
+    } else {
+      setVisited("-"); setPathLen("-"); setPathCost("-");
+      searchers.race = {};
+      for (var i = 0; i < ALGO_LIST.length; i++) {
+        var a = ALGO_LIST[i];
+        searchers.race[a] = createSearch(a, state.cells, state.rows, state.cols, state.startIdx, state.endIdx);
+        if (REDUCED || state.speed === "instant") { runToCompletion(searchers.race[a]); }
+      }
+      if (REDUCED || state.speed === "instant") { updateWinner(); }
+    }
+  }
+
+  function newMaze() {
+    state.rows = ROWSCOLS[state.sizeKey];
+    state.cols = state.rows;
+    state.cells = generateMaze(state.rows, state.cols);
+    braidMaze(state.cells, state.rows, state.cols, BRAID_CHANCE);
+    state.startIdx = 0;
+    state.endIdx = state.rows * state.cols - 1;
+    applyWeights(state.cells, state.startIdx, state.endIdx, ROUGH_CHANCE, ROUGH_WEIGHT);
+    layout = computeLayout(state.mode, state.sizeKey);
+    startRun();
+  }
+
+  /* ---------- drawing ----------
+     Everything - grid, walls, visited fill, rough ground, path - is drawn
+     straight into the canvas with 2D context calls rather than as
+     positioned DOM elements, so there is nothing that can drift out of
+     alignment with the thing it is meant to mark. No colour is used
+     anywhere: exploration state, terrain and the final path are told apart
+     purely by fill vs. stroke, opacity and line weight. */
+  function txt(ctx, s, x, y, size, alpha, align) {
+    ctx.font = size + "px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = align || "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.globalAlpha = alpha; ctx.fillStyle = "#f5f5f7";
+    ctx.fillText(s, x, y);
+    ctx.globalAlpha = 1;
+  }
+
+  function markCell(ctx, idx, cols, cellPx, ox, oy, filled) {
+    var r = (idx / cols) | 0, c = idx % cols;
+    var cx = ox + c * cellPx + cellPx / 2, cy = oy + r * cellPx + cellPx / 2;
+    var rad = Math.max(2.2, cellPx * 0.26);
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.92;
+    if (filled) { ctx.fillStyle = "#f5f5f7"; ctx.fill(); }
+    else { ctx.strokeStyle = "#f5f5f7"; ctx.lineWidth = Math.max(1.2, cellPx * 0.09); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawMaze(ctx, cells, rows, cols, cellPx, ox, oy, searcher, startIdx, endIdx) {
+    var r, c, idx, x, y;
+    for (r = 0; r < rows; r++) {
+      for (c = 0; c < cols; c++) {
+        idx = r * cols + c; x = ox + c * cellPx; y = oy + r * cellPx;
+        var st = searcher ? searcher.state[idx] : 0;
+        if (st === 2) { ctx.globalAlpha = 0.30; ctx.fillStyle = "#f5f5f7"; ctx.fillRect(x, y, cellPx, cellPx); }
+        else if (st === 1) { ctx.globalAlpha = 0.13; ctx.fillStyle = "#f5f5f7"; ctx.fillRect(x, y, cellPx, cellPx); }
+        if (cells[idx].weight > 1) {
+          var s = cellPx * 0.26;
+          ctx.globalAlpha = st === 2 ? 0.16 : 0.24;
+          ctx.fillStyle = "#f5f5f7";
+          ctx.fillRect(x + (cellPx - s) / 2, y + (cellPx - s) / 2, s, s);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.strokeStyle = "#f5f5f7"; ctx.lineWidth = Math.max(1, cellPx * 0.045); ctx.lineCap = "square";
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    for (r = 0; r < rows; r++) {
+      for (c = 0; c < cols; c++) {
+        idx = r * cols + c; x = ox + c * cellPx; y = oy + r * cellPx;
+        var cell = cells[idx];
+        if (cell.nWall) { ctx.moveTo(x, y); ctx.lineTo(x + cellPx, y); }
+        if (cell.wWall) { ctx.moveTo(x, y); ctx.lineTo(x, y + cellPx); }
+        if (r === rows - 1 && cell.sWall) { ctx.moveTo(x, y + cellPx); ctx.lineTo(x + cellPx, y + cellPx); }
+        if (c === cols - 1 && cell.eWall) { ctx.moveTo(x + cellPx, y); ctx.lineTo(x + cellPx, y + cellPx); }
+      }
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    markCell(ctx, startIdx, cols, cellPx, ox, oy, false);
+    markCell(ctx, endIdx, cols, cellPx, ox, oy, true);
+
+    if (searcher && searcher.isFound()) {
+      var path = searcher.path();
+      ctx.strokeStyle = "#f5f5f7"; ctx.globalAlpha = 0.92;
+      ctx.lineWidth = Math.max(1.6, cellPx * 0.16);
+      ctx.lineJoin = "round"; ctx.lineCap = "round";
+      ctx.beginPath();
+      for (var i = 0; i < path.length; i++) {
+        var pr = (path[i] / cols) | 0, pc = path[i] % cols;
+        var px = ox + pc * cellPx + cellPx / 2, py = oy + pr * cellPx + cellPx / 2;
+        if (i === 0) { ctx.moveTo(px, py); } else { ctx.lineTo(px, py); }
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawStatusLine(ctx) {
+    var s = searchers.single;
+    if (!s) { return; }
+    var line;
+    if (!s.isDone()) { line = ALGO_LABEL[state.algo] + ": searching…"; }
+    else if (s.isFound()) { line = ALGO_LABEL[state.algo] + ": found it, " + s.visitedCount() + " cells visited"; }
+    else { line = ALGO_LABEL[state.algo] + ": no path"; }
+    txt(ctx, line, layout.W / 2, layout.statusY, 12.5, 0.6, "center");
+  }
+
+  function drawRaceBanner(ctx) {
+    var line;
+    if (winnerAlgo) {
+      var w = searchers.race[winnerAlgo];
+      line = ALGO_LABEL[winnerAlgo] + " explored the fewest cells, " + w.visitedCount() + " visited";
+    } else {
+      line = "Same maze, same start and end. Breadth-first, Dijkstra and A* racing";
+    }
+    txt(ctx, line, layout.W / 2, layout.bannerY, 11.5, 0.55, "center");
+  }
+
+  function drawPanel(ctx, p, algoKey, searcher) {
+    txt(ctx, ALGO_LABEL[algoKey], p.ox, p.labelY, 12, 0.55, "left");
+    drawMaze(ctx, state.cells, state.rows, state.cols, layout.cell, p.ox, p.oy, searcher, state.startIdx, state.endIdx);
+    var line1 = "visited " + searcher.visitedCount();
+    var line2 = !searcher.isDone() ? "searching…"
+      : (searcher.isFound() ? "path " + searcher.pathLength() + " · cost " + searcher.pathCost() : "no path");
+    txt(ctx, line1, p.ox, p.statsY, 11, 0.65, "left");
+    txt(ctx, line2, p.ox, p.statsY + 15, 11, 0.5, "left");
+    if (winnerAlgo === algoKey) {
+      ctx.strokeStyle = "#f5f5f7"; ctx.globalAlpha = 0.75; ctx.lineWidth = 1.4;
+      ctx.strokeRect(p.x + 0.7, p.top + 0.7, p.w - 1.4, p.bottom - p.top - 1.4);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function draw() {
+    var ctx = view.ctx;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, layout.W, layout.H);
+    if (layout.mode === "single") {
+      drawStatusLine(ctx);
+      drawMaze(ctx, state.cells, state.rows, state.cols, layout.cell, layout.ox, layout.oy,
+               searchers.single, state.startIdx, state.endIdx);
+    } else {
+      drawRaceBanner(ctx);
+      for (var i = 0; i < ALGO_LIST.length; i++) {
+        drawPanel(ctx, layout.panels[i], ALGO_LIST[i], searchers.race[ALGO_LIST[i]]);
+      }
+      ctx.strokeStyle = "#f5f5f7"; ctx.globalAlpha = 0.08; ctx.lineWidth = 1;
+      for (i = 0; i < layout.panels.length - 1; i++) {
+        var nx = layout.panels[i].x + layout.panels[i].w + GAP_R / 2;
+        ctx.beginPath();
+        ctx.moveTo(nx + 0.5, layout.panels[i].top); ctx.lineTo(nx + 0.5, layout.panels[i].bottom);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /* ---------- animation ---------- */
+  function stepOne(key, searcher, dt) {
+    if (!searcher || searcher.isDone()) { return; }
+    if (REDUCED || state.speed === "instant") { runToCompletion(searcher); return; }
+    var rate = SPEED_RATE[state.speed] || SPEED_RATE.normal;
+    accum[key] = (accum[key] || 0) + rate * dt;
+    while (accum[key] >= 1 && !searcher.isDone()) { searcher.step(); accum[key] -= 1; }
+  }
+
+  function step(dt) {
+    if (layout.mode === "single") {
+      stepOne("single", searchers.single, dt);
+      refreshHeaderStats();
+    } else {
+      for (var i = 0; i < ALGO_LIST.length; i++) { stepOne(ALGO_LIST[i], searchers.race[ALGO_LIST[i]], dt); }
+      updateWinner();
+    }
+  }
+
+  /* ---------- input ---------- */
+  function cellAt(x, y, ox, oy, cellPx, rows, cols) {
+    var cx = x - ox, cy = y - oy;
+    if (cx < 0 || cy < 0) { return null; }
+    var c = Math.floor(cx / cellPx), r = Math.floor(cy / cellPx);
+    if (r < 0 || r >= rows || c < 0 || c >= cols) { return null; }
+    return r * cols + c;
+  }
+
+  function hitTest(x, y) {
+    if (layout.mode === "single") { return cellAt(x, y, layout.ox, layout.oy, layout.cell, state.rows, state.cols); }
+    for (var i = 0; i < layout.panels.length; i++) {
+      var p = layout.panels[i];
+      var idx = cellAt(x, y, p.ox, p.oy, layout.cell, state.rows, state.cols);
+      if (idx !== null) { return idx; }
+    }
+    return null;
+  }
+
+  el.addEventListener("pointerdown", function (e) {
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height) { return; }
+    var x = (e.clientX - r.left) / r.width * layout.W;
+    var y = (e.clientY - r.top) / r.height * layout.H;
+    var idx = hitTest(x, y);
+    if (idx === null) { return; }
+    if (state.placing === "start") {
+      if (idx === state.endIdx) { return; }
+      state.startIdx = idx;
+    } else {
+      if (idx === state.startIdx) { return; }
+      state.endIdx = idx;
+    }
+    startRun();
+  });
+
+  /* ---------- controls ---------- */
+  var algoSeg = document.getElementById("algoSeg");
+  Array.prototype.forEach.call(algoSeg.querySelectorAll("button"), function (b) {
+    b.addEventListener("click", function () {
+      if (b.classList.contains("on")) { return; }
+      Array.prototype.forEach.call(algoSeg.querySelectorAll("button"), function (x) {
+        x.classList.remove("on"); x.setAttribute("aria-pressed", "false");
+      });
+      b.classList.add("on"); b.setAttribute("aria-pressed", "true");
+      state.algo = b.getAttribute("data-algo");
+      startRun();
+    });
+  });
+
+  var placeSeg = document.getElementById("placeSeg");
+  Array.prototype.forEach.call(placeSeg.querySelectorAll("button"), function (b) {
+    b.addEventListener("click", function () {
+      Array.prototype.forEach.call(placeSeg.querySelectorAll("button"), function (x) {
+        x.classList.remove("on"); x.setAttribute("aria-pressed", "false");
+      });
+      b.classList.add("on"); b.setAttribute("aria-pressed", "true");
+      state.placing = b.getAttribute("data-place");
+    });
+  });
+
+  document.getElementById("sizeSel").addEventListener("change", function (e) {
+    state.sizeKey = e.target.value;
+    newMaze();
+  });
+
+  document.getElementById("speedSel").addEventListener("change", function (e) {
+    state.speed = e.target.value;
+    if (state.speed === "instant") { startRun(); }
+  });
+
+  var raceBtn = document.getElementById("raceBtn");
+  raceBtn.addEventListener("click", function () {
+    state.mode = state.mode === "race" ? "single" : "race";
+    raceBtn.classList.toggle("btn-primary", state.mode === "race");
+    raceBtn.textContent = state.mode === "race" ? "One at a time" : "Race all three";
+    algoSeg.style.display = state.mode === "race" ? "none" : "";
+    layout = computeLayout(state.mode, state.sizeKey);
+    view = Shell.canvas(el, layout.W, layout.H);
+    startRun();
+  });
+
+  document.getElementById("newBtn").addEventListener("click", newMaze);
+  document.getElementById("replayBtn").addEventListener("click", startRun);
+
+  /* ---------- go ---------- */
+  newMaze();
+  Shell.loop(step, draw);
+})();
+</script>

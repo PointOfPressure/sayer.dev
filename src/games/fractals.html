@@ -1,0 +1,1487 @@
+<!--
+title: Fractals · sayer
+desc: Mandelbrot, Julia, Burning Ship and Tricorn, zoomable to 1e-26.
+scripts: <script src="/assets/js/game.js"></script><script src="/assets/js/fractal/dd.js"></script><script src="/assets/js/fractal/engine.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Fractals</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <style>
+      .fr-stage { position: relative; border-radius: var(--r-lg); overflow: hidden;
+                  background: #05060a; border: 1px solid var(--mat-edge);
+                  box-shadow: inset 0 1px 0 var(--mat-lip), 0 18px 60px rgba(0,0,0,.6);
+                  aspect-ratio: 16 / 10; }
+      .fr-stage canvas { display: block; width: 100%; height: 100%; touch-action: none;
+                         cursor: grab; outline: none; }
+      .fr-stage canvas:active { cursor: grabbing; }
+      .fr-stage.g-full { border-radius: 0; border: none; aspect-ratio: auto;
+                         width: 100vw; height: 100vh; }
+      /* the stand-in fullscreen (iPhone) pins the stage over the viewport;
+         the page's own .fr-stage rule sat later in the cascade at the same
+         weight and kept it relative and 390px tall, so the turned frame was
+         a square a third of the way down the screen */
+      .fr-stage.g-full-css { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; }
+      /* the shared fullscreen button only reveals itself inside .g-stage */
+      .fr-stage:hover .g-fs, .fr-stage .g-fs:focus-visible,
+      .fr-stage.g-full .g-fs { opacity: 1; }
+      @media (hover: none) { .fr-stage .g-fs { opacity: .8; } }
+      /* the fullscreen button was already visible on touch; the stage it sat
+         on was still boxed to the page's own side margins at a fixed 16:10,
+         giving a phone a 348x218px fractal to pinch when the zoom and pan are
+         both already built for something the size of the screen */
+      @media (max-width: 640px) {
+        .fr-stage { margin-inline: calc(50% - 50vw); border-radius: 0;
+                    aspect-ratio: auto; height: min(78vh, 100vw); }
+      }
+
+      /* A hairline that only exists while something is still being drawn. A
+         spinner over a picture that is already mostly right reads as broken. */
+      .fr-prog { position: absolute; top: 0; left: 0; height: 2px; width: 0;
+                 background: rgba(255,255,255,.75); transition: width .12s linear, opacity .3s;
+                 z-index: 4; pointer-events: none; }
+
+      .fr-hud { position: absolute; left: 12px; bottom: 12px; z-index: 3;
+                padding: 8px 11px; border-radius: 11px; pointer-events: none;
+                font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                font-size: 11.5px; line-height: 1.55; color: rgba(255,255,255,.62);
+                background: rgba(0,0,0,.42); border: 1px solid transparent;
+                backdrop-filter: var(--mat-blur); -webkit-backdrop-filter: var(--mat-blur);
+                opacity: 0; transition: opacity .3s var(--ease); max-width: calc(100% - 24px);
+                overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .fr-stage:hover .fr-hud, .fr-stage.g-full .fr-hud { opacity: 1; }
+      @media (hover: none) { .fr-hud { opacity: 1; font-size: 10.5px; } }
+
+      .fr-wall { position: absolute; right: 12px; bottom: 12px; z-index: 3;
+                 padding: 7px 11px; border-radius: 999px; font-size: 11.5px;
+                 color: #ffd9a0; background: rgba(60,36,0,.6);
+                 border: 1px solid rgba(255,196,110,.28); }
+      .fr-wall[hidden] { display: none; }
+
+      .fr-bar { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+      /* Five sets and four colourings is more labels than a 390px phone has
+         room for on one line, and a pill that overflows its panel takes the
+         whole page sideways with it, so the pill wraps rather than scrolls. */
+      .fr-seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 3px;
+                border-radius: 999px; row-gap: 3px;
+                background-color: rgba(255,255,255,.07); border: 1px solid transparent; }
+      .fr-seg button { border: none; background: none; color: var(--text-3); cursor: pointer;
+                       font: inherit; font-size: 13.5px; padding: 8px 16px; border-radius: 999px;
+                       transition: color .2s var(--ease), background-color .2s var(--ease); }
+      .fr-seg button.on { color: #000; background-color: #f5f5f7; }
+      .fr-seg button:not(.on):hover { color: var(--text); }
+
+      .fr-panels { margin-top: 14px; display: grid; gap: 14px; }
+      @media (min-width: 900px) { .fr-panels { grid-template-columns: 1.1fr 1fr 1fr; } }
+
+      .fr-swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+      .fr-sw { width: 46px; height: 30px; border-radius: 9px; cursor: pointer; padding: 0;
+               border: 1px solid transparent; position: relative;
+               transition: transform .18s var(--ease), border-color .18s var(--ease); }
+      .fr-sw:hover { box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+      .fr-sw.on { border-color: transparent; box-shadow: 0 0 0 1px #f5f5f7; }
+
+      .fr-slider { display: grid; gap: 4px; margin-bottom: 12px; }
+      .fr-slider:last-child { margin-bottom: 0; }
+      .fr-slider .lab { display: flex; justify-content: space-between; align-items: baseline;
+                        font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+                        color: var(--text-3); }
+      .fr-slider .lab b { font-size: 12px; letter-spacing: 0; text-transform: none;
+                          color: var(--text-2); font-variant-numeric: tabular-nums; font-weight: 500; }
+
+      .fr-places { display: flex; gap: 8px; flex-wrap: wrap; }
+      .fr-places button { padding: 8px 13px; border-radius: 999px; cursor: pointer;
+                          font: inherit; font-size: 13px; color: var(--text-2);
+                          background-color: rgba(255,255,255,.05); border: 1px solid var(--mat-edge);
+                          transition: background-color .2s var(--ease), color .2s var(--ease); }
+      .fr-places button:hover { background-color: rgba(255,255,255,.11); color: var(--text); }
+
+      .fr-julia { display: flex; gap: 14px; align-items: center; }
+      .fr-julia canvas { width: 132px; height: 132px; border-radius: 12px; cursor: crosshair;
+                         border: 1px solid var(--mat-edge); flex: none; touch-action: none; }
+      .fr-julia .rd i { display: block; font-family: inherit; font-style: normal;
+                        font-size: 11.5px; color: var(--text-3); margin-top: 6px; }
+      .fr-julia .rd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                      font-size: 12px; color: var(--text-2); line-height: 1.8; min-width: 0;
+                      word-break: break-all; }
+      .fr-hidden { display: none !important; }
+
+      .fr-note { margin-top: 22px; font-size: 12.5px; color: var(--text-3); line-height: 1.75;
+                 max-width: 74ch; }
+      .fr-note a { color: var(--text-2); }
+      .fr-note b { color: var(--text-2); font-weight: 500; }
+    
+      /* the swatch is a target as well as a sample, and 30px is under a thumb */
+      @media (hover: none) {
+        .fr-sw { width: 54px; height: 40px; }
+      }
+
+      .fr-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+      .fr-chips button { padding: 8px 13px; border-radius: 999px; cursor: pointer;
+                         font: inherit; font-size: 13px; color: var(--text-2);
+                         background-color: rgba(255,255,255,.05); border: 1px solid var(--mat-edge);
+                         transition: background-color .2s var(--ease), color .2s var(--ease); }
+      .fr-chips button:hover { background-color: rgba(255,255,255,.11); color: var(--text); }
+      .fr-chips button.on { background-color: #f5f5f7; color: #000; border-color: transparent; }
+      .fr-bar .btn.on { background-color: #f5f5f7; color: #000; border-color: transparent; }
+
+      /* Everything past the first choice lives behind this, because the picture
+         is the point and a phone that has to scroll past four panels to reach
+         it has been given a control desk with a fractal attached. */
+      .fr-more { margin-top: 16px; border-top: 1px solid var(--mat-edge); }
+      .fr-more > summary { cursor: pointer; list-style: none; padding: 11px 0 4px;
+                           font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+                           color: var(--text-3); display: flex; align-items: center; gap: 7px;
+                           transition: color .2s var(--ease); }
+      .fr-more > summary::-webkit-details-marker { display: none; }
+      .fr-more > summary::after { content: "\25BE"; font-size: 9px; letter-spacing: 0;
+                                  transition: transform .2s var(--ease); }
+      .fr-more[open] > summary::after { transform: rotate(180deg); }
+      .fr-more > summary:hover { color: var(--text-2); }
+      .fr-more .in { padding-top: 10px; }
+      .fr-more .in .t-label { margin-top: 16px; }
+      .fr-more .in > .t-label:first-child { margin-top: 0; }
+      @media (hover: none) { .fr-more > summary { padding: 14px 0 8px; font-size: 12px; } }
+
+      .fr-check { display: flex; align-items: center; gap: 9px; margin-top: 16px;
+                  font-size: 13px; color: var(--text-2); cursor: pointer; }
+
+      /* The Julia preview. It sits opposite the fullscreen button, and it takes
+         clicks, so moving onto it freezes the constant it is showing and a tap
+         opens that set at full size. */
+      /* The blur is on .on and not here. A backdrop filter is composited every
+         frame whether or not the thing carrying it can be seen, and this one
+         sits over the canvas that is redrawing, so leaving it on an invisible
+         element taxed every frame of every render for a panel nobody had
+         asked for yet. visibility does the same job for the rest of it. */
+      .fr-peek { position: absolute; top: 12px; left: 12px; z-index: 4; padding: 0;
+                 width: 112px; border-radius: 12px; overflow: hidden; font: inherit;
+                 background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.16);
+                 opacity: 0; visibility: hidden; pointer-events: none; cursor: pointer;
+                 transition: opacity .18s var(--ease); }
+      .fr-peek.on { opacity: 1; visibility: visible; pointer-events: auto;
+                    backdrop-filter: var(--mat-blur); -webkit-backdrop-filter: var(--mat-blur); }
+      .fr-peek canvas { display: block; width: 112px; height: 112px; }
+      /* the constant goes on two lines rather than one elided one: at 96px a
+         real and an imaginary part to four places do not fit side by side,
+         and half a number is worse than no number */
+      .fr-peek i { display: block; font-style: normal; font-size: 9.5px; line-height: 1.45;
+                   padding: 4px 5px 5px; text-align: center; color: rgba(255,255,255,.66);
+                   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                   white-space: pre; overflow: hidden; }
+      @media (max-width: 640px) {
+        .fr-seg button { padding: 8px 11px; font-size: 12.5px; }
+        .fr-peek, .fr-peek canvas { width: 96px; }
+        .fr-peek canvas { height: 96px; }
+      }
+</style>
+
+    <div class="fr-stage" id="stage">
+      <canvas id="c" tabindex="0" aria-label="Fractal explorer. Drag to move, scroll to zoom."></canvas>
+      <div class="fr-prog" id="prog"></div>
+      <button type="button" class="fr-peek" id="peek" tabindex="-1"
+              aria-label="Open the Julia set under the pointer">
+        <canvas id="peekC" width="112" height="112" aria-hidden="true"></canvas>
+        <i id="peekLab"></i>
+      </button>
+      <div class="fr-hud" id="hud"></div>
+      <div class="fr-wall" id="wall" hidden title="Maximum zoom reached">Precision floor</div>
+    </div>
+
+    <div class="fr-bar">
+      <div class="fr-seg" role="group" aria-label="Set" id="sets">
+        <button type="button" data-k="mandel" class="on">Mandelbrot</button>
+        <button type="button" data-k="ship">Ship</button>
+        <button type="button" data-k="tricorn">Tricorn</button>
+        <button type="button" data-k="power">Power</button>
+      </div>
+      <button class="btn" id="mJulia" type="button" aria-pressed="false">Julia</button>
+      <button class="btn" id="reset" type="button">Reset</button>
+      <button class="btn" id="link" type="button">Copy link</button>
+      <button class="btn" id="save" type="button">Save image</button>
+    </div>
+
+    <div class="fr-panels">
+      <div class="t-panel">
+        <span class="t-label">Colour</span>
+        <div class="fr-swatches" id="swatches"></div>
+        <div class="fr-seg" role="group" aria-label="Colouring" id="colours"
+             style="margin-top:14px">
+          <button type="button" data-c="smooth" class="on">Smooth</button>
+          <button type="button" data-c="bands">Bands</button>
+          <button type="button" data-c="de">Filaments</button>
+          <button type="button" data-c="trap">Trap</button>
+        </div>
+        <div style="margin-top:16px">
+          <div class="fr-slider">
+            <div class="lab"><span>Density</span><b id="vDensity">0.045</b></div>
+            <input type="range" id="density" min="4" max="300" value="45" aria-label="Colour density">
+          </div>
+          <div class="fr-slider">
+            <div class="lab"><span>Shift</span><b id="vShift">0.00</b></div>
+            <input type="range" id="shift" min="0" max="100" value="0" aria-label="Colour shift">
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Detail</span>
+        <div class="fr-slider">
+          <div class="lab"><span>Iterations</span><b id="vIter">auto</b></div>
+          <input type="range" id="iter" min="-8" max="12" value="0" aria-label="Iteration budget">
+        </div>
+        <div class="fr-slider fr-hidden" id="powWrap">
+          <div class="lab"><span>Power</span><b id="vPow">3.0</b></div>
+          <input type="range" id="pow" min="20" max="80" value="30" aria-label="Power">
+        </div>
+        <details class="fr-more">
+          <summary>More</summary>
+          <div class="in">
+            <span class="t-label">Trap shape</span>
+            <div class="fr-chips" id="traps">
+              <button type="button" data-t="0" class="on">Point</button>
+              <button type="button" data-t="1">Cross</button>
+              <button type="button" data-t="2">Ring</button>
+              <button type="button" data-t="3">Box</button>
+            </div>
+            <label class="fr-check"><input type="checkbox" id="peekOn" checked>
+              Preview the Julia set under the pointer</label>
+          </div>
+        </details>
+      </div>
+
+      <div class="t-panel" id="placePanel">
+        <span class="t-label">Places</span>
+        <div class="fr-places" id="places"></div>
+      </div>
+
+      <div class="t-panel fr-hidden" id="juliaPanel">
+        <span class="t-label">The constant c</span>
+        <div class="fr-julia">
+          <canvas id="pick" width="264" height="264" tabindex="0"
+                  aria-label="Pick the Julia constant. Drag inside, or nudge with the arrow keys."></canvas>
+          <div class="rd" id="cRead"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="g-keys">
+      Drag to move &middot; scroll or pinch to zoom &middot; double click to zoom in
+      &middot; right click to zoom out &middot; <kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd>
+      pan &middot; <kbd>+</kbd><kbd>&minus;</kbd> zoom &middot; <kbd>R</kbd> reset
+      &middot; <kbd>F</kbd> fullscreen
+    </div>
+
+
+    <p class="fr-note">Deep zoom uses perturbation (K.&nbsp;I.&nbsp;Martin) with rebasing (Zhuoran, written up by Claude Heiland-Allen at <a href="https://mathr.co.uk/blog/2022-02-21_deep_zoom_theory_and_practice_again.html" target="_blank" rel="noopener">mathr.co.uk</a>). Julia, Burning Ship and Tricorn stop at about 10<sup>12</sup>; non-integer powers at about 10<sup>6</sup>.</p>
+
+
+<script>
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var canvas = document.getElementById("c");
+  var hud = document.getElementById("hud");
+  var prog = document.getElementById("prog");
+  var wall = document.getElementById("wall");
+  var F = window.Fractal, D = window.DD;
+
+  var viewer = new F.Viewer(canvas, { onStats: stats });
+  Shell.fullscreen(stage, { hotkey: true });
+
+  /* ==================================================================
+     The extra sets and the extra colourings.
+
+     The engine ships two shaders: the perturbed Mandelbrot and a plain
+     double-float Julia. Everything below is compiled here, against the
+     context the viewer already owns, and swapped in over the top of them.
+     It is done this way round rather than by editing the engine because
+     the perturbed loop is the one piece on the page that must not move:
+     the version below is that loop, character for character, with a
+     derivative and a trap distance carried alongside it.
+
+     Nothing here is required. If any of it fails to compile the page keeps
+     the engine's own shaders and quietly loses the new controls, which is
+     the same deal the 2D fallback already has.
+     ================================================================== */
+
+  var EXT = { on: false, extras: false };
+  var setKind = "mandel";
+  var colour = "smooth";
+  var trapShape = 0;
+  var power = 3;
+
+  (function () {
+    var gl = viewer.gl;
+    if (!gl) { return; }
+
+    var VS = [
+      "#version 300 es",
+      "in vec2 aPos;",
+      "void main() { gl_Position = vec4(aPos, 0.0, 1.0); }"
+    ].join("\n");
+
+    /* r is the escape count with its fraction, g flags a point that never
+       escaped, b is how far the point sits from the set measured in pixels of
+       the finished picture, a is the closest the path ever came to the trap.
+       Colour is still applied at present time, so the palette and the two
+       cheap colourings cost nothing to change. */
+    /* Each of the two loops is built twice, once carrying the extra numbers
+       and once not, rather than once with the extras behind a uniform test.
+       That is not a micro-optimisation: a pair of tests inside a loop that
+       runs eight hundred million times a frame measured at half as much again
+       on the opening view, for two colourings that were switched off. Take
+       the branches out of the source and the loop is the engine's own again,
+       instruction for instruction. */
+    function join(a) { return a.filter(Boolean).join("\n"); }
+
+    /* r is the escape count with its fraction, g flags a point that never
+       escaped, b is how far the point sits from the set measured in pixels of
+       the finished picture, a is the closest the path ever came to the trap.
+       Colour is still applied at present time, so the palette and the two
+       cheap colourings cost nothing to change. */
+    function head(x) {
+      return join([
+        "#version 300 es",
+        "precision highp float;",
+        "precision highp int;",
+        "precision highp sampler2D;",
+        "uniform vec2 uRes;",
+        "uniform float uScale;",
+        "uniform int uMaxIter;",
+        "uniform float uBailout;",
+        "uniform float uLogB;",
+        x && "uniform float uPixel;",
+        x && "uniform int uTrap;",
+        "out vec4 outColor;",
+        x && "float trapAt(vec2 z) {",
+        x && "  if (uTrap == 1) { float a = min(abs(z.x), abs(z.y)); return a * a; }",
+        x && "  if (uTrap == 2) { float a = length(z) - 0.6; return a * a; }",
+        x && "  if (uTrap == 3) { vec2 q = abs(z) - vec2(0.45); float a = max(q.x, q.y); return a * a; }",
+        x && "  return dot(z, z);",
+        x && "}",
+        /* The distance is carried as (true derivative x pixel spacing), which
+           is what keeps it inside a float32: near the boundary the bare
+           derivative runs to 1e30 and beyond, and the ratio it is wanted for
+           is O(1). Without the extras this is the engine's own three
+           argument version, line for line. */
+        x ? "void emit(int n, float zz, bool esc, vec2 E, float trap) {"
+          : "void emit(int n, float zz, bool esc) {",
+        x && "  float mu = 0.0;",
+        x && "  float de = 0.0;",
+        x && "  if (esc) {",
+        x && "    mu = float(n) - log2(0.5 * log(zz) / uLogB);",
+        x && "    float az = sqrt(zz);",
+        x && "    de = 2.0 * az * log(az) / max(length(E), 1e-30);",
+        x && "    if (!(de < 1e18)) { de = 1e18; }",
+        x && "  }",
+        x && "  outColor = vec4(mu, esc ? 0.0 : 1.0, de, sqrt(max(trap, 0.0)));",
+        !x && "  if (!esc) { outColor = vec4(0.0, 1.0, 0.0, 1.0); return; }",
+        !x && "  outColor = vec4(float(n) - log2(0.5 * log(zz) / uLogB), 0.0, 0.0, 1.0);",
+        "}"
+      ]);
+    }
+
+    /* The engine's perturbed loop, unchanged, plus two lines. dz/dc obeys
+       E' = 2 z E + 1 in the full plane, and rebasing never touches it: a
+       rebase rewrites the offset but leaves z itself exactly where it was. */
+    function srcM(x) {
+      return head(x) + "\n" + join([
+        "uniform sampler2D uOrbit;",
+        "uniform int uOrbitW;",
+        "uniform int uRefLen;",
+        "vec4 refAt(int m) {",
+        "  int row = m / uOrbitW;",
+        "  return texelFetch(uOrbit, ivec2(m - row * uOrbitW, row), 0);",
+        "}",
+        "void main() {",
+        "  vec2 dc = ((gl_FragCoord.xy - 0.5 * uRes) / uRes.y) * uScale;",
+        "  vec2 dz = vec2(0.0);",
+        x && "  vec2 E = vec2(0.0);",
+        x && "  vec2 z = vec2(0.0);",
+        x && "  float trap = 1e20;",
+        "  int m = 0;",
+        "  int n = 0;",
+        "  float zz = 0.0;",
+        "  bool esc = false;",
+        "  for (int k = 0; k < uMaxIter; k++) {",
+        x && "    E = vec2(2.0 * (z.x * E.x - z.y * E.y) + uPixel,",
+        x && "             2.0 * (z.x * E.y + z.y * E.x));",
+        "    vec4 R = refAt(m);",
+        "    vec2 Zh = vec2(R.x, R.z);",
+        "    vec2 Zl = vec2(R.y, R.w);",
+        "    float ax = 2.0 * ((Zh.x * dz.x - Zh.y * dz.y) + (Zl.x * dz.x - Zl.y * dz.y))",
+        "             + (dz.x * dz.x - dz.y * dz.y) + dc.x;",
+        "    float ay = 2.0 * ((Zh.x * dz.y + Zh.y * dz.x) + (Zl.x * dz.y + Zl.y * dz.x)",
+        "             + dz.x * dz.y) + dc.y;",
+        "    dz = vec2(ax, ay);",
+        "    m++;",
+        "    n = k + 1;",
+        "    R = refAt(m);",
+        x ? "    z = vec2(R.x + dz.x, R.z + dz.y) + vec2(R.y, R.w);"
+          : "    vec2 z = vec2(R.x + dz.x, R.z + dz.y) + vec2(R.y, R.w);",
+        "    zz = dot(z, z);",
+        x && "    trap = min(trap, trapAt(z));",
+        "    if (zz > uBailout) { esc = true; break; }",
+        "    if (zz < dot(dz, dz) || m >= uRefLen - 1) { dz = z; m = 0; }",
+        "  }",
+        x ? "  emit(n, zz, esc, E, trap);" : "  emit(n, zz, esc);",
+        "}"
+      ]);
+    }
+
+    /* One shader for everything the reference orbit cannot carry: the Julia
+       sets, the Burning Ship, the Tricorn, and z^k for any k. It iterates in
+       double-float, a pair of float32s, which is what the engine's Julia
+       shader already did and is worth about twelve decades.
+
+       The absolute values in the Burning Ship and the conjugate in the
+       Tricorn both break the perturbed recurrence, which is why those two are
+       here and not in the shader above. That is the whole of their cost: the
+       zoom stops at 1e-12 rather than 1e-26, and it stops rather than going
+       soft.
+
+       The derivative survives both, though, because the tangent vector is
+       carried as an actual vector rather than as a complex derivative. Taking
+       the absolute value flips the sign of one component of it; conjugating
+       flips the other. Neither is analytic and neither has to be. */
+    function srcD(x) {
+      return head(x) + "\n" + join([
+      "uniform vec2 uCx;",
+      "uniform vec2 uCy;",
+      "uniform vec2 uJx;",
+      "uniform vec2 uJy;",
+      "uniform int uForm;",
+      "uniform int uJulia;",
+      "uniform float uPow;",
+      "uniform int uPowInt;",
+      /* Dekker, in single precision: two float32s held unevaluated */
+      "vec2 dfAdd(vec2 a, vec2 b) {",
+      "  float s = a.x + b.x;",
+      "  float v = s - a.x;",
+      "  float e = (a.x - (s - v)) + (b.x - v) + a.y + b.y;",
+      "  float t = s + e;",
+      "  return vec2(t, e - (t - s));",
+      "}",
+      "vec2 dfMul(vec2 a, vec2 b) {",
+      "  float p = a.x * b.x;",
+      "  float t = 4097.0 * a.x;",
+      "  float ah = t - (t - a.x);",
+      "  float al = a.x - ah;",
+      "  t = 4097.0 * b.x;",
+      "  float bh = t - (t - b.x);",
+      "  float bl = b.x - bh;",
+      "  float e = ((ah * bh - p) + ah * bl + al * bh) + al * bl + a.x * b.y + a.y * b.x;",
+      "  float s = p + e;",
+      "  return vec2(s, e - (s - p));",
+      "}",
+      "void main() {",
+      "  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;",
+      "  vec2 ux = dfAdd(uCx, vec2(p.x * uScale, 0.0));",
+      "  vec2 uy = dfAdd(uCy, vec2(p.y * uScale, 0.0));",
+      "  vec2 zx, zy, cx, cy;",
+      x && "  vec2 E = vec2(0.0);",
+      x && "  float seed = uJulia == 1 ? 0.0 : uPixel;",
+      x && "  if (uJulia == 1) { E = vec2(uPixel, 0.0); }",
+      "  if (uJulia == 1) { zx = ux; zy = uy; cx = uJx; cy = uJy; }",
+      "  else { zx = vec2(0.0); zy = vec2(0.0); cx = ux; cy = uy; }",
+      x && "  float trap = 1e20;",
+      "  int n = 0;",
+      "  float zz = 0.0;",
+      "  bool esc = false;",
+      "  for (int k = 0; k < uMaxIter; k++) {",
+      "    vec2 nx, ny;",
+      x && "    vec2 F = vec2(0.0);",
+      x && "    vec2 Ev = E;",
+      "    if (uForm == 3) {",
+      "      if (uPowInt >= 2) {",
+      /* a whole power is a run of exact double-float multiplies, so the
+         cubic and the rest keep every decade the squared sets get */
+      "        vec2 ax = vec2(1.0, 0.0), ay = vec2(0.0);",
+      x && "        vec2 bx = ax, by = ay;",
+      "        for (int j = 0; j < 24; j++) {",
+      "          if (j >= uPowInt) { break; }",
+      x && "          bx = ax; by = ay;",
+      "          vec2 t1 = dfAdd(dfMul(ax, zx), -dfMul(ay, zy));",
+      "          vec2 t2 = dfAdd(dfMul(ax, zy), dfMul(ay, zx));",
+      "          ax = t1; ay = t2;",
+      "        }",
+      "        nx = dfAdd(ax, cx); ny = dfAdd(ay, cy);",
+      x && "        F = float(uPowInt) * vec2(bx.x, by.x);",
+      "      } else {",
+      /* a fractional power has to go through the angle, and that is a
+         single-precision trip, so the zoom on it stops far sooner */
+      "        float r = length(vec2(zx.x, zy.x));",
+      "        float th = r > 0.0 ? atan(zy.x, zx.x) : 0.0;",
+      "        float rk = pow(r, uPow);",
+      x && "        float rk1 = r > 0.0 ? rk / r : 0.0;",
+      "        nx = dfAdd(vec2(rk * cos(uPow * th), 0.0), cx);",
+      "        ny = dfAdd(vec2(rk * sin(uPow * th), 0.0), cy);",
+      x && "        F = uPow * rk1 * vec2(cos((uPow - 1.0) * th), sin((uPow - 1.0) * th));",
+      "      }",
+      "    } else {",
+      "      vec2 wx = zx, wy = zy;",
+      "      if (uForm == 1) { if (wx.x < 0.0) { wx = -wx; } if (wy.x < 0.0) { wy = -wy; } }",
+      "      vec2 x2 = dfMul(wx, wx);",
+      "      vec2 y2 = dfMul(wy, wy);",
+      "      vec2 xy = dfMul(wx, wy);",
+      "      nx = dfAdd(dfAdd(x2, -y2), cx);",
+      "      float sg = uForm == 2 ? -2.0 : 2.0;",
+      "      ny = dfAdd(vec2(sg * xy.x, sg * xy.y), cy);",
+      x && "      F = 2.0 * vec2(wx.x, wy.x);",
+      x && "      if (uForm == 1) { Ev = vec2(zx.x < 0.0 ? -E.x : E.x, zy.x < 0.0 ? -E.y : E.y); }",
+      x && "      if (uForm == 2) { F = 2.0 * vec2(zx.x, -zy.x); Ev = vec2(E.x, -E.y); }",
+      "    }",
+      x && "    E = vec2(F.x * Ev.x - F.y * Ev.y + seed, F.x * Ev.y + F.y * Ev.x);",
+      "    zx = nx; zy = ny;",
+      "    n = k + 1;",
+      "    zz = zx.x * zx.x + zy.x * zy.x;",
+      x && "    trap = min(trap, trapAt(vec2(zx.x, zy.x)));",
+      "    if (zz > uBailout) { esc = true; break; }",
+      "  }",
+      x ? "  emit(n, zz, esc, E, trap);" : "  emit(n, zz, esc);",
+      "}"
+      ]);
+    }
+
+    /* One of these per colouring rather than one with a switch in it. The
+       present pass runs over the whole window every frame and calls shade
+       once per sample, so two spare comparisons in it measured at a quarter
+       of the render again, which is a preposterous price for a choice that
+       does not change between frames. Built this way, Smooth is the shader
+       the engine already had. */
+    function srcP(way) {
+      var wide4 = way >= 2;
+      var pick = wide4 ? "" : ".rg";
+      return join([
+        "#version 300 es",
+        "precision highp float;",
+        "precision highp sampler2D;",
+        "uniform sampler2D uHi;",
+        "uniform sampler2D uLo;",
+        "uniform sampler2D uLut;",
+        "uniform vec2 uOut;",
+        "uniform float uAspect;",
+        "uniform int uSS;",
+        "uniform float uDoneIdx;",
+        "uniform vec2 uTile;",
+        "uniform float uCols;",
+        "uniform vec3 uXform;",
+        "uniform float uDensity;",
+        "uniform float uShift;",
+        "uniform vec3 uInside;",
+        "out vec4 outColor;",
+        "vec3 shade(" + (wide4 ? "vec4" : "vec2") + " v) {",
+        /* The trap is the one colouring with something to say about the points
+           that never escape, so it is the one that does not paint them flat.
+           How near the path came goes in on a log scale: the plain distance is
+           useless, because over most of a view every path misses by roughly
+           the same amount and the whole of the structure is in the last two or
+           three decimal places of it. */
+        way === 3 && "  float t = -log2(max(v.w, 1e-9));",
+        way === 3 && "  vec3 c = texture(uLut, vec2(t * uDensity * 12.0 + uShift, 0.5)).rgb;",
+        way === 3 && "  return v.y > 0.5 ? c : c * 0.82;",
+        way !== 3 && "  if (v.y > 0.5) { return uInside; }",
+        /* straight in the escape count, so one band is always the same number
+           of iterations wide and the structure reads the same at any depth */
+        way === 1 && "  return texture(uLut, vec2(floor(v.x) * uDensity + uShift, 0.5)).rgb;",
+        way === 0 && "  return texture(uLut, vec2(v.x * uDensity + uShift, 0.5)).rgb;",
+        /* within about a pixel of the set the colour is pulled down to
+           nothing, which is what keeps a filament a filament however far in
+           you go instead of letting it wash out into the colour beside it */
+        way === 2 && "  vec3 c = texture(uLut, vec2(v.x * uDensity + uShift, 0.5)).rgb;",
+        way === 2 && "  float d = max(v.z, 0.0);",
+        way === 2 && "  return c * (d / (1.0 + d));",
+        "}",
+        "void main() {",
+        "  vec3 c;",
+        "  float tile = floor((uOut.y - gl_FragCoord.y) / uTile.y) * uCols",
+        "             + floor(gl_FragCoord.x / uTile.x);",
+        "  if (tile < uDoneIdx) {",
+        "    vec3 acc = vec3(0.0);",
+        "    float cnt = 0.0;",
+        "    ivec2 base = ivec2(gl_FragCoord.xy) * uSS;",
+        "    for (int j = 0; j < 3; j++) { if (j >= uSS) break;",
+        "      for (int i = 0; i < 3; i++) { if (i >= uSS) break;",
+        "        acc += shade(texelFetch(uHi, base + ivec2(i, j), 0)" + pick + "); cnt += 1.0;",
+        "      } }",
+        "    c = acc / cnt;",
+        "  } else {",
+        "    vec2 p = (gl_FragCoord.xy - 0.5 * uOut) / uOut.y;",
+        "    vec2 q = p * uXform.x + uXform.yz;",
+        "    vec2 uv = (q + vec2(uAspect, 1.0) * 0.5) / vec2(uAspect, 1.0);",
+        "    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {",
+        "      c = uInside;",
+        "    } else {",
+        "      c = shade(texture(uLo, uv)" + pick + ");",
+        "    }",
+        "  }",
+        "  outColor = vec4(c, 1.0);",
+        "}"
+      ]);
+    }
+
+    function compile(type, src) {
+      var s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(s) || "shader failed to compile");
+      }
+      return s;
+    }
+    function program(fs) {
+      var p = gl.createProgram();
+      gl.attachShader(p, compile(gl.VERTEX_SHADER, VS));
+      gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+      gl.bindAttribLocation(p, 0, "aPos");
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(p) || "program failed to link");
+      }
+      var u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+      for (var i = 0; i < n; i++) {
+        var info = gl.getActiveUniform(p, i);
+        u[info.name] = gl.getUniformLocation(p, info.name);
+      }
+      return { id: p, u: u };
+    }
+
+    /* The plain pair has to compile or none of this happens. The pair that
+       carries the extras waits until something asks for it: compiling a
+       shader is not free, it lands on the first paint, and most visits never
+       touch either of the colourings that need it. It is allowed to fail on
+       its own too, and costs those two rather than the whole page. */
+    var progM = [], progD = [], progP = [];
+    try {
+      progM[0] = program(srcM(false));
+      progD[0] = program(srcD(false));
+      progP[0] = program(srcP(0));
+    } catch (e) { return; }
+    var built = null;
+
+    /* Two of the four colourings need a third and fourth number per sample,
+       which means a four channel target instead of two. Renderability is not
+       implied by the two channel one, so it is asked on a throwaway first;
+       failing it costs the two extra colourings and nothing else. */
+    var wide = (function () {
+      var t = gl.createTexture(), fb = gl.createFramebuffer();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 8, 8, 0, gl.RGBA, gl.FLOAT, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      var ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(fb);
+      gl.deleteTexture(t);
+      return ok;
+    })();
+
+    var P = Object.getPrototypeOf(viewer);
+    var origBegin = P.beginField;
+    var origPresent = P.present;
+    var origResize = P.resize;
+
+    viewer.progPresent = progP[0];
+    viewer.extras = 0;
+
+    var FORM = { mandel: 0, ship: 1, tricorn: 2, power: 3 };
+    var WAY = { smooth: 0, bands: 1, de: 2, trap: 3 };
+
+    function perturbed() { return setKind === "mandel" && viewer.mode !== "julia"; }
+    function wholePower() { return Math.abs(power - Math.round(power)) < 1e-6; }
+
+    /* The escape radius has to come down for the higher powers: at k = 8 a
+       point sitting just inside a radius of 256 lands on 1e19 the next step,
+       and its square is past what a float32 can hold. */
+    function bailout() {
+      return (setKind === "power" && power > 3.5) ? 4096 : 65536;
+    }
+
+    P.beginField = function (field, maxIter) {
+      var direct = !perturbed();
+      var set = direct ? progD : progM;
+      var x = (this.extras && set[1]) ? 1 : 0;
+      var pr = set[x];
+      this.progMandel = pr;
+      this.progJulia = pr;
+      origBegin.call(this, field, maxIter);
+      var u = pr.u;
+      if (x) {
+        /* the distance is wanted in pixels of the finished picture, which is
+           the same number for the coarse field and the sharp one even though
+           their own texels are nothing like the same size */
+        var h = Math.max(1, this.hi.h / (this.ss || 1));
+        gl.uniform1f(u.uPixel, this.view.scale / h);
+        gl.uniform1i(u.uTrap, trapShape);
+      }
+      gl.uniform1f(u.uBailout, bailout());
+      gl.uniform1f(u.uLogB, Math.log(Math.sqrt(bailout())));
+      if (direct) {
+        var f = new Float32Array(2);
+        D.toF32(this.view.x, f, 0); gl.uniform2f(u.uCx, f[0], f[1]);
+        D.toF32(this.view.y, f, 0); gl.uniform2f(u.uCy, f[0], f[1]);
+        D.toF32([this.jx, 0], f, 0); gl.uniform2f(u.uJx, f[0], f[1]);
+        D.toF32([this.jy, 0], f, 0); gl.uniform2f(u.uJy, f[0], f[1]);
+        gl.uniform1i(u.uForm, FORM[setKind] || 0);
+        gl.uniform1i(u.uJulia, this.mode === "julia" ? 1 : 0);
+        gl.uniform1f(u.uPow, power);
+        gl.uniform1i(u.uPowInt, wholePower() ? Math.round(power) : 0);
+      }
+    };
+
+    P.present = function (target, ow, oh) {
+      var w = WAY[colour] || 0;
+      if (!progP[w]) {
+        try { progP[w] = program(srcP(w)); } catch (e) { progP[w] = progP[0]; }
+      }
+      this.progPresent = progP[w];
+      origPresent.call(this, target, ow, oh);
+    };
+
+    /* The Mandelbrot at 1e-26 is the only thing here that earns 1e-26. Every
+       set that has to iterate in double-float runs out twelve decades sooner,
+       and a fractional power runs out sooner again because its angle is a
+       single-precision number. Each stops where it stops rather than carrying
+       on into blocks. */
+    P.depthLimit = function () {
+      if (setKind === "power") { return wholePower() ? 1e-12 : 1e-6; }
+      if (setKind !== "mandel") { return 1e-12; }
+      return this.mode === "julia" ? 1e-12 : 1e-26;
+    };
+
+    var HOME = {
+      mandel:  { m: [-0.6, 0, 2.6], j: [0, 0, 2.6] },
+      ship:    { m: [-0.5, -0.6, 2.7], j: [0, 0, 3] },
+      tricorn: { m: [-0.2, 0, 4.2], j: [0, 0, 3] },
+      power:   { m: [0, 0, 3], j: [0, 0, 3] }
+    };
+    P.reset = function (instant) {
+      var h = (HOME[setKind] || HOME.mandel)[this.mode === "julia" ? "j" : "m"];
+      if (instant) { return this.setView([h[0], 0], [h[1], 0], h[2]); }
+      this.animateTo([h[0], 0], [h[1], 0], h[2]);
+    };
+
+    /* Two of the colourings need four numbers a sample where the other two
+       need two, and a four channel target is twice the memory to write. At
+       the top of the set, where a point escapes in a couple of hundred steps,
+       that write is most of the cost of the frame: measured on a software
+       renderer, keeping the wide target on all the time made the opening view
+       forty per cent slower for two colourings nobody had asked for. So the
+       target follows the colouring, and the two that were always here pay
+       exactly what they always paid. */
+    var wideOn = false;
+    if (wide) {
+      var FP = Object.getPrototypeOf(viewer.hi);
+      FP.size = function (w, h) {
+        if (this.w === w && this.h === h) { return true; }
+        var g = this.gl;
+        g.bindTexture(g.TEXTURE_2D, this.tex);
+        g.texImage2D(g.TEXTURE_2D, 0, wideOn ? g.RGBA32F : g.RG32F, w, h, 0,
+          wideOn ? g.RGBA : g.RG, g.FLOAT, null);
+        g.bindFramebuffer(g.FRAMEBUFFER, this.fb);
+        g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, this.tex, 0);
+        var ok = g.checkFramebufferStatus(g.FRAMEBUFFER) === g.FRAMEBUFFER_COMPLETE;
+        if (ok) { g.clearColor(0, 1, 0, 2); g.clear(g.COLOR_BUFFER_BIT); }
+        g.bindFramebuffer(g.FRAMEBUFFER, null);
+        this.w = w; this.h = h;
+        return ok;
+      };
+      /* The engine takes 2x supersampling up to twelve million samples, which
+         is ninety-odd megabytes at two channels and would be twice that at
+         four. It gives up on 2x when the width it would need is past what the
+         driver will hand out, so telling it a smaller ceiling for exactly the
+         windows where that doubling would land buys 1x instead of the bill,
+         and the ceiling goes straight back for the export path that reads it
+         too. Asking for the memory and finding out afterwards is not an
+         option: the engine treats a field it cannot size as fatal. */
+      P.resize = function () {
+        var r = this.canvas.getBoundingClientRect();
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var w = Math.max(64, Math.round((r.width || 640) * dpr));
+        var h = Math.max(64, Math.round((r.height || 400) * dpr));
+        var saved = this.maxTex;
+        if (wideOn && w * h > 1500000) { this.maxTex = Math.min(saved, w); }
+        origResize.call(this);
+        this.maxTex = saved;
+      };
+    }
+
+    EXT.on = true;
+    EXT.extras = wide;
+    EXT.ensure = function () {
+      if (built === null) {
+        try {
+          progM[1] = program(srcM(true));
+          progD[1] = program(srcD(true));
+          built = true;
+        } catch (e) { built = false; }
+      }
+      return built;
+    };
+    /* returns whether it changed the format, because doing so has already
+       thrown the fields away and there is nothing left to wipe */
+    EXT.wide = function (on) {
+      if (!wide || wideOn === on) { return false; }
+      wideOn = on;
+      viewer.hi.w = viewer.loA.w = viewer.loB.w = -1;
+      viewer.resize();
+      return true;
+    };
+    EXT.clear = function () {
+      gl.disable(gl.SCISSOR_TEST);
+      [viewer.hi, viewer.loA, viewer.loB].forEach(function (f) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f.fb);
+        gl.clearColor(0, 1, 0, 2);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      });
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    };
+  })();
+
+  if (viewer.failed) {
+    hud.style.opacity = 1;
+    hud.style.whiteSpace = "normal";
+    hud.textContent = "This browser could not start the renderer: " + viewer.failed;
+  }
+
+  /* ---------- readouts ---------- */
+
+  var SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+  function sup(n) {
+    return String(n).replace(/[0-9]/g, function (d) { return SUP[+d]; });
+  }
+  function fmtZoom(z) {
+    if (z < 10) { return z.toFixed(1) + "×"; }
+    if (z < 10000) { return Math.round(z).toLocaleString() + "×"; }
+    var e = Math.floor(Math.log(z) / Math.LN10);
+    return (z / Math.pow(10, e)).toFixed(1) + "×10" + sup(e);
+  }
+
+  var setZoom = Shell.stat(document.getElementById("stats"), "Zoom");
+  var setIter = Shell.stat(document.getElementById("stats"), "Iterations");
+  var lastHud = "", lastZoom = "", lastIter = "", hashTimer = null;
+
+  function stats(s) {
+    var z = fmtZoom(s.zoom);
+    if (z !== lastZoom) { setZoom(z); lastZoom = z; }
+    var it = s.iter.toLocaleString();
+    if (it !== lastIter) { setIter(it); lastIter = it; }
+
+    var line = s.x + (s.y[0] === "-" ? " " : " +") + s.y + "i";
+    if (line !== lastHud) { hud.textContent = line; lastHud = line; }
+
+    var p = s.progress;
+    prog.style.width = (p >= 1 ? 100 : p * 100) + "%";
+    prog.style.opacity = p >= 1 ? 0 : 1;
+    wall.hidden = !s.atLimit;
+
+    clearTimeout(hashTimer);
+    hashTimer = setTimeout(writeHash, 500);
+  }
+
+  /* ---------- palette swatches ---------- */
+
+  var swWrap = document.getElementById("swatches");
+  Object.keys(F.palettes).forEach(function (key) {
+    var pal = F.palettes[key];
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "fr-sw" + (key === viewer.palette ? " on" : "");
+    b.title = pal.name;
+    b.setAttribute("aria-label", pal.name);
+    b.style.background = "linear-gradient(90deg," + pal.stops.map(function (c) {
+      return "rgb(" + c.join(",") + ")";
+    }).join(",") + ")";
+    b.addEventListener("click", function () {
+      viewer.set("palette", key);
+      Array.prototype.forEach.call(swWrap.children, function (el) { el.classList.remove("on"); });
+      b.classList.add("on");
+      queueHash();
+    });
+    swWrap.appendChild(b);
+  });
+
+  /* ---------- sliders ---------- */
+
+  function slider(id, valId, onInput) {
+    var el = document.getElementById(id), out = document.getElementById(valId);
+    el.addEventListener("input", function () { out.textContent = onInput(+el.value); queueHash(); });
+    return { el: el, out: out, apply: function (v) { el.value = v; out.textContent = onInput(v); } };
+  }
+
+  var sDensity = slider("density", "vDensity", function (v) {
+    viewer.set("density", v / 1000);
+    return (v / 1000).toFixed(3);
+  });
+  var sShift = slider("shift", "vShift", function (v) {
+    viewer.set("shift", v / 100);
+    return (v / 100).toFixed(2);
+  });
+  /* the iteration control is a multiplier on the automatic budget, in half
+     stops, so one slider covers a 250x range without ever reading as a
+     meaningless raw number */
+  var sIter = slider("iter", "vIter", function (v) {
+    var mul = Math.pow(2, v / 2);
+    viewer.set("iterScale", mul);
+    return v === 0 ? "auto" : (mul >= 1 ? mul.toFixed(mul % 1 ? 1 : 0) + "×"
+                                        : "÷" + (1 / mul).toFixed((1 / mul) % 1 ? 1 : 0));
+  });
+  sDensity.apply(45); sShift.apply(0); sIter.apply(0);
+
+  /* ---------- which set, and whether it is the Julia of it ---------- */
+
+  var bJ = document.getElementById("mJulia");
+  function setMode(m, keepView) {
+    viewer.set("mode", m);
+    bJ.classList.toggle("on", m === "julia");
+    bJ.setAttribute("aria-pressed", m === "julia" ? "true" : "false");
+    document.getElementById("juliaPanel").classList.toggle("fr-hidden", m !== "julia");
+    document.getElementById("placePanel").classList.toggle("fr-hidden", m === "julia");
+    if (!keepView) { viewer.reset(true); }
+    if (m === "julia") { drawPicker(); }
+    /* the finished coarse pass usually survives a view change on purpose, and
+       here it must not: a stretched picture of the set you just left is not a
+       rough draft of the one you asked for */
+    if (EXT.clear) { EXT.clear(); }
+    hidePeek(true);
+    queueHash();
+  }
+  bJ.addEventListener("click", function () {
+    setMode(viewer.mode === "julia" ? "mandelbrot" : "julia");
+  });
+
+  var setWrap = document.getElementById("sets");
+  var powWrap = document.getElementById("powWrap");
+  function setSet(k, keepView) {
+    if (!PLACES[k]) { k = "mandel"; }
+    setKind = k;
+    Array.prototype.forEach.call(setWrap.children, function (el) {
+      el.classList.toggle("on", el.getAttribute("data-k") === k);
+    });
+    powWrap.classList.toggle("fr-hidden", k !== "power");
+    pickDrawn = false;
+    buildPlaces();
+    /* how far in a set can go is a property of the set, so a view deeper than
+       the new one can hold has to come back up rather than turn to blocks */
+    viewer.view.scale = Math.max(viewer.depthLimit(), viewer.view.scale);
+    if (!keepView) { viewer.reset(true); }
+    if (viewer.mode === "julia") { drawPicker(); }
+    if (EXT.clear) { EXT.clear(); }
+    viewer.invalidate();
+    hidePeek(true);
+    queueHash();
+  }
+  if (EXT.on) {
+    Array.prototype.forEach.call(setWrap.children, function (el) {
+      el.addEventListener("click", function () {
+        if (setKind !== el.getAttribute("data-k")) { setSet(el.getAttribute("data-k")); }
+      });
+    });
+  } else {
+    /* no shaders of ours means no sets of ours; the engine's two still work */
+    Array.prototype.forEach.call(setWrap.children, function (el) {
+      if (el.getAttribute("data-k") !== "mandel") { el.classList.add("fr-hidden"); }
+    });
+  }
+
+  /* ---------- how it is coloured ---------- */
+
+  /* Smooth and banded are read off the same numbers at present time, so they
+     cost nothing to swap between. The other two want a value the field was
+     never asked for, so they are a redraw, and the half drawn fields are
+     wiped first: a stale one read the new way is not a rough picture, it is
+     a wrong one. */
+  var colWrap = document.getElementById("colours");
+  function setColour(c) {
+    /* the pair of shaders these two need is built the first time one of them
+       is asked for, and a driver that will not take them says so here rather
+       than by drawing something wrong */
+    if ((c === "de" || c === "trap") && !(EXT.extras && EXT.ensure())) { c = "smooth"; }
+    colour = c;
+    Array.prototype.forEach.call(colWrap.children, function (el) {
+      el.classList.toggle("on", el.getAttribute("data-c") === c);
+    });
+    var want = (c === "de" || c === "trap") ? 1 : 0;
+    if (viewer.extras !== want) {
+      viewer.extras = want;
+      if (!EXT.wide(want === 1)) { EXT.clear(); }
+      viewer.invalidate();
+    } else {
+      viewer.kick();
+    }
+    queueHash();
+  }
+  if (EXT.on) {
+    Array.prototype.forEach.call(colWrap.children, function (el) {
+      var c = el.getAttribute("data-c");
+      if (!EXT.extras && (c === "de" || c === "trap")) { el.classList.add("fr-hidden"); return; }
+      el.addEventListener("click", function () { if (colour !== c) { setColour(c); } });
+    });
+  } else {
+    colWrap.classList.add("fr-hidden");
+  }
+
+  var trapWrap = document.getElementById("traps");
+  if (!EXT.extras) { trapWrap.previousElementSibling.classList.add("fr-hidden"); }
+  Array.prototype.forEach.call(trapWrap.children, function (el) {
+    if (!EXT.extras) { el.classList.add("fr-hidden"); return; }
+    el.addEventListener("click", function () {
+      trapShape = +el.getAttribute("data-t");
+      Array.prototype.forEach.call(trapWrap.children, function (o) { o.classList.remove("on"); });
+      el.classList.add("on");
+      if (colour !== "trap") { setColour("trap"); return; }
+      EXT.clear();
+      viewer.invalidate();
+      queueHash();
+    });
+  });
+
+  var sPow = slider("pow", "vPow", function (v) {
+    power = v / 10;
+    /* a whole power holds twelve decades and a fractional one holds six, so
+       the floor moves under the view as this moves */
+    viewer.view.scale = Math.max(viewer.depthLimit(), viewer.view.scale);
+    pickDrawn = false;
+    if (viewer.mode === "julia") { drawPicker(); }
+    viewer.invalidate();
+    return power.toFixed(1);
+  });
+  sPow.apply(30);
+
+  /* ---------- places ---------- */
+
+  /* Every one of these was rendered and looked at before it got a name, which
+     is why there is no "triple spiral": the coordinates passed around for it
+     land on a plain edge. */
+  var PLACES = {
+    mandel: [
+      ["Home", "-0.6", "0", 2.6],
+      ["Seahorses", "-0.745", "0.113", 2e-2],
+      ["Spiral", "-0.7453", "0.1127", 6.5e-3],
+      ["Elephants", "0.275", "0.006", 1.2e-2],
+      ["Tendrils", "-0.235125", "0.827215", 4e-4],
+      ["Antenna", "-1.25066", "0.02012", 1.7e-4],
+      ["Deep", "-0.743643887037158704752191506114774", "0.131825904205311970493132056385139", 2e-22]
+    ],
+    ship: [
+      ["Home", "-0.5", "-0.6", 2.7],
+      ["The ship", "-1.7549", "-0.0286", 0.16],
+      ["Masts", "-1.77425", "-0.02845", 8e-3],
+      ["Rigging", "-1.7752", "-0.0329", 2e-3],
+      ["Harbour", "-1.9407", "-0.0021", 2.4e-2]
+    ],
+    tricorn: [
+      ["Home", "-0.2", "0", 4.2],
+      ["Cusp", "-1.4015", "0", 0.32],
+      ["Antenna", "-1.63", "0", 0.12],
+      ["Wing", "0.6255", "1.0844", 0.42]
+    ],
+    power: [
+      ["Home", "0", "0", 3],
+      ["Petal", "-0.9", "0.62", 0.5],
+      ["Bulb", "0.58", "0.61", 0.25]
+    ]
+  };
+  function buildPlaces() {
+    var wrap = document.getElementById("places");
+    wrap.innerHTML = "";
+    PLACES[setKind].forEach(function (p) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = p[0];
+      b.addEventListener("click", function () {
+        if (viewer.mode !== "mandelbrot") { setMode("mandelbrot", true); }
+        viewer.animateTo(D.parse(p[1]), D.parse(p[2]), p[3]);
+        queueHash();
+      });
+      wrap.appendChild(b);
+    });
+  }
+  buildPlaces();
+
+  /* ---------- the Julia constant ---------- */
+
+  var pick = document.getElementById("pick");
+  var cRead = document.getElementById("cRead");
+  /* the window each set's parameter plane wants, since a Tricorn does not sit
+     where a Mandelbrot sits and a cubic sits somewhere else again */
+  var WINDOW = {
+    mandel:  [-2.15, 0.85, -1.5, 1.5],
+    ship:    [-2.35, 0.65, -1.5, 1.5],
+    tricorn: [-1.85, 1.15, -1.5, 1.5],
+    power:   [-1.8, 1.8, -1.8, 1.8]
+  };
+  var PX0 = -2.15, PX1 = 0.85, PY0 = -1.5, PY1 = 1.5;
+  var pickDrawn = false;
+
+  /* One iterator, in plain doubles, for the two small pictures on the page:
+     the parameter map under the Julia panel and the preview that follows the
+     pointer. Neither is ever more than a hundred and thirty pixels across, so
+     what matters is that it agrees with the shader about the shape, not that
+     it is fast or that it has any digits to spare. */
+  function iterJS(zx, zy, cx, cy, maxI) {
+    var form = setKind === "ship" ? 1 : setKind === "tricorn" ? 2 : setKind === "power" ? 3 : 0;
+    var i = 0, x2 = zx * zx, y2 = zy * zy;
+    while (i < maxI && x2 + y2 <= 4) {
+      if (form === 3) {
+        var r = Math.sqrt(x2 + y2);
+        var th = r > 0 ? Math.atan2(zy, zx) : 0;
+        var rk = Math.pow(r, power);
+        var nx = rk * Math.cos(power * th) + cx;
+        zy = rk * Math.sin(power * th) + cy;
+        zx = nx;
+      } else {
+        var ax = form === 1 ? Math.abs(zx) : zx;
+        var ay = form === 1 ? Math.abs(zy) : zy;
+        var t = x2 - y2 + cx;
+        zy = (form === 2 ? -2 : 2) * ax * ay + cy;
+        zx = t;
+      }
+      x2 = zx * zx; y2 = zy * zy; i++;
+    }
+    return i;
+  }
+
+  function drawPicker() {
+    var ctx = pick.getContext("2d");
+    var win = WINDOW[setKind] || WINDOW.mandel;
+    PX0 = win[0]; PX1 = win[1]; PY0 = win[2]; PY1 = win[3];
+    if (!pickDrawn) {
+      var W = pick.width, H = pick.height;
+      var img = ctx.createImageData(W, H);
+      var MX = setKind === "power" ? 60 : 90;
+      for (var py = 0; py < H; py++) {
+        var ci = PY1 - (py + 0.5) / H * (PY1 - PY0);
+        for (var px = 0; px < W; px++) {
+          var cr = PX0 + (px + 0.5) / W * (PX1 - PX0);
+          var i = iterJS(0, 0, cr, ci, MX);
+          var o = (py * W + px) * 4;
+          var v = i >= MX ? 26 : 60 + Math.round(Math.sqrt(i / MX) * 150);
+          img.data[o] = v; img.data[o + 1] = v; img.data[o + 2] = i >= MX ? 34 : v + 8;
+          img.data[o + 3] = 255;
+        }
+      }
+      pick.__base = img;
+      pickDrawn = true;
+    }
+    ctx.putImageData(pick.__base, 0, 0);
+    var mx = (viewer.jx - PX0) / (PX1 - PX0) * pick.width;
+    var my = (PY1 - viewer.jy) / (PY1 - PY0) * pick.height;
+    ctx.strokeStyle = "rgba(255,255,255,.9)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(mx, my, 5, 0, Math.PI * 2);
+    ctx.moveTo(mx - 9, my); ctx.lineTo(mx - 7, my);
+    ctx.moveTo(mx + 7, my); ctx.lineTo(mx + 9, my);
+    ctx.moveTo(mx, my - 9); ctx.lineTo(mx, my - 7);
+    ctx.moveTo(mx, my + 7); ctx.lineTo(mx, my + 9);
+    ctx.stroke();
+    cRead.innerHTML = "";
+    cRead.appendChild(document.createTextNode(
+      viewer.jx.toFixed(6) + (viewer.jy < 0 ? " " : " +") + viewer.jy.toFixed(6) + "i"));
+    var hint = document.createElement("i");
+    hint.textContent = "Drag inside the map, or nudge with the arrow keys.";
+    cRead.appendChild(hint);
+  }
+
+  var picking = false;
+  function pickAt(e) {
+    var r = pick.getBoundingClientRect();
+    var fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    var fy = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    viewer.jx = PX0 + fx * (PX1 - PX0);
+    viewer.jy = PY1 - fy * (PY1 - PY0);
+    viewer.invalidate();
+    drawPicker();
+  }
+  pick.addEventListener("pointerdown", function (e) {
+    picking = true;
+    try { pick.setPointerCapture(e.pointerId); } catch (err) {}
+    pickAt(e);
+  });
+  pick.addEventListener("pointermove", function (e) { if (picking) { pickAt(e); } });
+  pick.addEventListener("pointerup", function () { picking = false; queueHash(); });
+  pick.addEventListener("pointercancel", function () { picking = false; });
+  /* One pixel of this map is about 0.011 of c, which is coarse enough that the
+     set jumps between neighbouring pixels. The arrows step a tenth of that. */
+  pick.addEventListener("keydown", function (e) {
+    var k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (!k) { return; }
+    e.preventDefault();
+    var step = (PX1 - PX0) / pick.width * (e.shiftKey ? 1 : 0.1);
+    viewer.jx += k[0] * step;
+    viewer.jy += k[1] * step;
+    viewer.invalidate();
+    drawPicker();
+    queueHash();
+  });
+
+  /* ---------- the Julia set under the pointer ---------- */
+
+  /* The clearest thing anybody ever drew about these two shapes is the pair of
+     them with a pointer moving between: every point of the Mandelbrot set is
+     the address of one Julia set, and the Mandelbrot set is the map of which
+     of those hold together and which fall to dust. So this is less a feature
+     than the sentence. It is a hundred and twelve pixels square on the
+     processor, a millisecond or two, and never more than once a frame. */
+  var peekBtn = document.getElementById("peek");
+  var peekC = document.getElementById("peekC");
+  var peekLab = document.getElementById("peekLab");
+  var peekCtx = peekC.getContext("2d");
+  var peekImg = null, peekTimer = null, peekPend = null, peekRaf = 0;
+  var peekFrozen = false, peekEnabled = true;
+  var peekCx = 0, peekCy = 0;
+
+  /* the palette the rest of the page is using, as 256 entries, so the preview
+     is not the one thing on screen in somebody else's colours */
+  var peekLut = null, peekLutKey = "";
+  function lut256() {
+    if (peekLutKey === viewer.palette && peekLut) { return peekLut; }
+    var stops = (F.palettes[viewer.palette] || F.palettes.ultra).stops;
+    var n = stops.length - 1, out = new Uint8Array(256 * 3);
+    for (var i = 0; i < 256; i++) {
+      var t = i / 256 * n, a = Math.min(n - 1, Math.floor(t)), f = t - a;
+      var s = f * f * (3 - 2 * f);
+      for (var c = 0; c < 3; c++) {
+        out[i * 3 + c] = Math.round(stops[a][c] + (stops[a + 1][c] - stops[a][c]) * s);
+      }
+    }
+    peekLut = out; peekLutKey = viewer.palette;
+    return out;
+  }
+
+  function paintPeek(cx, cy) {
+    var W = peekC.width, H = peekC.height;
+    if (!peekImg) { peekImg = peekCtx.createImageData(W, H); }
+    var d = peekImg.data, lut = lut256();
+    var ins = (F.palettes[viewer.palette] || F.palettes.ultra).inside;
+    var span = 3.1, MX = setKind === "power" ? 60 : 110;
+    for (var py = 0; py < H; py++) {
+      var zy = (H * 0.5 - py - 0.5) / H * span;
+      for (var px = 0; px < W; px++) {
+        var zx = (px + 0.5 - W * 0.5) / H * span;
+        var i = iterJS(zx, zy, cx, cy, MX);
+        var o = (py * W + px) * 4;
+        if (i >= MX) {
+          d[o] = ins[0]; d[o + 1] = ins[1]; d[o + 2] = ins[2];
+        } else {
+          var k = Math.min(255, Math.floor(Math.sqrt(i / MX) * 255)) * 3;
+          d[o] = lut[k]; d[o + 1] = lut[k + 1]; d[o + 2] = lut[k + 2];
+        }
+        d[o + 3] = 255;
+      }
+    }
+    peekCtx.putImageData(peekImg, 0, 0);
+    peekLab.textContent = cx.toFixed(4) + "\n" + (cy < 0 ? "" : "+") + cy.toFixed(4) + "i";
+  }
+
+  function peekAt(clientX, clientY) {
+    if (!peekEnabled || peekFrozen || viewer.mode === "julia" || viewer.failed) { return; }
+    var o = viewer.offsetOf(clientX, clientY);
+    peekPend = [D.num(viewer.view.x) + o.x * viewer.view.scale,
+                D.num(viewer.view.y) + o.y * viewer.view.scale];
+    clearTimeout(peekTimer);
+    if (peekRaf) { return; }
+    peekRaf = requestAnimationFrame(function () {
+      peekRaf = 0;
+      if (!peekPend) { return; }
+      peekCx = peekPend[0]; peekCy = peekPend[1];
+      paintPeek(peekCx, peekCy);
+      peekBtn.classList.add("on");
+    });
+  }
+
+  /* On the way out it lingers, because on a phone the finger that was moving
+     it is also the finger that lifts, and a preview that vanishes on release
+     is one you never get to read. */
+  function hidePeek(now) {
+    clearTimeout(peekTimer);
+    peekFrozen = false;
+    if (now) { peekBtn.classList.remove("on"); return; }
+    peekTimer = setTimeout(function () { peekBtn.classList.remove("on"); }, 1200);
+  }
+
+  canvas.addEventListener("pointermove", function (e) { peekAt(e.clientX, e.clientY); });
+  canvas.addEventListener("pointerdown", function (e) { peekAt(e.clientX, e.clientY); });
+  canvas.addEventListener("pointerleave", function () { hidePeek(); });
+  canvas.addEventListener("pointerup", function (e) {
+    if (e.pointerType !== "mouse") { hidePeek(); }
+  });
+  /* moving onto it stops it moving, so there is something still to click */
+  peekBtn.addEventListener("pointerenter", function () {
+    peekFrozen = true;
+    clearTimeout(peekTimer);
+  });
+  peekBtn.addEventListener("pointerleave", function () { hidePeek(); });
+  peekBtn.addEventListener("click", function () {
+    viewer.jx = peekCx;
+    viewer.jy = peekCy;
+    setMode("julia");
+  });
+  document.getElementById("peekOn").addEventListener("change", function () {
+    peekEnabled = this.checked;
+    if (!peekEnabled) { hidePeek(true); }
+  });
+
+  /* ---------- buttons ---------- */
+
+  document.getElementById("reset").addEventListener("click", function () {
+    viewer.reset();
+    queueHash();
+  });
+
+  var linkBtn = document.getElementById("link");
+  linkBtn.addEventListener("click", function () {
+    writeHash();
+    var url = location.href;
+    var done = function () {
+      linkBtn.textContent = "Copied";
+      setTimeout(function () { linkBtn.textContent = "Copy link"; }, 1400);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done, function () {});
+    } else { done(); }
+  });
+
+  var saveBtn = document.getElementById("save");
+  saveBtn.addEventListener("click", function () {
+    if (saveBtn.disabled) { return; }
+    saveBtn.disabled = true;
+    var label = saveBtn.textContent;
+    var want = Math.max(canvas.width, 2560);
+    viewer.exportImage(want, function (p) {
+      saveBtn.textContent = "Rendering " + Math.round(p * 100) + "%";
+    }).then(function (cv) {
+      saveBtn.textContent = label;
+      saveBtn.disabled = false;
+      cv.toBlob(function (blob) {
+        var a = document.createElement("a");
+        var name = { mandel: "mandelbrot", ship: "burning-ship",
+                     tricorn: "tricorn", power: "power-" + power.toFixed(1) }[setKind];
+        a.download = name + (viewer.mode === "julia" ? "-julia" : "") +
+                     "-1e" + Math.round(Math.log(2.6 / viewer.view.scale) / Math.LN10) + ".png";
+        a.href = URL.createObjectURL(blob);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      }, "image/png");
+    }, function (err) {
+      saveBtn.textContent = label;
+      saveBtn.disabled = false;
+      hud.style.opacity = 1;
+      hud.textContent = "Could not save: " + err.message;
+    });
+  });
+
+  /* ---------- the link carries the place ---------- */
+
+  function queueHash() { clearTimeout(hashTimer); hashTimer = setTimeout(writeHash, 300); }
+
+  function writeHash() {
+    var v = viewer.view;
+    var parts = [
+      "x=" + D.str(v.x, viewer.digits()),
+      "y=" + D.str(v.y, viewer.digits()),
+      "s=" + v.scale.toExponential(6),
+      "p=" + viewer.palette,
+      "d=" + viewer.density.toFixed(4),
+      "o=" + viewer.shift.toFixed(3),
+      "i=" + viewer.iterScale.toFixed(3)
+    ];
+    if (viewer.mode === "julia") {
+      parts.push("m=j", "jx=" + viewer.jx.toFixed(9), "jy=" + viewer.jy.toFixed(9));
+    }
+    /* Only what has moved off its default goes in, so a link to the plain
+       Mandelbrot is the same string it has always been and every link written
+       before any of this existed still lands where it was pointed. */
+    if (setKind !== "mandel") { parts.push("k=" + setKind); }
+    if (setKind === "power") { parts.push("w=" + power.toFixed(1)); }
+    if (colour !== "smooth") { parts.push("c=" + colour); }
+    if (colour === "trap" && trapShape) { parts.push("t=" + trapShape); }
+    var h = "#" + parts.join("&");
+    if (h !== location.hash) {
+      history.replaceState(null, "", location.pathname + location.search + h);
+    }
+  }
+
+  function readHash() {
+    var h = location.hash.replace(/^#/, "");
+    if (!h) { return false; }
+    var q = {};
+    h.split("&").forEach(function (kv) {
+      var i = kv.indexOf("=");
+      if (i > 0) { q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); }
+    });
+    if (!q.x || !q.y || !q.s) { return false; }
+    var x = D.parse(q.x), y = D.parse(q.y), s = parseFloat(q.s);
+    if (!isFinite(x[0]) || !isFinite(y[0]) || !isFinite(s) || s <= 0) { return false; }
+
+    if (q.p && F.palettes[q.p]) {
+      viewer.set("palette", q.p);
+      Array.prototype.forEach.call(swWrap.children, function (el, i) {
+        el.classList.toggle("on", Object.keys(F.palettes)[i] === q.p);
+      });
+    }
+    if (q.jx) { viewer.jx = parseFloat(q.jx) || viewer.jx; }
+    if (q.jy) { viewer.jy = parseFloat(q.jy) || viewer.jy; }
+    /* the set has to land before the view does: how deep a view is allowed to
+       be is a property of the set, and setView clamps against it */
+    if (q.w) {
+      var wp = parseFloat(q.w);
+      if (isFinite(wp) && wp >= 2 && wp <= 8) { sPow.apply(Math.round(wp * 10)); }
+    }
+    /* Absent means the default, not unchanged. This also runs when the hash
+       changes under a page that is already up, and a link back to the plain
+       Mandelbrot has to actually go there rather than land on whatever was
+       last chosen by hand. */
+    var wantK = (q.k && PLACES[q.k]) ? q.k : "mandel";
+    if (EXT.on && setKind !== wantK) { setSet(wantK, true); }
+
+    var ts = trapWrap.querySelector('[data-t="' + (+q.t || 0) + '"]');
+    if (ts && trapShape !== (+q.t || 0)) {
+      trapShape = +q.t || 0;
+      Array.prototype.forEach.call(trapWrap.children, function (o) { o.classList.remove("on"); });
+      ts.classList.add("on");
+    }
+    var wantC = "smooth";
+    if (q.c) {
+      var cb = colWrap.querySelector('[data-c="' + q.c.replace(/[^a-z]/g, "") + '"]');
+      if (cb && !cb.classList.contains("fr-hidden")) { wantC = q.c; }
+    }
+    if (EXT.on && colour !== wantC) { setColour(wantC); }
+
+    var wantM = q.m === "j" ? "julia" : "mandelbrot";
+    if (viewer.mode !== wantM) { setMode(wantM, true); }
+    if (q.d) { sDensity.apply(Math.round(parseFloat(q.d) * 1000)); }
+    if (q.o) { sShift.apply(Math.round(parseFloat(q.o) * 100)); }
+    if (q.i) { sIter.apply(Math.round(Math.log(parseFloat(q.i)) / Math.LN2 * 2)); }
+    viewer.setView(x, y, s);
+    return true;
+  }
+
+  if (!readHash()) { viewer.reset(); }
+  window.addEventListener("hashchange", function () { readHash(); });
+
+  window.__fractalDebug = {
+    viewer: viewer,
+    ext: EXT,
+    state: function () {
+      return { set: setKind, mode: viewer.mode, colour: colour, trap: trapShape,
+               power: power, scale: viewer.view.scale, ss: viewer.ss };
+    },
+    setSet: setSet,
+    setMode: setMode,
+    setColour: setColour,
+    peekAt: peekAt,
+    done: function () {
+      var g = viewer.grid(viewer.canvas.width, viewer.canvas.height);
+      return !viewer.anim && !!viewer.hiView && viewer.sameView(viewer.hiView, viewer.view) &&
+             viewer.hiTile >= g.total;
+    }
+  };
+})();
+</script>

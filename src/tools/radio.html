@@ -1,0 +1,156 @@
+<!--
+title: Radio · sayer
+desc: Live radio stations and the site's own, grouped by genre.
+scripts: <script src="/assets/js/radio.js" defer></script>
+keys: none
+-->
+    <!-- Every other tool page opens the same way: the nav, a gap, then a
+         heading and the panel under it. This page had no head at all, so the
+         panel began eighteen pixels under a sticky bar and the strip's top
+         edge read as part of the bar rather than the top of the radio. The
+         window hides .g-head, so in SayerOS the strip is still the first
+         thing in the frame. -->
+    <header class="g-head">
+      <div>
+        <h1>Radio</h1>
+      </div>
+    </header>
+
+    <!-- data-os-stage is not styling: it tells os-frame.js that this box is
+         the whole application, so the window gives it the frame and takes
+         none of its buttons into the menu bar. The list is inside it because
+         the list is the radio; a station list behind a toggle is a player
+         bar with nothing under it. -->
+    <div class="rd" id="radio" data-os-stage>
+      <div class="rd-strip" id="strip">
+        <div class="rd-keys">
+          <button class="rd-b" id="prev" type="button" aria-label="Previous station">
+            <svg class="ic" width="16" height="16" aria-hidden="true"><use href="#ic-previous"></use></svg>
+          </button>
+          <button class="rd-b rd-play" id="play" type="button" aria-label="Play">
+            <svg class="ic" width="18" height="18" aria-hidden="true"><use href="#ic-play"></use></svg>
+          </button>
+          <button class="rd-b" id="next" type="button" aria-label="Next station">
+            <svg class="ic" width="16" height="16" aria-hidden="true"><use href="#ic-next"></use></svg>
+          </button>
+        </div>
+        <div class="rd-mid">
+          <b class="rd-name" id="chName">Radio</b>
+          <span class="rd-now" id="npTitle">Loading the stations</span>
+        </div>
+        <div class="rd-meter" id="meter" aria-hidden="true" title="Level"></div>
+        <div class="rd-right">
+          <div class="rd-vol" id="volWrap">
+            <svg class="ic" width="15" height="15" aria-hidden="true"><use href="#ic-sound-on"></use></svg>
+            <input type="range" id="vol" min="0" max="100" value="70" step="1" aria-label="Volume" />
+          </div>
+          <div class="rd-sleep">
+            <select id="timer" class="rd-timer" aria-label="Sleep timer">
+              <option value="0" selected>Sleep</option>
+              <option value="15">15 min</option>
+              <option value="30">30 min</option>
+              <option value="60">1 hr</option>
+              <option value="120">2 hr</option>
+              <option value="240">4 hr</option>
+              <option value="480">8 hr</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="rd-list" id="list" aria-label="Stations"></div>
+    </div>
+
+    <p class="rd-note" id="note">Left and right change station, Space plays and pauses, up and down set the volume.</p>
+
+<style>
+  /* One frame. The panel is the radio: a strip along the top with the keys,
+     the name, the meter and the two settings, and under it every station,
+     grouped by what it sounds like, always on show. Nothing here hides the
+     list; a radio with its stations behind a button is a player bar. */
+  /* no top margin of its own: .g-head above it carries the twenty pixels,
+     the same twenty every other tool page puts between its heading and its
+     first panel */
+  .rd { position: relative; margin: 0; display: flex; flex-direction: column;
+        background: var(--mat); border: 1px solid var(--mat-edge);
+        border-radius: var(--r-md); box-shadow: inset 0 1px 0 var(--mat-lip); overflow: hidden; }
+
+  .rd-strip { display: flex; align-items: center; gap: 12px; flex: none;
+              padding: 10px 14px; border-bottom: 1px solid transparent; }
+  .rd-keys { display: flex; gap: 4px; flex: none; }
+  .rd-b { display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+          cursor: pointer; color: var(--text-2); background: transparent;
+          border: 1px solid transparent; border-radius: 50%; }
+  .rd-b:hover { color: var(--text); background: var(--mat-hover); }
+  .rd-play { color: var(--text); background: rgba(255,255,255,.08); border-color: var(--mat-edge-hi); }
+  .rd-play:hover { background: rgba(255,255,255,.14); }
+
+  .rd-mid { flex: 0 1 300px; min-width: 0; display: grid; gap: 1px; }
+  .rd-name { font-size: 14px; font-weight: 600; letter-spacing: -.01em;
+             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rd-now { font-size: 12px; color: var(--text-3); white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis; }
+  .rd-now.warn { color: var(--text-2); }
+
+  /* the one visualiser: twenty eight bars, the spectrum when the graph can
+     read the station and its health when it cannot */
+  .rd-meter { flex: 1 1 80px; min-width: 60px; height: 22px; display: flex; align-items: flex-end; gap: 2px; }
+  .rd-meter i { flex: 1; height: 100%; border-radius: 1px; background: var(--text-2); opacity: .5;
+                transform-origin: 50% 100%; transform: scaleY(.08); }
+  .rd.on .rd-meter i { opacity: .78; }
+  .rd-meter.health i { background: var(--text-3); }
+
+  .rd-right { display: flex; align-items: center; gap: 10px; flex: none; }
+  .rd-vol { display: flex; align-items: center; gap: 7px; color: var(--text-3); }
+  .rd-vol input { width: 78px; }
+  /* iOS keeps the volume for its own buttons and ignores the element's, so a
+     slider there would be a slider that does nothing */
+  @supports (-webkit-touch-callout: none) { .rd-vol { display: none; } }
+  /* the site draws the chevron inside the select at fifteen pixels from the
+     right, so the text has to clear it or Sleep is struck through */
+  .rd-timer { font-size: 12px; padding: 5px 26px 5px 10px;
+              background-position: right 9px center; background-size: 10px 7px; }
+
+  /* the stations */
+  .rd-list { display: grid; gap: 4px 22px; padding: 12px 14px 16px;
+             grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-content: start; }
+  .rd-group { margin: 0; padding: 6px 0 4px; list-style: none; break-inside: avoid; }
+  .rd-gh b { display: block; font-size: 10.5px; letter-spacing: .16em; font-weight: 500;
+             text-transform: uppercase; color: var(--text-3); padding: 0 10px 6px; }
+  .rd-group > li { margin: 0; padding: 0; }
+  .rd-s { display: grid; grid-template-columns: 10px minmax(0, 1fr); column-gap: 10px; align-items: center;
+          width: 100%; text-align: left; cursor: pointer; font: inherit; color: var(--text-2);
+          padding: 7px 10px; border-radius: 10px; background: transparent; border: 0; }
+  .rd-s:hover { background: var(--mat-hover); color: var(--text); }
+  .rd-s.on { background: var(--mat-hover); color: var(--text); }
+  .rd-s .rd-dot { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--text-3);
+                  background: transparent; justify-self: center; }
+  .rd-s.on .rd-dot { border-color: var(--text); }
+  .rd-s.on.live .rd-dot { background: var(--text); box-shadow: 0 0 0 3px rgba(255,255,255,.14); }
+  .rd-s.dead .rd-dot { border-style: dashed; }
+  .rd-s .rd-sn { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rd-s .rd-sw { grid-column: 2; font-size: 11.5px; color: var(--text-3); white-space: nowrap;
+                 overflow: hidden; text-overflow: ellipsis; }
+  .rd-s.on .rd-sw { color: var(--text-2); }
+  .rd-s:focus-visible { outline: 1px solid rgba(255,255,255,.62); outline-offset: -1px; }
+
+  .rd-note { margin: 10px 2px 0; font-size: 12px; color: var(--text-3); }
+
+  /* a phone: the strip folds to two rows, keys and name on the first, the
+     meter and the settings on the second, and the list is one column */
+  @media (max-width: 640px) {
+    .rd-strip { flex-wrap: wrap; gap: 8px 10px; padding: 10px 12px; }
+    .rd-mid { flex: 1 1 120px; order: 0; }
+    .rd-meter { flex: 1 1 100%; order: 2; height: 18px; }
+    .rd-right { order: 3; margin-left: auto; }
+    .rd-list { grid-template-columns: 1fr; padding: 8px 8px 12px; gap: 2px; }
+    .rd-vol input { width: 60px; }
+  }
+  @media (max-width: 380px) { .rd-vol { display: none; } }
+
+  /* In a window the panel is the window: the shell gives the stage the
+     frame's whole height, the strip keeps its two rows and the list scrolls
+     under it. The frame the page drew round itself goes, the window is the
+     frame now. */
+  html.os-frame .rd { margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+  html.os-frame .rd-list { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+</style>

@@ -1,0 +1,172 @@
+<!--
+title: Numerical Methods · sayer
+desc: Newton-Raphson, bisection and fixed-point iteration, plus the trapezium and Simpson rules.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/maths/kit.js"></script><script src="/assets/js/maths/expr.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Numerical Methods</h1>
+      </div>
+    </header>
+
+    <style>
+      .nm-tabs { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 16px; }
+      .nm-tab { font: inherit; font-size: 13px; padding: 8px 16px; border-radius: 999px;
+                cursor: pointer; color: var(--text-2);
+                background: rgba(255,255,255,.07); border: 1px solid transparent; }
+      .nm-tab.on { color: #000; background: #f5f5f7; border-color: transparent; }
+      .nm-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); }
+      .nm-wrap { overflow-x: auto; margin-top: 4px; }
+      table.nm { width: 100%; border-collapse: collapse; font-size: 13px;
+                 font-variant-numeric: tabular-nums; }
+      table.nm th { text-align: right; font-weight: 500; color: var(--text-3); font-size: 11px;
+                    letter-spacing: .1em; text-transform: uppercase; padding: 0 0 9px 18px; white-space: nowrap; }
+      table.nm th:first-child, table.nm td:first-child { text-align: left; padding-left: 0; }
+      table.nm td { text-align: right; padding: 7px 0 7px 18px;
+                    border-top: 1px solid rgba(255,255,255,.07); white-space: nowrap;
+                    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .nm-line { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap;
+                 font-size: 13.5px; line-height: 1.75; }
+      .nm-line b { flex: none; min-width: 128px; color: var(--text-3); font-weight: 500;
+                   font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="nm-tabs" id="tabs">
+          <button class="nm-tab on" data-m="newton" type="button">Newton-Raphson</button>
+          <button class="nm-tab" data-m="bisect" type="button">Bisection</button>
+          <button class="nm-tab" data-m="fixed" type="button">Fixed point</button>
+          <button class="nm-tab" data-m="area" type="button">Trapezium and Simpson</button>
+        </div>
+        <label class="t-label" for="fx" id="fxLabel">f(x)</label>
+        <input class="t-field t-mono" id="fx" value="x^3 - x - 2">
+        <span class="t-err" id="err" style="display:block; min-height:16px; margin-top:6px"></span>
+        <div class="nm-fields" id="fields"></div>
+        <div id="deriv" class="t-note" style="margin-top:10px"></div>
+      </div>
+
+      <div class="t-panel">
+        <div id="summary"></div>
+        <div class="nm-wrap"><table class="nm" id="table"></table></div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var K = MathsKit, N = K.Numeric, E = MathsExpr;
+  var mode = "newton";
+  var fieldsEl = document.getElementById("fields");
+  var errEl = document.getElementById("err");
+  var tableEl = document.getElementById("table");
+  var sumEl = document.getElementById("summary");
+  var derivEl = document.getElementById("deriv");
+
+  var SHAPES = {
+    newton: [["x0", "Starting value", "1.5"], ["steps", "Iterations", "8"]],
+    bisect: [["a", "Interval from", "1"], ["b", "Interval to", "2"], ["steps", "Iterations", "12"]],
+    fixed: [["x0", "Starting value", "1"], ["steps", "Iterations", "14"]],
+    area: [["a", "From x", "0"], ["b", "To x", "1"], ["n", "Strips", "8"]]
+  };
+  var LABELS = { fixed: "g(x), iterating x = g(x)", newton: "f(x)", bisect: "f(x)", area: "f(x)" };
+  var DEFAULTS = { newton: "x^3 - x - 2", bisect: "x^3 - x - 2", fixed: "cos(x)", area: "x^2" };
+
+  function build() {
+    fieldsEl.innerHTML = SHAPES[mode].map(function (f) {
+      return '<div><label class="t-label" for="' + f[0] + '">' + f[1] + "</label>" +
+        '<input class="t-field t-mono" id="' + f[0] + '" value="' + f[2] + '"></div>';
+    }).join("");
+    fieldsEl.querySelectorAll("input").forEach(function (i) {
+      i.addEventListener("input", Tool.debounce(update, 130));
+    });
+    document.getElementById("fxLabel").textContent = LABELS[mode];
+    document.getElementById("fx").value = DEFAULTS[mode];
+  }
+  function num(id, fb) { var v = parseFloat((document.getElementById(id) || {}).value); return isFinite(v) ? v : fb; }
+  function f(v, dp) { return K.round(v, dp === undefined ? 8 : dp); }
+  function line(label, body) { return '<div class="nm-line"><b>' + label + "</b><code>" + body + "</code></div>"; }
+
+  function table(head, rows) {
+    if (!rows.length) { tableEl.innerHTML = ""; return; }
+    tableEl.innerHTML = "<tr>" + head.map(function (h) { return "<th>" + h + "</th>"; }).join("") + "</tr>" +
+      rows.map(function (r) {
+        return "<tr>" + r.map(function (c) { return "<td>" + c + "</td>"; }).join("") + "</tr>";
+      }).join("");
+  }
+
+  function update() {
+    errEl.textContent = ""; derivEl.textContent = "";
+    var src = document.getElementById("fx").value.trim();
+    var ast;
+    try { ast = E.parse(src); } catch (e) { errEl.textContent = e.message; tableEl.innerHTML = ""; sumEl.innerHTML = ""; return; }
+    var fn = E.fn(ast);
+
+    if (mode === "newton") {
+      var d;
+      try { d = E.simp(E.deriv(ast)); } catch (e2) { errEl.textContent = "cannot differentiate that"; return; }
+      derivEl.innerHTML = "f&prime;(x) = <code>" + E.str(d, 0) + "</code>";
+      var r = N.newton(fn, E.fn(d), num("x0", 1), Math.min(40, Math.max(1, Math.round(num("steps", 8)))));
+      sumEl.innerHTML = r.error ? '<p class="t-err" style="margin:0">' + r.error + "</p>"
+        : line("root", f(r.root, 10)) + line("f(root)", f(fn(r.root), 12)) +
+          line("iterations", r.rows.length);
+      table(["n", "x", "f(x)", "f&prime;(x)", "next x"], r.rows.map(function (row) {
+        return [row.n, f(row.x, 10), f(row.f, 10), f(row.df, 10), f(row.next, 10)];
+      }));
+      return;
+    }
+    if (mode === "bisect") {
+      var r2 = N.bisection(fn, num("a", 0), num("b", 1), Math.min(60, Math.max(1, Math.round(num("steps", 12)))));
+      if (r2.error) {
+        sumEl.innerHTML = '<p class="t-err" style="margin:0">' + r2.error +
+          ", so there is no guarantee of a root between them.</p>";
+        table([], []); return;
+      }
+      sumEl.innerHTML = line("root", f(r2.root, 10)) + line("f(root)", f(fn(r2.root), 12)) +
+        line("interval width", f(Math.abs(num("b", 1) - num("a", 0)) / Math.pow(2, r2.rows.length), 12));
+      table(["n", "a", "b", "midpoint", "f(midpoint)"], r2.rows.map(function (row) {
+        return [row.n, f(row.a, 8), f(row.b, 8), f(row.mid, 10), f(row.f, 10)];
+      }));
+      return;
+    }
+    if (mode === "fixed") {
+      var r3 = N.fixedPoint(fn, num("x0", 1), Math.min(60, Math.max(1, Math.round(num("steps", 14)))));
+      sumEl.innerHTML = r3.error ? '<p class="t-err" style="margin:0">' + r3.error + "</p>"
+        : line("fixed point", f(r3.root, 10)) + line("iterations", r3.rows.length);
+      table(["n", "x", "g(x)"], r3.rows.map(function (row) {
+        return [row.n, f(row.x, 10), f(row.next, 10)];
+      }));
+      return;
+    }
+
+    var a = num("a", 0), b = num("b", 1);
+    var n = Math.min(2000, Math.max(1, Math.round(num("n", 8))));
+    var trap = N.trapezium(fn, a, b, n);
+    var simp = N.simpson(fn, a, b, n);
+    var fine = N.simpson(fn, a, b, 20000);
+    sumEl.innerHTML =
+      line("trapezium", f(trap, 10)) +
+      line("simpson", f(simp, 10)) +
+      line("accurate value", f(fine, 10)) +
+      line("trapezium error", f(Math.abs(trap - fine), 10)) +
+      line("simpson error", f(Math.abs(simp - fine), 10));
+    var h = (b - a) / n, rows = [];
+    for (var i = 0; i <= n && i <= 40; i++) {
+      var x = a + i * h;
+      var weight = i === 0 || i === n ? 1 : (i % 2 ? 4 : 2);
+      rows.push([i, f(x, 8), f(fn(x), 10), i === 0 || i === n ? 1 : 2, weight]);
+    }
+    table(["i", "x", "f(x)", "trapezium weight", "simpson weight"], rows);
+  }
+
+  document.getElementById("tabs").addEventListener("click", function (e) {
+    var b = e.target.closest(".nm-tab");
+    if (!b) { return; }
+    mode = b.dataset.m;
+    document.querySelectorAll(".nm-tab").forEach(function (t) { t.classList.toggle("on", t === b); });
+    build(); update();
+  });
+  document.getElementById("fx").addEventListener("input", Tool.debounce(update, 130));
+  build(); update();
+})();
+</script>

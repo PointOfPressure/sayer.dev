@@ -1,0 +1,1292 @@
+<!--
+title: LLM · sayer
+desc: Five language models on your graphics card, through WebGPU.
+keys: none
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/os-fs.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>LLM</h1>
+        <p>Needs WebGPU. Each model downloads once.</p>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="llm-stage" id="stage">
+      <div class="llm-log" id="log" aria-live="polite"></div>
+      <div class="llm-veil" id="veil">
+        <div class="llm-veil-in">
+          <h2 id="veilTitle">Reading the shelf</h2>
+          <p id="veilText"></p>
+          <ul class="llm-facts" id="veilFacts" hidden></ul>
+          <div class="llm-choice" id="choice" hidden>
+            <button class="btn btn-primary" id="go" type="button">Download</button>
+            <button class="btn" id="back" type="button" hidden>Not this one</button>
+          </div>
+          <div class="llm-bar" id="barWrap" hidden>
+            <div class="llm-bar-track"><i id="bar"></i></div>
+            <span class="llm-bar-text" id="barText"></span>
+            <button class="btn" id="cancel" type="button">Stop the download</button>
+          </div>
+          <div class="llm-lines" id="lines" hidden></div>
+        </div>
+      </div>
+    </div>
+
+    <form class="llm-say" id="say">
+      <textarea id="ask" class="t-field" rows="1" placeholder="Ask it something"
+                spellcheck="true" autocomplete="off" aria-label="Your message" disabled></textarea>
+      <button class="btn btn-primary" id="send" type="submit" disabled>Send</button>
+      <button class="btn llm-stop" id="stop" type="button" hidden>Stop</button>
+    </form>
+
+    <div class="g-controls llm-controls">
+      <button class="btn" id="fresh" type="button" data-icon="plus">New conversation</button>
+      <button class="btn" id="again" type="button" data-icon="restart" disabled>Regenerate</button>
+      <button class="btn" id="edit" type="button" data-icon="pencil" disabled>Edit last</button>
+      <label class="llm-toggle" id="thinkWrap" hidden>
+        <input type="checkbox" id="think"><span>Show its thinking</span>
+      </label>
+      <span class="llm-end" id="whoHas"></span>
+    </div>
+
+    <details class="llm-more">
+      <summary>Settings and saved conversations<span class="llm-chev" aria-hidden="true">&#9662;</span></summary>
+      <div class="llm-more-in">
+        <div class="llm-two">
+          <label class="llm-field">System prompt
+            <textarea id="sys" class="t-field" rows="3" spellcheck="false"></textarea>
+          </label>
+          <div class="llm-field">
+            <label for="temp">Temperature <b id="tempOut">0.7</b></label>
+            <input id="temp" class="t-field" type="range" min="0" max="1.5" step="0.05" value="0.7">
+          </div>
+        </div>
+        <div class="llm-chats">
+          <div class="llm-chats-head">
+            <span class="t-label">Conversations</span>
+            <span class="llm-chats-n" id="chatsN"></span>
+          </div>
+          <div class="llm-chats-list" id="chats"></div>
+        </div>
+      </div>
+    </details>
+
+    <section class="llm-shelf" id="shelf" aria-label="Models"></section>
+
+    <p class="llm-src" id="src"></p>
+
+<style>
+  /* ---- one frame ----
+     The conversation is the frame: one hairline, no mat, no second edge, and
+     a fixed height so the shelf under it never moves as replies arrive. The
+     veil covers it before a model is loaded and while one downloads. */
+  .llm-stage { position: relative; margin-top: 6px; height: 520px; border-radius: var(--r-lg);
+               background-color: var(--mat); border: 1px solid var(--mat-edge);
+               box-shadow: inset 0 1px 0 var(--mat-lip); overflow: hidden; }
+  @media (max-width: 700px) { .llm-stage { height: 62vh; min-height: 340px; } }
+
+  .llm-log { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden;
+             padding: 20px 22px 8px; display: flex; flex-direction: column; gap: 16px; }
+  @media (max-width: 700px) { .llm-log { padding: 14px 14px 6px; } }
+
+  .llm-msg { max-width: 74ch; font-size: 14px; line-height: 1.65; }
+  .llm-msg.you { align-self: flex-end; max-width: 56ch; padding: 10px 15px; border-radius: 16px;
+                 background-color: rgba(255,255,255,.07); border: 1px solid var(--mat-edge); }
+  .llm-msg .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .llm-msg pre { margin: 10px 0; padding: 12px 14px; border-radius: 12px; overflow-x: auto;
+                 background-color: rgba(255,255,255,.05); border: 1px solid var(--mat-edge); }
+  .llm-msg pre code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                      font-size: 13px; line-height: 1.55; white-space: pre; }
+  .llm-msg .body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                        font-size: 12.5px; padding: 1px 5px; border-radius: 6px;
+                        background-color: rgba(255,255,255,.07); }
+  .llm-msg .body strong { font-weight: 600; color: #f5f5f7; }
+  .llm-msg .foot { display: flex; gap: 8px; align-items: center; margin-top: 8px;
+                   font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .llm-msg .foot .t-copy { padding: 4px 10px; font-size: 11.5px; }
+
+  /* The thinking, folded. Qwen writes it before the answer and it is often
+     longer than the answer, so it opens only when asked. */
+  .llm-think { margin-bottom: 8px; font-size: 13px; }
+  .llm-think summary { cursor: pointer; list-style: none; color: var(--text-3); padding: 3px 0; }
+  .llm-think summary::-webkit-details-marker { display: none; }
+  .llm-think summary:hover { color: var(--text-2); }
+  .llm-think .in { margin-top: 6px; padding: 10px 14px; border-radius: 12px; white-space: pre-wrap;
+                   color: var(--text-3); line-height: 1.6; overflow-wrap: anywhere;
+                   background-color: rgba(255,255,255,.03); border: 1px solid var(--mat-edge); }
+
+  /* One dot that is on while the model is still writing. Driven from script,
+     not from a CSS transition, because the site cuts transitions to nothing
+     under prefers-reduced-motion and a reply arriving is information. */
+  .llm-live { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+              background: #f5f5f7; vertical-align: baseline; margin-left: 2px; }
+
+  /* the frame before a word is said in it */
+  .llm-empty { margin: auto; display: grid; gap: 6px; justify-items: center; text-align: center;
+               max-width: 44ch; color: var(--text-3); }
+  .llm-empty strong { font-size: 15px; font-weight: 600; letter-spacing: -.02em; color: var(--text-2); }
+  .llm-empty span { font-size: 12.5px; line-height: 1.6; }
+
+  .llm-veil { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
+              padding: 24px; text-align: center; background: rgba(10,10,12,.965); }
+  .llm-veil[hidden] { display: none; }
+  .llm-veil-in { max-width: 56ch; }
+  .llm-veil h2 { margin: 0 0 8px; font-size: clamp(1.2rem, 2.6vw, 1.6rem); letter-spacing: -.03em; }
+  .llm-veil p { margin: 0 auto; color: var(--text-2); font-size: 13.5px; line-height: 1.65; }
+  .llm-veil p:empty { display: none; }
+  .llm-facts { margin: 14px auto 0; padding: 0; list-style: none; display: grid; gap: 6px;
+               max-width: 46ch; text-align: left; font-size: 12.5px; color: var(--text-3); }
+  .llm-facts[hidden] { display: none; }
+  .llm-facts li { display: flex; justify-content: space-between; gap: 16px;
+                  padding: 6px 0; border-bottom: 1px solid var(--mat-edge); }
+  .llm-facts li:last-child { border-bottom: 0; }
+  .llm-facts b { color: var(--text-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .llm-choice { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+  .llm-choice[hidden] { display: none; }
+
+  .llm-bar { margin: 18px auto 0; max-width: 40ch; display: grid; gap: 9px; justify-items: center; }
+  .llm-bar[hidden] { display: none; }
+  .llm-bar-track { width: 100%; height: 4px; border-radius: 2px; overflow: hidden;
+                   background: rgba(255,255,255,.12); }
+  .llm-bar-track i { display: block; height: 100%; width: 0; background: #f5f5f7; }
+  .llm-bar-text { font-size: 12.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+  .llm-lines { margin: 14px auto 0; max-width: 44ch; text-align: left; font-size: 12.5px;
+               line-height: 1.55; color: var(--text-3); display: flex; flex-direction: column; gap: 5px; }
+  .llm-lines[hidden] { display: none; }
+  .llm-lines div { display: flex; gap: 8px; align-items: baseline; }
+  .llm-lines i { flex: none; width: 5px; height: 5px; border-radius: 50%;
+                 background: var(--text-3); transform: translateY(-3px); }
+  .llm-lines div:last-child i { background: #f5f5f7; }
+
+  .llm-say { display: flex; gap: 10px; align-items: flex-end; margin-top: 12px; }
+  .llm-say[hidden], .llm-controls[hidden], .llm-more[hidden], .g-stats[hidden] { display: none; }
+  .llm-say textarea { flex: 1; min-height: 44px; max-height: 180px; resize: none;
+                      padding: 12px 15px; font-size: 14px; line-height: 1.5; }
+  .llm-say .btn { flex: none; }
+  /* .btn sets its own display, which outranks the browser's rule for the
+     hidden attribute, so both buttons this page puts away by hand stayed on
+     screen without this. */
+  .btn[hidden] { display: none; }
+  .btn[disabled] { opacity: .45; cursor: default; transform: none; }
+  .llm-stop { background-color: #ff6b60; color: #000; border-color: transparent; }
+  .llm-stop:hover { background-color: #ff8078; border-color: transparent; }
+
+  .llm-controls { margin-top: 12px; flex-wrap: wrap; }
+  .llm-toggle { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 13px;
+                border-radius: var(--r-pill); font-size: 12.5px; color: var(--text-2); cursor: pointer;
+                background-color: var(--mat); border: 1px solid var(--mat-edge); }
+  .llm-toggle[hidden] { display: none; }
+  .llm-toggle input { width: 15px; height: 15px; }
+  .llm-end { margin-left: auto; font-size: 12.5px; color: var(--text-3); }
+  @media (max-width: 720px) { .llm-end { margin-left: 0; } }
+
+  .llm-more { margin-top: 20px; }
+  .llm-more summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+                      list-style: none; padding: 6px 2px; font-size: 13px; color: var(--text-2); }
+  .llm-more summary::-webkit-details-marker { display: none; }
+  .llm-more summary:hover { color: var(--text); }
+  .llm-chev { font-size: 10px; }
+  .llm-more[open] .llm-chev { transform: rotate(180deg); }
+  .llm-more-in { display: grid; gap: 18px; padding: 10px 0 4px; }
+  .llm-two { display: grid; gap: 14px; }
+  @media (min-width: 780px) { .llm-two { grid-template-columns: 1fr 260px; align-items: start; } }
+  .llm-field { display: grid; gap: 8px; font-size: 12.5px; color: var(--text-2); min-width: 0; }
+  .llm-field b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .llm-field .t-note { margin: 0; font-size: 12px; }
+
+  .llm-chats-head { display: flex; align-items: baseline; gap: 10px; }
+  .llm-chats-head .t-label { margin: 0; }
+  .llm-chats-n { font-size: 12px; color: var(--text-3); }
+  .llm-chats-list { margin-top: 10px; display: grid; gap: 7px; }
+  .llm-chat { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center;
+              padding: 10px 13px; border-radius: var(--r-md);
+              background-color: var(--mat); border: 1px solid var(--mat-edge); }
+  .llm-chat.on { border-color: var(--mat-edge-hi); background-color: var(--mat-hover); }
+  .llm-chat .name { grid-column: 1; font-size: 13px; cursor: pointer; text-align: left;
+                    background: none; border: 0; color: var(--text); font: inherit; font-size: 13px;
+                    padding: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .llm-chat .when { grid-column: 1; font-size: 11.5px; color: var(--text-3); }
+  .llm-chat .acts { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; }
+
+  /* ---- the shelf ---- */
+  .llm-shelf { margin-top: 32px; }
+  .llm-shelf > h2 { margin: 0; font-size: 1rem; font-weight: 600; letter-spacing: -.02em; }
+  .llm-gpu { margin: 6px 0 14px; font-size: 13px; line-height: 1.65; color: var(--text-3); max-width: 76ch; }
+  .llm-gpu b { color: var(--text-2); font-weight: 500; }
+  .llm-rows { display: flex; flex-direction: column; gap: 8px; }
+  .llm-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center;
+             width: 100%; text-align: left; padding: 12px 14px; border-radius: var(--r-md);
+             cursor: pointer; font: inherit; color: var(--text);
+             background-color: var(--mat); border: 1px solid var(--mat-edge);
+             box-shadow: inset 0 1px 0 var(--mat-lip);
+             transition: background-color .18s var(--ease), border-color .18s var(--ease); }
+  .llm-row:hover { background-color: var(--mat-hover); border-color: var(--mat-edge-hi); }
+  .llm-row.on { border-color: var(--mat-edge-hi); background-color: var(--mat-hover); }
+  .llm-row-h { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; min-width: 0; }
+  .llm-row-h strong { font-size: 14.5px; font-weight: 600; letter-spacing: -.02em; }
+  .llm-row-h span { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .llm-row-h em { font-style: normal; font-size: 10px; letter-spacing: .12em; text-transform: uppercase;
+                  color: #000; background-color: #f5f5f7; border-radius: 999px; padding: 2px 8px; }
+  .llm-row-b { grid-column: 1; font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
+  .llm-row-w { grid-column: 2; grid-row: 1 / span 2; text-align: right; white-space: nowrap; }
+  .llm-row-w b { display: block; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .llm-row-w span { display: block; margin-top: 2px; font-size: 10px; letter-spacing: .12em;
+                    text-transform: uppercase; color: var(--text-3); }
+  .llm-row.on .llm-row-w b { color: #f5f5f7; }
+  @media (max-width: 560px) {
+    .llm-row { grid-template-columns: 1fr; }
+    .llm-row-w { grid-column: 1; grid-row: auto; text-align: left; margin-top: 4px; }
+    .llm-row-w b, .llm-row-w span { display: inline; }
+    .llm-row-w span { margin-left: 6px; }
+  }
+
+  .llm-src { margin-top: 30px; font-size: 12.5px; line-height: 1.7; color: var(--text-3); max-width: 76ch; }
+  .llm-src a { color: var(--text-2); }
+
+  .g-stats .g-stat { width: 150px; padding: 9px 14px; overflow: hidden; }
+  .g-stats .g-stat b { font-size: .98rem; white-space: nowrap; }
+  @media (max-width: 620px) { .g-stats .g-stat { width: auto; padding: 0; } }
+</style>
+
+<script>
+/* A language model, downloaded from this site and run on the visitor's own
+   GPU by WebLLM. There is no server side to this page: no key, no endpoint,
+   no request carrying a word of what anyone types.
+
+   Three pieces fit together here.
+
+   The runtime is /llm/web-llm/web-llm.js, one ES module with tvmjs, the
+   tokenizer and its WebAssembly bundled inside it, vendored by
+   tools/fetch-llm.mjs. It is given an appConfig whose model urls point at
+   this origin, so it never reaches for Hugging Face or a CDN.
+
+   The weights are the awkward part. MLC ships a model as a run of
+   params_shard_N.bin files of thirty to five hundred megabytes, and Cloudflare
+   Pages refuses anything over 25 MiB. The shards are therefore split into
+   24 MiB pieces on disk, and this page joins them back before the engine is
+   asked to load: it writes each finished shard into WebLLM's own store under
+   the url the shard would have had, which is exactly where WebLLM looks first
+   and what it skips the network for. So the join costs no patch to somebody
+   else's code, and the browser keeps the result, which is why a second visit
+   starts in seconds. The store is IndexedDB rather than the Cache API for
+   the reason written above the STORE constant below.
+
+   The rest is a chat: streamed tokens, a stop that stops, conversations in
+   IndexedDB, and a thinking block folded away. */
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $("stage"), logEl = $("log"), veil = $("veil");
+  var veilTitle = $("veilTitle"), veilText = $("veilText"), veilFacts = $("veilFacts");
+  var choice = $("choice"), goBtn = $("go"), backBtn = $("back");
+  var barWrap = $("barWrap"), bar = $("bar"), barText = $("barText"), cancelBtn = $("cancel");
+  var linesEl = $("lines"), shelfEl = $("shelf"), srcEl = $("src");
+  var askEl = $("ask"), sendBtn = $("send"), stopBtn = $("stop"), sayForm = $("say");
+  var freshBtn = $("fresh"), againBtn = $("again"), editBtn = $("edit");
+  var thinkWrap = $("thinkWrap"), thinkEl = $("think"), whoHas = $("whoHas");
+  var sysEl = $("sys"), tempEl = $("temp"), tempOut = $("tempOut");
+  var chatsEl = $("chats"), chatsN = $("chatsN");
+
+  var ROOT = "/llm/";
+  /* WebLLM keeps a model's weights under this name. It offers four stores and
+     this page asks for IndexedDB, because the Cache API in Chrome refuses a
+     single entry much over 192 MB: measured, 192 MB goes in and 256 MB comes
+     back "Failed to execute 'put' on 'Cache': Unexpected internal error", by
+     put and by add alike. Three of the five models here have a weight shard
+     bigger than that, up to 509 MB, so the Cache API cannot hold them at all.
+     IndexedDB took 485 MB in the same test without complaint. */
+  var STORE = "webllm/model";
+  var coarse = !!(window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
+
+  var manifest = null, models = [], byId = {};
+  var webllm = null, engine = null;
+  var current = null;        /* the model whose row is selected */
+  var loaded = null;         /* the model actually in the GPU */
+  var onDevice = {};         /* id -> true when every shard is in the cache */
+  var busy = false, stopped = false;
+  var chat = null;           /* { id, title, model, created, updated, turns } */
+
+  /* ---- numbers ---- */
+  function size(n) {
+    if (n == null) { return ""; }
+    if (n < 1024) { return n + " bytes"; }
+    if (n < 1024 * 1024) { return Math.round(n / 1024) + " KB"; }
+    var mb = n / (1024 * 1024);
+    if (mb < 1024) { return (mb < 10 ? mb.toFixed(1) : Math.round(mb)) + " MB"; }
+    return (mb / 1024).toFixed(2) + " GB";
+  }
+  function gb(mbytes) {
+    return mbytes >= 1024 ? (mbytes / 1024).toFixed(2) + " GB" : Math.round(mbytes) + " MB";
+  }
+
+  /* ---- the stat row ---- */
+  function stat(host, label) {
+    var d = document.createElement("div");
+    d.className = "g-stat";
+    d.innerHTML = "<span></span><b></b>";
+    d.querySelector("span").textContent = label;
+    host.appendChild(d);
+    var b = d.querySelector("b");
+    return function (v) { b.textContent = v; };
+  }
+  var statsHost = $("stats");
+  var setModel = stat(statsHost, "Model");
+  var setSpeed = stat(statsHost, "Speed");
+  var setFirst = stat(statsHost, "First token");
+  var setGot = stat(statsHost, "Downloaded");
+  setModel("none"); setSpeed("idle"); setFirst("none yet"); setGot("none yet");
+
+  /* A fade driven by frames rather than by a CSS transition. site.css cuts
+     every transition to nothing under prefers-reduced-motion, and this
+     owner's browser reports that on every page, so a line arriving would
+     simply appear. Arriving is the information. */
+  function tween(ms, fn) {
+    var t0 = performance.now();
+    (function step(now) {
+      var t = Math.min(1, (now - t0) / ms);
+      fn(t < 1 ? 1 - Math.pow(1 - t, 3) : 1);
+      if (t < 1) { requestAnimationFrame(step); }
+    })(t0);
+  }
+
+  var lastLine = null;
+  function line(text, key) {
+    if (key && lastLine === key) { return; }
+    lastLine = key || null;
+    var row = document.createElement("div");
+    row.innerHTML = "<i></i><span></span>";
+    row.querySelector("span").textContent = text;
+    row.style.opacity = "0";
+    linesEl.hidden = false;
+    linesEl.appendChild(row);
+    tween(220, function (t) {
+      row.style.opacity = String(t);
+      row.style.transform = "translateY(" + ((1 - t) * 4).toFixed(2) + "px)";
+    });
+    while (linesEl.childNodes.length > 6) { linesEl.removeChild(linesEl.firstChild); }
+  }
+
+  function cover(on) {
+    if (on) { veil.hidden = false; return; }
+    veil.hidden = true;
+  }
+  function facts(rows) {
+    veilFacts.innerHTML = "";
+    if (!rows || !rows.length) { veilFacts.hidden = true; return; }
+    rows.forEach(function (r) {
+      var li = document.createElement("li");
+      var a = document.createElement("span"), b = document.createElement("b");
+      a.textContent = r[0]; b.textContent = r[1];
+      li.appendChild(a); li.appendChild(b);
+      veilFacts.appendChild(li);
+    });
+    veilFacts.hidden = false;
+  }
+
+  /* ---- what this machine can do ----
+     WebGPU tells a page almost nothing about a graphics card: there is no
+     memory figure in the API at all. What there is, is the largest buffer and
+     the largest storage binding the adapter will allow, and whether it can do
+     sixteen bit arithmetic in a shader, which every model here needs. So that
+     is what gets reported, next to what the model wants, and the visitor
+     decides. */
+  var gpu = { ok: false, f16: false, adapter: null, limits: null, name: "" };
+  async function readGPU() {
+    if (!navigator.gpu) { return gpu; }
+    var a = null;
+    try { a = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }); }
+    catch (e) { return gpu; }
+    if (!a) { return gpu; }
+    var info = a.info || {};
+    gpu.ok = true;
+    gpu.adapter = a;
+    gpu.f16 = a.features.has("shader-f16");
+    gpu.limits = { buffer: a.limits.maxBufferSize, binding: a.limits.maxStorageBufferBindingSize };
+    gpu.name = [info.vendor, info.architecture].filter(Boolean).join(" ") || info.description || "";
+    return gpu;
+  }
+
+  function gpuLine() {
+    if (!gpu.ok) { return "This browser has no WebGPU adapter, so nothing here will run."; }
+    var bits = [];
+    if (gpu.name) { bits.push("Your GPU reports itself as <b>" + esc(gpu.name) + "</b>"); }
+    else { bits.push("Your browser does not name your GPU"); }
+    bits.push("its largest single buffer is <b>" + size(gpu.limits.buffer) + "</b> and its largest storage binding <b>" + size(gpu.limits.binding) + "</b>");
+    bits.push(gpu.f16 ? "and it does sixteen bit shader arithmetic, which every model here needs"
+                      : "and it does <b>not</b> do sixteen bit shader arithmetic, which every model here needs");
+    return bits.join(", ") + ". WebGPU does not tell a page how much memory a card has, so the figures beside each model are what the model wants, not what you have.";
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  /* ---- the weights ----
+     Every shard is a run of 24 MiB pieces on the server. This joins them and
+     writes the result into the cache WebLLM reads, under the url the shard
+     would have had, so the engine finds it and asks for nothing. */
+  function dirOf(m) { return ROOT + m.dir; }
+  function shardUrl(m, path) { return new URL(dirOf(m) + path, location.href).href; }
+
+  /* WebLLM's IndexedDB store, opened exactly as it opens it: one database per
+     scope, one object store called urls, keyed by the url, holding
+     { url, data }. Writing a shard in here under the url the shard would have
+     had is the whole trick: the engine looks, finds it, and asks the network
+     for nothing. */
+  var weights = null;
+  function openStore() {
+    if (weights) { return Promise.resolve(weights); }
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { return reject(new Error("no IndexedDB")); }
+      var req = indexedDB.open(STORE, 1);
+      req.onupgradeneeded = function (e) {
+        var d = e.target.result;
+        if (!d.objectStoreNames.contains("urls")) { d.createObjectStore("urls", { keyPath: "url" }); }
+      };
+      req.onsuccess = function (e) { weights = e.target.result; resolve(weights); };
+      req.onerror = function (e) { reject(e.target.error); };
+    });
+  }
+  function haveUrl(db, url) {
+    return new Promise(function (resolve) {
+      var r = db.transaction(["urls"], "readonly").objectStore("urls").getKey(url);
+      r.onsuccess = function () { resolve(r.result !== undefined); };
+      r.onerror = function () { resolve(false); };
+    });
+  }
+  function putUrl(db, url, data) {
+    return new Promise(function (resolve, reject) {
+      var t = db.transaction(["urls"], "readwrite");
+      t.objectStore("urls").put({ url: url, data: data });
+      t.oncomplete = function () { resolve(); };
+      t.onerror = function (e) { reject(e.target.error); };
+      t.onabort = function (e) { reject(t.error || (e.target && e.target.error)); };
+    });
+  }
+
+  async function inCache(m) {
+    try {
+      var db = await openStore();
+      for (var i = 0; i < m.shards.length; i++) {
+        if (!(await haveUrl(db, shardUrl(m, m.shards[i].path)))) { return false; }
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+
+  async function fetchWeights(m, onBytes, signal) {
+    var db = await openStore();
+    for (var i = 0; i < m.shards.length; i++) {
+      var s = m.shards[i];
+      var url = shardUrl(m, s.path);
+      /* a shard the browser already holds still moves the bar, and still
+         counts nothing towards the download, because nothing crossed the
+         wire for it */
+      if (await haveUrl(db, url)) { onBytes(0, s.bytes, i + 1); continue; }
+      /* Six pieces in flight at once rather than one after another: one
+         connection rarely fills a fast line, and every piece has a fixed
+         place in the buffer (its index times the piece size), so they can
+         land in any order. */
+      var buf = new Uint8Array(s.bytes), PART = manifest.part || 25165824, at = 0, next = 0, idx = i;
+      var pull = async function () {
+        while (next < s.parts) {
+          var p = next++, off = p * PART;
+          var res = await fetch(dirOf(m) + "p/" + idx + "-" + p, { signal: signal });
+          if (!res.ok) { throw new Error("The download stopped (" + res.status + ")"); }
+          var reader = res.body.getReader();
+          for (;;) {
+            var step = await reader.read();
+            if (step.done) { break; }
+            buf.set(step.value, off);
+            off += step.value.length; at += step.value.length;
+            onBytes(step.value.length, step.value.length, idx + 1);
+          }
+        }
+      };
+      var lanes = [];
+      for (var k = 0; k < Math.min(6, s.parts); k++) { lanes.push(pull()); }
+      await Promise.all(lanes);
+      if (at !== s.bytes) { throw new Error("The download came up short: " + at + " bytes of " + s.bytes); }
+      try {
+        await putUrl(db, url, buf.buffer);
+      } catch (e) {
+        if (e && (e.name === "QuotaExceededError" || /quota/i.test(String(e)))) {
+          throw new Error("This browser will not store any more: " + m.name + " needs " +
+            size(m.bytes) + " and the space it allows for this site is full. Deleting a model " +
+            "you are not using, from the browser's own site data, makes room.");
+        }
+        throw e;
+      }
+    }
+  }
+
+  /* ---- loading a model ---- */
+  var loadGen = 0;
+  var aborter = null;
+
+  function appConfig() {
+    return {
+      model_list: models.map(function (m) {
+        return {
+          /* absolute, because WebLLM normalises this url through new URL()
+             with no base and a relative one throws there. The directory ends
+             in /resolve/<commit>/ for the same function's sake: anything that
+             does not look like a Hugging Face path has resolve/main/ appended
+             to it before a single file is read. */
+          model: new URL(dirOf(m), location.href).href,
+          model_id: m.mlc,
+          model_lib: dirOf(m) + "lib.wasm",
+          vram_required_MB: m.vram,
+          overrides: m.overrides || {}
+        };
+      }),
+      cacheBackend: "indexeddb"
+    };
+  }
+
+  async function load(m) {
+    var mine = ++loadGen;
+    current = m;
+    keep("model", m.id);   /* a reload comes back to the model you chose */
+    markRow(m.id);
+    cover(true);
+    choice.hidden = true;
+    linesEl.hidden = false;
+    linesEl.innerHTML = "";
+    lastLine = null;
+    facts(null);
+    veilTitle.textContent = m.name;
+    veilText.textContent = "";
+    barWrap.hidden = false;
+    bar.style.width = "0%";
+    aborter = new AbortController();
+    /* the bar counts the weights, and the engine's own progress takes it over
+       once they are in. The other few megabytes, the config, the tokeniser and
+       the model library, are fetched by the runtime rather than by this, so
+       they are added to the download figure when it has done it. */
+    var total = m.shards.reduce(function (n, s) { return n + s.bytes; }, 0);
+    var rest = Math.max(0, m.bytes - total);
+    var got = 0, done = 0;
+    barText.textContent = "Downloading " + m.name + ", 0 of " + size(total);
+    setGot("0 of " + size(total));
+
+    try {
+      if (loaded && engine) {
+        line("Clearing " + loaded.name + " off the GPU", "unload");
+        await engine.unload();
+        loaded = null;
+        setModel("none");
+      }
+      if (!webllm) {
+        line("Fetching the runtime", "runtime");
+        webllm = await import(ROOT + "web-llm/web-llm.js");
+      }
+      if (mine !== loadGen) { return; }
+
+      line("Fetching the model", "weights");
+      var last = 0;
+      await fetchWeights(m, function (n, d, shard) {
+        got += n; done += d;
+        var now = performance.now();
+        if (now - last < 90 && done < total) { return; }
+        last = now;
+        bar.style.width = Math.min(100, 100 * done / total).toFixed(1) + "%";
+        barText.textContent = size(done) + " of " + size(total);
+        setGot(size(got) + " of " + size(total));
+      }, aborter.signal);
+      if (mine !== loadGen) { return; }
+      bar.style.width = "100%";
+      setGot(size(got) + (got < total ? ", the rest was already here" : ""));
+      line("Weights in hand, joining them for the engine", "joined");
+
+      var e = new webllm.MLCEngine({
+        appConfig: appConfig(),
+        initProgressCallback: function (r) {
+          if (mine !== loadGen) { return; }
+          barText.textContent = r.text;
+          if (typeof r.progress === "number" && r.progress > 0) {
+            bar.style.width = (r.progress * 100).toFixed(1) + "%";
+          }
+        }
+      });
+      line("Compiling the shaders and filling the GPU", "gpu");
+      await e.reload(m.mlc);
+      if (mine !== loadGen) { try { await e.unload(); } catch (x) {} return; }
+      engine = e;
+      loaded = m;
+      got += rest;
+      setGot(size(got));
+      onDevice[m.id] = true;
+      drawShelf();
+      setModel(m.name);
+      setSpeed("ready");
+      cover(false);
+      barWrap.hidden = true;
+      askEl.disabled = false;
+      sendBtn.disabled = false;
+      thinkWrap.hidden = !m.thinking;
+      whoHas.textContent = m.name + " is on your GPU.";
+      if (!chat) { newChat(); }
+      askEl.focus();
+    } catch (err) {
+      if (mine !== loadGen) { return; }
+      barWrap.hidden = true;
+      linesEl.hidden = true;
+      var msg = String((err && err.message) || err);
+      if (/abort/i.test(msg)) {
+        offer(m, "The download was stopped. Nothing was kept.");
+        return;
+      }
+      veilTitle.textContent = "That did not load";
+      veilText.textContent = msg;
+      facts(null);
+      choice.hidden = false;
+      goBtn.textContent = "Try again";
+      goBtn.onclick = function () { load(m); };
+      backBtn.hidden = false;
+      backBtn.onclick = function () { offer(m); };
+    }
+  }
+
+  cancelBtn.addEventListener("click", function () {
+    if (aborter) { aborter.abort(); }
+  });
+
+  /* ---- offering a model ----
+     Everything the visitor needs before a download starts, said before it
+     starts: what comes down, what the model wants of the card, and what the
+     card says about itself. The heavy one carries a warning and no detection
+     gate, because a detection gate here would be a guess about hardware the
+     browser will not describe. */
+  function offer(m, why) {
+    current = m;
+    markRow(m.id);
+    cover(true);
+    barWrap.hidden = true;
+    linesEl.hidden = true;
+    linesEl.innerHTML = "";
+    veilTitle.textContent = m.name;
+    var here = onDevice[m.id];
+    veilText.textContent = why ? why
+      : here ? m.blurb + " It is already on this device, so this is quick."
+             : m.blurb;
+    var rows = [
+      ["Download, once", size(m.wire || m.bytes) + (here ? ", already here" : "")],
+      ["GPU memory it wants", gb(m.vram)],
+      ["Parameters", m.params],
+      ["Licence", m.licence]
+    ];
+    if (gpu.ok) {
+      rows.push(["Your GPU", gpu.name || "not named by this browser"]);
+      rows.push(["Its largest buffer", size(gpu.limits.buffer)]);
+    }
+    facts(rows);
+    if (m.warn && !here) {
+      veilText.textContent = "This one wants " + gb(m.vram) + " of graphics memory and the download is " +
+        size(m.wire || m.bytes) + ". A laptop or a phone will not run it. Your browser will not say how much " +
+        "memory your card has, so this is your call rather than a check the page can make.";
+    }
+    choice.hidden = false;
+    goBtn.textContent = here ? "Load it" : "Download " + size(m.wire || m.bytes);
+    goBtn.onclick = function () { load(m); };
+    backBtn.hidden = !loaded;
+    backBtn.onclick = function () {
+      if (loaded) { current = loaded; markRow(loaded.id); cover(false); }
+    };
+  }
+
+  /* ---- the shelf ---- */
+  function rowFor(m) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "llm-row" + (loaded && loaded.id === m.id ? " on" : "");
+    b.id = "row-" + m.id;
+    b.innerHTML = '<span class="llm-row-h"><strong></strong><span></span></span>' +
+                  '<span class="llm-row-b"></span>' +
+                  '<span class="llm-row-w"><b></b><span></span></span>';
+    b.querySelector("strong").textContent = m.name;
+    var tag = m.tier + " · " + m.params + " · " + gb(m.vram) + " of GPU memory";
+    b.querySelector(".llm-row-h span").textContent = tag;
+    if (onDevice[m.id]) {
+      var em = document.createElement("em");
+      em.textContent = "on this device";
+      b.querySelector(".llm-row-h").appendChild(em);
+    }
+    b.querySelector(".llm-row-b").textContent = m.blurb +
+      (coarse && m.vram > 2000 ? " A phone will not hold this one." : "");
+    b.querySelector(".llm-row-w b").textContent = size(m.wire || m.bytes);
+    b.querySelector(".llm-row-w span").textContent = onDevice[m.id] ? "already here" : "to download";
+    b.addEventListener("click", function () { pick(m.id); });
+    return b;
+  }
+
+  function markRow(id) {
+    var on = shelfEl.querySelectorAll(".llm-row.on");
+    for (var i = 0; i < on.length; i++) { on[i].classList.remove("on"); }
+    var r = $("row-" + id);
+    if (r) { r.classList.add("on"); r.setAttribute("aria-current", "true"); }
+  }
+
+  function drawShelf() {
+    shelfEl.innerHTML = "";
+    var h = document.createElement("h2");
+    h.textContent = "Five models, smallest first";
+    var p = document.createElement("p");
+    p.className = "llm-gpu";
+    p.innerHTML = gpuLine();
+    var rows = document.createElement("div");
+    rows.className = "llm-rows";
+    models.forEach(function (m) { rows.appendChild(rowFor(m)); });
+    shelfEl.appendChild(h);
+    shelfEl.appendChild(p);
+    shelfEl.appendChild(rows);
+    if (loaded) { markRow(loaded.id); }
+    else if (current) { markRow(current.id); }
+  }
+
+  function pick(id) {
+    var m = byId[id];
+    if (!m || busy) { return; }
+    if (loaded && loaded.id === id) { current = m; markRow(id); cover(false); return; }
+    offer(m);
+  }
+
+  /* ---- rendering a reply ----
+     Fenced blocks laid out as code, bold and inline code as themselves, the
+     hashes taken off a heading, and everything else left as it was written.
+     No markdown beyond that: turning a reply into a document is a rendering
+     job this page does not need to take on. */
+  /* Bold, inline code and the hashes off a heading, built as nodes rather
+     than as markup: a model writes asterisks by the paragraph and leaving
+     them on the screen reads as something half finished. Nothing else is
+     interpreted, and nothing anywhere goes near innerHTML. */
+  function inline(host, text) {
+    var re = /\*\*([^*\n]+)\*\*|`([^`\n]+)`/g, at = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > at) { host.appendChild(document.createTextNode(text.slice(at, m.index))); }
+      var el = document.createElement(m[1] !== undefined ? "strong" : "code");
+      el.textContent = m[1] !== undefined ? m[1] : m[2];
+      host.appendChild(el);
+      at = m.index + m[0].length;
+    }
+    if (at < text.length) { host.appendChild(document.createTextNode(text.slice(at))); }
+  }
+
+  function paint(host, text) {
+    host.innerHTML = "";
+    var parts = String(text).split(/```/);
+    for (var i = 0; i < parts.length; i++) {
+      if (!parts[i] && i) { continue; }
+      if (i % 2 === 1) {
+        var pre = document.createElement("pre");
+        var code = document.createElement("code");
+        code.textContent = parts[i].replace(/^[a-zA-Z0-9+#-]*\n/, "").replace(/\n$/, "");
+        pre.appendChild(code);
+        host.appendChild(pre);
+      } else if (parts[i]) {
+        var d = document.createElement("div");
+        d.className = "body";
+        inline(d, parts[i].replace(/^#{1,6}\s+/gm, ""));
+        host.appendChild(d);
+      }
+    }
+  }
+
+  /* Qwen writes its reasoning inside a think block before the answer. With the
+     toggle off the runtime opens and closes that block itself and nothing is
+     inside it, so this splits on the tag rather than on a setting. */
+  function split(text) {
+    var m = /^\s*<think>([\s\S]*?)<\/think>\s*/.exec(text);
+    if (m) { return { think: m[1].trim(), body: text.slice(m[0].length) }; }
+    var open = /^\s*<think>([\s\S]*)$/.exec(text);
+    if (open) { return { think: open[1], body: "", open: true }; }
+    return { think: "", body: text };
+  }
+
+  function bubble(role) {
+    var d = document.createElement("div");
+    d.className = "llm-msg " + (role === "user" ? "you" : "it");
+    logEl.appendChild(d);
+    return d;
+  }
+
+  function follow() {
+    var near = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 40;
+    if (near) { logEl.scrollTop = logEl.scrollHeight; }
+  }
+
+  function drawTurn(t) {
+    if (t.role === "user") {
+      var u = bubble("user");
+      var b = document.createElement("div");
+      b.className = "body";
+      b.textContent = t.content;
+      u.appendChild(b);
+      return u;
+    }
+    var a = bubble("assistant");
+    var think = document.createElement("details");
+    think.className = "llm-think";
+    think.innerHTML = "<summary></summary><div class=\"in\"></div>";
+    var body = document.createElement("div");
+    var foot = document.createElement("div");
+    foot.className = "foot";
+    a.appendChild(think); a.appendChild(body); a.appendChild(foot);
+    a.__think = think; a.__body = body; a.__foot = foot;
+    fillTurn(a, t);
+    return a;
+  }
+
+  function fillTurn(a, t) {
+    var s = split(t.content || "");
+    if (s.think) {
+      var words = s.think.split(/\s+/).filter(Boolean).length;
+      a.__think.hidden = false;
+      /* while the block is still open the count is the only thing moving on
+         screen, so it says so rather than reading as a finished summary */
+      a.__think.querySelector("summary").textContent =
+        (s.open && !t.done ? "Thinking, " + words + " words so far" : "Its thinking, " + words + " words");
+      a.__think.querySelector(".in").textContent = s.think;
+    } else {
+      a.__think.hidden = true;
+    }
+    /* A reply that stopped inside its own thinking has no answer in it, and an
+       empty bubble under a folded block reads as a bug rather than as what
+       happened. It happens: 2,343 words of thinking and no answer, measured on
+       Qwen3.5 0.8B with the toggle on. */
+    paint(a.__body, s.body || (t.done && s.open
+      ? "It ran out of room while thinking. Regenerate, or turn the thinking off." : ""));
+    a.__foot.innerHTML = "";
+    if (t.done) {
+      var n = document.createElement("span");
+      n.textContent = (t.tps ? t.tps.toFixed(1) + " tokens a second" : "") +
+                      (t.tps && t.ttft ? ", " : "") +
+                      (t.ttft ? t.ttft + " ms to the first" : "");
+      var copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "t-copy";
+      copy.textContent = "Copy";
+      Tool.copy(copy, function () { return split(t.content).body; });
+      a.__foot.appendChild(n);
+      a.__foot.appendChild(copy);
+    } else {
+      var live = document.createElement("i");
+      live.className = "llm-live";
+      a.__foot.appendChild(live);
+      /* one frame loop rather than a CSS animation, for the same reason the
+         log lines are tweened: the site cuts animation under reduced motion
+         and a reply still being written is information, not decoration */
+      (function beat(now) {
+        if (!live.isConnected) { return; }
+        live.style.opacity = (0.3 + 0.7 * Math.abs(Math.sin(now / 320))).toFixed(3);
+        requestAnimationFrame(beat);
+      })(performance.now());
+    }
+  }
+
+  function drawChat() {
+    logEl.innerHTML = "";
+    if (!chat) { return; }
+    if (!chat.turns.length) {
+      /* an empty frame is a dead black box, and the one thing worth saying in
+         it is which model is about to answer */
+      var e = document.createElement("div");
+      e.className = "llm-empty";
+      var h = document.createElement("strong");
+      h.textContent = loaded ? loaded.name : "No model";
+      var p = document.createElement("span");
+      p.textContent = loaded
+        ? loaded.params + " parameters, on your graphics card. It makes things up, and the small ones make up more."
+        : "Pick one from the shelf below.";
+      e.appendChild(h); e.appendChild(p);
+      logEl.appendChild(e);
+      againBtn.disabled = true;
+      editBtn.disabled = true;
+      return;
+    }
+    chat.turns.forEach(function (t) { drawTurn(t); });
+    logEl.scrollTop = logEl.scrollHeight;
+    againBtn.disabled = !lastAssistant();
+    editBtn.disabled = !lastUser();
+  }
+  function lastUser() {
+    for (var i = chat.turns.length - 1; i >= 0; i--) { if (chat.turns[i].role === "user") { return chat.turns[i]; } }
+    return null;
+  }
+  function lastAssistant() {
+    return chat && chat.turns.length && chat.turns[chat.turns.length - 1].role === "assistant"
+      ? chat.turns[chat.turns.length - 1] : null;
+  }
+
+  /* ---- talking to it ---- */
+  async function answer() {
+    if (!engine || busy) { return; }
+    busy = true; stopped = false;
+    sendBtn.disabled = true;
+    stopBtn.hidden = false;
+    askEl.disabled = true;
+    againBtn.disabled = true;
+    editBtn.disabled = true;
+    setSpeed("thinking");
+    setFirst("waiting");
+
+    var turn = { role: "assistant", content: "", done: false, tps: 0, ttft: 0 };
+    chat.turns.push(turn);
+    var node = drawTurn(turn);
+    follow();
+
+    var msgs = [];
+    if (sysEl.value.trim()) { msgs.push({ role: "system", content: sysEl.value.trim() }); }
+    chat.turns.forEach(function (t) {
+      if (t !== turn && t.content) { msgs.push({ role: t.role, content: split(t.content).body || t.content }); }
+    });
+
+    var started = performance.now(), firstAt = 0, lastPaint = 0;
+    try {
+      var stream = await engine.chat.completions.create({
+        messages: msgs,
+        stream: true,
+        stream_options: { include_usage: true },
+        temperature: Number(tempEl.value),
+        extra_body: { enable_thinking: !!(loaded.thinking && thinkEl.checked) }
+      });
+      for await (var part of stream) {
+        if (stopped) { break; }
+        var d = part.choices && part.choices[0] && part.choices[0].delta;
+        if (d && d.content) {
+          if (!firstAt) {
+            firstAt = performance.now();
+            turn.ttft = Math.round(firstAt - started);
+            setFirst(turn.ttft + " ms");
+          }
+          turn.content += d.content;
+          /* a repaint per token is a rewrite of the whole message per token,
+             which is quadratic and visible by the third paragraph */
+          var now = performance.now();
+          if (now - lastPaint > 60) { lastPaint = now; fillTurn(node, turn); follow(); }
+        }
+        if (part.usage && part.usage.extra) {
+          turn.tps = part.usage.extra.decode_tokens_per_s || turn.tps;
+        }
+      }
+    } catch (err) {
+      turn.content += (turn.content ? "\n\n" : "") + "It stopped: " + String((err && err.message) || err);
+    }
+    if (!turn.tps && firstAt) {
+      var secs = (performance.now() - firstAt) / 1000;
+      turn.tps = secs > 0 ? (turn.content.length / 4) / secs : 0;
+    }
+    turn.done = true;
+    fillTurn(node, turn);
+    setSpeed(turn.tps ? turn.tps.toFixed(1) + " tok/s" : "idle");
+    busy = false;
+    stopBtn.hidden = true;
+    sendBtn.disabled = false;
+    askEl.disabled = false;
+    againBtn.disabled = false;
+    editBtn.disabled = false;
+    if (!chat.title) {
+      var first = lastUserBefore();
+      chat.title = first ? first.slice(0, 60) : "Untitled";
+    }
+    await save();
+    drawChats();
+    askEl.focus();
+  }
+  function lastUserBefore() {
+    for (var i = 0; i < chat.turns.length; i++) { if (chat.turns[i].role === "user") { return chat.turns[i].content; } }
+    return "";
+  }
+
+  sayForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var text = askEl.value.trim();
+    if (!text || !engine || busy) { return; }
+    askEl.value = "";
+    askEl.style.height = "auto";
+    chat.turns.push({ role: "user", content: text });
+    drawTurn(chat.turns[chat.turns.length - 1]);
+    logEl.scrollTop = logEl.scrollHeight;
+    save();
+    answer();
+  });
+
+  stopBtn.addEventListener("click", async function () {
+    if (!busy) { return; }
+    stopped = true;
+    stopBtn.hidden = true;
+    try { await engine.interruptGenerate(); } catch (e) {}
+  });
+
+  askEl.addEventListener("input", function () {
+    askEl.style.height = "auto";
+    askEl.style.height = Math.min(180, askEl.scrollHeight) + "px";
+  });
+  askEl.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sayForm.requestSubmit(); }
+  });
+
+  againBtn.addEventListener("click", function () {
+    if (busy || !chat || !lastAssistant()) { return; }
+    chat.turns.pop();
+    drawChat();
+    answer();
+  });
+
+  editBtn.addEventListener("click", function () {
+    if (busy || !chat) { return; }
+    while (chat.turns.length && chat.turns[chat.turns.length - 1].role === "assistant") { chat.turns.pop(); }
+    var u = chat.turns.pop();
+    if (!u) { return; }
+    askEl.value = u.content;
+    askEl.dispatchEvent(new Event("input"));
+    askEl.focus();
+    drawChat();
+    save();
+  });
+
+  freshBtn.addEventListener("click", function () { if (!busy) { newChat(); } });
+
+  tempEl.addEventListener("input", function () {
+    tempOut.textContent = Number(tempEl.value).toFixed(2);
+    keep("temp", tempEl.value);
+  });
+  sysEl.addEventListener("input", function () { keep("sys", sysEl.value); });
+  thinkEl.addEventListener("change", function () { keep("think", thinkEl.checked ? "1" : ""); });
+
+  function keep(k, v) { try { localStorage.setItem("sayer:llm:" + k, v); } catch (e) {} }
+  function kept(k) { try { return localStorage.getItem("sayer:llm:" + k); } catch (e) { return null; } }
+
+  /* ---- conversations, in IndexedDB ----
+     Not localStorage: a long conversation with a model that writes four
+     hundred words a turn passes the five megabyte limit inside an afternoon,
+     and losing the lot at that point without a word would be the worst
+     version of this. */
+  var db = null;
+  function openDB() {
+    return new Promise(function (resolve) {
+      if (!window.indexedDB) { return resolve(null); }
+      var req = indexedDB.open("sayer-llm", 1);
+      req.onupgradeneeded = function (e) {
+        var d = e.target.result;
+        if (!d.objectStoreNames.contains("chats")) { d.createObjectStore("chats", { keyPath: "id" }); }
+      };
+      req.onsuccess = function (e) { resolve(e.target.result); };
+      req.onerror = function () { resolve(null); };
+    });
+  }
+  function put(rec) {
+    return new Promise(function (resolve) {
+      if (!db) { return resolve(); }
+      var t = db.transaction(["chats"], "readwrite");
+      t.objectStore("chats").put(rec);
+      t.oncomplete = function () { resolve(); };
+      t.onerror = function () { resolve(); };
+    });
+  }
+  function all() {
+    return new Promise(function (resolve) {
+      if (!db) { return resolve([]); }
+      var t = db.transaction(["chats"], "readonly");
+      var req = t.objectStore("chats").getAll();
+      req.onsuccess = function () { resolve(req.result || []); };
+      req.onerror = function () { resolve([]); };
+    });
+  }
+  function drop(id) {
+    return new Promise(function (resolve) {
+      if (!db) { return resolve(); }
+      var t = db.transaction(["chats"], "readwrite");
+      t.objectStore("chats").delete(id);
+      t.oncomplete = function () { resolve(); };
+      t.onerror = function () { resolve(); };
+    });
+  }
+
+  function newChat() {
+    chat = { id: String(Date.now()) + "-" + Math.random().toString(36).slice(2, 8),
+             title: "", model: loaded ? loaded.name : "", created: Date.now(), updated: Date.now(), turns: [] };
+    drawChat();
+    drawChats();
+    askEl.focus();
+  }
+  /* awaited where it matters. A reply that finished and a reload a moment
+     later lost the last turn: the write was still in its transaction. */
+  function save() {
+    if (!chat || !chat.turns.length) { return Promise.resolve(); }
+    chat.updated = Date.now();
+    chat.model = loaded ? loaded.name : chat.model;
+    return put(chat);
+  }
+
+  function when(ms) {
+    var d = new Date(ms);
+    var mins = Math.round((Date.now() - ms) / 60000);
+    if (mins < 1) { return "just now"; }
+    if (mins < 60) { return mins + " minutes ago"; }
+    if (mins < 60 * 24) { return Math.round(mins / 60) + " hours ago"; }
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  }
+
+  function asText(c) {
+    return (c.title || "Conversation") + "\n" + new Date(c.created).toISOString() + "\n" +
+      (c.model ? c.model + "\n" : "") + "\n" +
+      c.turns.map(function (t) {
+        return (t.role === "user" ? "You" : "It") + ":\n" + split(t.content).body.trim() + "\n";
+      }).join("\n");
+  }
+  /* A conversation kept in this browser, written out. Inside a SayerOS window
+     that means Documents, where Notes opens the text one and Files sees both;
+     on the plain site it is a download, which is what it always was. */
+  function download(name, text, type) {
+    window.OSFS.saveFile(new Blob([text], { type: type }), name, "/Documents");
+  }
+
+  async function drawChats() {
+    var list = await all();
+    list.sort(function (a, b) { return b.updated - a.updated; });
+    chatsN.textContent = list.length ? list.length + " kept in this browser" : "none kept yet";
+    chatsEl.innerHTML = "";
+    list.forEach(function (c) {
+      var row = document.createElement("div");
+      row.className = "llm-chat" + (chat && c.id === chat.id ? " on" : "");
+      var name = document.createElement("button");
+      name.type = "button";
+      name.className = "name";
+      name.textContent = c.title || "Untitled";
+      name.addEventListener("click", function () {
+        if (busy) { return; }
+        chat = c;
+        drawChat();
+        drawChats();
+      });
+      var w = document.createElement("span");
+      w.className = "when";
+      w.textContent = when(c.updated) + (c.model ? " · " + c.model : "") + " · " + c.turns.length + " messages";
+      var acts = document.createElement("span");
+      acts.className = "acts";
+      [["Text", function () { download(slug(c) + ".txt", asText(c), "text/plain"); }],
+       ["JSON", function () { download(slug(c) + ".json", JSON.stringify(c, null, 1), "application/json"); }],
+       ["Delete", async function () {
+         await drop(c.id);
+         if (chat && chat.id === c.id) { newChat(); } else { drawChats(); }
+       }]].forEach(function (pair) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "t-copy";
+        b.textContent = pair[0];
+        b.addEventListener("click", pair[1]);
+        acts.appendChild(b);
+      });
+      row.appendChild(name); row.appendChild(w); row.appendChild(acts);
+      chatsEl.appendChild(row);
+    });
+  }
+  function slug(c) {
+    return (c.title || "conversation").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "conversation";
+  }
+
+  /* ---- no WebGPU, or no shader-f16 ----
+     The page says what is missing and where it exists, and stops. Nothing
+     here degrades into something else: there is no server to fall back to. */
+  function noGPU(reason, detail) {
+    logEl.innerHTML = "";
+    cover(true);
+    barWrap.hidden = true;
+    linesEl.hidden = true;
+    choice.hidden = true;
+    veilTitle.textContent = reason;
+    veilText.textContent = detail;
+    facts(null);
+    /* nothing else: a compose box that cannot send, a shelf that cannot be
+       clicked and a settings panel for a model that will not load are all
+       furniture around a page that has already said the only thing it knows */
+    sayForm.hidden = true;
+    statsHost.hidden = true;
+    document.querySelector(".llm-controls").hidden = true;
+    document.querySelector(".llm-more").hidden = true;
+    shelfEl.innerHTML = "";
+    /* the adapter's own report is worth reading only when there is one */
+    if (gpu.ok) {
+      var p = document.createElement("p");
+      p.className = "llm-gpu";
+      p.innerHTML = gpuLine();
+      shelfEl.appendChild(p);
+    }
+  }
+
+  /* ---- start ---- */
+  (async function () {
+    sysEl.value = kept("sys") || "";
+    var t = kept("temp");
+    if (t !== null) { tempEl.value = t; }
+    tempOut.textContent = Number(tempEl.value).toFixed(2);
+    thinkEl.checked = kept("think") === "1";
+
+    db = await openDB();
+    drawChats();
+
+    srcEl.innerHTML =
+      'The runtime is <a href="https://github.com/mlc-ai/web-llm" target="_blank" rel="noopener">WebLLM</a> ' +
+      'by MLC (Apache 2.0). The models are Apache 2.0 or MIT releases compiled to WebGPU by the same project. ' +
+      'A model makes things up, and the small ones make up more.';
+    /* credits are kept, in the (i), not under the page */
+    if (window.SiteInfo) { SiteInfo.put(srcEl); }
+
+    await readGPU();
+
+    var res;
+    try {
+      res = await fetch(ROOT + "manifest.json");
+      if (!res.ok) { throw new Error(String(res.status)); }
+      manifest = await res.json();
+    } catch (e) {
+      noGPU("The shelf is missing",
+        "The models are fetched and pinned by tools/fetch-llm.mjs and are not on this server.");
+      return;
+    }
+    models = (manifest.models || []).filter(function (m) { return m && m.id && m.shards; });
+    models.forEach(function (m) { byId[m.id] = m; });
+    if (!models.length) {
+      noGPU("The shelf is empty", "No model is pinned yet.");
+      return;
+    }
+
+    if (!window.indexedDB) {
+      noGPU("This browser has no IndexedDB",
+        "The weights arrive in pieces and are joined into the browser's own store, and this browser does not offer one. Private windows in some browsers switch it off.");
+      return;
+    }
+    if (!navigator.gpu) {
+      noGPU("This browser has no WebGPU",
+        "A model runs on your graphics card and there is no other way to run it here. Chrome, Edge and Opera have WebGPU on Windows, macOS, Linux and Android; Safari has it from version 26; Firefox has it on Windows and behind dom.webgpu.enabled elsewhere.");
+      return;
+    }
+    if (!gpu.ok) {
+      noGPU("WebGPU is here but there is no adapter",
+        "The browser has the API and could not find a graphics card to give it. On Linux that is usually a driver the browser has blocked; on a desktop, check that hardware acceleration is on.");
+      return;
+    }
+    if (!gpu.f16) {
+      noGPU("This GPU will not do sixteen bit shader arithmetic",
+        "Every model here is compiled to use it, so none of them will run on this adapter. The shader-f16 feature is missing, which on Linux is usually the graphics driver rather than the browser.");
+      return;
+    }
+
+    for (var i = 0; i < models.length; i++) {
+      onDevice[models[i].id] = await inCache(models[i]);
+    }
+    drawShelf();
+
+    var want = kept("model");
+    var first = byId[want] || (coarse ? models[0] : models[1] || models[0]);
+    veilTitle.textContent = first.name;
+    offer(first);
+  })();
+})();
+</script>

@@ -1,0 +1,551 @@
+<!--
+title: Recurring Events · sayer
+desc: Build a repeating event from plain controls and get its RRULE, a description, the next 20 dates and an .ics file, or open a calendar file and list what is in it.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Recurring Events</h1>
+        <p>Set how an event repeats and the page writes the RRULE line that calendars use, says it in English and lists the next 20 dates. Paste an RRULE to load one. Times are UK time (Europe/London). Weeks start on Monday.</p>
+        <p>For jobs on a server that run every few minutes, the <a href="/cron-builder/">Cron Builder</a> is the better fit.</p>
+        <p>Rules: <a href="https://github.com/jkbrzt/rrule" target="_blank" rel="noopener">rrule</a> by Jakub Roztočil and contributors, BSD 3-Clause licence. Calendar files: <a href="https://github.com/kewisch/ical.js" target="_blank" rel="noopener">ical.js</a> by Philipp Kewisch and Mozilla, MPL 2.0 licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .re-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); max-width: 100%; }
+      .re-seg > button { height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .re-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .re-grid { display: grid; gap: 16px 18px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+      .re-grid > div { min-width: 0; }
+      .re-grid .t-field { width: 100%; }
+      .re-wide { grid-column: 1 / -1; }
+      .re-sec { margin-top: 20px; }
+      .re-every { display: flex; align-items: center; gap: 10px; }
+      .re-every input { width: 90px; flex: none; }
+      .re-every span { font-size: 15px; }
+      .re-days { display: flex; flex-wrap: wrap; gap: 6px; }
+      .re-days button { min-width: 50px; height: 38px; padding: 0 12px; border: 0; border-radius: 999px; font: inherit; font-size: 14px;
+                        background-color: rgba(255,255,255,.07); color: var(--text); cursor: pointer; }
+      .re-days button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .re-inline { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      .re-inline > * { flex: 0 1 220px; min-width: 0; }
+      .re-rule { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; line-height: 1.6;
+                 white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+      .re-text { font-size: 17px; line-height: 1.5; margin: 16px 0 0; }
+      .re-note { font-size: 14px; margin: 10px 0 0; }
+      .re-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+      textarea.re-paste { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; min-height: 76px; width: 100%; resize: vertical; }
+      .re-list { display: grid; gap: 4px 14px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); margin: 0; padding: 0; list-style: none; counter-reset: n; }
+      .re-list li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 9px 12px;
+                    border-radius: 10px; background-color: rgba(255,255,255,.04); font-variant-numeric: tabular-nums; font-size: 14.5px; }
+      .re-list li::before { counter-increment: n; content: counter(n); font-size: 12px; }
+      .re-list li span:last-child { font-size: 13px; }
+      .re-empty { margin: 0; font-size: 15px; }
+      .re-drop { border-radius: 16px; padding: 30px 20px; text-align: center; cursor: pointer;
+                 background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+      .re-drop:hover, .re-drop.over { background-color: rgba(255,255,255,.09); }
+      .re-drop p { margin: 0; }
+      .re-drop b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+      .re-sum { font-size: 14.5px; margin: 16px 0 10px; }
+      .re-evs { display: grid; gap: 10px; }
+      .re-ev { padding: 14px 16px; border-radius: 14px; background-color: rgba(255,255,255,.04); min-width: 0; }
+      .re-ev h3 { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+      .re-ev p { margin: 6px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+      .re-ev ol { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+      .re-ev ol li { padding: 5px 10px; border-radius: 999px; background-color: rgba(255,255,255,.07); font-size: 13px; font-variant-numeric: tabular-nums; }
+      .re-ev .btn { margin-top: 12px; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 620px) {
+        .re-seg { display: grid; width: 100%; }
+        .re-seg > button { padding: 0 6px; }
+        .re-days button { min-width: 0; flex: 1 1 40px; padding: 0 4px; }
+        .re-list { grid-template-columns: minmax(0, 1fr); }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="re-grid">
+          <div class="re-wide">
+            <label class="t-label" for="title">Event</label>
+            <input class="t-field" id="title" type="text" value="Maths revision" autocomplete="off" />
+          </div>
+          <div>
+            <label class="t-label" for="start">Starts</label>
+            <input class="t-field" id="start" type="date" />
+          </div>
+          <div>
+            <label class="t-label" for="from">From</label>
+            <input class="t-field" id="from" type="time" value="09:00" />
+          </div>
+          <div>
+            <label class="t-label" for="to">To</label>
+            <input class="t-field" id="to" type="time" value="10:00" />
+          </div>
+          <div>
+            <span class="t-label">All day</span>
+            <div class="re-seg" role="group" aria-label="All day">
+              <button type="button" data-allday="0" aria-pressed="true">Timed</button>
+              <button type="button" data-allday="1" aria-pressed="false">All day</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Repeats</span>
+        <div class="re-seg" role="group" aria-label="Repeats" id="freqSeg">
+          <button type="button" data-freq="DAILY" aria-pressed="false">Daily</button>
+          <button type="button" data-freq="WEEKLY" aria-pressed="true">Weekly</button>
+          <button type="button" data-freq="MONTHLY" aria-pressed="false">Monthly</button>
+          <button type="button" data-freq="YEARLY" aria-pressed="false">Yearly</button>
+        </div>
+
+        <div class="re-sec">
+          <label class="t-label" for="interval">Every</label>
+          <div class="re-every"><input class="t-field" id="interval" type="number" min="1" max="999" step="1" value="1" inputmode="numeric" /><span id="unit">week</span></div>
+        </div>
+
+        <div class="re-sec" id="daysBox">
+          <span class="t-label">On</span>
+          <div class="re-days" id="days" role="toolbar" aria-label="Weekdays"></div>
+        </div>
+
+        <div class="re-sec" id="monthBox" hidden>
+          <span class="t-label">On</span>
+          <div class="re-seg" role="group" aria-label="Which day" id="bySeg">
+            <button type="button" data-by="date" aria-pressed="true">A date</button>
+            <button type="button" data-by="nth" aria-pressed="false">A weekday</button>
+          </div>
+          <div class="re-inline">
+            <select class="t-field" id="inMonth" aria-label="Month" hidden></select>
+            <select class="t-field" id="mday" aria-label="Day of the month"></select>
+            <select class="t-field" id="nth" aria-label="Which one" hidden>
+              <option value="1">First</option><option value="2">Second</option><option value="3">Third</option>
+              <option value="4">Fourth</option><option value="-1">Last</option>
+            </select>
+            <select class="t-field" id="nthDay" aria-label="Weekday" hidden></select>
+          </div>
+        </div>
+
+        <div class="re-sec">
+          <span class="t-label">Ends</span>
+          <div class="re-seg" role="group" aria-label="Ends" id="endSeg">
+            <button type="button" data-end="never" aria-pressed="true">Never</button>
+            <button type="button" data-end="until" aria-pressed="false">On a date</button>
+            <button type="button" data-end="count" aria-pressed="false">After</button>
+          </div>
+          <div class="re-inline">
+            <input class="t-field" id="until" type="date" aria-label="Last date" hidden />
+            <div class="re-every" id="countBox" hidden><input class="t-field" id="count" type="number" min="1" max="9999" step="1" value="10" inputmode="numeric" aria-label="Number of times" /><span>times</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-row" style="justify-content:space-between"><span class="t-label" style="margin:0">Rule</span><button class="t-copy" type="button" id="copyRule">Copy</button></div>
+        <div class="t-out" style="margin-top:12px"><span class="v re-rule" id="rule"></span></div>
+        <p class="re-text" id="text"></p>
+        <p class="re-note" id="note" hidden></p>
+        <div class="re-acts">
+          <button class="btn btn-primary" type="button" id="saveIcs">Save .ics</button>
+        </div>
+        <div class="re-sec">
+          <label class="t-label" for="paste">Paste a rule</label>
+          <textarea class="t-field re-paste" id="paste" spellcheck="false" autocomplete="off" placeholder="RRULE:FREQ=MONTHLY;BYDAY=-1FR;COUNT=6"></textarea>
+          <p class="t-err" id="pasteErr" hidden style="margin:10px 0 0"></p>
+          <div class="re-acts" style="margin-top:10px"><button class="btn" type="button" id="loadRule">Load it</button></div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label" id="nextLabel">Next 20</span>
+        <ol class="re-list" id="next"></ol>
+        <p class="re-empty" id="noNext" hidden>No dates from today on.</p>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Open a calendar file</span>
+        <div class="re-drop" id="drop" tabindex="0" role="button">
+          <b>Open an .ics file</b>
+          <p>or drop one here</p>
+        </div>
+        <input type="file" id="file" accept=".ics,.ical,.ifb,text/calendar" hidden />
+        <p class="t-err" id="fileErr" hidden style="margin:12px 0 0"></p>
+        <p class="re-sum" id="fileSum" hidden></p>
+        <div class="re-evs" id="evs"></div>
+      </div>
+    </div>
+
+<script type="module">
+import { RRule, rrulestr } from "/assets/js/vendor/rrule/rrule.min.mjs";
+
+const $ = (id) => document.getElementById(id);
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAY_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MON_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const RR_DAYS = [RRule.MO, RRule.TU, RRule.WE, RRule.TH, RRule.FR, RRule.SA, RRule.SU];
+const ZONE = "Europe/London";
+const pad = (n) => String(n).padStart(2, "0");
+
+/* rrule works best on "floating" times: every date here is a UTC Date whose
+   UTC fields are the wall-clock time in London, so a clock change never moves
+   a 9am event to 10am. Only the .ics export turns them into real instants. */
+const wall = (y, m, d, h = 0, mi = 0, se = 0) => new Date(Date.UTC(y, m, d, h, mi, se));
+const todayWall = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, year: "numeric", month: "numeric", day: "numeric" })
+    .formatToParts(new Date()).map((x) => [x.type, x.value]));
+  return wall(+p.year, +p.month - 1, +p.day);
+};
+const dayIdx = (d) => (d.getUTCDay() + 6) % 7;
+const fmtDay = (d) => `${DAYS[dayIdx(d)]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+const fmtTime = (d) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+const isoDate = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+const fromIso = (s) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ""); return m ? wall(+m[1], +m[2] - 1, +m[3]) : null; };
+const rel = (d, today) => {
+  const n = Math.round((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - today.getTime()) / 864e5);
+  return n === 0 ? "today" : n === 1 ? "tomorrow" : n < 60 ? `in ${n} days` : n < 730 ? `in ${Math.round(n / 30.44)} months` : `in ${Math.round(n / 365.25)} years`;
+};
+
+/* ---------- state ---------- */
+const S = { freq: "WEEKLY", by: "date", end: "never", allday: false, days: new Set(), extra: null };
+
+/* build the controls that are lists */
+DAYS.forEach((d, i) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = d; b.dataset.d = i; b.setAttribute("aria-pressed", "false"); b.setAttribute("aria-label", DAY_LONG[i]);
+  b.addEventListener("click", () => { S.days.has(i) ? S.days.delete(i) : S.days.add(i); S.extra = null; paint(); });
+  $("days").append(b);
+});
+for (let i = 1; i <= 31; i++) { $("mday").add(new Option(String(i), String(i))); }
+$("mday").add(new Option("Last day", "-1"));
+DAY_LONG.forEach((d, i) => $("nthDay").add(new Option(d, String(i))));
+MON_LONG.forEach((m, i) => $("inMonth").add(new Option(m, String(i + 1))));
+
+function press(sel, attr, v) { document.querySelectorAll(sel).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset[attr] === v))); }
+
+function startWall() {
+  const d = fromIso($("start").value) || todayWall();
+  if (S.allday) { return d; }
+  const [h, mi] = ($("from").value || "09:00").split(":").map(Number);
+  return wall(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), h, mi);
+}
+
+/* when the start date moves, the day-based controls follow it, as calendars do */
+function followStart() {
+  const d = fromIso($("start").value) || todayWall();
+  S.days = new Set([dayIdx(d)]);
+  $("mday").value = String(d.getUTCDate());
+  $("inMonth").value = String(d.getUTCMonth() + 1);
+  $("nthDay").value = String(dayIdx(d));
+  const n = Math.ceil(d.getUTCDate() / 7);
+  $("nth").value = n >= 5 ? "-1" : String(n);
+}
+
+/* ---------- controls to rrule options ---------- */
+function options() {
+  /* WKST is left out: Monday is the RFC 5545 default, and rrule's too */
+  const o = { freq: RRule[S.freq], dtstart: startWall() };
+  const every = Math.max(1, Math.min(999, Math.floor(+$("interval").value || 1)));
+  if (every > 1) { o.interval = every; }
+  if (S.freq === "WEEKLY") { o.byweekday = [...S.days].sort().map((i) => RR_DAYS[i]); }
+  if (S.freq === "MONTHLY" || S.freq === "YEARLY") {
+    if (S.freq === "YEARLY") { o.bymonth = [+$("inMonth").value]; }
+    if (S.by === "date") { o.bymonthday = [+$("mday").value]; } else { o.byweekday = [RR_DAYS[+$("nthDay").value].nth(+$("nth").value)]; }
+  }
+  if (S.end === "until") {
+    const u = fromIso($("until").value);
+    if (u) { o.until = wall(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), 23, 59, 59); }
+  }
+  if (S.end === "count") { o.count = Math.max(1, Math.min(9999, Math.floor(+$("count").value || 1))); }
+  return o;
+}
+
+/* ---------- English, the UK way round ---------- */
+function english(rule, o) {
+  const fmt = (y, month, d) => `${d} ${month.slice(0, 3)} ${y}`;
+  let t = "";
+  try { t = rule.toText(undefined, undefined, fmt); } catch { t = ""; }
+  if (!t || !rule.isFullyConvertibleToText()) { t = t ? t + " (roughly)" : "A rule with parts that have no plain English here."; }
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  if (!S.allday && o.dtstart) { t += `, at ${fmtTime(o.dtstart)}`; }
+  return t.replace(/\bweekday\b/, "weekday (Monday to Friday)").replace(/ for (\d+) times?/, (m, n) => `, ${n} time${n === "1" ? "" : "s"}`) + ".";
+}
+
+let current = null;
+function paint() {
+  /* controls */
+  press("[data-freq]", "freq", S.freq); press("[data-by]", "by", S.by); press("[data-end]", "end", S.end);
+  press("[data-allday]", "allday", S.allday ? "1" : "0");
+  $("from").disabled = $("to").disabled = S.allday;
+  const n = Math.max(1, Math.floor(+$("interval").value || 1));
+  $("unit").textContent = { DAILY: "day", WEEKLY: "week", MONTHLY: "month", YEARLY: "year" }[S.freq] + (n === 1 ? "" : "s");
+  $("daysBox").hidden = S.freq !== "WEEKLY";
+  $("monthBox").hidden = !(S.freq === "MONTHLY" || S.freq === "YEARLY");
+  $("inMonth").hidden = S.freq !== "YEARLY";
+  $("mday").hidden = S.by !== "date"; $("nth").hidden = $("nthDay").hidden = S.by !== "nth";
+  $("until").hidden = S.end !== "until"; $("countBox").hidden = S.end !== "count";
+  document.querySelectorAll("#days button").forEach((b) => b.setAttribute("aria-pressed", String(S.days.has(+b.dataset.d))));
+
+  /* the rule: a pasted one with extras wins until a control is touched */
+  const o = S.extra ? { ...S.extra, dtstart: startWall() } : options();
+  if (o.freq === RRule.WEEKLY && (!o.byweekday || !o.byweekday.length)) { o.byweekday = [RR_DAYS[dayIdx(o.dtstart)]]; }
+  const rule = new RRule(o);
+  current = { rule, o };
+  $("rule").textContent = dtstartLine(o.dtstart) + "\nRRULE:" + ruleBody(o);
+  $("text").textContent = english(rule, o);
+  $("note").hidden = !S.extra;
+  if (S.extra) { $("note").textContent = "This rule has parts the controls above can't show, so the dates follow the rule as pasted. Changing a control rebuilds it from the controls."; }
+
+  /* the next 20, from today on */
+  const today = todayWall(), out = [];
+  rule.between(new Date(today.getTime() - 1), new Date(Date.UTC(9999, 0, 1)), true, (d, i) => { out.push(d); return out.length < 20; });
+  $("next").replaceChildren(...out.map((d) => {
+    const li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("span");
+    a.textContent = fmtDay(d) + (S.allday ? "" : ", " + fmtTime(d)); b.textContent = rel(d, today);
+    li.append(a, b); return li;
+  }));
+  $("noNext").hidden = out.length > 0;
+  $("nextLabel").textContent = out.length === 20 ? "Next 20" : out.length ? `Next ${out.length}, the last of them` : "Next dates";
+}
+/* an UNTIL beside a zoned start has to be a real UTC instant (RFC 5545), and a date beside a date */
+function ruleBody(o) {
+  let body = RRule.optionsToString({ ...o, dtstart: null, until: null }).replace(/^RRULE:/, "");
+  if (o.until) {
+    const u = S.allday ? o.until : londonToUtc(o.until);
+    body += ";UNTIL=" + (S.allday ? `${u.getUTCFullYear()}${pad(u.getUTCMonth() + 1)}${pad(u.getUTCDate())}`
+      : u.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, ""));
+  }
+  return body;
+}
+function dtstartLine(d) {
+  const s = `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
+  return S.allday ? `DTSTART;VALUE=DATE:${s}` : `DTSTART;TZID=${ZONE}:${s}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00`;
+}
+
+/* ---------- pasting a rule ---------- */
+function loadRule(text) {
+  $("pasteErr").hidden = true;
+  let src = String(text || "").trim();
+  if (!src) { return; }
+  /* DTSTART with a zone, or a bare value: read the wall time ourselves */
+  let start = null, allday = null;
+  src = src.replace(/^DTSTART(;[^:\n]*)?:(\d{8})(T(\d{6})Z?)?\s*$/im, (m, params, ymd, t, hms) => {
+    start = wall(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8), hms ? +hms.slice(0, 2) : 0, hms ? +hms.slice(2, 4) : 0);
+    allday = !t || /VALUE=DATE(?!-)/i.test(params || "");
+    return "";
+  }).trim();
+  if (!/^RRULE:/im.test(src)) { src = "RRULE:" + src.replace(/^RRULE:/i, ""); }
+  let o;
+  try { o = rrulestr(src, { forceset: false }).origOptions; } catch { fail("That rule could not be read. A rule looks like FREQ=WEEKLY;BYDAY=MO,TH;COUNT=10."); return; }
+  if (o.freq === undefined || o.freq === null) { fail("A rule needs FREQ, such as FREQ=WEEKLY."); return; }
+  if (o.freq < RRule.YEARLY || o.freq > RRule.DAILY) { fail("Hourly, minutely and secondly rules are a job for the Cron Builder."); return; }
+  if (start) {
+    $("start").value = isoDate(start); S.allday = allday;
+    if (!allday) { $("from").value = fmtTime(start); const e = new Date(start.getTime() + 36e5); $("to").value = fmtTime(e); }
+  }
+  delete o.tzid; delete o.dtstart;
+  /* set the controls as far as they go */
+  S.freq = ["YEARLY", "MONTHLY", "WEEKLY", "DAILY"][o.freq];
+  $("interval").value = o.interval || 1;
+  const wd = [].concat(o.byweekday ?? []).map((w) => (typeof w === "number" ? { weekday: w } : w));
+  if (S.freq === "WEEKLY") { S.days = new Set(wd.length ? wd.map((w) => w.weekday) : [dayIdx(startWall())]); }
+  const md = [].concat(o.bymonthday ?? []);
+  if (md.length) { S.by = "date"; $("mday").value = String(md[0]); }
+  if (wd.length && wd[0].n) { S.by = "nth"; $("nth").value = String(wd[0].n); $("nthDay").value = String(wd[0].weekday); }
+  const bm = [].concat(o.bymonth ?? []);
+  if (bm.length) { $("inMonth").value = String(bm[0]); }
+  S.end = o.until ? "until" : o.count ? "count" : "never";
+  if (o.until) { $("until").value = isoDate(o.until); }
+  if (o.count) { $("count").value = o.count; }
+  /* anything the controls can't hold keeps the pasted rule in charge */
+  const plain = options();
+  const want = RRule.optionsToString({ ...o, dtstart: null });
+  const have = RRule.optionsToString({ ...plain, dtstart: null });
+  S.extra = norm(want) === norm(have) ? null : { ...o, dtstart: startWall() };
+  paint();
+}
+/* compare rules ignoring the order of their parts and an UNTIL's time of day */
+const norm = (s) => s.replace(/^RRULE:/, "").split(";").filter((p) => p && p !== "INTERVAL=1" && p !== "WKST=MO").map((p) => p.replace(/^(UNTIL=\d{8}).*/, "$1")).sort().join(";");
+function fail(m) { $("pasteErr").textContent = m; $("pasteErr").hidden = false; }
+
+/* ---------- .ics ---------- */
+let ICAL = null;
+async function ical() { return ICAL || (ICAL = (await import("/assets/js/vendor/ical/ical.min.mjs")).default); }
+const VTZ = ["BEGIN:VTIMEZONE", "TZID:Europe/London",
+  "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0000", "TZOFFSETTO:+0100", "TZNAME:BST", "DTSTART:19700329T010000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
+  "BEGIN:STANDARD", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0000", "TZNAME:GMT", "DTSTART:19701025T020000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
+  "END:VTIMEZONE"].join("\r\n");
+/* London wall time to a real instant: guess, measure the offset, correct */
+function londonToUtc(w) {
+  const off = (t) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" })
+      .formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - t;
+  };
+  let t = w.getTime() - off(w.getTime());
+  t = w.getTime() - off(t);
+  return new Date(t);
+}
+$("saveIcs").addEventListener("click", async () => {
+  const I = await ical(), { o } = current;
+  const cal = new I.Component(["vcalendar", [], []]);
+  cal.updatePropertyWithValue("prodid", "-//sayer.pages.dev//Recurring Events//EN");
+  cal.updatePropertyWithValue("version", "2.0");
+  cal.updatePropertyWithValue("calscale", "GREGORIAN");
+  if (!S.allday) { cal.addSubcomponent(new I.Component(I.parse(VTZ))); }
+  const ev = new I.Component("vevent");
+  ev.addPropertyWithValue("uid", (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) + "@sayer.pages.dev");
+  ev.addPropertyWithValue("dtstamp", I.Time.fromJSDate(new Date(), true));
+  ev.addPropertyWithValue("summary", $("title").value.trim() || "Event");
+  const d = o.dtstart, base = { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+  if (S.allday) {
+    ev.addPropertyWithValue("dtstart", I.Time.fromData({ ...base, isDate: true }));
+    const e = new Date(d.getTime() + 864e5);
+    ev.addPropertyWithValue("dtend", I.Time.fromData({ year: e.getUTCFullYear(), month: e.getUTCMonth() + 1, day: e.getUTCDate(), isDate: true }));
+  } else {
+    const [eh, em] = ($("to").value || "").split(":").map(Number);
+    let end = wall(base.year, base.month - 1, base.day, eh, em);
+    if (!(end > d)) { end = new Date(d.getTime() + 36e5); }
+    for (const [k, t] of [["dtstart", d], ["dtend", end]]) {
+      const p = ev.addPropertyWithValue(k, I.Time.fromData({ year: t.getUTCFullYear(), month: t.getUTCMonth() + 1, day: t.getUTCDate(), hour: t.getUTCHours(), minute: t.getUTCMinutes(), second: 0 }));
+      p.setParameter("tzid", ZONE);
+    }
+  }
+  ev.addPropertyWithValue("rrule", I.Recur.fromString(ruleBody(o)));
+  cal.addSubcomponent(ev);
+  const blob = new Blob([cal.toString() + "\r\n"], { type: "text/calendar" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = ($("title").value.trim() || "event").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase().slice(0, 60) + ".ics";
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+
+/* ---------- opening a calendar file ---------- */
+const fmtInst = (dt) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })
+    .formatToParts(dt).map((x) => [x.type, x.value]));
+  return fmtDay(wall(+p.year, +p.month - 1, +p.day)) + `, ${p.hour}:${p.minute}`;
+};
+/* an ICAL.Time: dates stay dates, floating times stay as written, the rest go to UK time */
+function showTime(t) {
+  if (t.isDate) { return fmtDay(wall(t.year, t.month - 1, t.day)); }
+  if (t.zone && t.zone.tzid === "floating") { return fmtDay(wall(t.year, t.month - 1, t.day)) + ", " + pad(t.hour) + ":" + pad(t.minute); }
+  return fmtInst(t.toJSDate());
+}
+function describe(recur) {
+  try {
+    const r = rrulestr("RRULE:" + recur.toString());
+    return r.toText(undefined, undefined, (y, m, d) => `${d} ${m.slice(0, 3)} ${y}`);
+  } catch { return recur.toString(); }
+}
+async function openFile(f) {
+  $("fileErr").hidden = true; $("evs").replaceChildren(); $("fileSum").hidden = true;
+  if (!f) { return; }
+  if (f.size > 20 * 1048576) { $("fileErr").textContent = "That file is over 20 MB, too big for a calendar."; $("fileErr").hidden = false; return; }
+  const I = await ical();
+  let root;
+  try { root = new I.Component(I.parse(await f.text())); } catch (e) {
+    $("fileErr").textContent = "That isn't a calendar file this can read: " + (e.message || e); $("fileErr").hidden = false; return;
+  }
+  for (const tz of root.getAllSubcomponents("vtimezone")) {
+    try { I.TimezoneService.register(new I.Timezone(tz)); } catch { /* a broken zone only costs that zone */ }
+  }
+  const all = root.getAllSubcomponents("vevent");
+  /* overrides (RECURRENCE-ID) belong to the event with the same UID */
+  const mains = new Map(), overrides = [];
+  for (const c of all) {
+    if (c.hasProperty("recurrence-id")) { overrides.push(c); } else { mains.set(c, new I.Event(c)); }
+  }
+  const byUid = new Map([...mains.values()].map((e) => [e.uid, e]));
+  for (const c of overrides) { const m = byUid.get(c.getFirstPropertyValue("uid")); if (m) { m.relateException(c); } }
+  const now = I.Time.fromJSDate(new Date(), true);
+  const horizon = I.Time.fromJSDate(new Date(Date.now() + 2 * 365.25 * 864e5), true);
+  const events = [...mains.values()];
+  const recurring = events.filter((e) => e.isRecurring()).length;
+  const name = root.getFirstPropertyValue("x-wr-calname");
+  $("fileSum").textContent = `${name ? name + ": " : ""}${events.length} event${events.length === 1 ? "" : "s"}, ${recurring} repeating` +
+    (overrides.length ? `, ${overrides.length} changed occurrence${overrides.length === 1 ? "" : "s"}` : "") + (events.length > 300 ? ". Showing the first 300." : ".");
+  $("fileSum").hidden = false;
+  const frag = [];
+  for (const e of events.slice(0, 300)) {
+    const box = document.createElement("div"); box.className = "re-ev";
+    const h = document.createElement("h3"); h.textContent = e.summary || "(no title)";
+    const when = document.createElement("p");
+    when.textContent = e.startDate ? (e.isRecurring() ? "First: " : "") + showTime(e.startDate) : "No start date";
+    box.append(h, when);
+    if (e.location) { const l = document.createElement("p"); l.textContent = e.location; box.append(l); }
+    if (e.isRecurring()) {
+      const recur = e.component.getFirstPropertyValue("rrule");
+      const how = document.createElement("p");
+      how.textContent = recur ? "Repeats " + describe(recur) : "Repeats on listed dates";
+      box.append(how);
+      /* the next ten from today, within two years, changed ones included */
+      const it = e.iterator(), next = [];
+      let t, guard = 0;
+      while ((t = it.next()) && next.length < 10 && guard++ < 50000) {
+        if (t.compare(horizon) > 0) { break; }
+        const det = e.getOccurrenceDetails(t);
+        if (det.endDate.compare(now) < 0) { continue; }
+        next.push(det.startDate);
+      }
+      const cap = document.createElement("p");
+      cap.textContent = next.length === 10 ? "Next 10:" : next.length ? `${next.length === 1 ? "The only date" : `The ${next.length} dates`} in the next two years:` : "No more dates in the next two years.";
+      box.append(cap);
+      if (next.length) {
+        const ol = document.createElement("ol");
+        next.forEach((s) => { const li = document.createElement("li"); li.textContent = showTime(s); ol.append(li); });
+        box.append(ol);
+      }
+      if (recur) {
+        const b = document.createElement("button"); b.className = "btn"; b.type = "button"; b.textContent = "Edit in the builder";
+        b.addEventListener("click", () => {
+          const s = e.startDate, line = s.isDate ? `DTSTART;VALUE=DATE:${s.year}${pad(s.month)}${pad(s.day)}`
+            : `DTSTART:${s.year}${pad(s.month)}${pad(s.day)}T${pad(s.hour)}${pad(s.minute)}00`;
+          if (e.summary) { $("title").value = e.summary; }
+          $("paste").value = line + "\nRRULE:" + recur.toString().replace(/;?UNTIL=[^;]*/, (u) => u.replace(/T\d{6}Z?/, ""));
+          loadRule($("paste").value);
+          $("rule").scrollIntoView({ block: "center", behavior: "smooth" });
+        });
+        box.append(b);
+      }
+    }
+    frag.push(box);
+  }
+  $("evs").replaceChildren(...frag);
+}
+$("drop").addEventListener("click", () => $("file").click());
+$("drop").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
+$("drop").addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("over"); });
+$("drop").addEventListener("dragleave", () => $("drop").classList.remove("over"));
+$("drop").addEventListener("drop", (e) => { e.preventDefault(); $("drop").classList.remove("over"); openFile(e.dataTransfer.files[0]); });
+$("file").addEventListener("change", () => { openFile($("file").files[0]); $("file").value = ""; });
+
+/* ---------- wiring ---------- */
+const touched = () => { S.extra = null; paint(); };
+document.querySelectorAll("[data-freq]").forEach((b) => b.addEventListener("click", () => { S.freq = b.dataset.freq; touched(); }));
+document.querySelectorAll("[data-by]").forEach((b) => b.addEventListener("click", () => { S.by = b.dataset.by; touched(); }));
+document.querySelectorAll("[data-end]").forEach((b) => b.addEventListener("click", () => {
+  S.end = b.dataset.end;
+  if (S.end === "until" && !$("until").value) { const d = startWall(); $("until").value = isoDate(wall(d.getUTCFullYear(), d.getUTCMonth() + 3, d.getUTCDate())); }
+  touched();
+}));
+document.querySelectorAll("[data-allday]").forEach((b) => b.addEventListener("click", () => { S.allday = b.dataset.allday === "1"; paint(); }));
+$("start").addEventListener("change", () => { followStart(); touched(); });
+["from", "to", "until", "count", "interval", "mday", "nth", "nthDay", "inMonth"].forEach((id) => {
+  $(id).addEventListener("change", id === "from" || id === "to" ? paint : touched);
+  if ($(id).type === "number") { $(id).addEventListener("input", Tool.debounce(touched, 150)); }
+});
+$("loadRule").addEventListener("click", () => loadRule($("paste").value));
+$("paste").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { loadRule($("paste").value); } });
+Tool.copy($("copyRule"), () => $("rule").textContent);
+
+$("start").value = isoDate(todayWall());
+followStart();
+paint();
+</script>

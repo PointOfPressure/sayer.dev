@@ -1,0 +1,217 @@
+<!--
+title: Molecules · sayer
+desc: Type a SMILES string or pick a molecule to see its structure, formula, mass and drug-likeness, with functional groups picked out.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/vendor/rdkit/RDKit_minimal.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Molecules</h1>
+        <p>SMILES writes a molecule as a line of text: CCO is ethanol, c1ccccc1 is benzene, and brackets are branches. Type one, or pick from the list, and pick a group to light it up in the drawing.</p>
+        <p>Chemistry: <a href="https://github.com/rdkit/rdkit" target="_blank" rel="noopener">RDKit</a>, BSD licence.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label" for="smiles">SMILES</label>
+        <div class="t-row">
+          <input class="t-field t-mono" id="smiles" autocomplete="off" spellcheck="false" style="flex:1; min-width:200px" />
+          <select class="t-field" id="pick" style="width:auto" aria-label="Pick a molecule"></select>
+        </div>
+        <p class="t-err" id="err" style="display:none; margin-top:10px"></p>
+      </div>
+
+      <div class="t-grid2 mo-grid">
+        <div class="t-panel">
+          <span class="t-label" id="name">Structure</span>
+          <div class="mo-draw" id="draw"></div>
+          <div class="mo-groups" id="groups"></div>
+          <p class="t-note" id="groupNote" style="margin-top:8px"></p>
+          <div class="t-row" style="margin-top:12px; gap:6px">
+            <button class="t-copy" id="saveSvg" type="button">Save SVG</button>
+            <button class="t-copy" id="savePng" type="button">Save PNG</button>
+          </div>
+        </div>
+        <div class="t-panel">
+          <span class="t-label">Properties</span>
+          <div class="mo-props" id="props"></div>
+          <span class="t-label" style="margin-top:18px">Identifiers</span>
+          <div class="mo-ids" id="ids"></div>
+        </div>
+      </div>
+    </div>
+
+<style>
+  .mo-grid { align-items: start; }
+  .mo-draw { background: #fff; border-radius: 14px; aspect-ratio: 4 / 3; display: grid; place-items: center; overflow: hidden; }
+  .mo-draw svg { width: 100%; height: 100%; display: block; }
+  .mo-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .mo-groups button { border: 0; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; padding: 5px 12px;
+                      border-radius: 999px; background: rgba(255,255,255,.08); }
+  .mo-groups button:hover { background: rgba(255,255,255,.14); }
+  .mo-groups button.on { background: #f5f5f7; color: #000; }
+  .mo-props { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .mo-p { padding: 10px 13px; border-radius: 12px; background: rgba(255,255,255,.06); }
+  .mo-p b { display: block; font-size: 12px; font-weight: 600; margin-bottom: 2px; }
+  .mo-p span { font-size: 15.5px; font-variant-numeric: tabular-nums; }
+  .mo-p sub { font-size: .72em; }
+  .mo-ids { display: grid; gap: 8px; }
+  .mo-id { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: rgba(255,255,255,.06); }
+  .mo-id b { flex: none; width: 74px; font-size: 12px; font-weight: 600; }
+  .mo-id span { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+</style>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var MOLS = [
+    ["Water", "O"], ["Ethanol", "CCO"], ["Ethanoic acid", "CC(=O)O"], ["Propanone", "CC(C)=O"], ["Ethyl ethanoate", "CCOC(C)=O"],
+    ["Benzene", "c1ccccc1"], ["Glucose", "OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O"], ["Caffeine", "CN1C=NC2=C1C(=O)N(C(=O)N2C)C"],
+    ["Aspirin", "CC(=O)Oc1ccccc1C(=O)O"], ["Paracetamol", "CC(=O)Nc1ccc(O)cc1"], ["Ibuprofen", "CC(C)Cc1ccc(cc1)C(C)C(=O)O"],
+    ["Dopamine", "NCCc1ccc(O)c(O)c1"], ["Serotonin", "NCCc1c[nH]c2ccc(O)cc12"], ["Adrenaline", "CNC[C@H](O)c1ccc(O)c(O)c1"],
+    ["Vanillin", "O=Cc1ccc(O)c(OC)c1"], ["Capsaicin", "COc1cc(CNC(=O)CCCC/C=C/C(C)C)ccc1O"], ["Nicotine", "CN1CCC[C@H]1c1cccnc1"],
+    ["Penicillin G", "CC1([C@@H](N2[C@H](S1)[C@@H](C2=O)NC(=O)Cc1ccccc1)C(=O)O)C"],
+    ["Cholesterol", "CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2[C@@H]3CC=C4C[C@@H](O)CC[C@]4(C)[C@H]3CC[C@]12C"]
+  ];
+  var GROUPS = [
+    ["Alcohol", "[OX2H][CX4]"], ["Phenol", "[OX2H]c"], ["Carbonyl", "[#6]=[OX1]"], ["Aldehyde", "[CX3H1](=O)[#6]"],
+    ["Carboxylic acid", "[CX3](=O)[OX2H1]"], ["Ester", "[#6][CX3](=O)[OX2H0][#6]"], ["Amine", "[NX3;H2,H1,H0;!$(NC=O);!$(N=*);!$(Na);!$(N-a)]"],
+    ["Amide", "[NX3][CX3](=[OX1])"], ["Benzene ring", "c1ccccc1"], ["Alkene", "[CX3]=[CX3]"], ["Halogen", "[F,Cl,Br,I]"]
+  ];
+
+  var RD = null, mol = null, group = null, svgText = "", nameNow = "";
+  var pick = $("pick");
+  var o0 = document.createElement("option"); o0.value = ""; o0.textContent = "Pick a molecule"; pick.appendChild(o0);
+  MOLS.forEach(function (m) { var o = document.createElement("option"); o.value = m[1]; o.textContent = m[0]; pick.appendChild(o); });
+
+  function fail(msg) { $("err").textContent = msg || ""; $("err").style.display = msg ? "" : "none"; }
+  function nameOf(smi) { var m = MOLS.filter(function (x) { return x[1] === smi; })[0]; return m ? m[0] : ""; }
+
+  function show() {
+    if (mol) { mol.delete(); mol = null; }
+    var smi = $("smiles").value.trim();
+    if (!smi) { return; }
+    mol = RD.get_mol(smi);
+    if (!mol || !mol.is_valid()) {
+      if (mol) { mol.delete(); mol = null; }
+      fail("That is not a SMILES string RDKit can read. Check the brackets and ring numbers.");
+      return;
+    }
+    fail("");
+    nameNow = nameOf(smi);
+    $("name").textContent = nameNow || "Structure";
+    groups();
+    draw();
+    props();
+  }
+
+  function groups() {
+    var host = $("groups"); host.textContent = "";
+    GROUPS.forEach(function (g) {
+      var q = RD.get_qmol(g[1]), n = 0;
+      try { n = JSON.parse(mol.get_substruct_matches(q) || "[]").length || 0; } catch (e) {}
+      q.delete();
+      /* only the groups this molecule has */
+      if (!n) { return; }
+      var b = document.createElement("button"); b.type = "button";
+      b.textContent = g[0] + " (" + n + ")";
+      b.classList.toggle("on", group === g[0]);
+      b.addEventListener("click", function () { group = group === g[0] ? null : g[0]; groups(); draw(); });
+      host.appendChild(b);
+    });
+    if (group && !host.querySelector(".on")) { group = null; }
+    if (!host.children.length) { host.textContent = "None of the common groups."; }
+  }
+
+  function draw() {
+    var details = { width: 640, height: 480, bondLineWidth: 1.6, addStereoAnnotation: true, backgroundColour: [1, 1, 1, 1] };
+    var note = "";
+    if (group) {
+      var g = GROUPS.filter(function (x) { return x[0] === group; })[0];
+      var q = RD.get_qmol(g[1]), atoms = [], bonds = [], m = [];
+      try { m = JSON.parse(mol.get_substruct_matches(q) || "[]"); } catch (e) {}
+      q.delete();
+      m.forEach(function (x) { atoms = atoms.concat(x.atoms || []); bonds = bonds.concat(x.bonds || []); });
+      details.atoms = atoms; details.bonds = bonds;
+      details.highlightColour = [1, 0.75, 0.2];
+      note = m.length === 1 ? "One " + group.toLowerCase() + " group, lit in orange." : m.length + " " + group.toLowerCase() + " groups, lit in orange.";
+    }
+    svgText = mol.get_svg_with_highlights(JSON.stringify(details));
+    $("draw").innerHTML = svgText.replace(/<\?xml[^>]*>/, "");
+    $("groupNote").textContent = note;
+  }
+
+  var num = function (v, d) { return (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toLocaleString("en-GB", { maximumFractionDigits: d }); };
+  function props() {
+    var d = JSON.parse(mol.get_descriptors());
+    var inchi = "", key = "";
+    try { inchi = mol.get_inchi(); key = RD.get_inchikey_for_inchi(inchi); } catch (e) {}
+    var formula = (inchi.split("/")[1] || "");
+    var host = $("props"); host.textContent = "";
+    var ro5 = [d.amw <= 500, d.CrippenClogP <= 5, d.lipinskiHBD <= 5, d.lipinskiHBA <= 10].filter(function (x) { return !x; }).length;
+    [
+      ["Formula", formula.replace(/(\d+)/g, "<sub>$1</sub>"), true],
+      ["Molar mass", num(d.amw, 2) + " g/mol"],
+      ["Exact mass", num(d.exactmw, 4)],
+      ["Atoms", d.NumAtoms + ", " + d.NumHeavyAtoms + " not hydrogen"],
+      ["Rings", d.NumRings + (d.NumAromaticRings ? ", " + d.NumAromaticRings + " aromatic" : "")],
+      ["H-bond donors", d.NumHBD],
+      ["H-bond acceptors", d.NumHBA],
+      ["Rotatable bonds", d.NumRotatableBonds],
+      ["Stereocentres", d.NumAtomStereoCenters],
+      ["logP", num(d.CrippenClogP, 2)],
+      ["Polar surface", num(d.tpsa, 1) + " Å²"],
+      ["Lipinski's rule of five", ro5 === 0 ? "passes" : ro5 === 1 ? "one rule broken" : ro5 + " rules broken"]
+    ].forEach(function (r) {
+      var el = document.createElement("div"); el.className = "mo-p";
+      var b = document.createElement("b"); b.textContent = r[0];
+      var s = document.createElement("span");
+      if (r[2]) { s.innerHTML = r[1]; } else { s.textContent = r[1]; }
+      el.append(b, s); host.appendChild(el);
+    });
+    var ids = $("ids"); ids.textContent = "";
+    [["SMILES", mol.get_smiles()], ["InChI", inchi], ["InChIKey", key]].forEach(function (r) {
+      if (!r[1]) { return; }
+      var el = document.createElement("div"); el.className = "mo-id";
+      var b = document.createElement("b"); b.textContent = r[0];
+      var s = document.createElement("span"); s.textContent = r[1];
+      var c = document.createElement("button"); c.type = "button"; c.className = "t-copy"; c.textContent = "Copy";
+      Tool.copy(c, r[1]);
+      el.append(b, s, c); ids.appendChild(el);
+    });
+  }
+
+  function download(blob, ext) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = (nameNow || "molecule").toLowerCase().replace(/\s+/g, "-") + "." + ext;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+  }
+  $("saveSvg").addEventListener("click", function () { if (svgText) { download(new Blob([svgText], { type: "image/svg+xml" }), "svg"); } });
+  $("savePng").addEventListener("click", function () {
+    if (!svgText) { return; }
+    var img = new Image();
+    img.onload = function () {
+      var c = document.createElement("canvas"); c.width = 1280; c.height = 960;
+      var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(function (b) { download(b, "png"); }, "image/png");
+    };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgText);
+  });
+
+  $("smiles").addEventListener("input", Tool.debounce(function () { pick.value = nameOf($("smiles").value.trim()) ? $("smiles").value.trim() : ""; show(); }, 250));
+  pick.addEventListener("change", function () { if (pick.value) { $("smiles").value = pick.value; group = null; show(); } });
+
+  $("draw").textContent = "Loading RDKit";
+  window.initRDKitModule({ locateFile: function () { return "/assets/js/vendor/rdkit/RDKit_minimal.wasm"; } }).then(function (R) {
+    RD = R;
+    var start = "CN1C=NC2=C1C(=O)N(C(=O)N2C)C";
+    try { var s = localStorage.getItem("sayer:mol"); if (s) { start = s; } } catch (e) {}
+    $("smiles").value = start; pick.value = nameOf(start) ? start : "";
+    show();
+    $("smiles").addEventListener("change", function () { try { localStorage.setItem("sayer:mol", $("smiles").value.trim()); } catch (e) {} });
+    pick.addEventListener("change", function () { try { localStorage.setItem("sayer:mol", pick.value); } catch (e) {} });
+  }, function () { $("draw").textContent = "RDKit could not load in this browser."; });
+})();
+</script>

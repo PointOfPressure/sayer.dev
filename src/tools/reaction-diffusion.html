@@ -1,0 +1,1830 @@
+<!--
+title: Reaction Diffusion · sayer
+desc: Reaction-diffusion patterns set by feed and kill rates.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Reaction Diffusion</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Reaction diffusion field"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="playBtn" type="button">Pause</button>
+      <button class="btn" id="resetBtn" type="button">Restart</button>
+      <button class="btn" id="pngBtn" type="button">Save image</button>
+
+      <label class="rd-sel">Colour
+        <select id="palette">
+          <option value="0">Chalk</option>
+          <option value="1">Ember</option>
+          <option value="2">Ink</option>
+          <option value="3">Paper</option>
+        </select>
+      </label>
+      <label class="rd-sel">Start
+        <select id="seed">
+          <option value="speckle" selected>Scattered specks</option>
+          <option value="blob">Single blob</option>
+          <option value="grid">Grid of dots</option>
+          <option value="ring">Ring</option>
+          <option value="noise">Static</option>
+          <option value="bare">Nothing at all</option>
+        </select>
+      </label>
+
+      <div class="rd-row" id="presets"></div>
+
+      <div class="rd-panel">
+        <span class="rd-h">Where you are</span>
+        <div class="rd-panel-in">
+          <canvas class="rd-map" id="map" tabindex="0"
+                  aria-label="Map of feed rate against kill rate. Tap or drag to move; arrow keys nudge, Shift for larger steps."></canvas>
+          <div class="rd-side">
+            <p class="rd-cap">Patterns survive only in the pale band. Tap or drag to move.</p>
+            <div id="coord"></div>
+            <div class="rd-grid rd-one">
+              <div class="rd-s">
+                <label class="rd-l" for="rd-feed"><span>Feed rate</span><span class="rd-v" id="feedV"></span></label>
+                <input id="rd-feed" type="range" min="0" max="1000" step="1">
+              </div>
+              <div class="rd-s">
+                <label class="rd-l" for="rd-kill"><span>Kill rate</span><span class="rd-v" id="killV"></span></label>
+                <input id="rd-kill" type="range" min="0" max="1000" step="1">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <details class="rd-more" id="more">
+        <summary>Brush, walls and detail<span class="rd-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="rd-more-in">
+          <div class="rd-sec" id="paintSec">
+            <span class="rd-h">What the pointer does</span>
+            <div class="rd-row" id="tools">
+              <button class="btn rd-mini rd-on" type="button" data-tool="seed">Seed</button>
+              <button class="btn rd-mini" type="button" data-tool="wipe">Wipe</button>
+              <button class="btn rd-mini" type="button" data-tool="wall">Wall</button>
+              <button class="btn rd-mini" type="button" data-tool="rub">Rub out</button>
+              <button class="btn rd-mini" type="button" id="clearWalls">Clear walls</button>
+            </div>
+          </div>
+          <div class="rd-sec">
+            <span class="rd-h">Feel and speed</span>
+            <div class="rd-grid" id="knobs"></div>
+            <label class="rd-sel rd-wide">Detail
+              <select id="detail">
+                <option value="-1">Automatic</option>
+                <option value="0">Finest</option>
+                <option value="2">Fine</option>
+                <option value="4">Coarse</option>
+                <option value="6">Coarsest</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </details>
+
+      <p class="rd-note" id="note" hidden></p>
+    </div>
+    <div class="g-keys">Drag on the picture to seed or disturb the reaction &middot; tap or drag on the map to move &middot; <kbd>F</kbd> fullscreen</div>
+
+<style>
+  /* Same reasoning as the slime page: 640px is a game board, and the structure
+     this makes only reads at size. Size is now the whole column, since .g-bleed
+     takes the picture to the frame; the 1000px it used to stop at only bought
+     60px of mat down each side. The stage keeps its lit top edge and loses
+     the 60px black-on-black drop shadow, which Firefox re-rasterises on every
+     one of the sixty repaints a second this canvas asks for. */
+  .g-stage { box-shadow: inset 0 1px 0 var(--mat-lip); }
+
+  .rd-sel { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); }
+  .rd-sel select { padding: 10px 34px 10px 13px; font-size: 13.5px; border-radius: var(--r-sm); }
+  .rd-sel.rd-wide { width: 100%; }
+  .rd-sel.rd-wide select { flex: 1; min-width: 0; }
+  .rd-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; }
+  .rd-grid { width: 100%; display: grid; gap: 12px 24px; min-width: 0;
+             grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); }
+  .rd-s { display: grid; gap: 1px; min-width: 0; }
+  .rd-l { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+          font-size: 12px; color: var(--text-2); }
+  .rd-v { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .btn.rd-mini { padding: 9px 16px; font-size: 13px; }
+  /* the chosen preset borrows the primary button's solid, so which regime is
+     running is readable without a second row of state */
+  .btn.rd-on { background-color: #f5f5f7; color: #000; border-color: transparent; box-shadow: none; }
+  .btn.rd-on:hover { background-color: #ffffff; border-color: transparent; }
+  .rd-note { width: 100%; margin: 4px 0 0; font-size: 13px; color: var(--text-3); line-height: 1.6; }
+
+  /* The map is the page's second picture and it earns a panel of its own. Same
+     material as .t-panel, and min-width:0 so the canvas inside can never push
+     the grid wider than the screen. */
+  .rd-panel { width: 100%; min-width: 0; border-radius: var(--r-lg); padding: 18px;
+              background-color: var(--mat); border: 1px solid var(--mat-edge);
+              box-shadow: inset 0 1px 0 var(--mat-lip);
+              display: grid; gap: 12px; }
+  .rd-h { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .rd-cap { margin: 0; font-size: 12.5px; color: var(--text-3); line-height: 1.6; max-width: 66ch; }
+  /* On a phone the map is the width of the panel with its notes under it. Past
+     760px the notes and the two sliders move alongside, because a map capped
+     at 560px in a 1000px panel leaves half the panel empty and makes the one
+     control the page is built around look like a thumbnail. */
+  .rd-panel-in { display: grid; gap: 14px; min-width: 0; align-items: start; }
+  @media (min-width: 760px) {
+    .rd-panel-in { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 22px; }
+  }
+  .rd-side { display: grid; gap: 12px; min-width: 0; align-content: start; }
+  .rd-map { display: block; width: 100%; max-width: 560px; height: auto;
+            aspect-ratio: 1.42; border-radius: 12px; touch-action: none; cursor: crosshair;
+            border: 1px solid var(--mat-edge); background-color: #08080a; }
+  .rd-map:focus-visible { outline: 2px solid rgba(255,255,255,.45); outline-offset: 3px; }
+  /* A landscape map on a phone is 190px of feed for eight names to share, and
+     the crowding all happens up the feed axis. The panel has the height going
+     spare, so the map takes some. */
+  @media (max-width: 600px) { .rd-map { aspect-ratio: 1.15; } }
+  .rd-one { grid-template-columns: minmax(0, 1fr); }
+  /* Tool.out ships a monospace readout with a copy button. Here it holds the
+     two numbers you just landed on, which is the one thing worth taking away
+     from an afternoon of dragging around the map. */
+  #coord .t-out { font-size: 12.5px; padding: 11px 13px; }
+
+  .rd-more { width: 100%; margin-top: 2px; min-width: 0; }
+  .rd-more summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+                     list-style: none; padding: 10px 2px; font-size: 13px; color: var(--text-2);
+                     transition: color .22s var(--ease); }
+  .rd-more summary::-webkit-details-marker { display: none; }
+  .rd-more summary:hover { color: var(--text); }
+  .rd-chev { font-size: 10px; transition: transform .22s var(--ease); }
+  .rd-more[open] .rd-chev { transform: rotate(180deg); }
+  .rd-more-in { display: grid; gap: 20px; padding: 4px 0 6px; min-width: 0; }
+  .rd-sec { display: grid; gap: 9px; min-width: 0; }
+
+  /* [hidden] is one attribute selector and loses to any author rule that sets
+     display, which .btn and .rd-sec both do. Without this the controls a
+     machine cannot honour stay on screen taking presses that do nothing. */
+  .btn[hidden], .rd-sel[hidden], .rd-sec[hidden], .rd-row[hidden], .rd-s[hidden] { display: none; }
+</style>
+
+<script>
+/* The Gray-Scott model. Two chemicals share a grid: A is fed in from outside
+   and B eats it, two of B turning one A into a third B, and B is drained away
+   at a rate you also choose. Written down:
+
+     dA/dt = Da*lap(A) - A*B*B + f*(1 - A)
+     dB/dt = Db*lap(B) + A*B*B - (f + k)*B
+
+   Two numbers, f and k, and out of them come coral, fingerprints, leopard
+   spots, cells that divide, travelling waves and worms. Nothing in those two
+   lines mentions any of that.
+
+   What makes the page rather than the equations is that almost the whole of
+   the f-k plane is dead. Whatever you draw there decays back to a flat field
+   within a few seconds. The living part is a thin curved band, and where it
+   is can be worked out rather than hunted for: the flat field stops being the
+   only steady state exactly when f >= 4(f + k)^2, and the map below is drawn
+   from that inequality. Every regime worth a name sits on that curve or a
+   whisker off it.
+
+   It runs on the GPU because a watchable pace is a dozen or more full sweeps
+   of the grid per displayed frame, and a grid worth looking at is half a million
+   squares. State lives in a texture and is advanced by a fragment shader
+   writing into a second copy of it, which is the long way round the compute
+   shader WebGL2 does not have. */
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("c");
+  var statsHost = document.getElementById("stats");
+  var noteEl = document.getElementById("note");
+  var setGridStat = Shell.stat(statsHost, "Grid");
+  var setStepStat = Shell.stat(statsHost, "Sweeps");
+  var setFpsStat = Shell.stat(statsHost, "FPS");
+
+  cv.style.aspectRatio = "3 / 2";
+
+  /* ---------------- the model ----------------
+     Da, Db and the time step are not exposed. With the nine point stencil
+     below, Da = 1 and dt = 1 make one update of A exactly the weighted average
+     of its neighbours, which is a convex combination and therefore
+     unconditionally stable; anything larger is not. Db = Da/2 is the ratio the
+     whole published map of this system is drawn against, so moving it would
+     move every named point on the map with it and quietly make the map a lie.
+     The pattern's own size is set by these three and is measured in grid
+     squares, which is why the detail control is also the zoom control. */
+  var Da = 1.0, Db = 0.5, DT = 1.0;
+
+  /* The window the map draws, chosen to hold every named regime with a little
+     air. Feed counts upward on screen because that is how every published
+     version of this diagram is drawn. */
+  var MAPR = { k0: 0.030, k1: 0.070, f0: 0.004, f1: 0.094 };
+
+  var P = {
+    feed: 0.0545,
+    kill: 0.0620,
+    speed: 16,        /* sweeps of the grid per displayed frame */
+    brush: 0.038,     /* radius, in units of the grid's height */
+    strength: 0.85,   /* how hard one stamp bites, against a ceiling of one */
+    spread: 0          /* 0 is one setting everywhere; above that the canvas
+                          becomes a slice of the map itself */
+  };
+
+  /* Named regimes. Every one of these was checked by running it and looking at
+     the picture, which is the only method that works: the published numbers
+     are published against a particular pair of diffusion rates and a
+     particular time step, and carrying them across to another pair without
+     looking gets you a black rectangle with a confident label on it. Three of
+     the numbers that are quoted everywhere for this model are dead here, and
+     the ones below are the nearest place that does the thing the name says.
+
+     The seed matters as much as the numbers. A single blob at the mitosis
+     setting is rubbed out by its own edge before it can divide once, and the
+     wave setting needs a single blob because rings have to come from
+     somewhere. */
+  var PRESETS = [
+    { name: "Coral", f: 0.0545, k: 0.0620, seed: "speckle" },
+    { name: "Mitosis", f: 0.0290, k: 0.0620, seed: "speckle" },
+    { name: "Fingerprints", f: 0.0340, k: 0.0580, seed: "speckle" },
+    { name: "Solitons", f: 0.0180, k: 0.0550, seed: "speckle" },
+    { name: "Worms", f: 0.0540, k: 0.0635, seed: "speckle" },
+    { name: "Waves", f: 0.0160, k: 0.0450, seed: "blob" },
+    { name: "Chaos", f: 0.0260, k: 0.0510, seed: "noise" },
+    { name: "U-skate", f: 0.0620, k: 0.0609, seed: "speckle" }
+  ];
+
+  var KNOBS = [
+    { key: "speed", label: "Speed", min: 1, max: 30, step: 1, unit: " per frame" },
+    { key: "brush", label: "Brush size", min: 0.008, max: 0.13, step: 0.002, pct: true },
+    { key: "strength", label: "Brush strength", min: 0.1, max: 1, step: 0.02, pct: true },
+    { key: "spread", label: "Spread across the picture", min: 0, max: 1, step: 0.02, pct: true }
+  ];
+
+  /* ---------------- the ladder ----------------
+     A frame costs grid area times sweeps, and both are ours to spend. Only the
+     area moves automatically, because the sweep count is the speed the visitor
+     asked for and taking it back would be answering a different question. The
+     grid is not tied to the canvas: resizing the window must not change how
+     big a spot is, and on this model it would, because the pattern's size is
+     in grid squares. */
+  var LEVELS = [
+    { w: 1152, h: 768 },
+    { w: 960, h: 640 },
+    { w: 768, h: 512 },
+    { w: 600, h: 400 },
+    { w: 480, h: 320 },
+    { w: 384, h: 256 },
+    { w: 288, h: 192 }
+  ];
+
+  /* ---------------- context ---------------- */
+  var gl = null;
+  try {
+    gl = cv.getContext("webgl2", { alpha: false, antialias: false, depth: false,
+                                   stencil: false, preserveDrawingBuffer: false,
+                                   powerPreference: "high-performance" });
+  } catch (e) { gl = null; }
+
+  /* Concentrations sit between zero and one and the interesting differences
+     between neighbours are in the third decimal place, so eight bits per
+     channel is not a coarser picture, it is a different and wrong simulation.
+     Half float is the floor, and rendering into one is what this extension
+     buys; without it the GPU path is off rather than subtly broken. */
+  var canFloat = !!(gl && (gl.getExtension("EXT_color_buffer_float") ||
+                           gl.getExtension("EXT_color_buffer_half_float")));
+
+  var dbgExt = gl && gl.getExtension("WEBGL_debug_renderer_info");
+  var rendName = String((gl && dbgExt && gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL)) ||
+                        (gl && gl.getParameter(gl.RENDERER)) || "");
+  var softGl = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(rendName);
+  var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  var devMem = navigator.deviceMemory || 0;
+  var devCpu = navigator.hardwareConcurrency || 0;
+  var tiny = (devMem > 0 && devMem <= 2) || (devCpu > 0 && devCpu <= 2);
+
+  var level = softGl ? 6 : tiny ? 5 : coarse ? 5 : 4;
+  var bestLevel = 0;      /* finest rung still allowed after the evidence so far */
+  var wantLevel = -1;     /* what the detail control asks for, -1 for automatic */
+  var dprCap = Math.min(window.devicePixelRatio || 1, softGl ? 1 : 1.75);
+
+  /* ---------------- shaders ---------------- */
+  var VS_QUAD = `#version 300 es
+void main() {
+  /* one triangle covering the clip box, so there is no vertex buffer to own */
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+  /* Every pass below is compiled twice, against one switch. WALL decides
+     whether the third channel is consulted at all, and with no wall painted
+     the compiled step is the one this page runs when nothing is in the way,
+     instruction for instruction. */
+  var HEAD = `precision highp float;
+precision highp sampler2D;
+uniform sampler2D uState;
+uniform vec2 uTexel;
+`;
+
+  var FS_STEP = HEAD + `
+uniform float uF, uK, uDa, uDb, uDt;
+uniform vec2 uSpread;
+out vec4 outS;
+
+/* One neighbour, with the wall rule folded in. A wall is not a hole and not a
+   mirror hung in the middle of the field: it is a cell across which nothing
+   flows, so a neighbour that is wall reads back as this cell's own value and
+   contributes exactly nothing to the difference. Reflecting instead put a
+   bright rim of chemical along every wall, which is a thing the model does not
+   do and a thing a drawn shape reads badly with. */
+vec2 nb(vec2 uv, vec2 o, vec2 cv) {
+  vec4 n = textureLod(uState, uv + o * uTexel, 0.0);
+#if WALL
+  return mix(n.rg, cv, step(0.5, n.b));
+#else
+  return n.rg;
+#endif
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy * uTexel;
+  vec4 c = textureLod(uState, uv, 0.0);
+#if WALL
+  if (c.b > 0.5) { outS = vec4(1.0, 0.0, 1.0, 0.0); return; }
+#endif
+  vec2 q = c.rg;
+
+  /* The five point stencil is cheaper and it is visibly wrong here: it is not
+     rotationally symmetric, so a growing front picks up the grid's own axes
+     and coral comes out square. The nine point one with the corners at a
+     quarter the weight of the sides is near enough isotropic that the front
+     forgets which way the grid runs. */
+  vec2 s = (nb(uv, vec2(-1.0, 0.0), q) + nb(uv, vec2(1.0, 0.0), q) +
+            nb(uv, vec2(0.0, -1.0), q) + nb(uv, vec2(0.0, 1.0), q)) * 0.2
+         + (nb(uv, vec2(-1.0, -1.0), q) + nb(uv, vec2(1.0, -1.0), q) +
+            nb(uv, vec2(-1.0, 1.0), q) + nb(uv, vec2(1.0, 1.0), q)) * 0.05
+         - q;
+
+  /* With spread switched on, feed runs up the picture and kill runs across it,
+     on the same axes as the map, so one frame holds a whole slice of the
+     parameter plane instead of one point of it. */
+  float f = uF + (uv.y - 0.5) * uSpread.x;
+  float k = uK + (uv.x - 0.5) * uSpread.y;
+
+  float reac = q.x * q.y * q.y;
+  float a = q.x + (uDa * s.x - reac + f * (1.0 - q.x)) * uDt;
+  float b = q.y + (uDb * s.y + reac - (f + k) * q.y) * uDt;
+
+  /* Nothing here can leave the unit box on its own, but a finger can push it
+     out and half float rounding can walk it out a hair at a time. Clamping is
+     one instruction and it is what stops a stray NaN from spreading across the
+     whole field in about two seconds. */
+  outS = vec4(clamp(a, 0.0, 1.0), clamp(b, 0.0, 1.0), c.b, 1.0);
+}`;
+
+  /* One eighth-ish scale copy of the field, which exists only so that
+     something in this page has a mip chain to average. The two state textures
+     cannot: they are written into every step, a chain would have to be rebuilt
+     on both of them a dozen times a frame, and a texture asking for a chain it
+     has not got is incomplete and reads back as solid black, which is a very
+     quiet way to lose a simulation. */
+  var FS_MEAN = HEAD + `
+uniform vec2 uOut;
+out vec4 outC;
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  vec2 h = 0.25 / uOut;
+  vec4 s = textureLod(uState, uv + vec2(-h.x, -h.y), 0.0)
+         + textureLod(uState, uv + vec2( h.x, -h.y), 0.0)
+         + textureLod(uState, uv + vec2(-h.x,  h.y), 0.0)
+         + textureLod(uState, uv + vec2( h.x,  h.y), 0.0);
+  outC = s * 0.25;
+}`;
+
+  var FS_PRESENT = HEAD + `
+uniform sampler2D uMean;
+uniform vec2 uOut;
+uniform int uPal;
+uniform float uShade;
+out vec4 outC;
+
+vec3 ramp(float t) {
+  if (uPal == 1) {
+    /* Ember: black, then the deep red of a coal, then white where the reaction
+       is busiest. Three stops and no hue outside them, so it reads as one
+       material lit from inside rather than as a colour wheel. */
+    return vec3(pow(t, 0.62), pow(t, 1.9) * 0.86 + pow(t, 5.0) * 0.14, pow(t, 3.4) * 0.72);
+  }
+  if (uPal == 2) {
+    /* Ink: the same idea run cold, so a page of it is one wash rather than a
+       second Ember with the hue moved. */
+    return vec3(pow(t, 2.6) * 0.52 + pow(t, 6.0) * 0.48, pow(t, 1.2) * 0.88, pow(t, 0.8));
+  }
+  if (uPal == 3) {
+    /* Paper: the only one that runs light to dark. Half the published pictures
+       of this system are printed that way and the reason is worth having: the
+       thin dividing lines between cells survive on a pale ground and vanish on
+       a black one. */
+    return vec3(1.0) - vec3(pow(t, 0.85) * 0.90, pow(t, 1.05) * 0.91, pow(t, 1.30) * 0.84);
+  }
+  return vec3(t);
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  /* The top of that chain is one texel holding the average of the whole field,
+     which is the cheapest honest light meter there is. Exposing against it is
+     what keeps every point on the map readable: scattered specks average a
+     twentieth of what a full labyrinth does, and a fixed scale renders one of
+     them as an empty rectangle and the other as a flat slab. */
+  float mean = textureLod(uMean, vec2(0.5), 12.0).g;
+  float hi = clamp(mean * 2.0 + 0.10, 0.12, 0.45);
+
+  float v = textureLod(uState, uv, 0.0).g;
+  float t = clamp(v / hi, 0.0, 1.0);
+  t = t * t * (3.0 - 2.0 * t);
+
+  /* A slope read off the field itself, lit from the top left. It is not
+     lighting in any physical sense; it is an edge lift, and it is what turns a
+     flat wash of colour into something with a surface. Added to the value
+     rather than multiplied into the colour so that the one palette which runs
+     light to dark embosses the same way round as the other three. */
+  float gx = textureLod(uState, uv + vec2(uTexel.x, 0.0), 0.0).g -
+             textureLod(uState, uv - vec2(uTexel.x, 0.0), 0.0).g;
+  float gy = textureLod(uState, uv + vec2(0.0, uTexel.y), 0.0).g -
+             textureLod(uState, uv - vec2(0.0, uTexel.y), 0.0).g;
+  t = clamp(t + (gx + gy) / hi * uShade, 0.0, 1.0);
+
+  vec3 col = ramp(t);
+#if WALL
+  float w = textureLod(uState, uv, 0.0).b;
+  col = mix(col, vec3(0.125, 0.135, 0.155), step(0.5, w));
+#endif
+  outC = vec4(col, 1.0);
+}`;
+
+  /* Rescaling the whole field into a grid of another size, which is what a
+     rung of the ladder costs. Linear filtering does the resampling, so a rung
+     change reads as the pattern getting finer or coarser rather than as the
+     page starting over. */
+  var FS_COPY = HEAD + `
+uniform vec2 uOut;
+out vec4 outC;
+void main() {
+  vec4 v = textureLod(uState, gl_FragCoord.xy / uOut, 0.0);
+  /* the wall channel is a flag, and half of one is not a wall */
+  outC = vec4(v.r, v.g, step(0.5, v.b), 1.0);
+}`;
+
+  /* The readback the debug hook uses. Rendering the sample into eight bit
+     colour and reading that back is supported everywhere; reading floats out
+     of a half float attachment is supported only where the driver says so. */
+  var FS_SAMPLE = HEAD + `
+uniform vec2 uOut;
+out vec4 outC;
+void main() {
+  vec4 v = textureLod(uState, gl_FragCoord.xy / uOut, 0.0);
+  outC = vec4(v.r, clamp(v.g * 2.0, 0.0, 1.0), v.b, 1.0);
+}`;
+
+  var VS_BRUSH = `#version 300 es
+precision highp float;
+uniform vec2 uC, uR;
+out vec2 vP;
+void main() {
+  vec2 q = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
+  vP = q;
+  gl_Position = vec4(uC + q * uR, 0.0, 1.0);
+}`;
+
+  /* One brush shader for all four tools. What separates them is the blend
+     state and the write mask the caller sets, not a branch in here: seeding is
+     an addition, wiping and the two wall tools are a soft-edged overwrite, and
+     both shapes fall out of the same disc with the same falloff. */
+  var FS_BRUSH = `#version 300 es
+precision highp float;
+in vec2 vP;
+uniform vec3 uCol;
+uniform float uAmt;
+uniform int uMode;      /* 0 adds what it carries, 1 replaces what is there */
+out vec4 outC;
+void main() {
+  float d = dot(vP, vP);
+  if (d > 1.0) { discard; }
+  float f = (1.0 - d) * (1.0 - d) * uAmt;
+  outC = uMode == 0 ? vec4(uCol * f, f) : vec4(uCol, f);
+}`;
+
+  /* ---------------- gl plumbing ---------------- */
+  var progs = null, fbo = null;
+  var stateTex = [null, null], cur = 0;
+  var gw = 0, gh = 0, outW = 0, outH = 0;
+  var wallUsed = false;
+
+  function shader(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s));
+      return null;
+    }
+    return s;
+  }
+  function program(vsrc, fsrc) {
+    var v = shader(gl.VERTEX_SHADER, vsrc), f = shader(gl.FRAGMENT_SHADER, fsrc);
+    if (!v || !f) { return null; }
+    var p = gl.createProgram();
+    gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(p));
+      return null;
+    }
+    var u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (var i = 0; i < n; i++) {
+      var nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
+      u[nm] = gl.getUniformLocation(p, nm);
+    }
+    return { p: p, u: u };
+  }
+
+  var progCache = {};
+  function progsFor(wall) {
+    var key = wall ? "w" : "b";
+    if (progCache[key] !== undefined) { return progCache[key]; }
+    var head = "#version 300 es\n#define WALL " + (wall ? 1 : 0) + "\n";
+    var set = {
+      step: program(VS_QUAD, head + FS_STEP),
+      present: program(VS_QUAD, head + FS_PRESENT),
+      mean: program(VS_QUAD, head + FS_MEAN),
+      copy: program(VS_QUAD, head + FS_COPY),
+      sample: program(VS_QUAD, head + FS_SAMPLE),
+      brush: program(VS_BRUSH, FS_BRUSH)
+    };
+    for (var k in set) { if (!set[k]) { set = null; break; } }
+    progCache[key] = set;
+    return set;
+  }
+
+  function makeTex(w, h, internal, format, type, filter, wrap) {
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    /* Magnification has no mip chain to walk, so it only ever takes NEAREST or
+       LINEAR. Handing it LINEAR_MIPMAP_LINEAR raises INVALID_ENUM on every
+       allocation, which WebKit prints and every engine leaves sitting in
+       getError for the next thing that looks. */
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER,
+                     filter === gl.NEAREST ? gl.NEAREST : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    return t;
+  }
+  function target(tex) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  }
+
+  /* Wrapping is the right edge rule while one pair of numbers governs the whole
+     field: the picture tiles and there is no border for a pattern to break
+     against. It is the wrong one the moment feed and kill vary across the
+     picture, because then the left edge and the right edge are different
+     experiments and joining them draws a seam down the middle. */
+  function setWrap(rep) {
+    var w = rep ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+    for (var i = 0; i < 2; i++) {
+      if (!stateTex[i]) { continue; }
+      gl.bindTexture(gl.TEXTURE_2D, stateTex[i]);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, w);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, w);
+    }
+  }
+
+  /* ---------------- seeding ----------------
+     Built on the CPU into one float array and uploaded whole. It happens on a
+     button press and never in a frame, so the tens of milliseconds are not
+     worth a shader to avoid, and having the field in JavaScript is what lets a
+     shape be drawn with an ordinary loop.
+
+     Every one of these lays a little noise over the whole field. Without it a
+     perfectly flat start is a fixed point of the equations: a blob spreads to
+     a ring and the ring stays a ring for ever, because there is nothing
+     anywhere to decide where it should break. */
+  var seedBuf = null;
+  function fieldSeed(kind, keepWall) {
+    var n = gw * gh * 4;
+    if (!seedBuf || seedBuf.length !== n) { seedBuf = new Float32Array(n); }
+    var i, x, y, o;
+    for (i = 0; i < gw * gh; i++) {
+      o = i * 4;
+      seedBuf[o] = 1.0 - (Math.random() - 0.5) * 0.02;
+      seedBuf[o + 1] = Math.random() * 0.01;
+      seedBuf[o + 2] = 0;
+      seedBuf[o + 3] = 1;
+    }
+    function blot(cx, cy, r) {
+      var x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(gw, Math.ceil(cx + r) + 1);
+      var y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(gh, Math.ceil(cy + r) + 1);
+      for (var yy = y0; yy < y1; yy++) {
+        for (var xx = x0; xx < x1; xx++) {
+          var dx = xx + 0.5 - cx, dy = yy + 0.5 - cy;
+          if (dx * dx + dy * dy > r * r) { continue; }
+          var q = (yy * gw + xx) * 4;
+          seedBuf[q] = 0.50 + (Math.random() - 0.5) * 0.04;
+          seedBuf[q + 1] = 0.25 + (Math.random() - 0.5) * 0.04;
+        }
+      }
+    }
+    /* Every size below is in grid squares and not in fractions of the grid,
+       which is the only way round that works. The pattern has a size of its
+       own, about ten squares, and it is the same ten squares whatever rung the
+       ladder is on. Seeding with a blob a fixed fraction of the height across
+       meant the same preset was given a fourteen square blob on a desktop and
+       a three square one on a phone, and at several points on the map the
+       first grows and the second is rubbed out by its own edge before it can
+       do anything: two machines, one setting, opposite answers. Sizes in
+       squares, counts scaled to hold the density, and the rung changes how
+       much of the pattern you can see and nothing else. */
+    var TAU = Math.PI * 2, cells = gw * gh;
+    if (kind === "blob") {
+      blot(gw / 2, gh / 2, 15);
+    } else if (kind === "speckle") {
+      var count = Math.max(6, Math.round(cells / 6200));
+      for (i = 0; i < count; i++) {
+        blot(Math.random() * gw, Math.random() * gh, 4 + Math.random() * 5);
+      }
+    } else if (kind === "grid") {
+      var gap = 34;
+      var cols = Math.max(2, Math.round(gw / gap)), rows = Math.max(2, Math.round(gh / gap));
+      for (y = 0; y < rows; y++) {
+        for (x = 0; x < cols; x++) {
+          blot((x + 0.5) / cols * gw, (y + 0.5) / rows * gh, 4);
+        }
+      }
+    } else if (kind === "ring") {
+      var rad = Math.min(gw, gh) * 0.34;
+      var steps = Math.max(24, Math.round(TAU * rad / 3));
+      for (i = 0; i < steps; i++) {
+        var a = i / steps * TAU;
+        blot(gw / 2 + Math.cos(a) * rad, gh / 2 + Math.sin(a) * rad, 4);
+      }
+    } else if (kind === "noise") {
+      for (i = 0; i < gw * gh; i++) {
+        if (Math.random() < 0.30) {
+          o = i * 4;
+          seedBuf[o] = 0.5; seedBuf[o + 1] = 0.25;
+        }
+      }
+    }
+    /* "Nothing at all" is not an empty option: with a bare field the page opens
+       as a blank sheet and the only thing that puts anything on it is your
+       finger, which is the quickest way there is to understand what the brush
+       actually does. */
+
+    if (keepWall && wallData) {
+      for (i = 0; i < gw * gh; i++) { seedBuf[i * 4 + 2] = wallData[i]; }
+    }
+    return seedBuf;
+  }
+
+  /* Walls are kept in JavaScript as well as in the texture, at the grid's own
+     size, so that a restart can put them back and a rung change can carry them
+     across. It is one byte a cell and it is only ever allocated once a wall has
+     actually been painted. */
+  var wallData = null;
+  function readWallBack() {
+    /* after a rung change the resampled walls are the truth, not the old array */
+    if (!wallUsed) { return; }
+    var px = sampleBytes(gw, gh);
+    if (!px) { return; }
+    wallData = new Uint8Array(gw * gh);
+    var any = 0;
+    for (var i = 0; i < gw * gh; i++) {
+      wallData[i] = px[i * 4 + 2] > 127 ? 1 : 0;
+      any |= wallData[i];
+    }
+    /* Rubbing the last wall out should cost nothing again, and the count is
+       already in hand from a scan being done anyway. */
+    if (!any) { wallUsed = false; wallData = null; bestLevel = 0; resetMeter(); }
+  }
+
+  function upload(data) {
+    for (var i = 0; i < 2; i++) {
+      gl.bindTexture(gl.TEXTURE_2D, stateTex[i]);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gw, gh, gl.RGBA, gl.FLOAT, data);
+    }
+    cur = 0;
+    mipState();
+  }
+
+  var MEAN = 128, meanTex = null;
+  function allocGrid(w, h) {
+    gw = w; gh = h;
+    for (var i = 0; i < 2; i++) {
+      if (stateTex[i]) { gl.deleteTexture(stateTex[i]); }
+      stateTex[i] = makeTex(gw, gh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT,
+                            gl.LINEAR, P.spread > 0 ? gl.CLAMP_TO_EDGE : gl.REPEAT);
+    }
+    if (!meanTex) {
+      meanTex = makeTex(MEAN, MEAN, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT,
+                        gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE);
+    }
+    cur = 0;
+    setGridStat(gw + " x " + gh);
+  }
+
+  /* A rung change keeps the picture. The old field is rescaled into the new
+     grid rather than thrown away, so climbing a rung after the meter has made
+     up its mind reads as the pattern sharpening and not as the page deciding
+     to start again in the middle of what you were watching. */
+  function setLevel(i) {
+    i = Math.max(bestLevel, Math.min(LEVELS.length - 1, i));
+    if (wantLevel >= 0) { i = wantLevel; }
+    if (i === level && stateTex[0]) { return false; }
+    level = i;
+    var L = LEVELS[level];
+    if (L.w === gw && L.h === gh) { return false; }
+    var old = stateTex[cur], ow = gw, oh = gh, prev = [stateTex[0], stateTex[1]];
+    stateTex = [null, null];
+    allocGrid(L.w, L.h);
+    if (old && ow > 0) {
+      gl.useProgram(progs.copy.p);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, old);
+      gl.uniform1i(progs.copy.u.uState, 0);
+      gl.uniform2f(progs.copy.u.uOut, gw, gh);
+      target(stateTex[0]);
+      gl.viewport(0, 0, gw, gh);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      mipState();
+      readWallBack();
+    } else {
+      upload(fieldSeed(seedKind, false));
+    }
+    if (prev[0]) { gl.deleteTexture(prev[0]); gl.deleteTexture(prev[1]); }
+    resetMeter();
+    return true;
+  }
+
+  /* The light meter, rebuilt once a frame rather than once a step. A hundred
+     and twenty eight squares a side is a coarse sample of a field sixty times
+     that many pixels across, and for an average of something whose features
+     are ten squares wide that is plenty. */
+  function mipState() {
+    if (!meanTex) { return; }
+    gl.useProgram(progs.mean.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, stateTex[cur]);
+    gl.uniform1i(progs.mean.u.uState, 0);
+    gl.uniform2f(progs.mean.u.uOut, MEAN, MEAN);
+    target(meanTex);
+    gl.viewport(0, 0, MEAN, MEAN);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, meanTex);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  /* ---------------- the frame ---------------- */
+  var steps = 0, frameNo = 0;
+  var paused = false, palette = 0, seedKind = "speckle";
+  var tool = "seed";
+  var brush = null, brushLast = null, brushPress = 1;
+  var SHADE = 0.055;
+
+  function spreadVec() {
+    /* the same shape the map has, so a picture drawn with spread on is a
+       rectangle of the map and lines up with the box drawn on it */
+    return [P.spread * (MAPR.f1 - MAPR.f0) * 0.55, P.spread * (MAPR.k1 - MAPR.k0) * 0.55];
+  }
+
+  function applyBrush() {
+    if (!brush) { return; }
+    var from = brushLast || brush;
+    var r = P.brush;
+    var dx = (brush.x - from.x) * (gw / gh), dy = brush.y - from.y;
+    var span = Math.sqrt(dx * dx + dy * dy);
+    var n = Math.max(1, Math.min(48, Math.ceil(span / (r * 0.30))));
+
+    gl.useProgram(progs.brush.p);
+    target(stateTex[cur]);
+    gl.viewport(0, 0, gw, gh);
+    gl.enable(gl.BLEND);
+
+    var amt = P.strength * brushPress;
+    gl.blendEquation(gl.FUNC_ADD);
+    if (tool === "seed") {
+      /* Seeding is an addition: it takes A away and puts B in its place, and
+         it does it a little at a time so that holding still somewhere builds
+         up and a flick past leaves a trace. Divided by the root of the stamp
+         count for the same reason, so a fast drag across the field is not
+         thirty times heavier than a slow one. */
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.colorMask(true, true, false, false);
+      gl.uniform3f(progs.brush.u.uCol, -0.55, 0.30, 0.0);
+      gl.uniform1i(progs.brush.u.uMode, 0);
+      gl.uniform1f(progs.brush.u.uAmt, 0.55 * amt / Math.sqrt(n));
+    } else {
+      /* The other three replace rather than accumulate, with the disc's
+         falloff carried in the alpha so the edge is soft even though the value
+         written is flat. */
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      gl.uniform1i(progs.brush.u.uMode, 1);
+      /* a wall is a wall or it is nothing, so only the wipe listens to strength */
+      gl.uniform1f(progs.brush.u.uAmt, tool === "wipe" ? amt : 1.0);
+      if (tool === "wipe") {
+        gl.colorMask(true, true, false, false);
+        gl.uniform3f(progs.brush.u.uCol, 1.0, 0.0, 0.0);
+      } else {
+        gl.colorMask(false, false, true, false);
+        gl.uniform3f(progs.brush.u.uCol, 0.0, 0.0, tool === "wall" ? 1.0 : 0.0);
+      }
+    }
+
+    gl.uniform2f(progs.brush.u.uR, r * (gh / gw) * 2, r * 2);
+    for (var s = 1; s <= n; s++) {
+      var f = s / n;
+      gl.uniform2f(progs.brush.u.uC,
+                   (from.x + (brush.x - from.x) * f) * 2 - 1,
+                   (from.y + (brush.y - from.y) * f) * 2 - 1);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.disable(gl.BLEND);
+    gl.colorMask(true, true, true, true);
+    brushLast = brush;
+
+    if (tool === "wall" || tool === "rub") { markWall(); }
+  }
+
+  var wallDirty = false;
+  function markWall() {
+    if (tool === "wall") { wallUsed = true; }
+    wallDirty = true;
+  }
+
+  function simulate(n) {
+    gl.useProgram(progs.step.p);
+    var u = progs.step.u;
+    gl.uniform2f(u.uTexel, 1 / gw, 1 / gh);
+    gl.uniform1f(u.uF, P.feed);
+    gl.uniform1f(u.uK, P.kill);
+    gl.uniform1f(u.uDa, Da);
+    gl.uniform1f(u.uDb, Db);
+    gl.uniform1f(u.uDt, DT);
+    var sp = spreadVec();
+    gl.uniform2f(u.uSpread, sp[0], sp[1]);
+    gl.uniform1i(u.uState, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.viewport(0, 0, gw, gh);
+    for (var i = 0; i < n; i++) {
+      gl.bindTexture(gl.TEXTURE_2D, stateTex[cur]);
+      target(stateTex[1 - cur]);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      cur = 1 - cur;
+    }
+    steps += n;
+  }
+
+  function present(w, h) {
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(progs.present.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, stateTex[cur]);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, meanTex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(progs.present.u.uState, 0);
+    gl.uniform1i(progs.present.u.uMean, 1);
+    gl.uniform2f(progs.present.u.uOut, w, h);
+    gl.uniform2f(progs.present.u.uTexel, 1 / gw, 1 / gh);
+    gl.uniform1i(progs.present.u.uPal, palette);
+    gl.uniform1f(progs.present.u.uShade, SHADE);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function fitCanvas() {
+    var r = cv.getBoundingClientRect();
+    var cw = Math.max(64, r.width || 900), ch = Math.max(40, r.height || 600);
+    var bw = Math.round(cw * dprCap), bh = Math.round(ch * dprCap);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    outW = bw; outH = bh;
+  }
+
+  /* ---------------- the meter ----------------
+     Same shape as the slime page and the orrery, and for the same reason: a
+     device cannot be asked how fast it is, only measured, and the device that
+     guesses too high is exactly the one that cannot afford the frames it would
+     take to find out. The best frame seen stands in for the display's own
+     rate, so a browser parked at thirty hertz is not mistaken for a slow
+     machine and stripped for nothing. */
+  var seen = 0, accT = 0, samples = 0, minDt = 1, good = 0;
+  var fpsAcc = 0, fpsN = 0, fpsAt = 0, fpsNow = 0;
+  var PROBE_N = 10, probeMin = 1e9, probing = true;
+  function resetMeter() { seen = 0; accT = 0; samples = 0; minDt = 1; good = 0; }
+
+  /* what one rung costs relative to another, which for this model is simply
+     area: every square is the same handful of instructions whatever the rest
+     of the grid is doing */
+  function costOf(i) { return LEVELS[i].w * LEVELS[i].h * Math.max(1, Math.round(P.speed)); }
+  /* the finest rung a machine measured at `t` seconds a frame on `level` can
+     be expected to hold, with a little kept back */
+  function fitLevel(t, lock) {
+    var unit = t / costOf(level), i = level;
+    while (i > bestLevel && unit * costOf(i - 1) < 1 / 68) { i--; }
+    while (i < LEVELS.length - 1 && unit * costOf(i) > 1 / 44) { i++; }
+    if (i > level && lock) { bestLevel = Math.max(bestLevel, level + 1); }
+    return setLevel(i);
+  }
+
+  function meter(dt) {
+    if (document.hidden || wantLevel >= 0) { return; }
+    var n = seen++;
+    if (n < 3) { return; }   /* the opening frames are program linking, not the machine */
+
+    if (probing) {
+      /* The cheapest of the opening frames, because linking is deferred to the
+         draw that needs it and lands on an arbitrary one of them. Opening low
+         and jumping is what stops a fast machine spending eight seconds
+         climbing one rung at a time while the visitor watches a coarse field. */
+      if (dt > 0.0015 && dt < probeMin) { probeMin = dt; }
+      if (n < PROBE_N) { return; }
+      probing = false;
+      /* Not locked: ten frames of a browser still filling caches is a reason
+         to place the first guess and no reason at all to decide what the
+         machine can never do. */
+      fitLevel(probeMin, false);
+      return;
+    }
+
+    /* A frame this long is not a slow machine, it is a busy one: a garbage
+       collection, a window being dragged, a tab coming back, the page being
+       driven from a script. Reading it as evidence had the ladder throw away
+       four rungs in a row over one hiccup and refuse to offer them again,
+       because every rung it drops through is also a rung it locks out. The
+       window it happened in is discarded rather than averaged. */
+    if (dt > 0.25) { accT = 0; samples = 0; good = 0; return; }
+    if (dt < minDt && dt > 0.0015) { minDt = dt; }
+    accT += dt; samples++;
+    if (accT < 0.7 && samples < 60) { return; }
+    var avg = accT / samples;
+    accT = 0; samples = 0;
+    var refresh = Math.min(minDt, 0.034);
+    if (avg > Math.max(1 / 44, refresh * 1.3)) {
+      good = 0;
+      /* a rung proved too slow is never offered again, so the ladder cannot
+         spend the rest of the session trading frames up and down */
+      fitLevel(avg, true);
+    } else if (avg <= minDt * 1.14 && minDt <= 0.020 && level > bestLevel) {
+      if (++good >= 2) { good = 0; setLevel(level - 1); }
+    } else { good = 0; }
+  }
+
+  /* Which of the two compiled sets the field currently asks for. Building one
+     is a shader compile and lands as a single long frame, so the meter is told
+     to forget the window it happened in rather than read it as the machine
+     giving up. */
+  function useProgs() {
+    var want = progsFor(wallUsed);
+    if (!want) { wallUsed = false; want = progsFor(false); if (!want) { return; } }
+    if (want === progs) { return; }
+    progs = want;
+    resetMeter();
+  }
+
+  var raf = 0, prevT = 0, needFit = true;
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    var dt = prevT ? (t - prevT) / 1000 : 0.016;
+    prevT = t;
+    if (document.hidden) { return; }
+
+    useProgs();
+    if (needFit) { needFit = false; fitCanvas(); }
+
+    applyBrush();
+    if (!paused) { simulate(Math.round(P.speed)); }
+    if (!paused || brush || wallDirty) { mipState(); }
+    /* Reading the wall channel back is a stall: the processor has to wait for
+       the card to finish everything it has been given. Once a stroke ends is
+       often enough, because the only thing the copy is for is putting the
+       walls back after a restart or a rung change. Doing it once a frame while
+       a wall was being dragged cost more than the whole simulation. */
+    if (wallDirty && !brush) { wallDirty = false; readWallBack(); }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    present(outW, outH);
+    meter(dt);
+
+    fpsAcc += dt; fpsN++;
+    if (t - fpsAt > 400) {
+      fpsAt = t;
+      fpsNow = fpsAcc > 0 ? Math.round(fpsN / fpsAcc) : 0;
+      setFpsStat(fpsNow);
+      setStepStat(steps >= 1000000 ? (steps / 1000000).toFixed(2) + " M" :
+                  steps >= 1000 ? Math.round(steps / 1000) + "k" : steps);
+      fpsAcc = 0; fpsN = 0;
+    }
+    frameNo++;
+  }
+
+  /* ---------------- pointer on the field ---------------- */
+  function pointAt(e, el, flip) {
+    var r = el.getBoundingClientRect();
+    var x = (e.clientX - r.left) / r.width;
+    var y = (e.clientY - r.top) / r.height;
+    if (x < 0 || y < 0 || x > 1 || y > 1) { return null; }
+    /* the grid counts y upward and a screen counts it down; the map is drawn
+       with a screen's own sense of up, so it asks for the raw one */
+    return { x: x, y: flip === false ? y : 1 - y, css: { w: r.width, h: r.height } };
+  }
+  function bindDrag(el, set, flip) {
+    var down = false;
+    el.addEventListener("pointerdown", function (e) {
+      var p = pointAt(e, el, flip); if (!p) { return; }
+      down = true;
+      set(p, e);
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      /* Stopping the default is what keeps a drag on the picture from scrolling
+         the page under a thumb, and it also throws away the focus a click would
+         normally hand over. The map wants that focus: it is the one canvas here
+         the arrow keys drive. */
+      e.preventDefault();
+      if (el.tabIndex >= 0) { try { el.focus(); } catch (err2) {} }
+    });
+    el.addEventListener("pointermove", function (e) {
+      if (!down) { return; }
+      var p = pointAt(e, el, flip); if (p) { set(p, e); }
+    });
+    function up() { if (!down) { return; } down = false; set(null, null); }
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  /* ---------------- the map ----------------
+     The background is not decoration and it is not a photograph of results: it
+     is drawn from the model. The flat field stops being the only steady state
+     where f = 4(f + k)^2, and where the state that appears is unstable to a
+     wobble rather than settling is where (f + k)^2 = f*sqrt(k). Those two
+     curves are the whole geography, and everything named sits along the first
+     of them. Drawing them means the map is right at every pixel rather than at
+     the eight points somebody sampled. */
+  var mapEl = document.getElementById("map");
+  var mctx = mapEl.getContext("2d");
+  var mapBg = document.createElement("canvas");
+  var PAD = { l: 30, r: 9, t: 9, b: 20 };
+  var plot = { x: 0, y: 0, w: 1, h: 1 };
+  var mdpr = 1;
+
+  function kAt(px) { return MAPR.k0 + px / plot.w * (MAPR.k1 - MAPR.k0); }
+  function fAt(py) { return MAPR.f1 - py / plot.h * (MAPR.f1 - MAPR.f0); }
+  function xOf(k) { return (k - MAPR.k0) / (MAPR.k1 - MAPR.k0) * plot.w; }
+  function yOf(f) { return (MAPR.f1 - f) / (MAPR.f1 - MAPR.f0) * plot.h; }
+
+  /* Positive where the flat field has company: a second and third steady state
+     appear together exactly at f = 4(f + k)^2, and everything this page is for
+     happens within a whisker of that line. */
+  function existence(f, k) { return f - 4 * (f + k) * (f + k); }
+  /* Positive where the state that appears cannot hold still. Working it out:
+     the larger root has trace k - V^2 and determinant (f + k)(V^2 - f), so it
+     loses stability where V^2 = k, and putting V = sqrt(k) back through the
+     quadratic that defines it gives (f + k)^2 = f*sqrt(k). Above that line the
+     trace is positive and the state winds outwards instead of settling, which
+     is where every travelling wave on this map lives. The sign is worth being
+     careful about: taking it the other way round shaded three quarters of the
+     diagram as restless, including several points that visibly settle. */
+  function hopf(f, k) { return (f + k) * (f + k) - f * Math.sqrt(Math.max(k, 1e-9)); }
+
+  function paintMapBg() {
+    var r = mapEl.getBoundingClientRect();
+    var cw = Math.max(160, Math.round(r.width || 360));
+    var chh = Math.max(110, Math.round(r.height || 254));
+    mdpr = Math.min(window.devicePixelRatio || 1, 2);
+    var bw = Math.round(cw * mdpr), bh = Math.round(chh * mdpr);
+    if (mapEl.width !== bw || mapEl.height !== bh) { mapEl.width = bw; mapEl.height = bh; }
+    mapBg.width = bw; mapBg.height = bh;
+
+    plot.x = PAD.l; plot.y = PAD.t;
+    plot.w = Math.max(20, cw - PAD.l - PAD.r);
+    plot.h = Math.max(20, chh - PAD.t - PAD.b);
+
+    var bctx = mapBg.getContext("2d");
+    bctx.setTransform(1, 0, 0, 1, 0, 0);
+    bctx.fillStyle = "#08080a";
+    bctx.fillRect(0, 0, bw, bh);
+
+    var pw = Math.max(1, Math.round(plot.w * mdpr)), ph = Math.max(1, Math.round(plot.h * mdpr));
+    var img = bctx.createImageData(pw, ph);
+    var d = img.data, i, x, y;
+    var dExist = new Float64Array(pw * ph), dHopf = new Float64Array(pw * ph);
+    for (y = 0; y < ph; y++) {
+      var f = fAt((y + 0.5) / ph * plot.h);
+      for (x = 0; x < pw; x++) {
+        var k = kAt((x + 0.5) / pw * plot.w);
+        i = y * pw + x;
+        dExist[i] = existence(f, k);
+        dHopf[i] = hopf(f, k);
+      }
+    }
+    /* The shading is a distance to the curve, and it has to be a distance in
+       pixels rather than in the value of the formula. Those are not the same
+       thing anywhere and they are wildly different here: down in the bottom
+       left corner both f and 4(f + k)^2 are tiny, so their difference is tiny
+       too, and shading on the raw number lit up a whole quadrant of dead
+       ground as though it were the band. Dividing by the slope, measured on
+       this very grid, turns it into the distance a finger would have to travel
+       to reach the curve, which is the thing the eye is being told. */
+    for (i = 0; i < pw * ph; i++) {
+      var x0 = i % pw, y0 = (i / pw) | 0;
+      var ex = dExist[y0 * pw + Math.min(pw - 1, x0 + 1)] - dExist[y0 * pw + Math.max(0, x0 - 1)];
+      var ey = dExist[Math.min(ph - 1, y0 + 1) * pw + x0] - dExist[Math.max(0, y0 - 1) * pw + x0];
+      var gradient = Math.sqrt(ex * ex + ey * ey) / 2 || 1e-9;
+      var dist = dExist[i] / gradient;              /* signed, in pixels */
+      var band = Math.exp(-Math.pow(dist / (13 * mdpr), 2));
+      var inside = Math.max(0, Math.min(1, dist / (46 * mdpr)));
+      var restless = dExist[i] > 0 && dHopf[i] > 0 ? 1 : 0;
+      var o = i * 4;
+      d[o] = 11 + inside * 13 + band * 168;
+      d[o + 1] = 12 + inside * 15 + band * 154 + restless * 5;
+      d[o + 2] = 15 + inside * 21 + band * 128 + restless * 20;
+      d[o + 3] = 255;
+    }
+    /* The two curves themselves, found by looking for the pixel where the sign
+       flips rather than by solving for k, which keeps one code path for a
+       formula that has a closed form and one that is fiddlier. */
+    for (y = 0; y < ph; y++) {
+      for (x = 1; x < pw; x++) {
+        i = y * pw + x;
+        var o2 = i * 4;
+        /* both neighbours, and not only the one to the left: where a curve runs
+           nearly flat across the box, checking only sideways draws it as a row
+           of dots a few pixels apart */
+        var up = y > 0 ? i - pw : i;
+        if ((dExist[i] > 0) !== (dExist[i - 1] > 0) || (dExist[i] > 0) !== (dExist[up] > 0)) {
+          d[o2] = 245; d[o2 + 1] = 240; d[o2 + 2] = 228;
+        } else if ((dHopf[i] > 0) !== (dHopf[i - 1] > 0) || (dHopf[i] > 0) !== (dHopf[up] > 0)) {
+          d[o2] = 96; d[o2 + 1] = 120; d[o2 + 2] = 150;
+        }
+      }
+    }
+    bctx.putImageData(img, Math.round(plot.x * mdpr), Math.round(plot.y * mdpr));
+
+    /* axes, in CSS pixels on top of the field */
+    bctx.setTransform(mdpr, 0, 0, mdpr, 0, 0);
+    bctx.strokeStyle = "rgba(255,255,255,.16)";
+    bctx.lineWidth = 1;
+    bctx.strokeRect(plot.x + .5, plot.y + .5, plot.w - 1, plot.h - 1);
+    bctx.fillStyle = "rgba(160,160,168,.9)";
+    bctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
+    bctx.textAlign = "left";
+    bctx.fillText(MAPR.k0.toFixed(3), plot.x, plot.y + plot.h + 12);
+    bctx.textAlign = "right";
+    bctx.fillText(MAPR.k1.toFixed(3), plot.x + plot.w, plot.y + plot.h + 12);
+    bctx.textAlign = "center";
+    bctx.fillText("kill", plot.x + plot.w / 2, plot.y + plot.h + 12);
+    bctx.save();
+    bctx.translate(10, plot.y + plot.h / 2);
+    bctx.rotate(-Math.PI / 2);
+    bctx.fillText("feed", 0, 0);
+    bctx.restore();
+    bctx.textAlign = "right";
+    bctx.fillText(MAPR.f1.toFixed(3), plot.x - 3, plot.y + 7);
+    bctx.fillText(MAPR.f0.toFixed(3), plot.x - 3, plot.y + plot.h);
+  }
+
+  /* Labels are drawn in priority order and any that would land on one already
+     placed is dropped. At 390px there is room for about half of them and the
+     dots for the rest are still there to aim at, which is a better answer than
+     eight names in a heap. */
+  var LABEL_ORDER = [0, 5, 4, 1, 6, 2, 3, 7];
+  function drawMap() {
+    if (!mapBg.width) { return; }
+    mctx.setTransform(1, 0, 0, 1, 0, 0);
+    mctx.clearRect(0, 0, mapEl.width, mapEl.height);
+    mctx.drawImage(mapBg, 0, 0);
+    mctx.setTransform(mdpr, 0, 0, mdpr, 0, 0);
+
+    var boxes = [];
+    function fits(bx, by, bw, bh) {
+      if (bx < plot.x || by < plot.y || bx + bw > plot.x + plot.w || by + bh > plot.y + plot.h) { return false; }
+      for (var i = 0; i < boxes.length; i++) {
+        var b = boxes[i];
+        if (bx < b[0] + b[2] + 3 && bx + bw + 3 > b[0] && by < b[1] + b[3] + 3 && by + bh + 3 > b[1]) { return false; }
+      }
+      return true;
+    }
+
+    mctx.font = "9.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif";
+    for (var n = 0; n < LABEL_ORDER.length; n++) {
+      var idx = LABEL_ORDER[n], pr = PRESETS[idx];
+      var px = plot.x + xOf(pr.k), py = plot.y + yOf(pr.f);
+      var on = idx === activePreset;
+      mctx.beginPath();
+      mctx.arc(px, py, on ? 4.2 : 3, 0, Math.PI * 2);
+      mctx.fillStyle = on ? "#ffffff" : "rgba(10,10,12,.85)";
+      mctx.fill();
+      mctx.lineWidth = 1.3;
+      mctx.strokeStyle = on ? "#ffffff" : "rgba(255,255,255,.72)";
+      mctx.stroke();
+
+      var tw = mctx.measureText(pr.name).width;
+      /* the one you are standing on also has the crosshair's ring around it,
+         and the ring's dark halo eats the first two letters of a label placed
+         at the usual distance */
+      var off = on ? 11 : 7;
+      var spots = [[px + off, py - 4.5], [px - off - tw, py - 4.5],
+                   [px - tw / 2, py - off - 6], [px - tw / 2, py + off - 2]];
+      for (var s = 0; s < spots.length; s++) {
+        if (!fits(spots[s][0], spots[s][1], tw, 9.5)) { continue; }
+        boxes.push([spots[s][0], spots[s][1], tw, 9.5]);
+        mctx.lineWidth = 2.6;
+        mctx.strokeStyle = "rgba(4,4,6,.92)";
+        mctx.strokeText(pr.name, spots[s][0], spots[s][1] + 8);
+        mctx.fillStyle = on ? "#ffffff" : "rgba(222,222,228,.94)";
+        mctx.fillText(pr.name, spots[s][0], spots[s][1] + 8);
+        break;
+      }
+    }
+
+    /* where you are: a ring, and with spread switched on the rectangle of the
+       map the picture is currently showing all of at once */
+    var cx = plot.x + xOf(P.kill), cy = plot.y + yOf(P.feed);
+    if (P.spread > 0) {
+      var sp = spreadVec();
+      var hw = xOf(MAPR.k0 + sp[1] / 2) - xOf(MAPR.k0);
+      var hh = yOf(MAPR.f1 - sp[0] / 2) - yOf(MAPR.f1);
+      mctx.strokeStyle = "rgba(255,255,255,.5)";
+      mctx.lineWidth = 1;
+      mctx.setLineDash([3, 3]);
+      mctx.strokeRect(cx - hw, cy - hh, hw * 2, hh * 2);
+      mctx.setLineDash([]);
+    }
+    mctx.beginPath();
+    mctx.moveTo(plot.x, cy); mctx.lineTo(plot.x + plot.w, cy);
+    mctx.moveTo(cx, plot.y); mctx.lineTo(cx, plot.y + plot.h);
+    mctx.strokeStyle = "rgba(255,255,255,.20)";
+    mctx.lineWidth = 1;
+    mctx.stroke();
+    /* a dark ring first and a thin white one inside it, so the crosshair reads
+       against the bright band and against the dead ground either side of it */
+    mctx.beginPath();
+    mctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+    mctx.strokeStyle = "rgba(0,0,0,.6)";
+    mctx.lineWidth = 4;
+    mctx.stroke();
+    mctx.beginPath();
+    mctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+    mctx.strokeStyle = "#ffffff";
+    mctx.lineWidth = 1.6;
+    mctx.stroke();
+  }
+
+  /* The one line under the map that says what kind of place this is. It comes
+     from the same two formulas the background is drawn from, so it never
+     disagrees with what you are looking at. */
+  function placeName() {
+    var e = existence(P.feed, P.kill), h = hopf(P.feed, P.kill);
+    if (P.feed < 0.008) { return "too little feed"; }
+    if (e < -0.013) { return "fades out"; }
+    if (e < -0.003) { return "spots that split"; }
+    if (e <= 0.003) { return "on the edge"; }
+    return h > 0 ? "never settles" : "settles flat";
+  }
+
+  var setCoord = Tool.out(document.getElementById("coord"));
+  function syncReadout() {
+    setCoord("feed " + P.feed.toFixed(4) + "   kill " + P.kill.toFixed(4) + "   " + placeName());
+  }
+
+  function setPoint(f, k, keepPreset) {
+    P.feed = Math.max(MAPR.f0, Math.min(MAPR.f1, f));
+    P.kill = Math.max(MAPR.k0, Math.min(MAPR.k1, k));
+    if (!keepPreset) { markPreset(-1); }
+    syncSliders();
+    syncReadout();
+    drawMap();
+  }
+
+  bindDrag(mapEl, function (p) {
+    if (!p) { return; }
+    var px = p.x * p.css.w - plot.x, py = p.y * p.css.h - plot.y;
+    setPoint(fAt(Math.max(0, Math.min(plot.h, py))), kAt(Math.max(0, Math.min(plot.w, px))));
+  }, false);
+
+  mapEl.addEventListener("keydown", function (e) {
+    var big = e.shiftKey ? 8 : 1;
+    var dk = (MAPR.k1 - MAPR.k0) / 200 * big, df = (MAPR.f1 - MAPR.f0) / 200 * big;
+    var f = P.feed, k = P.kill, hit = true;
+    if (e.key === "ArrowLeft") { k -= dk; }
+    else if (e.key === "ArrowRight") { k += dk; }
+    else if (e.key === "ArrowUp") { f += df; }
+    else if (e.key === "ArrowDown") { f -= df; }
+    else { hit = false; }
+    if (!hit) { return; }
+    e.preventDefault();
+    setPoint(f, k);
+  });
+
+  /* ---------------- controls ---------------- */
+  function fmtNum(v) {
+    var t = v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3);
+    return t.indexOf(".") < 0 ? t : t.replace(/0+$/, "").replace(/\.$/, "");
+  }
+
+  var feedEl = document.getElementById("rd-feed"), killEl = document.getElementById("rd-kill");
+  var feedV = document.getElementById("feedV"), killV = document.getElementById("killV");
+  function syncSliders() {
+    feedEl.value = Math.round((P.feed - MAPR.f0) / (MAPR.f1 - MAPR.f0) * 1000);
+    killEl.value = Math.round((P.kill - MAPR.k0) / (MAPR.k1 - MAPR.k0) * 1000);
+    feedV.textContent = P.feed.toFixed(4);
+    killV.textContent = P.kill.toFixed(4);
+  }
+  feedEl.addEventListener("input", function () {
+    setPoint(MAPR.f0 + this.value / 1000 * (MAPR.f1 - MAPR.f0), P.kill);
+  });
+  killEl.addEventListener("input", function () {
+    setPoint(P.feed, MAPR.k0 + this.value / 1000 * (MAPR.k1 - MAPR.k0));
+  });
+
+  var knobEls = {};
+  (function buildKnobs() {
+    var host = document.getElementById("knobs");
+    for (var i = 0; i < KNOBS.length; i++) {
+      (function (d) {
+        var wrap = document.createElement("div");
+        wrap.className = "rd-s";
+        var lab = document.createElement("label");
+        lab.className = "rd-l";
+        var nm = document.createElement("span"); nm.textContent = d.label;
+        var val = document.createElement("span"); val.className = "rd-v";
+        lab.appendChild(nm); lab.appendChild(val);
+        var inp = document.createElement("input");
+        inp.type = "range";
+        inp.min = d.min; inp.max = d.max; inp.step = d.step;
+        lab.htmlFor = inp.id = "rd-" + d.key;
+        wrap.appendChild(lab); wrap.appendChild(inp);
+        host.appendChild(wrap);
+        knobEls[d.key] = { input: inp, out: val, def: d };
+        inp.addEventListener("input", function () {
+          P[d.key] = parseFloat(inp.value);
+          showKnob(d.key);
+          if (d.key === "speed") { resetMeter(); }
+          if (d.key === "spread") { setWrap(P.spread <= 0); drawMap(); }
+        });
+      })(KNOBS[i]);
+    }
+  })();
+  function showKnob(key) {
+    var s = knobEls[key];
+    if (!s) { return; }
+    var d = s.def;
+    s.out.textContent = d.pct ? Math.round(P[key] / d.max * 100) + "%"
+                              : fmtNum(P[key]) + (d.unit || "");
+  }
+  function syncKnobs() { for (var k in knobEls) { knobEls[k].input.value = P[k]; showKnob(k); } }
+
+  var presetBtns = [], activePreset = -1;
+  (function buildPresets() {
+    var host = document.getElementById("presets");
+    for (var i = 0; i < PRESETS.length; i++) {
+      (function (pr, n) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn rd-mini";
+        b.textContent = pr.name;
+        host.appendChild(b);
+        presetBtns.push(b);
+        b.addEventListener("click", function () {
+          seedKind = pr.seed;
+          document.getElementById("seed").value = pr.seed;
+          markPreset(n);
+          setPoint(pr.f, pr.k, true);
+          restart();
+        });
+      })(PRESETS[i], i);
+    }
+  })();
+  function markPreset(n) {
+    activePreset = n;
+    for (var i = 0; i < presetBtns.length; i++) { presetBtns[i].classList.toggle("rd-on", i === n); }
+  }
+
+  document.getElementById("palette").addEventListener("change", function () {
+    palette = parseInt(this.value, 10) || 0;
+  });
+  document.getElementById("seed").addEventListener("change", function () {
+    seedKind = this.value;
+    restart();
+  });
+  document.getElementById("playBtn").addEventListener("click", function () {
+    paused = !paused;
+    this.textContent = paused ? "Run" : "Pause";
+  });
+  document.getElementById("resetBtn").addEventListener("click", function () { restart(); });
+  document.getElementById("detail").addEventListener("change", function () {
+    wantLevel = parseInt(this.value, 10);
+    if (wantLevel >= 0) { bestLevel = 0; setLevel(wantLevel); }
+    else { bestLevel = 0; resetMeter(); }
+  });
+
+  var toolBtns = document.getElementById("tools").querySelectorAll("[data-tool]");
+  for (var ti = 0; ti < toolBtns.length; ti++) {
+    toolBtns[ti].addEventListener("click", function () {
+      tool = this.dataset.tool;
+      for (var i = 0; i < toolBtns.length; i++) {
+        toolBtns[i].classList.toggle("rd-on", toolBtns[i].dataset.tool === tool);
+      }
+      /* compiling the pass that reads the wall channel is better spent on a
+         button press than in the middle of a drag */
+      if (tool === "wall") { progsFor(true); }
+    });
+  }
+
+  var restart = function () {};
+  var cpuHook = null;    /* filled in only when there is no GPU path to take */
+
+  /* ---------------- keeping one ----------------
+     Rendered again at a larger size rather than read back off the canvas,
+     because the canvas is not asked to keep its buffer and reading one that
+     has already been composited hands back an empty rectangle. The field is
+     smooth between grid squares, so the extra pixels are real detail and not
+     an upscale of a jagged one. */
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function stamp() {
+    var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" +
+           p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function savePng() {
+    if (!ready) {
+      cv.toBlob(function (b) { if (b) { download(b, "reaction-" + stamp() + ".png"); } });
+      return;
+    }
+    var W2 = Math.min(3840, Math.max(1920, outW * 2));
+    var H2 = Math.max(1, Math.round(W2 * outH / outW));
+    var tex = makeTex(W2, H2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST, gl.CLAMP_TO_EDGE);
+    target(tex);
+    present(W2, H2);
+    var px = new Uint8Array(W2 * H2 * 4);
+    gl.readPixels(0, 0, W2, H2, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.deleteTexture(tex);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    var oc = document.createElement("canvas");
+    oc.width = W2; oc.height = H2;
+    var octx = oc.getContext("2d");
+    var img = octx.createImageData(W2, H2);
+    /* the grid counts y upward and a PNG counts it down */
+    for (var y = 0; y < H2; y++) {
+      img.data.set(px.subarray((H2 - 1 - y) * W2 * 4, (H2 - y) * W2 * 4), y * W2 * 4);
+    }
+    octx.putImageData(img, 0, 0);
+    oc.toBlob(function (b) { if (b) { download(b, "reaction-" + stamp() + ".png"); } });
+    resetMeter();
+  }
+  document.getElementById("pngBtn").addEventListener("click", savePng);
+
+  /* eight bit copies of the field, used by the readback and by the debug hook */
+  function sampleBytes(w, h) {
+    if (!ready) { return null; }
+    var tex = makeTex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST, gl.CLAMP_TO_EDGE);
+    target(tex);
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(progs.sample.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, stateTex[cur]);
+    gl.uniform1i(progs.sample.u.uState, 0);
+    gl.uniform2f(progs.sample.u.uOut, w, h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    var px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.deleteTexture(tex);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return px;
+  }
+
+  /* ---------------- start ---------------- */
+  if (gl && canFloat) { progs = progsFor(false); }
+  var ready = !!(gl && canFloat && progs);
+
+  syncKnobs();
+  syncSliders();
+  syncReadout();
+  markPreset(0);
+
+  if (ready) {
+    fbo = gl.createFramebuffer();
+    gl.disable(gl.DEPTH_TEST);
+    fitCanvas();
+    allocGrid(LEVELS[level].w, LEVELS[level].h);
+    upload(fieldSeed(seedKind, false));
+    needFit = false;
+
+    restart = function () {
+      upload(fieldSeed(seedKind, true));
+      steps = 0;
+      resetMeter();
+    };
+
+    bindDrag(cv, function (p, e) {
+      if (!p) { brush = null; brushLast = null; return; }
+      brushPress = (e && e.pointerType === "pen" && e.pressure > 0) ? 0.35 + e.pressure * 0.65 : 1;
+      brush = p;
+    });
+
+    /* Only the walls go. Clearing them used to start the field again as well,
+       which is a different request and loses whatever the walls had shaped:
+       the whole reason to fence something off is to see what grows inside it,
+       and taking the fence away should let it spill out, not sweep it up. The
+       write mask means the clear reaches the third channel and nothing else. */
+    document.getElementById("clearWalls").addEventListener("click", function () {
+      wallUsed = false; wallData = null; wallDirty = false;
+      gl.colorMask(false, false, true, false);
+      gl.clearColor(0, 0, 0, 0);
+      for (var i = 0; i < 2; i++) {
+        target(stateTex[i]);
+        gl.viewport(0, 0, gw, gh);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+      gl.colorMask(true, true, true, true);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      mipState();
+      bestLevel = 0;
+      useProgs();
+      resetMeter();
+    });
+
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () { needFit = true; }).observe(cv);
+    } else {
+      window.addEventListener("resize", function () { needFit = true; });
+    }
+    document.addEventListener("fullscreenchange", function () {
+      needFit = true;
+      requestAnimationFrame(function () { needFit = true; });
+    });
+
+    cv.addEventListener("webglcontextlost", function (e) {
+      e.preventDefault();
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      noteEl.hidden = false;
+      noteEl.textContent = "The browser took the graphics context back, which usually means another tab wanted it. Reload to start again.";
+    });
+
+    Shell.fullscreen(stage);
+    raf = requestAnimationFrame(frame);
+  }
+
+  /* the map is painted whether or not there is a GPU: it is drawn from the
+     formulas and knows nothing about how the field is being computed */
+  paintMapBg();
+  drawMap();
+  var repaintMap = Tool.debounce(function () { paintMapBg(); drawMap(); }, 110);
+  if (window.ResizeObserver) { new ResizeObserver(repaintMap).observe(mapEl); }
+  window.addEventListener("resize", repaintMap);
+
+  /* ---------------- the fallback ----------------
+     No WebGL2, or no float render targets, which for this model come to the
+     same thing. Rather than show nothing, the same two lines of arithmetic run
+     on the CPU over a small grid. It is the same model and it finds the same
+     regimes, coarser and slower, and every control on the page still does what
+     it says apart from the walls and the spread, which are switched off. */
+  if (!ready) { startCpu(); }
+
+  function startCpu() {
+    var GW = 232, GH = 155, SPEED_CAP = 8;
+
+    /* A canvas only ever hands out one kind of context, so if WebGL2 came up
+       and merely lacked the float targets, this element can never give a 2D
+       one. It is replaced rather than reused. */
+    if (gl) {
+      var fresh = cv.cloneNode(false);
+      cv.parentNode.replaceChild(fresh, cv);
+      cv = fresh;
+    }
+    var ctx2 = cv.getContext("2d");
+    if (!ctx2) {
+      noteEl.hidden = false;
+      noteEl.textContent = "This browser gives neither WebGL2 with float render targets nor a 2D canvas, so there is nothing to run the model on.";
+      return;
+    }
+    noteEl.hidden = false;
+    noteEl.textContent = (gl ? "This browser has WebGL2 but not float render targets, "
+                             : "This browser has no WebGL2, ") +
+      "so the model is running on the processor: a " + GW + " by " + GH +
+      " grid rather than a few hundred thousand squares on the graphics card. " +
+      "Same model, coarser picture. Walls, spread and the detail control need the graphics card and are switched off here.";
+    /* nothing behind these works without the GPU path, so they go rather than
+       sitting there taking presses that do nothing */
+    document.getElementById("paintSec").hidden = true;
+    document.getElementById("detail").parentNode.hidden = true;
+    knobEls.spread.input.parentNode.hidden = true;
+    setGridStat(GW + " x " + GH);
+    gw = GW; gh = GH;
+    tool = "seed";
+
+    var A = new Float32Array(GW * GH), B = new Float32Array(GW * GH);
+    var A2 = new Float32Array(GW * GH), B2 = new Float32Array(GW * GH);
+    var oc = document.createElement("canvas");
+    oc.width = GW; oc.height = GH;
+    var octx = oc.getContext("2d");
+    var img = octx.createImageData(GW, GH);
+
+    /* fieldSeed builds its shapes against gw and gh, which the caller above has
+       already pointed at this grid, so the two paths open on the same picture */
+    function seedCpu() {
+      var buf = fieldSeed(seedKind, false);
+      for (var i = 0; i < GW * GH; i++) { A[i] = buf[i * 4]; B[i] = buf[i * 4 + 1]; }
+      steps = 0;
+    }
+
+    restart = seedCpu;
+    seedCpu();
+    cpuHook = {
+      value: function (i) { return B[i]; },
+      burn: function (n) { stepCpu(n); drawCpu(); return steps; }
+    };
+
+    var brushCpu = null, brushCpuLast = null;
+    bindDrag(cv, function (p) {
+      if (!p) { brushCpu = null; brushCpuLast = null; return; }
+      brushCpu = p;
+    });
+
+    function stampCpu() {
+      if (!brushCpu) { return; }
+      var from = brushCpuLast || brushCpu;
+      var r = P.brush * GH;
+      var sp = Math.sqrt(Math.pow((brushCpu.x - from.x) * GW, 2) + Math.pow((brushCpu.y - from.y) * GH, 2));
+      var n = Math.max(1, Math.min(32, Math.ceil(sp / (r * 0.35))));
+      for (var s = 1; s <= n; s++) {
+        var f = s / n;
+        var bx = (from.x + (brushCpu.x - from.x) * f) * GW;
+        var by = (from.y + (brushCpu.y - from.y) * f) * GH;
+        for (var yy = Math.max(0, Math.floor(by - r)); yy <= Math.min(GH - 1, by + r); yy++) {
+          for (var xx = Math.max(0, Math.floor(bx - r)); xx <= Math.min(GW - 1, bx + r); xx++) {
+            var d = ((xx - bx) * (xx - bx) + (yy - by) * (yy - by)) / (r * r);
+            if (d > 1) { continue; }
+            var w = (1 - d) * (1 - d) * P.strength * 0.55 / Math.sqrt(n);
+            var i = yy * GW + xx;
+            if (tool === "wipe") { A[i] = A[i] + (1 - A[i]) * w; B[i] = B[i] * (1 - w); }
+            else { A[i] = Math.max(0, A[i] - 0.55 * w); B[i] = Math.min(1, B[i] + 0.30 * w); }
+          }
+        }
+      }
+      brushCpuLast = brushCpu;
+    }
+
+    function stepCpu(n) {
+      var f = P.feed, k = P.kill;
+      for (var s = 0; s < n; s++) {
+        for (var y = 0; y < GH; y++) {
+          var ym = ((y - 1) + GH) % GH, yp = (y + 1) % GH;
+          for (var x = 0; x < GW; x++) {
+            var xm = ((x - 1) + GW) % GW, xp = (x + 1) % GW;
+            var i = y * GW + x;
+            var la = (A[y * GW + xm] + A[y * GW + xp] + A[ym * GW + x] + A[yp * GW + x]) * 0.2
+                   + (A[ym * GW + xm] + A[ym * GW + xp] + A[yp * GW + xm] + A[yp * GW + xp]) * 0.05
+                   - A[i];
+            var lb = (B[y * GW + xm] + B[y * GW + xp] + B[ym * GW + x] + B[yp * GW + x]) * 0.2
+                   + (B[ym * GW + xm] + B[ym * GW + xp] + B[yp * GW + xm] + B[yp * GW + xp]) * 0.05
+                   - B[i];
+            var a = A[i], b = B[i], reac = a * b * b;
+            var na = a + (Da * la - reac + f * (1 - a)) * DT;
+            var nb2 = b + (Db * lb + reac - (f + k) * b) * DT;
+            A2[i] = na < 0 ? 0 : na > 1 ? 1 : na;
+            B2[i] = nb2 < 0 ? 0 : nb2 > 1 ? 1 : nb2;
+          }
+        }
+        A.set(A2); B.set(B2);
+      }
+      steps += n;
+    }
+
+    function drawCpu() {
+      var d = img.data, i, sum = 0, n = GW * GH;
+      for (i = 0; i < n; i++) { sum += B[i]; }
+      var hi = Math.max(0.12, Math.min(0.45, sum / n * 2 + 0.10));
+      for (i = 0; i < n; i++) {
+        var t = Math.max(0, Math.min(1, B[i] / hi));
+        t = t * t * (3 - 2 * t);
+        var o = i * 4, r, g, bb;
+        if (palette === 1) {
+          r = Math.pow(t, 0.62); g = Math.pow(t, 1.9) * 0.86 + Math.pow(t, 5) * 0.14; bb = Math.pow(t, 3.4) * 0.72;
+        } else if (palette === 2) {
+          r = Math.pow(t, 2.6) * 0.52 + Math.pow(t, 6) * 0.48; g = Math.pow(t, 1.2) * 0.88; bb = Math.pow(t, 0.8);
+        } else if (palette === 3) {
+          r = 1 - Math.pow(t, 0.85) * 0.90; g = 1 - Math.pow(t, 1.05) * 0.91; bb = 1 - Math.pow(t, 1.30) * 0.84;
+        } else { r = t; g = t; bb = t; }
+        d[o] = (r * 255) | 0; d[o + 1] = (g * 255) | 0; d[o + 2] = (bb * 255) | 0; d[o + 3] = 255;
+      }
+      octx.putImageData(img, 0, 0);
+      var rct = cv.getBoundingClientRect();
+      var bw = Math.max(1, Math.round(rct.width)), bh = Math.max(1, Math.round(rct.height));
+      if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+      ctx2.imageSmoothingEnabled = true;
+      ctx2.save();
+      ctx2.translate(0, cv.height);
+      ctx2.scale(1, -1);
+      ctx2.drawImage(oc, 0, 0, cv.width, cv.height);
+      ctx2.restore();
+    }
+
+    var cAt = 0, cAcc = 0, cN = 0, cPrev = 0, cSeen = 0, cWin = 0, cWinN = 0, cap = SPEED_CAP;
+    function loopCpu(t) {
+      requestAnimationFrame(loopCpu);
+      var dt = cPrev ? (t - cPrev) / 1000 : 0.016;
+      cPrev = t;
+      if (document.hidden) { return; }
+      stampCpu();
+      if (!paused) { stepCpu(Math.max(1, Math.min(cap, Math.round(P.speed)))); }
+      drawCpu();
+      cAcc += dt; cN++;
+      if (t - cAt > 400) {
+        cAt = t;
+        fpsNow = Math.round(cN / cAcc);
+        setFpsStat(fpsNow);
+        setStepStat(steps >= 1000 ? Math.round(steps / 1000) + "k" : steps);
+        cAcc = 0; cN = 0;
+      }
+      /* the first frames are the JIT warming up and are not evidence; after
+         that, a second of frames under twenty four a second costs a sweep */
+      if (cSeen++ < 20) { return; }
+      cWin += dt; cWinN++;
+      if (cWin < 1) { return; }
+      var avg = cWin / cWinN;
+      cWin = 0; cWinN = 0;
+      if (avg > 1 / 24 && cap > 1) { cap--; }
+    }
+    Shell.fullscreen(stage);
+    requestAnimationFrame(loopCpu);
+  }
+
+  /* ---------------- the hatch ----------------
+     Enough to drive the page from a test without reaching into anything
+     private, and enough to check that what is on screen is what the numbers
+     say it is. */
+  window.__rdDebug = {
+    get feed() { return P.feed; },
+    get kill() { return P.kill; },
+    get grid() { return { w: gw, h: gh }; },
+    get steps() { return steps; },
+    get stepsPerFrame() { return Math.round(P.speed); },
+    get fps() { return fpsNow; },
+    get level() { return level; },
+    get gpu() { return ready; },
+    get renderer() { return rendName; },
+    get walls() { return wallUsed; },
+    get preset() { return activePreset >= 0 ? PRESETS[activePreset].name : null; },
+    presets: PRESETS.map(function (p) { return { name: p.name, f: p.f, k: p.k, seed: p.seed }; }),
+    set: function (f, k) { setPoint(f, k); },
+    /* where the map's plot box is inside its element, and the two ways of
+       crossing between a point on it and a pair of numbers */
+    map: {
+      get box() { return { x: plot.x, y: plot.y, w: plot.w, h: plot.h }; },
+      at: function (px, py) { return { f: fAt(py - plot.y), k: kAt(px - plot.x) }; },
+      of: function (f, k) { return { x: plot.x + xOf(k), y: plot.y + yOf(f) }; }
+    },
+    /* the field, as an n by n lattice of the second chemical, which is the one
+       the picture is drawn from */
+    sample: function (n) {
+      n = Math.max(2, Math.min(256, n | 0 || 24));
+      var v = [], i;
+      if (!ready) {
+        if (!cpuHook) { return { w: 0, h: 0, v: [] }; }
+        for (var y = 0; y < n; y++) {
+          for (var x = 0; x < n; x++) {
+            v.push(cpuHook.value((((y + 0.5) / n * gh) | 0) * gw + (((x + 0.5) / n * gw) | 0)));
+          }
+        }
+        return { w: n, h: n, v: v };
+      }
+      var px = sampleBytes(n, n);
+      for (i = 0; i < n * n; i++) { v.push(px[i * 4 + 1] / 255 / 2); }
+      return { w: n, h: n, v: v };
+    },
+    /* run the model on the spot rather than waiting for frames, so a test can
+       let a pattern form without sitting through the seconds it takes */
+    burn: function (n) {
+      n = Math.max(1, Math.min(4000, n | 0));
+      if (!ready) { return cpuHook ? cpuHook.burn(n) : 0; }
+      simulate(n);
+      mipState();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      present(outW, outH);
+      return steps;
+    }
+  };
+})();
+</script>

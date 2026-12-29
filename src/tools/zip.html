@@ -1,0 +1,498 @@
+<!--
+title: Zip · sayer
+desc: Make a zip from files and folders, with an AES password if you want one, or open a zip to list, preview and extract it.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Zip</h1>
+        <p>Drop files or folders to pack them, or drop a zip to see inside it. A password encrypts every file with AES-256. Windows&rsquo; own zip folders and macOS Archive Utility cannot open those; 7-Zip, WinRAR, Keka and this page can.</p>
+        <p>Engines: <a href="https://github.com/101arrowz/fflate" target="_blank" rel="noopener">fflate</a> by Arjun Barrett, MIT licence. <a href="https://github.com/gildas-lormeau/zip.js" target="_blank" rel="noopener">zip.js</a> by Gildas Lormeau, for encrypted zips, BSD 3-clause licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .zp-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 999px;
+                 background-color: rgba(255,255,255,.07); max-width: 360px; }
+      .zp-tabs > button { height: 38px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                          font: inherit; font-size: 14px; cursor: pointer; }
+      .zp-tabs > button[aria-selected="true"] { background-color: #f5f5f7; color: #000; }
+      .zp-drop { border-radius: 16px; padding: 30px 20px; text-align: center; cursor: pointer;
+                 background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+      .zp-drop:hover, .zp-drop.over { background-color: rgba(255,255,255,.09); }
+      .zp-drop p { margin: 0; }
+      .zp-drop b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+      .zp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+      .zp-sum { font-size: 14.5px; margin: 0 0 12px; font-variant-numeric: tabular-nums; }
+      .zp-list { display: grid; gap: 4px; max-height: 460px; overflow: auto; border-radius: 12px; }
+      .zp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 8px 8px 12px;
+                border-radius: 11px; background: rgba(255,255,255,.04); }
+      .zp-row.on { background: rgba(255,255,255,.11); }
+      .zp-row.view { cursor: pointer; }
+      .zp-name { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+      .zp-name i { font-style: normal; }
+      .zp-name b { font-weight: 600; }
+      .zp-meta { display: block; font-size: 12.5px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+      .zp-row .t-copy { min-width: 58px; }
+      .zp-btns { display: flex; gap: 6px; }
+      .zp-grid { display: grid; gap: 16px 18px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+      .zp-grid > div { min-width: 0; }
+      .zp-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .zp-seg > button { height: 40px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .zp-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .zp-pw { display: flex; gap: 8px; }
+      .zp-pw .t-field { flex: 1; min-width: 0; }
+      .zp-pw .btn { flex: none; }
+      .zp-done { margin-top: 16px; padding: 14px 16px; border-radius: 14px; background: rgba(48,209,88,.12); font-size: 14.5px; }
+      .zp-done p { margin: 0 0 10px; }
+      .zp-prev { margin-top: 14px; }
+      .zp-prev img { max-width: 100%; max-height: 460px; display: block; margin: 0 auto; border-radius: 10px; }
+      .zp-prev pre { margin: 0; max-height: 460px; overflow: auto; padding: 14px 15px; border-radius: 12px; background: rgba(255,255,255,.04);
+                     font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .zp-prev h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+      .zp-lock { margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: rgba(255,214,10,.10); }
+      .zp-lock p { margin: 0 0 10px; font-size: 14px; }
+      .zp-panes > [hidden], .t-wrap [hidden] { display: none !important; }
+      .zp-panes { display: grid; gap: 14px; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="zp-tabs" role="tablist" aria-label="Mode">
+        <button type="button" role="tab" id="tabMake" aria-selected="true" aria-controls="paneMake">Make a zip</button>
+        <button type="button" role="tab" id="tabOpen" aria-selected="false" aria-controls="paneOpen">Open a zip</button>
+      </div>
+
+      <div class="zp-panes">
+        <!-- making -->
+        <div class="zp-panes" id="paneMake" role="tabpanel" aria-labelledby="tabMake">
+          <div class="t-panel">
+            <div class="zp-drop" id="mkDrop" tabindex="0" role="button">
+              <b>Add files</b>
+              <p>or drop files and folders here</p>
+            </div>
+            <input type="file" id="mkFiles" multiple hidden />
+            <input type="file" id="mkFolder" webkitdirectory multiple hidden />
+            <div class="zp-acts">
+              <button class="btn" type="button" id="mkAddFolder">Add a folder</button>
+              <button class="btn" type="button" id="mkClear" hidden>Clear</button>
+            </div>
+            <div id="mkBox" hidden style="margin-top:16px">
+              <p class="zp-sum" id="mkSum"></p>
+              <div class="zp-list" id="mkList"></div>
+            </div>
+          </div>
+
+          <div class="t-panel">
+            <div class="zp-grid">
+              <div>
+                <label class="t-label" for="mkName">Name</label>
+                <input class="t-field" id="mkName" value="files.zip" autocomplete="off" spellcheck="false" />
+              </div>
+              <div>
+                <span class="t-label">Compression</span>
+                <div class="zp-seg" role="group" aria-label="Compression">
+                  <button type="button" data-lvl="0" aria-pressed="false">None</button>
+                  <button type="button" data-lvl="6" aria-pressed="true">Normal</button>
+                  <button type="button" data-lvl="9" aria-pressed="false">Smallest</button>
+                </div>
+              </div>
+              <div>
+                <label class="t-label" for="mkPw">Password, optional</label>
+                <div class="zp-pw">
+                  <input class="t-field" id="mkPw" type="password" autocomplete="new-password" spellcheck="false" />
+                  <button class="btn" type="button" id="mkShow" aria-pressed="false">Show</button>
+                </div>
+              </div>
+            </div>
+            <div class="zp-acts">
+              <button class="btn btn-primary" type="button" id="mkGo" disabled>Make the zip</button>
+            </div>
+            <p class="t-err" id="mkErr" hidden style="margin:12px 0 0"></p>
+            <div class="zp-done" id="mkDone" hidden>
+              <p id="mkDoneText"></p>
+              <div class="zp-acts" style="margin-top:0">
+                <button class="btn btn-primary" type="button" id="mkSave">Save</button>
+                <button class="btn" type="button" id="mkCheck">Open it here</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- opening -->
+        <div class="zp-panes" id="paneOpen" role="tabpanel" aria-labelledby="tabOpen" hidden>
+          <div class="t-panel">
+            <div class="zp-drop" id="opDrop" tabindex="0" role="button">
+              <b>Open a zip</b>
+              <p>or drop one here</p>
+            </div>
+            <input type="file" id="opFile" accept=".zip,application/zip,application/x-zip-compressed" hidden />
+            <p class="t-err" id="opErr" hidden style="margin:12px 0 0"></p>
+            <div class="zp-lock" id="opLock" hidden>
+              <p id="opLockText"></p>
+              <label class="t-label" for="opPw">Password</label>
+              <div class="zp-pw">
+                <input class="t-field" id="opPw" type="password" autocomplete="off" spellcheck="false" />
+                <button class="btn" type="button" id="opShow" aria-pressed="false">Show</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="t-panel" id="opBox" hidden>
+            <p class="zp-sum" id="opSum"></p>
+            <input class="t-field" id="opFilter" placeholder="Filter by name" autocomplete="off" spellcheck="false" style="margin-bottom:12px" hidden />
+            <div class="zp-list" id="opList"></div>
+            <div class="zp-acts">
+              <button class="btn btn-primary" type="button" id="opAll">Extract all</button>
+            </div>
+            <p class="zp-sum" id="opAllMsg" hidden style="margin:12px 0 0"></p>
+            <div class="zp-prev" id="opPrev" hidden></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+import * as fflate from "/assets/js/vendor/fflate/fflate.min.mjs";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function size(n) { return n < 1024 ? n + " bytes" : n < 1048576 ? (n / 1024).toFixed(1) + " kB" : n < 1073741824 ? (n / 1048576).toFixed(1) + " MB" : (n / 1073741824).toFixed(2) + " GB"; }
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 100) + "%";
+const plural = (n, w) => n.toLocaleString("en-GB") + " " + w + (n === 1 ? "" : "s");
+/* zip.js only comes in for a password */
+let zipjs = null;
+const loadZipjs = () => zipjs || import("/assets/js/vendor/zipjs/zip.min.mjs").then((m) => (zipjs = m));
+
+/* ---------- tabs ---------- */
+function tab(which) {
+  const make = which === "make";
+  $("tabMake").setAttribute("aria-selected", String(make)); $("tabOpen").setAttribute("aria-selected", String(!make));
+  $("paneMake").hidden = !make; $("paneOpen").hidden = make;
+}
+$("tabMake").addEventListener("click", () => tab("make"));
+$("tabOpen").addEventListener("click", () => tab("open"));
+function pwToggle(btn, input) {
+  btn.addEventListener("click", () => {
+    const on = input.type === "password";
+    input.type = on ? "text" : "password";
+    btn.setAttribute("aria-pressed", String(on));
+    btn.textContent = on ? "Hide" : "Show";
+  });
+}
+pwToggle($("mkShow"), $("mkPw")); pwToggle($("opShow"), $("opPw"));
+
+/* ======================= making ======================= */
+const items = [];          /* { path, file } ; a folder with nothing in it has file null */
+let level = 6, made = null;
+/* already squeezed: deflating these again costs time and saves nothing */
+const PACKED = /\.(jpe?g|png|gif|webp|avif|heic|mp[34]|m4[av]|mov|mkv|webm|ogg|opus|flac|aac|zip|7z|rar|gz|bz2|xz|zst|br|woff2?|pdf|docx|xlsx|pptx|jar|apk)$/i;
+
+function addItem(path, file) {
+  path = path.replace(/^\/+/, "").replace(/\\/g, "/");
+  if (!path) { return; }
+  let p = path, n = 2;
+  while (items.some((x) => x.path === p)) { p = path.replace(/(\.[^./]+)?$/, ` (${n++})$1`); }
+  items.push({ path: p, file });
+}
+function readDir(entry) {
+  return new Promise((ok) => {
+    const reader = entry.createReader(), all = [];
+    const next = () => reader.readEntries((batch) => { if (!batch.length) { ok(all); } else { all.push(...batch); next(); } }, () => ok(all));
+    next();
+  });
+}
+async function walk(entry, base) {
+  if (entry.isFile) {
+    const f = await new Promise((ok) => entry.file(ok, () => ok(null)));
+    if (f) { addItem(base + entry.name, f); }
+  } else if (entry.isDirectory) {
+    const kids = await readDir(entry);
+    if (!kids.length) { addItem(base + entry.name + "/", null); }
+    for (const k of kids) { await walk(k, base + entry.name + "/"); }
+  }
+}
+function renderMake() {
+  const files = items.filter((x) => x.file), total = files.reduce((a, x) => a + x.file.size, 0);
+  $("mkBox").hidden = !items.length; $("mkClear").hidden = !items.length; $("mkGo").disabled = !files.length;
+  $("mkSum").textContent = plural(files.length, "file") + ", " + size(total);
+  $("mkList").innerHTML = items.slice(0, 1500).map((x, i) => {
+    const cut = x.path.lastIndexOf("/", x.path.length - 2);
+    return `<div class="zp-row"><div class="zp-name"><i>${esc(x.path.slice(0, cut + 1))}</i><b>${esc(x.path.slice(cut + 1))}</b>` +
+      `<span class="zp-meta">${x.file ? size(x.file.size) : "empty folder"}</span></div>` +
+      `<button class="t-copy" type="button" data-rm="${i}" aria-label="Remove ${esc(x.path)}">Remove</button></div>`;
+  }).join("") + (items.length > 1500 ? `<p class="zp-sum">and ${plural(items.length - 1500, "more")}</p>` : "");
+  $("mkDone").hidden = true;
+}
+$("mkList").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-rm]");
+  if (b) { items.splice(Number(b.dataset.rm), 1); renderMake(); }
+});
+$("mkClear").addEventListener("click", () => { items.length = 0; renderMake(); });
+$("mkDrop").addEventListener("click", () => $("mkFiles").click());
+$("mkDrop").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("mkFiles").click(); } });
+$("mkAddFolder").addEventListener("click", () => $("mkFolder").click());
+$("mkFiles").addEventListener("change", () => { [...$("mkFiles").files].forEach((f) => addItem(f.name, f)); $("mkFiles").value = ""; renderMake(); });
+$("mkFolder").addEventListener("change", () => {
+  [...$("mkFolder").files].forEach((f) => addItem(f.webkitRelativePath || f.name, f)); $("mkFolder").value = ""; renderMake();
+});
+function dropZone(el, fn) {
+  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("over"); });
+  el.addEventListener("dragleave", () => el.classList.remove("over"));
+  el.addEventListener("drop", (e) => { e.preventDefault(); el.classList.remove("over"); fn(e.dataTransfer); });
+}
+dropZone($("mkDrop"), async (dt) => {
+  /* entries first, while the drop is still live: they are what carry folders */
+  const entries = [...(dt.items || [])].map((it) => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+  if (entries.length) { for (const en of entries) { await walk(en, ""); } }
+  else { [...dt.files].forEach((f) => addItem(f.name, f)); }
+  renderMake();
+});
+document.querySelectorAll("[data-lvl]").forEach((b) => b.addEventListener("click", () => {
+  level = Number(b.dataset.lvl);
+  document.querySelectorAll("[data-lvl]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+}));
+
+async function makeZip() {
+  const pw = $("mkPw").value;
+  const when = (f) => (f ? new Date(f.lastModified || Date.now()) : new Date());
+  if (pw) {
+    const z = await loadZipjs();
+    const w = new z.ZipWriter(new z.BlobWriter("application/zip"), { password: pw, encryptionStrength: 3 });
+    for (const x of items) {
+      if (x.file) {
+        await w.add(x.path, new z.BlobReader(x.file), { level: PACKED.test(x.path) ? 0 : level, lastModDate: when(x.file) });
+      } else {
+        await w.add(x.path, undefined, { directory: true, lastModDate: when(null) });
+      }
+    }
+    return w.close();
+  }
+  const tree = {};
+  for (const x of items) {
+    tree[x.path] = x.file
+      ? [new Uint8Array(await x.file.arrayBuffer()), { level: PACKED.test(x.path) ? 0 : level, mtime: when(x.file) }]
+      : [new Uint8Array(0), { level: 0, mtime: when(null) }];
+  }
+  const out = await new Promise((ok, bad) => fflate.zip(tree, { level }, (err, data) => (err ? bad(err) : ok(data))));
+  return new Blob([out], { type: "application/zip" });
+}
+$("mkGo").addEventListener("click", async () => {
+  $("mkErr").hidden = true; $("mkDone").hidden = true;
+  const btn = $("mkGo"); btn.disabled = true; btn.textContent = "Packing…";
+  try {
+    const blob = await makeZip();
+    const total = items.reduce((a, x) => a + (x.file ? x.file.size : 0), 0);
+    let name = $("mkName").value.trim() || "files.zip";
+    if (!/\.zip$/i.test(name)) { name += ".zip"; }
+    made = { blob, name };
+    $("mkDoneText").textContent = `${name}: ${size(blob.size)}, ${pct(blob.size, total)} of the ${size(total)} that went in` +
+      ($("mkPw").value ? ". Encrypted with AES-256." : ".");
+    $("mkDone").hidden = false;
+  } catch (e) {
+    $("mkErr").textContent = "The zip could not be made: " + (e && e.message || e); $("mkErr").hidden = false;
+  }
+  btn.disabled = false; btn.textContent = "Make the zip";
+});
+$("mkSave").addEventListener("click", () => { if (made) { OSFS.saveFile(made.blob, made.name, "/Downloads"); } });
+$("mkCheck").addEventListener("click", () => {
+  if (!made) { return; }
+  $("opPw").value = $("mkPw").value;
+  tab("open");
+  openZip(new File([made.blob], made.name, { type: "application/zip" }));
+});
+
+/* ======================= opening ======================= */
+let zip = null;   /* { file, bytes, entries } */
+
+/* The central directory, read directly: names, sizes, dates and the
+   encryption flag for every entry, in order, without inflating anything.
+   fflate's own listing gives no dates and no flag, and both are wanted here. */
+function readCentral(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) { if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; } }
+  if (eocd < 0) { throw new Error("not a zip"); }
+  let count = dv.getUint16(eocd + 10, true), off = dv.getUint32(eocd + 16, true);
+  if ((off === 0xffffffff || count === 0xffff) && eocd >= 20 && dv.getUint32(eocd - 20, true) === 0x07064b50) {
+    const z64 = Number(dv.getBigUint64(eocd - 12, true));
+    count = Number(dv.getBigUint64(z64 + 32, true)); off = Number(dv.getBigUint64(z64 + 48, true));
+  }
+  const utf8 = new TextDecoder("utf-8"), latin = new TextDecoder("latin1"), out = [];
+  for (let k = 0; k < count; k++) {
+    if (off + 46 > u8.length || dv.getUint32(off, true) !== 0x02014b50) { throw new Error("damaged zip"); }
+    const flags = dv.getUint16(off + 8, true), method = dv.getUint16(off + 10, true);
+    const t = dv.getUint16(off + 12, true), d = dv.getUint16(off + 14, true);
+    let packed = dv.getUint32(off + 20, true), sz = dv.getUint32(off + 24, true);
+    const nl = dv.getUint16(off + 28, true), el = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true);
+    const raw = u8.subarray(off + 46, off + 46 + nl);
+    const name = (flags & 0x800) ? utf8.decode(raw) : (() => { try { return new TextDecoder("utf-8", { fatal: true }).decode(raw); } catch (e) { return latin.decode(raw); } })();
+    /* zip64 sizes live in the extra field when the plain ones are full */
+    for (let p = off + 46 + nl, end = p + el; p + 4 <= end;) {
+      const id = dv.getUint16(p, true), len = dv.getUint16(p + 2, true);
+      if (id === 1) {
+        let q = p + 4;
+        if (sz === 0xffffffff) { sz = Number(dv.getBigUint64(q, true)); q += 8; }
+        if (packed === 0xffffffff) { packed = Number(dv.getBigUint64(q, true)); }
+      }
+      p += 4 + len;
+    }
+    const date = new Date(1980 + (d >> 9), ((d >> 5) & 15) - 1, d & 31, t >> 11, (t >> 5) & 63, (t & 31) * 2);
+    out.push({ i: k, name, dir: name.endsWith("/"), size: sz, packed, method, locked: !!(flags & 1), date });
+    off += 46 + nl + el + cl;
+  }
+  return out;
+}
+
+async function openZip(file) {
+  if (!file) { return; }
+  $("opErr").hidden = true; $("opPrev").hidden = true; $("opAllMsg").hidden = true;
+  let entries;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  try { entries = readCentral(bytes); }
+  catch (e) {
+    zip = null; $("opBox").hidden = true; $("opLock").hidden = true;
+    $("opErr").textContent = e.message === "damaged zip" ? "This zip is damaged: its list of contents does not read." : "That is not a zip file.";
+    $("opErr").hidden = false; return;
+  }
+  zip = { file, bytes, entries };
+  const locked = entries.filter((x) => x.locked && !x.dir).length;
+  $("opLock").hidden = !locked;
+  if (locked) {
+    const aes = entries.some((x) => x.locked && x.method === 99);
+    const every = locked === entries.filter((x) => !x.dir).length;
+    $("opLockText").textContent = `${every ? "Every file" : plural(locked, "file")} in it ${every || locked === 1 ? "is" : "are"} encrypted` +
+      (aes ? " with AES." : " with the old ZipCrypto scheme, which is easily broken.") + " Enter the password to open them.";
+  }
+  const files = entries.filter((x) => !x.dir), dirs = new Set();
+  entries.forEach((x) => { const parts = x.name.split("/"); for (let i = 1; i < parts.length; i++) { dirs.add(parts.slice(0, i).join("/")); } });
+  const total = files.reduce((a, x) => a + x.size, 0), packed = files.reduce((a, x) => a + x.packed, 0);
+  $("opSum").textContent = `${file.name}: ${plural(files.length, "file")}` + (dirs.size ? ` in ${plural(dirs.size, "folder")}` : "") +
+    `, ${size(total)} unpacked from ${size(packed)} (${pct(packed, total)}).`;
+  $("opFilter").hidden = entries.length < 12; $("opFilter").value = "";
+  $("opBox").hidden = false;
+  renderOpen();
+}
+const PREV_IMG = /\.(png|jpe?g|gif|webp|avif|bmp|svg|ico)$/i;
+const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", bmp: "image/bmp", svg: "image/svg+xml", ico: "image/x-icon" };
+function renderOpen() {
+  const q = $("opFilter").value.trim().toLowerCase();
+  const list = zip.entries.filter((x) => !x.dir && (!q || x.name.toLowerCase().includes(q)));
+  $("opList").innerHTML = list.slice(0, 2000).map((x) => {
+    const cut = x.name.lastIndexOf("/");
+    return `<div class="zp-row view" data-i="${x.i}"><div class="zp-name"><i>${esc(x.name.slice(0, cut + 1))}</i><b>${esc(x.name.slice(cut + 1))}</b>` +
+      `<span class="zp-meta">${size(x.size)}, packed to ${size(x.packed)} (${pct(x.packed, x.size)})` +
+      `${x.locked ? ", encrypted" : ""}, ${x.date.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span></div>` +
+      `<div class="zp-btns"><button class="t-copy" type="button" data-save="${x.i}">Save</button></div></div>`;
+  }).join("") + (list.length > 2000 ? `<p class="zp-sum">and ${plural(list.length - 2000, "more")}: filter to find them</p>` : "") +
+    (!list.length ? `<p class="zp-sum">${q ? "No file matches that." : "There are no files in this zip."}</p>` : "");
+}
+$("opFilter").addEventListener("input", Tool.debounce(renderOpen, 100));
+
+/* one entry's bytes: fflate where it can, zip.js for passwords and for the
+   odd method fflate does not know (Deflate64, say) */
+async function extract(x) {
+  if (!x.locked) {
+    try {
+      let k = -1;
+      const got = fflate.unzipSync(zip.bytes, { filter: () => ++k === x.i });
+      const data = Object.values(got)[0];
+      if (data && data.length === x.size) { return data; }
+    } catch (e) { /* falls through to zip.js */ }
+  }
+  const z = await loadZipjs();
+  if (x.locked && !$("opPw").value) { throw new Error("This file is encrypted: enter the password above first."); }
+  /* the listing is read once per zip and kept, so extracting all of an
+     encrypted zip does not re-read its directory for every file */
+  const here = zip;
+  if (!here.zjs) { here.zjs = new z.ZipReader(new z.Uint8ArrayReader(here.bytes)).getEntries(); }
+  const en = (await here.zjs)[x.i];
+  try {
+    return await en.getData(new z.Uint8ArrayWriter(), x.locked ? { password: $("opPw").value } : {});
+  } catch (e) {
+    if (/password/i.test(e.message || "")) { throw new Error("That password is wrong."); }
+    throw e;
+  }
+}
+const baseName = (n) => n.slice(n.lastIndexOf("/") + 1) || "file";
+async function preview(x) {
+  document.querySelectorAll("#opList .zp-row").forEach((r) => r.classList.toggle("on", Number(r.dataset.i) === x.i));
+  const box = $("opPrev"); box.hidden = false;
+  box.innerHTML = `<h3>${esc(x.name)}</h3><p class="zp-sum">Reading…</p>`;
+  let data;
+  try { data = await extract(x); } catch (e) { box.innerHTML = `<h3>${esc(x.name)}</h3><p class="t-err">${esc(e.message || e)}</p>`; return; }
+  const ext = (x.name.match(/\.([^.]+)$/) || [])[1] || "";
+  if (PREV_IMG.test(x.name)) {
+    const url = URL.createObjectURL(new Blob([data], { type: MIME[ext.toLowerCase()] || "" }));
+    box.innerHTML = `<h3>${esc(x.name)}</h3><img alt="" src="${url}" />`;
+    return;
+  }
+  const head = data.subarray(0, 200000);
+  /* text has no zero bytes, near enough */
+  if (!head.subarray(0, 8000).includes(0)) {
+    const text = new TextDecoder("utf-8").decode(head);
+    box.innerHTML = `<h3>${esc(x.name)}</h3><pre></pre>` + (data.length > head.length ? `<p class="zp-sum" style="margin:8px 0 0">The first ${size(head.length)} of ${size(data.length)}.</p>` : "");
+    box.querySelector("pre").textContent = text;
+    return;
+  }
+  box.innerHTML = `<h3>${esc(x.name)}</h3><p class="zp-sum" style="margin:0">No preview for this kind of file. Save it to open it.</p>`;
+}
+$("opList").addEventListener("click", async (e) => {
+  const s = e.target.closest("[data-save]");
+  if (s) {
+    const x = zip.entries[Number(s.dataset.save)];
+    try { OSFS.saveFile(new Blob([await extract(x)]), baseName(x.name), "/Downloads"); }
+    catch (err) { $("opPrev").hidden = false; $("opPrev").innerHTML = `<p class="t-err">${esc(err.message || err)}</p>`; }
+    return;
+  }
+  const row = e.target.closest("[data-i]");
+  if (row) { preview(zip.entries[Number(row.dataset.i)]); }
+});
+$("opAll").addEventListener("click", async () => {
+  if (!zip) { return; }
+  const msg = $("opAllMsg"); msg.hidden = false;
+  const files = zip.entries.filter((x) => !x.dir);
+  try {
+    if (window.showDirectoryPicker && !document.documentElement.classList.contains("os-frame")) {
+      /* a real folder, with the zip's own folders inside it */
+      let root;
+      try { root = await window.showDirectoryPicker({ mode: "readwrite" }); } catch (e) { msg.hidden = true; return; }
+      let n = 0;
+      for (const x of zip.entries) {
+        const parts = x.name.split("/").filter(Boolean);
+        let dir = root;
+        for (const p of (x.dir ? parts : parts.slice(0, -1))) { dir = await dir.getDirectoryHandle(p, { create: true }); }
+        if (x.dir) { continue; }
+        const fh = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+        const w = await fh.createWritable(); await w.write(await extract(x)); await w.close();
+        msg.textContent = `Extracted ${++n} of ${files.length}.`;
+      }
+      msg.textContent = `Extracted ${plural(n, "file")} into ${root.name}.`;
+    } else {
+      /* no folder access here: one download per file */
+      let n = 0;
+      for (const x of files) {
+        await OSFS.saveFile(new Blob([await extract(x)]), baseName(x.name), "/Downloads");
+        msg.textContent = `Saved ${++n} of ${files.length}.`;
+        await new Promise((ok) => setTimeout(ok, 250));
+      }
+      msg.textContent = `Saved ${plural(n, "file")}. This browser cannot write a folder, so they arrive one by one, without their folders.`;
+    }
+  } catch (e) { msg.textContent = ""; msg.hidden = true; $("opPrev").hidden = false; $("opPrev").innerHTML = `<p class="t-err">${esc(e.message || e)}</p>`; }
+});
+$("opPw").addEventListener("input", () => { $("opPrev").hidden = true; });
+$("opDrop").addEventListener("click", () => $("opFile").click());
+$("opDrop").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("opFile").click(); } });
+$("opFile").addEventListener("change", () => { openZip($("opFile").files[0]); $("opFile").value = ""; });
+dropZone($("opDrop"), (dt) => openZip(dt.files[0]));
+/* a zip dropped on the making side is almost always meant to be opened */
+$("mkDrop").addEventListener("drop", (e) => {
+  const f = e.dataTransfer.files;
+  if (f.length === 1 && /\.zip$/i.test(f[0].name) && !items.length) {
+    e.preventDefault(); e.stopImmediatePropagation(); $("mkDrop").classList.remove("over");
+    tab("open"); openZip(f[0]);
+  }
+}, true);
+renderMake();
+</script>

@@ -1,0 +1,67 @@
+<!--
+title: Tyrian 2000 · sayer
+desc: Tyrian 2000, the full freeware game, in DOSBox.
+keys: arrows
+scripts: <link rel="stylesheet" href="/assets/css/dos.css"><script src="/assets/js/game.js"></script><script src="/assets/js/dos.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Tyrian 2000</h1>
+      </div>
+    </header>
+
+    <div class="dz-stage" id="stage">
+      <div class="dz-host" id="host" aria-label="Tyrian 2000 running in DOSBox"></div>
+      <div class="dz-veil" id="veil">
+        <div>
+          <h2 id="veilTitle">Tyrian 2000</h2>
+          <p id="veilText">About 5&nbsp;MB, cached after the first load.</p>
+          <div class="dz-choice">
+            <button class="btn btn-primary" id="play" type="button">Play</button>
+          </div>
+          <div class="dz-bar" id="bar" hidden><i></i></div>
+          <p class="dz-note" id="note">Start with Full Game, then Start New Game.</p>
+        </div>
+      </div>
+      <div class="dz-aim" id="aim" hidden></div>
+    </div>
+
+    <dl class="dz-keys">
+      <dt><kbd>W</kbd> <kbd>S</kbd> <kbd>A</kbd> <kbd>D</kbd> or the arrows</dt><dd>fly</dd>
+      <dt><kbd>Space</kbd></dt><dd>fire</dd>
+      <dt><kbd>Enter</kbd></dt><dd>change the rear weapon's mode</dd>
+      <dt><kbd>Ctrl</kbd> and <kbd>Alt</kbd></dt><dd>left and right sidekick</dd>
+      <dt><kbd>P</kbd></dt><dd>pause</dd>
+      <dt><kbd>Esc</kbd></dt><dd>back, and the menu</dd>
+      <dt><kbd>F</kbd></dt><dd>fullscreen</dd>
+    </dl>
+
+    <p class="dz-src">
+      Tyrian 2000 is Eclipse Software's, copyright 1999, Jason Emery's
+      company; the 2000 edition was published by XSIV Games, which is gone. Jason
+      Emery released the game as freeware in 2004 and wrote that everyone
+      should feel free to play it and share it; the copy is the one camanis.net
+      has carried since, the one the OpenTyrian project points to, and the files
+      are in the bundle unchanged. Where every game in the arcade comes from, with its terms, is on
+      <a href="/arcade/#terms">the arcade page</a>.
+    </p>
+
+<script>
+(function () {
+  "use strict";
+  Arcade.boot({
+    stage: document.getElementById("stage"),
+    host: document.getElementById("host"),
+    veil: document.getElementById("veil"),
+    veilTitle: document.getElementById("veilTitle"),
+    veilText: document.getElementById("veilText"),
+    play: document.getElementById("play"),
+    bar: document.getElementById("bar"),
+    note: document.getElementById("note"),
+    aim: document.getElementById("aim"),
+    bundle: "/dos/tyrian.jsdos",
+    aspect: "4/3",
+    mouse: false
+  });
+})();
+</script>

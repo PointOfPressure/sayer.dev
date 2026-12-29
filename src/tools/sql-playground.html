@@ -1,0 +1,242 @@
+<!--
+title: SQL Playground · sayer
+desc: Write SQL against a ready-made school database, or open your own SQLite file. Every change is kept until you reset it.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>SQL Playground</h1>
+        <p>A school database to practise on: students, subjects and who takes what. The examples cover what an A-level asks for: SELECT with WHERE and ORDER BY, joins, GROUP BY, INSERT, UPDATE, DELETE and CREATE TABLE. Changes are kept between visits.</p>
+        <p>Database: <a href="https://sqlite.org/wasm" target="_blank" rel="noopener">SQLite</a>, public domain, built for the web by the SQLite project.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="sq-layout">
+        <div class="t-panel sq-side">
+          <span class="t-label">Tables</span>
+          <div id="schema" class="sq-schema"></div>
+          <div class="t-row" style="margin-top:14px; gap:6px">
+            <button class="t-copy" id="openDb" type="button">Open a .db</button>
+            <button class="t-copy" id="saveDb" type="button">Save .db</button>
+            <button class="t-copy" id="reset" type="button">Reset</button>
+          </div>
+          <input type="file" id="dbFile" accept=".db,.sqlite,.sqlite3,application/vnd.sqlite3,application/x-sqlite3" hidden />
+        </div>
+        <div class="sq-main">
+          <div class="t-panel">
+            <label class="t-label" for="sql">SQL</label>
+            <textarea id="sql" class="t-field t-mono" rows="6" spellcheck="false"></textarea>
+            <div class="t-row" style="gap:8px; margin-top:12px; align-items:center">
+              <button class="btn btn-primary" id="run" type="button" title="Ctrl Enter">Run</button>
+              <div class="sq-eg" id="examples" style="margin-top:0"></div>
+            </div>
+            <p class="t-err" id="err" style="display:none; margin-top:10px"></p>
+          </div>
+          <div class="t-panel" id="outPanel" hidden>
+            <span class="t-label" id="outLabel">Result</span>
+            <div class="sq-wrap" id="wrap"><table class="sq-table" id="table"></table></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<style>
+  .sq-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (max-width: 860px) { .sq-layout { grid-template-columns: minmax(0, 1fr); } }
+  .sq-main { display: grid; gap: 14px; min-width: 0; }
+  .sq-schema { display: grid; gap: 10px; }
+  .sq-tbl b { display: block; font-size: 14px; font-weight: 650; cursor: pointer; margin-bottom: 3px; }
+  .sq-tbl b:hover { text-decoration: underline; }
+  .sq-col { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.6; }
+  .sq-col i { font-style: normal; font-size: 11px; margin-left: 6px; }
+  .sq-eg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .sq-eg button { border: 0; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; padding: 5px 12px;
+                  border-radius: 999px; background: rgba(255,255,255,.08); }
+  .sq-eg button:hover { background: rgba(255,255,255,.14); }
+  .sq-wrap { max-height: 480px; overflow: auto; border-radius: 12px; background: rgba(255,255,255,.03); }
+  .sq-table { border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .sq-table th, .sq-table td { padding: 6px 14px; text-align: left; white-space: nowrap; max-width: 380px; overflow: hidden; text-overflow: ellipsis; }
+  .sq-table th { position: sticky; top: 0; background: #1c1c1e; font-weight: 600; }
+  .sq-table tbody tr:nth-child(even) td { background: rgba(255,255,255,.03); }
+  .sq-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .sq-table td.nul { font-style: italic; }
+  .t-wrap [hidden] { display: none !important; }
+</style>
+
+<script type="module">
+import sqlite3InitModule from "/assets/js/vendor/sqlite/index.mjs";
+
+const $ = id => document.getElementById(id);
+const sqlEl = $("sql"), errEl = $("err"), KEY = "sayer:sql:db";
+const SAMPLE = `
+CREATE TABLE Student (
+  StudentID INTEGER PRIMARY KEY,
+  FirstName TEXT NOT NULL,
+  Surname TEXT NOT NULL,
+  DateOfBirth TEXT,
+  Form TEXT
+);
+CREATE TABLE Subject (
+  SubjectID INTEGER PRIMARY KEY,
+  Name TEXT NOT NULL,
+  Teacher TEXT
+);
+CREATE TABLE Enrolment (
+  StudentID INTEGER REFERENCES Student(StudentID),
+  SubjectID INTEGER REFERENCES Subject(SubjectID),
+  Grade TEXT,
+  PRIMARY KEY (StudentID, SubjectID)
+);
+INSERT INTO Student VALUES
+  (1,'Amara','Okafor','2008-03-14','12A'),(2,'Ben','Hughes','2008-11-02','12A'),(3,'Chloe','Price','2009-01-27','12B'),
+  (4,'Dev','Patel','2008-06-09','12B'),(5,'Ella','Morgan','2008-09-30','12A'),(6,'Finn','Walsh','2007-12-18','13A'),
+  (7,'Grace','Lee','2007-10-05','13A'),(8,'Harry','Evans','2008-02-21','13B'),(9,'Isla','Kaur','2007-09-12','13B'),
+  (10,'Jack','Turner','2008-04-03','12B'),(11,'Kiera','Doyle','2007-11-29','13A'),(12,'Leo','Shah','2008-07-16','12A');
+INSERT INTO Subject VALUES
+  (1,'Computer Science','Mr Ahmed'),(2,'Maths','Ms Clarke'),(3,'Further Maths','Ms Clarke'),(4,'Physics','Dr Rees'),
+  (5,'English Literature','Mrs Bell'),(6,'History','Mr Grant');
+INSERT INTO Enrolment VALUES
+  (1,1,'A'),(1,2,'A*'),(1,4,'B'),(2,1,'C'),(2,6,'B'),(2,5,'B'),(3,2,'A'),(3,3,'A'),(3,4,'A*'),(4,1,'B'),(4,2,'C'),(4,4,'C'),
+  (5,5,'A'),(5,6,'A*'),(6,1,'A*'),(6,2,'A*'),(6,3,'A'),(7,5,'B'),(7,6,'A'),(8,1,'D'),(8,4,'C'),(9,2,'B'),(9,3,'C'),(9,4,'B'),
+  (10,1,'E'),(10,6,'D'),(11,5,'A*'),(11,1,'B'),(12,2,'B'),(12,4,'A'),(12,1,'A');
+`;
+const EXAMPLES = [
+  ["SELECT", "SELECT FirstName, Surname, Form\nFROM Student\nWHERE Form = '12A'\nORDER BY Surname;"],
+  ["WHERE with AND", "SELECT FirstName, Surname, DateOfBirth\nFROM Student\nWHERE DateOfBirth >= '2008-01-01' AND Form LIKE '12%'\nORDER BY DateOfBirth DESC;"],
+  ["INNER JOIN", "SELECT Student.FirstName, Student.Surname, Enrolment.Grade\nFROM Student\nINNER JOIN Enrolment ON Student.StudentID = Enrolment.StudentID\nINNER JOIN Subject ON Subject.SubjectID = Enrolment.SubjectID\nWHERE Subject.Name = 'Computer Science'\nORDER BY Enrolment.Grade;"],
+  ["GROUP BY", "SELECT Subject.Name, COUNT(*) AS Students\nFROM Enrolment\nINNER JOIN Subject ON Subject.SubjectID = Enrolment.SubjectID\nGROUP BY Subject.Name\nORDER BY Students DESC;"],
+  ["INSERT", "INSERT INTO Student (FirstName, Surname, DateOfBirth, Form)\nVALUES ('Maya', 'Singh', '2008-05-22', '12B');\n\nSELECT * FROM Student WHERE Surname = 'Singh';"],
+  ["UPDATE", "UPDATE Enrolment\nSET Grade = 'A'\nWHERE StudentID = 2 AND SubjectID = 1;\n\nSELECT * FROM Enrolment WHERE StudentID = 2;"],
+  ["DELETE", "DELETE FROM Enrolment\nWHERE Grade IN ('D', 'E');\n\nSELECT COUNT(*) AS Remaining FROM Enrolment;"],
+  ["CREATE TABLE", "CREATE TABLE Club (\n  ClubID INTEGER PRIMARY KEY,\n  Name TEXT NOT NULL,\n  Day TEXT\n);\n\nINSERT INTO Club (Name, Day) VALUES ('Chess', 'Tuesday'), ('Robotics', 'Thursday');\n\nSELECT * FROM Club;"]
+];
+
+let sqlite3 = null, db = null;
+const fail = msg => { errEl.textContent = msg || ""; errEl.style.display = msg ? "" : "none"; };
+
+/* ---------- the database, kept in this browser between visits ---------- */
+function toB64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) { s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); } return btoa(s); }
+function fromB64(b) { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) { u[i] = s.charCodeAt(i); } return u; }
+function load(bytes) {
+  if (db) { db.close(); }
+  db = new sqlite3.oo1.DB();
+  const p = sqlite3.wasm.allocFromTypedArray(bytes);
+  const rc = sqlite3.capi.sqlite3_deserialize(db.pointer, "main", p, bytes.length, bytes.length,
+    sqlite3.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sqlite3.capi.SQLITE_DESERIALIZE_RESIZEABLE);
+  if (rc) { throw new Error("That file is not a SQLite database."); }
+  db.selectValue("SELECT count(*) FROM sqlite_schema");
+}
+function fresh() {
+  if (db) { db.close(); }
+  db = new sqlite3.oo1.DB(":memory:", "c");
+  db.exec(SAMPLE);
+}
+const exportDb = () => sqlite3.capi.sqlite3_js_db_export(db);
+function keep() {
+  try {
+    const bytes = exportDb();
+    if (bytes.length < 3 * 1048576) { localStorage.setItem(KEY, toB64(bytes)); } else { localStorage.removeItem(KEY); }
+  } catch (e) {}
+}
+
+/* ---------- tables down the side ---------- */
+function schema() {
+  const host = $("schema"); host.textContent = "";
+  const tables = db.selectValues("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+  if (!tables.length) { host.textContent = "No tables yet."; return; }
+  for (const t of tables) {
+    const box = document.createElement("div"); box.className = "sq-tbl";
+    const n = db.selectValue("SELECT count(*) FROM \"" + t.replace(/"/g, '""') + "\"");
+    const b = document.createElement("b"); b.textContent = t + " (" + n + ")"; b.title = "Show every row";
+    b.addEventListener("click", () => { sqlEl.value = "SELECT * FROM " + t + ";"; run(); });
+    box.appendChild(b);
+    const cols = db.selectObjects("PRAGMA table_info(\"" + t.replace(/"/g, '""') + "\")");
+    for (const c of cols) {
+      const d = document.createElement("div"); d.className = "sq-col";
+      d.textContent = c.name;
+      const i = document.createElement("i"); i.textContent = [c.type, c.pk ? "key" : "", c.notnull ? "not null" : ""].filter(Boolean).join(", ");
+      d.appendChild(i); box.appendChild(d);
+    }
+    host.appendChild(box);
+  }
+}
+
+/* ---------- running ----------
+   Everything typed runs in order; the table shows what the last statement
+   that returned rows gave back, and a statement that only changes things
+   says how many rows it changed. */
+function run() {
+  fail("");
+  const sql = sqlEl.value;
+  let cols = null, rows = [], last = null;
+  const before = sqlite3.capi.sqlite3_total_changes(db.pointer);
+  try {
+    db.exec({
+      sql, rowMode: "array",
+      callback: (row, stmt) => {
+        if (stmt !== last) { last = stmt; rows = []; cols = stmt.getColumnNames(); }
+        rows.push(row);
+      }
+    });
+  } catch (e) {
+    $("outPanel").hidden = true;
+    fail(String(e && e.message || e).replace(/^SQLITE_ERROR: sqlite3 result code \d+: /, ""));
+    schema(); keep();
+    return;
+  }
+  const changed = sqlite3.capi.sqlite3_total_changes(db.pointer) - before;
+  schema(); keep();
+  const table = $("table"); table.textContent = "";
+  $("outPanel").hidden = false;
+  if (!cols) {
+    $("outLabel").textContent = changed ? changed + (changed === 1 ? " row changed" : " rows changed") : "Done, no rows returned";
+    $("wrap").hidden = true; return;
+  }
+  $("wrap").hidden = false;
+  $("outLabel").textContent = rows.length + (rows.length === 1 ? " row" : " rows") + (changed ? ", " + changed + " changed before it" : "");
+  const head = table.createTHead().insertRow();
+  cols.forEach(c => { const th = document.createElement("th"); th.textContent = c; head.appendChild(th); });
+  const body = table.createTBody();
+  rows.slice(0, 2000).forEach(r => {
+    const tr = body.insertRow();
+    r.forEach(v => {
+      const td = tr.insertCell();
+      if (v === null) { td.textContent = "NULL"; td.className = "nul"; }
+      else if (v instanceof Uint8Array) { td.textContent = "blob, " + v.length + " bytes"; td.className = "nul"; }
+      else { td.textContent = String(v); if (typeof v === "number" || typeof v === "bigint") { td.className = "num"; } }
+    });
+  });
+}
+
+/* ---------- controls ---------- */
+EXAMPLES.forEach(([label, sql]) => {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+  b.addEventListener("click", () => { sqlEl.value = sql; run(); });
+  $("examples").appendChild(b);
+});
+$("run").addEventListener("click", run);
+sqlEl.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } });
+$("reset").addEventListener("click", () => { fresh(); keep(); schema(); fail(""); $("outPanel").hidden = true; });
+$("saveDb").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([exportDb()], { type: "application/vnd.sqlite3" }));
+  a.download = "database.db"; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+$("openDb").addEventListener("click", () => $("dbFile").click());
+$("dbFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) { return; }
+  try { load(new Uint8Array(await f.arrayBuffer())); keep(); schema(); fail(""); $("outPanel").hidden = true; }
+  catch (err) { fail(String(err && err.message || err)); fresh(); schema(); }
+});
+
+sqlite3 = await sqlite3InitModule({ print: () => {}, printErr: () => {} });
+let stored = null;
+try { stored = localStorage.getItem(KEY); } catch (e) {}
+try { if (stored) { load(fromB64(stored)); } else { fresh(); } } catch (e) { fresh(); }
+schema();
+sqlEl.value = EXAMPLES[0][1];
+run();
+</script>

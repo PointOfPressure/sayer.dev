@@ -1,0 +1,1908 @@
+<!--
+title: Slime Mould · sayer
+desc: Physarum simulation: a million agents form trail networks, with food and walls.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Slime Mould</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="g-stage g-bleed" id="stage">
+      <canvas id="c" aria-label="Slime mould trail network"></canvas>
+    </div>
+
+    <div class="g-controls">
+      <button class="btn btn-primary" id="playBtn" type="button">Pause</button>
+      <button class="btn" id="resetBtn" type="button">Restart</button>
+      <button class="btn" id="pngBtn" type="button">Save image</button>
+      <button class="btn" id="recBtn" type="button" hidden>Record</button>
+      <span class="sm-v" id="recTime" hidden></span>
+
+      <label class="sm-sel">Start
+        <select id="pattern">
+          <option value="scatter">Random scatter</option>
+          <option value="ring">Ring facing inward</option>
+          <option value="point">Central point</option>
+          <option value="vortex">Vortex</option>
+          <option value="food">On the food</option>
+        </select>
+      </label>
+      <label class="sm-sel">Colour
+        <select id="palette">
+          <option value="0">Greyscale</option>
+          <option value="1">Ember</option>
+          <option value="2">Ink</option>
+        </select>
+      </label>
+      <label class="sm-sel" id="kindWrap">Kinds
+        <select id="species">
+          <option value="1">One</option>
+          <option value="2">Two</option>
+          <option value="3">Three</option>
+        </select>
+      </label>
+
+      <div class="sm-row" id="presets"></div>
+      <div class="sm-grid" id="sliders"></div>
+
+      <details class="sm-more" id="more">
+        <summary>Food, walls and rivals<span class="sm-chev" aria-hidden="true">&#9662;</span></summary>
+        <div class="sm-more-in">
+          <div class="sm-sec" id="mxSec">
+            <span class="sm-h">Who follows whom</span>
+            <p class="sm-cap">Row: the kind reacting. Column: the trail it smells. Tap to cycle follows, ignores, avoids.</p>
+            <div class="sm-mx" id="matrix"></div>
+          </div>
+          <div class="sm-sec" id="paintSec">
+            <span class="sm-h">Paint on the canvas</span>
+            <div class="sm-row" id="tools">
+              <button class="btn sm-mini sm-on" type="button" data-tool="trail">Trail</button>
+              <button class="btn sm-mini" type="button" data-tool="wall">Wall</button>
+              <button class="btn sm-mini" type="button" data-tool="food">Food</button>
+              <button class="btn sm-mini" type="button" data-tool="rub">Rub out</button>
+            </div>
+            <div class="sm-row">
+              <button class="btn sm-mini" type="button" id="layMaze">Drop in a maze</button>
+              <button class="btn sm-mini" type="button" id="layCities">Scatter food</button>
+              <button class="btn sm-mini" type="button" id="layClear">Bare field</button>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <p class="sm-note" id="note" hidden></p>
+    </div>
+    <div class="g-keys">Drag to lay trail &middot; walls, food and mazes are under <b>Food, walls and rivals</b> &middot; <kbd>F</kbd> fullscreen</div>
+
+<style>
+  /* 640px is right for a game board and wrong for half a million agents: the
+     structure this thing makes only reads at size, so .g-bleed gives it the
+     frame rather than 1040px of it. */
+  /* The stage normally carries a 60px drop shadow. Firefox re-rasterises it
+     every time the canvas inside repaints, and this canvas repaints sixty
+     times a second: measured on one machine, one simulation, 35fps with the
+     shadow against 60fps without. It is a black shadow on a black page and
+     draws nothing either way, so only the lit top edge is kept here. */
+  .g-stage { box-shadow: inset 0 1px 0 var(--mat-lip); }
+  .sm-sel { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); }
+  .sm-sel select { padding: 10px 34px 10px 13px; font-size: 13.5px; border-radius: var(--r-sm); }
+  .sm-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; width: 100%; }
+  .sm-grid { width: 100%; display: grid; gap: 12px 24px; margin-top: 2px;
+             grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); }
+  .sm-s { display: grid; gap: 1px; }
+  .sm-l { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+          font-size: 12px; color: var(--text-2); }
+  .sm-v { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .btn.sm-mini { padding: 9px 16px; font-size: 13px; }
+  /* the chosen preset borrows the primary button's solid, so which one is
+     running is readable without a second row of state */
+  .btn.sm-on { background-color: #f5f5f7; color: #000; border-color: transparent; box-shadow: none; }
+  .btn.sm-on:hover { background-color: #ffffff; border-color: transparent; }
+  .sm-note { width: 100%; margin: 4px 0 0; font-size: 13px; color: var(--text-3); line-height: 1.6; }
+
+  /* Species, walls and food are worth having and are not worth the panel they
+     would cost on a phone, where the sliders alone already run the length of a
+     screen. They fold away behind one line, and the page opens as the page it
+     has always been. */
+  .sm-more { width: 100%; margin-top: 2px; min-width: 0; }
+  .sm-more summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+                     list-style: none; padding: 10px 2px; font-size: 13px; color: var(--text-2);
+                     transition: color .22s var(--ease); }
+  .sm-more summary::-webkit-details-marker { display: none; }
+  .sm-more summary:hover { color: var(--text); }
+  .sm-chev { font-size: 10px; transition: transform .22s var(--ease); }
+  .sm-more[open] .sm-chev { transform: rotate(180deg); }
+  .sm-more-in { display: grid; gap: 20px; padding: 4px 0 6px; min-width: 0; }
+  .sm-sec { display: grid; gap: 9px; min-width: 0; }
+  .sm-h { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+  .sm-cap { margin: 0; font-size: 12.5px; color: var(--text-3); line-height: 1.6; max-width: 62ch; }
+
+  /* The matrix is the whole of the multi-species control: a row per kind, a
+     column per kind, and one square for what the row does about the column.
+     Three states in one tap beats three radio groups, and it fits inside a
+     thumb's width at 390px with room to spare. */
+  .sm-mx { display: grid; gap: 6px; justify-content: start; align-items: center;
+           grid-template-columns: 26px repeat(3, 44px); }
+  .sm-mx.n2 { grid-template-columns: 26px repeat(2, 44px); }
+  .sm-dot { width: 13px; height: 13px; border-radius: 50%; justify-self: center;
+            box-shadow: 0 0 0 1px rgba(0,0,0,.5) inset; }
+  .sm-cell { width: 44px; height: 40px; display: grid; place-items: center; cursor: pointer;
+             border-radius: 11px; border: 1px solid var(--mat-edge); font: inherit; font-size: 16px;
+             background-color: rgba(255,255,255,.04); color: var(--text-2);
+             transition: background-color .2s var(--ease), border-color .2s var(--ease); }
+  .sm-cell:hover { background-color: rgba(255,255,255,.09); }
+  .sm-cell[data-v="1"] { background-color: rgba(120, 214, 150, .18); border-color: rgba(120, 214, 150, .42); color: #cdead6; }
+  .sm-cell[data-v="-1"] { background-color: rgba(228, 112, 112, .18); border-color: rgba(228, 112, 112, .44); color: #f0c6c6; }
+  /* [hidden] is one attribute selector and loses to any author rule that sets
+     display, which .btn, .sm-sel and .sm-sec all do. Without this the record
+     button a browser cannot honour, and the matrix for kinds that do not
+     exist, both stay on screen taking presses that do nothing. */
+  .btn[hidden], .sm-sel[hidden], .sm-sec[hidden], .sm-v[hidden] { display: none; }
+</style>
+
+<script>
+/* Jeff Jones's 2010 model of Physarum polycephalum, from "Characteristics of
+   Pattern Formation and Evolution in Approximations of Physarum Transport
+   Networks". An agent is a position and a heading. It samples the trail map at
+   three points ahead of itself, turns towards the strongest, steps forward and
+   deposits. The trail diffuses and evaporates. Nothing anywhere in that rule
+   mentions a network, and a network is what comes out.
+
+   It runs on the GPU because the interesting regime starts around a hundred
+   thousand agents and the beautiful one is past half a million, which is two
+   orders of magnitude beyond what a JavaScript loop does in a frame. Agent
+   state lives in a texture and is advanced by a fragment shader writing into a
+   second copy of that texture, which is the long way round the compute shader
+   WebGL2 does not have. */
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("c");
+  var statsHost = document.getElementById("stats");
+  var noteEl = document.getElementById("note");
+  var setAgentStat = Shell.stat(statsHost, "Agents");
+  var setFpsStat = Shell.stat(statsHost, "FPS");
+
+  cv.style.aspectRatio = "16 / 10";
+
+  /* ---------------- parameters ----------------
+     Distances are in trail texels and angles in degrees, because that is how
+     the model is written down and how a slider should speak. The conversion
+     happens once, on the way to the shader. */
+  var P = {
+    sensorAngle: 22,   /* degrees between the centre sensor and each side one */
+    sensorDist: 8,     /* how far ahead the sensors reach, in texels */
+    turn: 38,          /* degrees an agent may turn in one step */
+    step: 1.0,         /* texels moved per step */
+    deposit: 0.02,     /* trail added per agent per step, against a ceiling of 1 */
+    evap: 0.05,        /* fraction of the trail removed per step */
+    diffuse: 0.55,     /* how far towards the blurred neighbourhood each texel is pulled */
+    agents: 480000
+  };
+
+  var MAXAGENTS = 1048576;   /* 1024 x 1024 of agent state, the round number in the pitch */
+  var AW = 1024;             /* agents per row of the state texture */
+
+  /* ---------------- kinds ----------------
+     Up to three populations, each laying its own trail and each with its own
+     opinion of the other two. W[i][j] is what kind i does about kind j's
+     trail: follow it, ignore it, or steer off it. The default is that every
+     kind follows its own and avoids the others, because that is the setting
+     that shows in ten seconds what the whole idea is for. Two populations
+     that merely ignore each other draw two networks in the same box; two that
+     avoid each other draw a border. */
+  var SP = 1;
+  var W = [[1, -1, -1], [-1, 1, -1], [-1, -1, 1]];
+
+  /* One tint per kind per palette. With a single kind the palette shaders are
+     the ones that were always here and these are not consulted at all, so
+     Greyscale is still greyscale when there is only one thing to draw. */
+  var TINTS = [
+    [1.00, 1.00, 1.00,  0.42, 0.58, 0.80,  0.86, 0.68, 0.40],   /* Greyscale */
+    [1.00, 0.55, 0.24,  0.38, 0.74, 0.95,  0.66, 0.42, 0.92],   /* Ember */
+    [0.26, 0.86, 0.94,  0.98, 0.34, 0.62,  0.98, 0.82, 0.30]    /* Ink */
+  ];
+  /* the swatches beside the matrix, so a row is identifiable without a legend */
+  function tintCss(pal, i) {
+    var t = TINTS[pal];
+    return "rgb(" + Math.round(t[i * 3] * 255) + "," + Math.round(t[i * 3 + 1] * 255) +
+           "," + Math.round(t[i * 3 + 2] * 255) + ")";
+  }
+
+  /* ---------------- the field ----------------
+     Walls and food live in one small map that the visitor paints, held at a
+     fixed size rather than the trail's, so what you drew survives the ladder
+     moving the trail underneath it and survives the window being resized. It
+     is the same 16 by 10 the canvas is, so a round stamp here is round on
+     screen. Red is wall, green is food. */
+  var MW = 640, MH = 400;
+  var PAINT_R = 16;          /* stamp radius in map cells: about a finger wide */
+  var FOOD_PULL = 2.4;       /* how loudly food calls, against a trail ceiling of one */
+  var FOOD_BOOST = 3.0;      /* how much harder an agent standing on food deposits */
+
+  var SLIDERS = [
+    { key: "sensorAngle", label: "Sensor angle", min: 2, max: 90, step: 1, unit: "°" },
+    { key: "sensorDist", label: "Sensor distance", min: 1, max: 40, step: 0.5, unit: " px" },
+    { key: "turn", label: "Turn speed", min: 1, max: 90, step: 1, unit: "°" },
+    { key: "step", label: "Step size", min: 0.2, max: 4, step: 0.05, unit: " px" },
+    /* Deposit and evaporation are logarithmic because the useful range of both
+       spans two decades and the top half of a linear slider would be one
+       picture. Agents likewise: twenty thousand against forty is a different
+       thing entirely, nine hundred thousand against a million is nothing. */
+    { key: "deposit", label: "Deposit", log: [0.002, 0.3] },
+    { key: "evap", label: "Evaporation", log: [0.002, 0.3] },
+    { key: "diffuse", label: "Diffusion", min: 0, max: 1, step: 0.01, unit: "" },
+    { key: "agents", label: "Agents", log: [20000, MAXAGENTS], agents: true }
+  ];
+
+  /* The presets were found by running the thing and looking at it, not by
+     reasoning about the numbers, which is the only method that works: the
+     interesting configurations sit in narrow bands and most of the space
+     between them is grey fog. The names say what came out. */
+  var PRESETS = [
+    { name: "Filigree", p: { sensorAngle: 22, sensorDist: 6, turn: 38, step: 1.0, deposit: 0.020, evap: 0.045, diffuse: 0.15, agents: 800000 } },
+    { name: "Arteries", p: { sensorAngle: 20, sensorDist: 34, turn: 18, step: 2.0, deposit: 0.100, evap: 0.010, diffuse: 1.00, agents: 200000 } },
+    { name: "Spirals", p: { sensorAngle: 85, sensorDist: 12, turn: 6, step: 1.0, deposit: 0.020, evap: 0.055, diffuse: 0.25, agents: 450000 } },
+    { name: "Ribbons", p: { sensorAngle: 8, sensorDist: 9, turn: 80, step: 1.0, deposit: 0.020, evap: 0.030, diffuse: 0.60, agents: 500000 } },
+    { name: "Hairline", p: { sensorAngle: 25, sensorDist: 3, turn: 50, step: 0.7, deposit: 0.020, evap: 0.120, diffuse: 0.35, agents: 1000000 } }
+  ];
+
+  /* ---------------- context ---------------- */
+  var gl = null;
+  try {
+    gl = cv.getContext("webgl2", { alpha: false, antialias: false, depth: false,
+                                   stencil: false, preserveDrawingBuffer: false,
+                                   powerPreference: "high-performance" });
+  } catch (e) { gl = null; }
+
+  /* An agent position has to resolve a fraction of a texel and a heading is
+     integrated over thousands of steps; neither survives ten bits of mantissa.
+     Rendering to 32 bit float is what this extension buys, and without it the
+     whole GPU path is off rather than subtly wrong. */
+  var canFloat = !!(gl && gl.getExtension("EXT_color_buffer_float"));
+  if (gl) { gl.getExtension("EXT_float_blend"); }
+
+  var dbg = gl && gl.getExtension("WEBGL_debug_renderer_info");
+  var rendName = String((gl && dbg && gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) ||
+                        (gl && gl.getParameter(gl.RENDERER)) || "");
+  var softGl = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(rendName);
+  var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  var devMem = navigator.deviceMemory || 0;
+  var devCpu = navigator.hardwareConcurrency || 0;
+  var tiny = (devMem > 0 && devMem <= 2) || (devCpu > 0 && devCpu <= 2);
+
+  /* ---------------- the ladder ----------------
+     A frame is two fullscreen passes over the trail map plus one point per
+     agent, so it costs roughly area plus agents, and both are ours to spend.
+     Resolution is the more visible of the two, so the first step down sells
+     agents alone: half a million at the panel's own resolution reads better
+     than a million at half of it. Below that the two are sold together, at a
+     ratio that holds agents per texel roughly constant, because what makes
+     this a picture rather than a fog is the density and not either number on
+     its own. A ladder that cut agents faster than area got a software
+     rasteriser to a comfortable fifty frames a second showing nothing at all.
+
+     Same shape as the orrery on the homepage and for the same reason. A device
+     cannot be asked how fast it is, only measured, and the device that guesses
+     too high is exactly the one that cannot afford the frames it would take to
+     find out. */
+  var LEVELS = [
+    { scale: 1.00, cap: 1.00 },
+    { scale: 1.00, cap: 0.62 },
+    { scale: 0.82, cap: 0.52 },
+    { scale: 0.66, cap: 0.36 },
+    { scale: 0.52, cap: 0.24 },
+    { scale: 0.40, cap: 0.16 },
+    { scale: 0.30, cap: 0.10 }
+  ];
+  /* Fill dominates until agents outnumber texels, so area is weighted two to
+     one against count. It only has to be close: this picks which rung to jump
+     to and the meter corrects it either way within a second. */
+  function costOf(i) { return LEVELS[i].scale * LEVELS[i].scale * 0.68 + LEVELS[i].cap * 0.32; }
+  var BUDGET = [1 / 52, 1 / 52, 1 / 40, 1 / 40, 1 / 34, 1 / 30, 1 / 26];
+
+  var level = softGl ? 5 : tiny ? 4 : coarse ? 2 : 0;
+  var bestLevel = 0;         /* a rung already proved too slow is never offered twice */
+  var PROBE_LEVEL = 4, PROBE_N = 6;
+  var probing = level < PROBE_LEVEL;
+  var probeMin = 1e9;
+  if (probing) { level = PROBE_LEVEL; }
+
+  var dprCap = Math.min(window.devicePixelRatio || 1, softGl ? 1 : 1.5);
+
+  /* ---------------- shaders ---------------- */
+  var VS_QUAD = `#version 300 es
+void main() {
+  /* one triangle covering the clip box, so there is no vertex buffer to own */
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+  /* Every pass below is written once and compiled up to four ways, against two
+     switches. MULTI decides whether the trail is one number per cell or three,
+     which is the difference between one population and three; HASMASK decides
+     whether walls and food exist at all. Nothing is paid for a feature that is
+     switched off: with one kind and a bare field the compiled programs are the
+     ones this page has always run, instruction for instruction. */
+  var HEAD = `precision highp float;
+precision highp int;
+precision highp sampler2D;
+#if MULTI
+#define TV vec3
+#define TRAIL(uv) textureLod(uTrail, uv, 0.0).rgb
+#else
+#define TV float
+#define TRAIL(uv) textureLod(uTrail, uv, 0.0).r
+#endif
+`;
+
+  var FS_UPDATE = HEAD + `
+uniform sampler2D uAgents;
+uniform sampler2D uTrail;
+uniform vec2 uTexel;
+uniform float uSensorAng, uSensorDist, uTurn, uStep;
+uniform uint uFrame;
+uniform int uAW;
+#if MULTI
+uniform vec3 uW[3];
+#endif
+#if HASMASK
+uniform sampler2D uMask;
+uniform float uFoodPull;
+#endif
+out vec4 outState;
+
+/* one round of a decent integer mixer: enough randomness for a coin flip and
+   cheap enough to afford per agent per frame */
+uint hash(uint x) {
+  x ^= x >> 16; x *= 0x7feb352du;
+  x ^= x >> 15; x *= 0x846ca68bu;
+  x ^= x >> 16; return x;
+}
+
+/* What one point of the field smells like to one agent. With a single kind
+   that is the trail and nothing else. With more, it is that agent's own row of
+   the matrix read against the three trails, so the same point can smell good
+   to one kind and bad to another, which is the whole of how a border forms. */
+float smell(vec2 uv, vec3 w) {
+#if HASMASK
+  vec2 m = textureLod(uMask, uv, 0.0).rg;
+  /* A wall smells worse than anything else can smell good, so an agent steers
+     off it a few steps early instead of grinding along it. */
+  if (m.r > 0.5) { return -8.0; }
+#endif
+#if MULTI
+  float v = dot(TRAIL(uv), w);
+#else
+  float v = TRAIL(uv);
+#endif
+#if HASMASK
+  /* Food calls to every kind at full strength whatever the matrix says. It is
+     the one thing in here nobody argues about, which is what makes it useful:
+     put food at two points and the argument happens in the space between. */
+  v += m.g * uFoodPull;
+#endif
+  return v;
+}
+
+float sense(vec2 p, vec2 dir, float a, vec3 w) {
+  float c = cos(a), s = sin(a);
+  vec2 d = vec2(dir.x * c - dir.y * s, dir.x * s + dir.y * c);
+  /* explicit level zero: two neighbouring fragments here are two unrelated
+     agents, so the derivative the implicit sampler would take is nonsense, and
+     with a mip chain on the trail it would quietly sense a blurred copy */
+  return smell(p + d * uSensorDist * uTexel, w);
+}
+
+void main() {
+  ivec2 tc = ivec2(gl_FragCoord.xy);
+  vec4 st = texelFetch(uAgents, tc, 0);
+  vec2 pos = st.xy;
+  float ang = st.z;
+  vec3 w = vec3(1.0, 0.0, 0.0);
+#if MULTI
+  /* the fourth channel was spare and now carries which kind this agent is */
+  w = uW[int(st.w + 0.5)];
+#endif
+  vec2 dir = vec2(cos(ang), sin(ang));
+
+  float F = sense(pos, dir, 0.0, w);
+  float L = sense(pos, dir, uSensorAng, w);
+  float R = sense(pos, dir, -uSensorAng, w);
+
+  uint id = uint(tc.y * uAW + tc.x);
+  float r = float(hash(id * 0x9e3779b9u ^ hash(uFrame))) * (1.0 / 4294967296.0);
+
+  /* Jones's rule, verbatim. The tie case matters more than it looks: an agent
+     with equal trail on both sides that always turned the same way would put a
+     handedness into the whole field, and it would wind rather than branch. */
+  if (F > L && F > R) {
+    /* straight on */
+  } else if (F < L && F < R) {
+    ang += (r < 0.5 ? -uTurn : uTurn);
+  } else if (R > L) {
+    ang -= uTurn;
+  } else if (L > R) {
+    ang += uTurn;
+  }
+
+  pos = fract(pos + vec2(cos(ang), sin(ang)) * uStep * uTexel);
+#if HASMASK
+  /* A wall is not passable and it is not bounced off either: an agent that
+     walks into one stays put and picks a new heading. Bouncing gave every wall
+     a bright rim of agents running along it, which is a thing the model does
+     not do and a thing a maze reads badly with. */
+  if (textureLod(uMask, pos, 0.0).r > 0.5) {
+    pos = st.xy;
+    ang = r * 6.283185307;
+  }
+#endif
+  /* The heading wraps so that an agent circling for a minute does not run out
+     of mantissa and start turning in visible steps. */
+  outState = vec4(pos, mod(ang, 6.283185307), st.w);
+}`;
+
+  var VS_DEPOSIT = HEAD + `
+uniform sampler2D uAgents;
+uniform int uAW;
+#if MULTI
+flat out vec3 vKind;
+#endif
+void main() {
+  /* no attributes: a vertex is an index into the agent texture, where the
+     position already is, so no agent is ever read back to the CPU */
+  ivec2 tc = ivec2(gl_VertexID % uAW, gl_VertexID / uAW);
+  vec4 st = texelFetch(uAgents, tc, 0);
+  gl_Position = vec4(st.xy * 2.0 - 1.0, 0.0, 1.0);
+  gl_PointSize = 1.0;
+#if MULTI
+  int sp = int(st.w + 0.5);
+  /* which of the three trails this agent writes into, decided once per agent
+     in the vertex stage rather than per fragment */
+  vKind = vec3(sp == 0 ? 1.0 : 0.0, sp == 1 ? 1.0 : 0.0, sp == 2 ? 1.0 : 0.0);
+#endif
+}`;
+
+  var FS_DEPOSIT = HEAD + `
+uniform float uDeposit;
+#if MULTI
+flat in vec3 vKind;
+#endif
+#if HASMASK
+uniform sampler2D uMask;
+uniform vec2 uTexel;
+uniform float uFoodBoost;
+#endif
+out vec4 outC;
+void main() {
+  float d = uDeposit;
+#if HASMASK
+  /* an agent standing on food lays a much heavier trail, which is what turns a
+     food point into an anchor the network keeps coming back to */
+  d *= 1.0 + textureLod(uMask, gl_FragCoord.xy * uTexel, 0.0).g * uFoodBoost;
+#endif
+#if MULTI
+  outC = vec4(d * vKind, 0.0);
+#else
+  outC = vec4(d, 0.0, 0.0, 0.0);
+#endif
+}`;
+
+  var FS_DIFFUSE = HEAD + `
+uniform sampler2D uTrail;
+uniform vec2 uTexel;
+uniform float uDiffuse, uKeep;
+#if HASMASK
+uniform sampler2D uMask;
+#endif
+out vec4 outC;
+void main() {
+  vec2 uv = gl_FragCoord.xy * uTexel;
+  /* Four bilinear taps half a texel off each diagonal. Each one is already the
+     average of the 2x2 it straddles, so the four of them sum to the 1 2 1
+     kernel over the 3x3 neighbourhood: the same blur the nine tap loop was
+     doing, in four samples instead of nine, on the most expensive pass in the
+     frame. */
+  TV s = TRAIL(uv + vec2(-0.5, -0.5) * uTexel)
+       + TRAIL(uv + vec2( 0.5, -0.5) * uTexel)
+       + TRAIL(uv + vec2(-0.5,  0.5) * uTexel)
+       + TRAIL(uv + vec2( 0.5,  0.5) * uTexel);
+  TV c = TRAIL(uv);
+  TV v = mix(c, s * 0.25, uDiffuse) * uKeep;
+#if HASMASK
+  /* Trail does not live inside a wall. Without this the blur walks trail a
+     texel into the stone every frame and a thin wall glows. */
+  if (textureLod(uMask, uv, 0.0).r > 0.5) { v = TV(0.0); }
+#endif
+  /* The ceiling is not in the paper and it is what makes the deposit slider
+     mean anything. Sensing only ever compares trail against trail, so without
+     a ceiling multiplying every deposit multiplies the whole field and changes
+     precisely nothing. With one, a busy path saturates, its interior goes
+     flat, agents stop being pulled onto a single centre line, and that is how
+     a trunk gets width instead of just brightness. */
+#if MULTI
+  outC = vec4(clamp(v, 0.0, 1.0), 1.0);
+#else
+  outC = vec4(clamp(v, 0.0, 1.0), 0.0, 0.0, 1.0);
+#endif
+}`;
+
+  var FS_PRESENT = HEAD + `
+uniform sampler2D uTrail;
+uniform vec2 uOut;
+uniform float uGain;
+uniform int uPal;
+#if MULTI
+uniform vec3 uTint[3];
+#endif
+#if HASMASK
+uniform sampler2D uMask;
+#endif
+out vec4 outC;
+void main() {
+  vec2 uv = gl_FragCoord.xy / uOut;
+  /* The top of the mip chain is one texel holding the average of the whole
+     trail map, which is the cheapest honest light meter there is. Exposing
+     against it is what keeps every slider position readable: the first version
+     of this predicted the average from the parameters instead, was wrong by a
+     factor of ten about how much denser a path is than the field, and turned
+     half the slider space into flat white. */
+#if MULTI
+  TV mv = textureLod(uTrail, vec2(0.5), 24.0).rgb;
+  float mean = mv.r + mv.g + mv.b;
+#else
+  float mean = textureLod(uTrail, vec2(0.5), 24.0).r;
+#endif
+  float ex = clamp(uGain / max(mean, 2e-4), 1.0, 60.0);
+  TV t = TRAIL(uv);
+  TV v = clamp(1.0 - exp(-t * ex), 0.0, 1.0);
+  v = v * v * (3.0 - 2.0 * v);   /* an S curve: the haze sinks, the paths lift */
+#if MULTI
+  /* Each kind carries its own colour and the three are simply added, so where
+     two of them run over each other the seam goes pale. That pale line is real
+     information and it is the first thing worth looking at. */
+  vec3 c = clamp(v.r * uTint[0] + v.g * uTint[1] + v.b * uTint[2], 0.0, 1.0);
+#else
+  vec3 c = vec3(v);
+  if (uPal == 1) {
+    /* Ember: black, then the deep red of a coal, then white where the trail is
+       busiest. Three stops and no hue outside them, so it reads as one
+       material lit from inside rather than as a colour ramp. */
+    c = vec3(pow(v, 0.62), pow(v, 1.9) * 0.86 + pow(v, 5.0) * 0.14, pow(v, 3.4) * 0.72);
+  } else if (uPal == 2) {
+    /* Ink: the same idea run cold, so a page of it reads as one wash rather
+       than as a second Ember with the hue dial moved. */
+    c = vec3(pow(v, 2.6) * 0.52 + pow(v, 6.0) * 0.48, pow(v, 1.2) * 0.88, pow(v, 0.8));
+  }
+#endif
+#if HASMASK
+  vec2 m = textureLod(uMask, uv, 0.0).rg;
+  /* Food is a warm light left on under whatever grows over it, and a wall is a
+     dull slab that keeps a trace of what is beside it so the field does not
+     look like it has holes punched in it. */
+  c += vec3(0.44, 0.35, 0.16) * m.g;
+  c = mix(c, vec3(0.125, 0.135, 0.155) + c * 0.07, step(0.5, m.r));
+#endif
+  outC = vec4(c, 1.0);
+}`;
+
+  var FS_COPY = HEAD + `
+uniform sampler2D uTrail;
+uniform vec2 uOut;
+out vec4 outC;
+void main() {
+  TV v = TRAIL(gl_FragCoord.xy / uOut);
+#if MULTI
+  outC = vec4(v, 1.0);
+#else
+  outC = vec4(v, 0.0, 0.0, 1.0);
+#endif
+}`;
+
+  var VS_BRUSH = `#version 300 es
+precision highp float;
+uniform vec2 uC, uR;
+out vec2 vP;
+void main() {
+  vec2 q = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
+  vP = q;
+  gl_Position = vec4(uC + q * uR, 0.0, 1.0);
+}`;
+
+  var FS_BRUSH = HEAD + `
+in vec2 vP;
+uniform float uAmt;
+out vec4 outC;
+void main() {
+  float d = dot(vP, vP);
+  if (d > 1.0) { discard; }
+  float f = 1.0 - d;
+#if MULTI
+  /* the finger feeds every kind at once, so a contested spot is contested */
+  outC = vec4(vec3(uAmt * f * f), 0.0);
+#else
+  outC = vec4(uAmt * f * f, 0.0, 0.0, 0.0);
+#endif
+}`;
+
+  /* ---------------- gl plumbing ---------------- */
+  var progs = null, fbo = null;
+  var agentTex = [null, null], trailTex = [null, null];
+  var agentRows = 0, simW = 0, simH = 0, outW = 0, outH = 0;
+  var cur = 0, trailCur = 0;
+  var seedBuf = null;
+  var trailMulti = false;    /* whether the live trail map holds three numbers per cell */
+
+  function shader(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s));
+      return null;
+    }
+    return s;
+  }
+  function program(vsrc, fsrc) {
+    var v = shader(gl.VERTEX_SHADER, vsrc), f = shader(gl.FRAGMENT_SHADER, fsrc);
+    if (!v || !f) { return null; }
+    var p = gl.createProgram();
+    gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(p));
+      return null;
+    }
+    var u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (var i = 0; i < n; i++) {
+      var nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
+      u[nm] = gl.getUniformLocation(p, nm);
+    }
+    return { p: p, u: u };
+  }
+
+  /* One compiled set of passes per combination of the two switches, built the
+     first time it is asked for and kept. Four sets of six is nothing to hold,
+     and building them lazily means a visitor who never opens the panel never
+     pays for a line of the code behind it. */
+  var progCache = {};
+  function progsFor(multi, mask) {
+    var key = (multi ? "m" : "s") + (mask ? "f" : "b");
+    if (progCache[key] !== undefined) { return progCache[key]; }
+    var head = "#version 300 es\n#define MULTI " + (multi ? 1 : 0) +
+               "\n#define HASMASK " + (mask ? 1 : 0) + "\n";
+    var set = {
+      update: program(VS_QUAD, head + FS_UPDATE),
+      deposit: program(head + VS_DEPOSIT, head + FS_DEPOSIT),
+      diffuse: program(VS_QUAD, head + FS_DIFFUSE),
+      present: program(VS_QUAD, head + FS_PRESENT),
+      copy: program(VS_QUAD, head + FS_COPY),
+      brush: program(VS_BRUSH, head + FS_BRUSH)
+    };
+    for (var k in set) { if (!set[k]) { set = null; break; } }
+    progCache[key] = set;
+    return set;
+  }
+
+  function makeTex(w, h, internal, format, type, filter, wrap) {
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    /* Magnification has no mip chain to walk, so it only ever takes NEAREST or
+       LINEAR. Handing it the trail's LINEAR_MIPMAP_LINEAR raised INVALID_ENUM
+       on every allocation, which WebKit prints four times per resize and every
+       engine leaves sitting in getError for the next thing that looks. */
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER,
+                     filter === gl.NEAREST ? gl.NEAREST : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    return t;
+  }
+  function target(tex) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  }
+
+  /* ---------------- walls and food ----------------
+     One byte-per-channel map the visitor paints into, red for wall and green
+     for food, uploaded a stamp at a time rather than whole so that dragging a
+     wall across the field does not push a megabyte at the driver sixty times a
+     second. It is also readable from JavaScript, which is what lets the seed
+     keep agents out of the stone and drop them on the food. */
+  var maskData = null, maskTex = null, maskUsed = false, maskScratch = null;
+
+  function ensureMask() {
+    if (maskData) { return; }
+    maskData = new Uint8Array(MW * MH * 4);
+    maskTex = makeTex(MW, MH, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D, maskTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MW, MH, gl.RGBA, gl.UNSIGNED_BYTE, maskData);
+  }
+
+  function uploadMask(x0, y0, x1, y1) {
+    x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0);
+    x1 = Math.min(MW, Math.ceil(x1)); y1 = Math.min(MH, Math.ceil(y1));
+    var w = x1 - x0, h = y1 - y0;
+    if (w <= 0 || h <= 0) { return; }
+    var need = w * h * 4;
+    if (!maskScratch || maskScratch.length < need) { maskScratch = new Uint8Array(need); }
+    for (var y = 0; y < h; y++) {
+      maskScratch.set(maskData.subarray(((y0 + y) * MW + x0) * 4, ((y0 + y) * MW + x1) * 4), y * w * 4);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, maskTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, maskScratch, 0);
+  }
+
+  /* kind: 1 wall, 2 food, 0 rub out. A stamp is square in map cells and the
+     map is the canvas's own 16 by 10, so a disc here is a disc on screen. */
+  var stampBox = [0, 0, 0, 0];
+  function stampDisc(cx, cy, r, kind) {
+    var x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(MW, Math.ceil(cx + r) + 1);
+    var y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(MH, Math.ceil(cy + r) + 1);
+    var rr = r * r, wall = kind === 1 ? 255 : 0, food = kind === 2 ? 255 : 0;
+    for (var y = y0; y < y1; y++) {
+      for (var x = x0; x < x1; x++) {
+        var dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+        if (dx * dx + dy * dy > rr) { continue; }
+        var o = (y * MW + x) * 4;
+        maskData[o] = wall; maskData[o + 1] = food;
+      }
+    }
+    stampBox[0] = x0; stampBox[1] = y0; stampBox[2] = x1; stampBox[3] = y1;
+  }
+  function stampRect(cx0, cy0, cx1, cy1, kind) {
+    var x0 = Math.max(0, Math.floor(cx0)), x1 = Math.min(MW, Math.ceil(cx1));
+    var y0 = Math.max(0, Math.floor(cy0)), y1 = Math.min(MH, Math.ceil(cy1));
+    var wall = kind === 1 ? 255 : 0, food = kind === 2 ? 255 : 0;
+    for (var y = y0; y < y1; y++) {
+      for (var x = x0; x < x1; x++) {
+        var o = (y * MW + x) * 4;
+        maskData[o] = wall; maskData[o + 1] = food;
+      }
+    }
+  }
+  function isWall(nx, ny) {
+    if (!maskUsed) { return false; }
+    var x = (nx * MW) | 0, y = (ny * MH) | 0;
+    if (x < 0) { x = 0; } if (x >= MW) { x = MW - 1; }
+    if (y < 0) { y = 0; } if (y >= MH) { y = MH - 1; }
+    return maskData[(y * MW + x) * 4] > 127;
+  }
+  /* every cell holding food, as flat indices, for the seed that starts there */
+  function foodCells() {
+    if (!maskUsed) { return null; }
+    var out = [];
+    for (var i = 0, n = MW * MH; i < n; i++) { if (maskData[i * 4 + 1] > 127) { out.push(i); } }
+    return out.length ? out : null;
+  }
+  function maskIsBare() {
+    for (var i = 0, n = MW * MH; i < n; i++) {
+      if (maskData[i * 4] > 127 || maskData[i * 4 + 1] > 127) { return false; }
+    }
+    return true;
+  }
+
+  /* ---------------- seeding ----------------
+     Positions are normalised rather than kept in texels, so the ladder can
+     change the size of the trail map underneath the agents without touching
+     them. Headings stay in texel space, which is what makes forty five degrees
+     look like forty five degrees on a field that is not square. */
+  function seed(pattern, count) {
+    var need = count * 4;
+    if (!seedBuf || seedBuf.length < need) { seedBuf = new Float32Array(need); }
+    var aspect = simW / simH;
+    var TAU = Math.PI * 2;
+    /* Every one of these still draws exactly what it drew before when there is
+       one kind: the ring's arc is the whole circle, the point's offset is
+       zero, and no extra number is drawn from the generator. */
+    var food = pattern === "food" ? foodCells() : null;
+    if (pattern === "food" && !food) { pattern = "scatter"; }
+    for (var i = 0; i < count; i++) {
+      var x, y, a, t, r, k = SP > 1 ? i % SP : 0, tries = 0;
+      do {
+        if (pattern === "ring") {
+          /* each kind gets its own arc, so they meet where the arcs meet */
+          t = (SP > 1 ? (k + Math.random()) / SP : Math.random()) * TAU;
+          r = 0.34 + (Math.random() - 0.5) * 0.012;
+          x = 0.5 + r * Math.cos(t) / aspect;
+          y = 0.5 + r * Math.sin(t);
+          a = t + Math.PI + (Math.random() - 0.5) * 0.5;
+        } else if (pattern === "point") {
+          /* and its own starting point, so you watch three colonies grow into
+             one another rather than three colours leave one dot together */
+          r = Math.sqrt(Math.random()) * 0.012;
+          t = Math.random() * TAU;
+          var ct = SP > 1 ? k / SP * TAU : 0, cr = SP > 1 ? 0.19 : 0;
+          x = 0.5 + cr * Math.cos(ct) / aspect + r * Math.cos(t) / aspect;
+          y = 0.5 + cr * Math.sin(ct) + r * Math.sin(t);
+          a = Math.random() * TAU;
+        } else if (pattern === "vortex") {
+          r = Math.sqrt(Math.random()) * 0.30;
+          t = Math.random() * TAU;
+          x = 0.5 + r * Math.cos(t) / aspect;
+          y = 0.5 + r * Math.sin(t);
+          a = t + Math.PI / 2;
+        } else if (food) {
+          var cell = food[(Math.random() * food.length) | 0];
+          x = ((cell % MW) + Math.random()) / MW;
+          y = (((cell / MW) | 0) + Math.random()) / MH;
+          a = Math.random() * TAU;
+        } else {
+          x = Math.random(); y = Math.random(); a = Math.random() * TAU;
+        }
+        x = x - Math.floor(x); y = y - Math.floor(y);
+        /* Anything that starts inside a wall never gets out of it, so it is
+           rolled again. Twelve goes, then it is dropped where it fell: a field
+           painted solid should still start rather than hang. */
+      } while (isWall(x, y) && ++tries < 12);
+      var o = i * 4;
+      seedBuf[o] = x;
+      seedBuf[o + 1] = y;
+      seedBuf[o + 2] = a;
+      seedBuf[o + 3] = k;
+    }
+    return seedBuf;
+  }
+
+  var pattern = "scatter";
+  var paused = false, palette = 0;
+  var liveCount = 0;
+  var restart = function () {};
+
+  function allocAgents(count) {
+    var rows = Math.max(1, Math.ceil(count / AW));
+    if (rows === agentRows) { return false; }
+    agentRows = rows;
+    for (var i = 0; i < 2; i++) {
+      if (agentTex[i]) { gl.deleteTexture(agentTex[i]); }
+      agentTex[i] = makeTex(AW, rows, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST, gl.CLAMP_TO_EDGE);
+    }
+    return true;
+  }
+
+  function reseed() {
+    var data = seed(pattern, AW * agentRows);
+    /* Both copies are filled, not only the one about to be read. The count
+       slider moves without reallocating, so raising it brings rows back into
+       the update pass that have not been written since the last reseed, and if
+       those held whatever the driver left behind the field would fill with
+       agents at NaN. */
+    for (var i = 0; i < 2; i++) {
+      gl.bindTexture(gl.TEXTURE_2D, agentTex[i]);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, AW, agentRows, gl.RGBA, gl.FLOAT, data);
+    }
+    cur = 0;
+  }
+
+  function clearTrail() {
+    for (var i = 0; i < 2; i++) {
+      target(trailTex[i]);
+      gl.viewport(0, 0, simW, simH);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    trailCur = 0;
+    mipTrail();
+  }
+
+  function resize(keepTrail) {
+    var r = cv.getBoundingClientRect();
+    var cw = Math.max(64, r.width || 640), ch = Math.max(40, r.height || 400);
+    var bw = Math.round(cw * dprCap), bh = Math.round(ch * dprCap);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    outW = bw; outH = bh;
+
+    /* The trail map follows the canvas, but only so far. What the model
+       actually cares about is agents per texel, and if the texel count tracked
+       the device pixel ratio without limit then the same settings would give a
+       thin sparse web on a retina laptop and a fat saturated one on a 1x
+       monitor. Holding the count inside a narrow band is what makes the
+       presets mean the same thing on both. */
+    var sc = LEVELS[level].scale;
+    var want = bw * bh * sc * sc;
+    /* The floor is what keeps density comparable between machines, but it must
+       not be paid for detail nobody can see: on a phone, holding it outright
+       meant simulating nine hundred thousand texels to show a hundred and
+       sixty thousand pixels. One and a half times the canvas, linearly, is as
+       far as the floor is allowed to push. */
+    var lo = Math.min(900000 * sc * sc, want * 2.25);
+    var k = Math.sqrt(Math.min(1500000 * sc * sc, Math.max(lo, want)) / want);
+    var nw = Math.max(160, Math.round(bw * sc * k)), nh = Math.max(100, Math.round(bh * sc * k));
+    /* A second or third kind needs somewhere to put its own trail, so the map
+       widens from one number a cell to three. That is a different texture, and
+       changing the number of kinds is the only thing that asks for it. */
+    var wantMulti = SP > 1;
+    if (nw === simW && nh === simH && wantMulti === trailMulti) { return; }
+
+    var oldW = simW, old = trailTex[trailCur], prev = trailTex;
+    var fmtSame = wantMulti === trailMulti;
+    trailMulti = wantMulti;
+    simW = nw; simH = nh;
+    var internal = wantMulti ? gl.RGBA16F : gl.R16F, format = wantMulti ? gl.RGBA : gl.RED;
+    trailTex = [makeTex(simW, simH, internal, format, gl.HALF_FLOAT, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT),
+                makeTex(simW, simH, internal, format, gl.HALF_FLOAT, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT)];
+    clearTrail();
+    /* The ladder moving is not a reason to lose the network. The old trail is
+       rescaled into the new one, so a rung change reads as the picture getting
+       softer or sharper and not as the page restarting itself. A change in the
+       number of kinds is not a rung change and does not get the same courtesy:
+       there is no honest way to split one trail into three. */
+    if (keepTrail && fmtSame && old && oldW > 0) {
+      gl.useProgram(progs.copy.p);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, old);
+      gl.uniform1i(progs.copy.u.uTrail, 0);
+      gl.uniform2f(progs.copy.u.uOut, simW, simH);
+      target(trailTex[0]);
+      gl.viewport(0, 0, simW, simH);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      mipTrail();
+    }
+    if (prev[0]) { gl.deleteTexture(prev[0]); gl.deleteTexture(prev[1]); }
+  }
+
+  /* ---------------- the frame ---------------- */
+  var frameNo = 0;
+  var brush = null, brushLast = null;   /* normalised trail coordinates, while a pointer is down */
+  var BRUSH_R = 0.045;    /* in units of the field's height, so it stays round */
+  var BRUSH_AMT = 0.60;   /* against a trail ceiling of one: a few frames of dwell saturates */
+
+  function activeCount() {
+    return Math.max(1024, Math.min(P.agents, Math.round(P.agents * LEVELS[level].cap)));
+  }
+
+  /* How much brighter than the field average a path has to be before it is
+     white. Everything else about exposure is measured, not assumed. */
+  var GAIN = 0.20;
+
+  /* A mip chain over the trail is only ever built for its top texel, which is
+     the field average the present pass exposes against. It is regenerated
+     after the trail changes and not on a paused frame. */
+  function mipTrail() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, trailTex[trailCur]);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  /* The interaction matrix, flattened once per frame rather than per agent.
+     Nine floats: row s is what kind s makes of each of the three trails. */
+  var wFlat = new Float32Array(9);
+  function packW() {
+    for (var i = 0; i < 3; i++) {
+      for (var j = 0; j < 3; j++) { wFlat[i * 3 + j] = j < SP ? W[i][j] : 0; }
+    }
+    return wFlat;
+  }
+  function bindMask(pr, unit) {
+    if (!pr.u.uMask) { return; }
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, maskTex);
+    gl.uniform1i(pr.u.uMask, unit);
+  }
+
+  function simulate(count) {
+    var rows = Math.max(1, Math.ceil(count / AW));
+    var rad = Math.PI / 180;
+
+    /* 1: sense and move */
+    gl.useProgram(progs.update.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, agentTex[cur]);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, trailTex[trailCur]);
+    gl.uniform1i(progs.update.u.uAgents, 0);
+    gl.uniform1i(progs.update.u.uTrail, 1);
+    gl.uniform2f(progs.update.u.uTexel, 1 / simW, 1 / simH);
+    gl.uniform1f(progs.update.u.uSensorAng, P.sensorAngle * rad);
+    gl.uniform1f(progs.update.u.uSensorDist, P.sensorDist);
+    gl.uniform1f(progs.update.u.uTurn, P.turn * rad);
+    gl.uniform1f(progs.update.u.uStep, P.step);
+    gl.uniform1ui(progs.update.u.uFrame, frameNo >>> 0);
+    gl.uniform1i(progs.update.u.uAW, AW);
+    if (progs.update.u.uW) { gl.uniform3fv(progs.update.u.uW, packW()); }
+    if (progs.update.u.uFoodPull) { gl.uniform1f(progs.update.u.uFoodPull, FOOD_PULL); }
+    bindMask(progs.update, 2);
+    target(agentTex[1 - cur]);
+    gl.viewport(0, 0, AW, rows);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    cur = 1 - cur;
+
+    /* 2: deposit, one additive point per agent */
+    target(trailTex[trailCur]);
+    gl.viewport(0, 0, simW, simH);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(progs.deposit.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, agentTex[cur]);
+    gl.uniform1i(progs.deposit.u.uAgents, 0);
+    gl.uniform1i(progs.deposit.u.uAW, AW);
+    gl.uniform1f(progs.deposit.u.uDeposit, P.deposit);
+    if (progs.deposit.u.uTexel) { gl.uniform2f(progs.deposit.u.uTexel, 1 / simW, 1 / simH); }
+    if (progs.deposit.u.uFoodBoost) { gl.uniform1f(progs.deposit.u.uFoodBoost, FOOD_BOOST); }
+    bindMask(progs.deposit, 1);
+    gl.drawArrays(gl.POINTS, 0, count);
+
+    /* 3: whatever the pointer is touching, laid down the same way, so the
+       network treats a finger as food and grows into it. Stamped along the
+       segment since the last frame rather than at the current point: a quick
+       drag covers a third of the field in one frame, and stamping only where
+       the pointer happens to be when a frame lands drew a dotted line. */
+    if (brush) {
+      var from = brushLast || brush;
+      var dx = (brush.x - from.x) * (simW / simH), dy = brush.y - from.y;
+      var span = Math.sqrt(dx * dx + dy * dy);
+      var steps = Math.max(1, Math.min(32, Math.ceil(span / (BRUSH_R * 0.35))));
+      gl.useProgram(progs.brush.p);
+      gl.uniform2f(progs.brush.u.uR, BRUSH_R * (simH / simW) * 2, BRUSH_R * 2);
+      gl.uniform1f(progs.brush.u.uAmt, BRUSH_AMT / Math.sqrt(steps));
+      for (var st = 1; st <= steps; st++) {
+        var f = st / steps;
+        gl.uniform2f(progs.brush.u.uC,
+                     (from.x + (brush.x - from.x) * f) * 2 - 1,
+                     (from.y + (brush.y - from.y) * f) * 2 - 1);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      brushLast = brush;
+    }
+    gl.disable(gl.BLEND);
+
+    /* 4: diffuse and evaporate */
+    gl.useProgram(progs.diffuse.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, trailTex[trailCur]);
+    gl.uniform1i(progs.diffuse.u.uTrail, 0);
+    gl.uniform2f(progs.diffuse.u.uTexel, 1 / simW, 1 / simH);
+    gl.uniform1f(progs.diffuse.u.uDiffuse, P.diffuse);
+    gl.uniform1f(progs.diffuse.u.uKeep, 1 - P.evap);
+    bindMask(progs.diffuse, 1);
+    target(trailTex[1 - trailCur]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    trailCur = 1 - trailCur;
+    mipTrail();
+
+    frameNo++;
+  }
+
+  /* `w` and `h` are the size being drawn into, which is the canvas every frame
+     and something much larger the one time a picture is being saved. */
+  function present(w, h) {
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(progs.present.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, trailTex[trailCur]);
+    gl.uniform1i(progs.present.u.uTrail, 0);
+    gl.uniform2f(progs.present.u.uOut, w, h);
+    gl.uniform1f(progs.present.u.uGain, GAIN);
+    if (progs.present.u.uPal) { gl.uniform1i(progs.present.u.uPal, palette); }
+    if (progs.present.u.uTint) { gl.uniform3fv(progs.present.u.uTint, TINTS[palette]); }
+    bindMask(progs.present, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  function presentToScreen() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    present(outW, outH);
+  }
+
+  /* ---------------- the meter ----------------
+     Frames are judged the way the orrery judges them. The best frame seen
+     stands in for the display's own rate, so a browser parked at thirty hertz
+     is not mistaken for a slow machine and stripped for nothing. */
+  var seen = 0, accT = 0, samples = 0, minDt = 1, good = 0;
+  var fpsAcc = 0, fpsN = 0, fpsAt = 0;
+
+  /* Seeding a million agents is tens of milliseconds of JavaScript and shows
+     up as one slow frame. That frame is the page doing what it was asked, not
+     the machine failing to keep up, and reading it as the latter had pressing
+     a preset quietly cost a third of the agents. Anything that stalls on
+     purpose clears the window it stalled in. */
+  function resetMeter() { seen = 0; accT = 0; samples = 0; minDt = 1; good = 0; }
+
+  function applyLevel(i) {
+    i = Math.max(bestLevel, Math.min(LEVELS.length - 1, i));
+    if (i === level) { return false; }
+    level = i;
+    resize(true);
+    resetMeter();
+    return true;
+  }
+  /* `lock` is what stops the ladder trading frames up and down forever, by
+     never offering a rung again once it has been shown to be too slow. Only
+     the averaged path locks. A single slow frame is not evidence: a compositor
+     stall or a tab coming back looks exactly like a slow machine for one
+     frame, and locking on it left a machine with headroom parked three rungs
+     below what it could hold. */
+  function fitLevel(measured, lock) {
+    var unit = measured / costOf(level), i = level;
+    while (i < LEVELS.length - 1 && unit * costOf(i) > BUDGET[i]) { i++; }
+    if (i > level && lock) { bestLevel = Math.max(bestLevel, level + 1); }
+    return applyLevel(i);
+  }
+
+  function meter(dt) {
+    if (document.hidden) { return; }
+    var n = seen++;
+    if (n === 0) { return; }   /* the first frame is program linking, not the machine */
+
+    if (probing) {
+      /* the cheapest of the opening frames, because linking is deferred to the
+         draw that needs it and lands on an arbitrary one of them */
+      if (dt > 0.003 && dt < probeMin) { probeMin = dt; }
+      if (n < PROBE_N) { return; }
+      probing = false;
+      if (probeMin <= 0.026) { applyLevel(bestLevel); return; }
+      /* Not locked. The probe is five frames of a browser still compiling
+         shaders and filling caches, which is a reason to open carefully and no
+         reason at all to decide what the machine can never do: Firefox warms up
+         slowly enough that locking here parked it on the bottom rung at sixty
+         frames a second with six times the headroom it was using. */
+      fitLevel(probeMin, false);
+      return;
+    }
+
+    if (n < 4 && dt < 0.8) { return; }
+    if (dt > 0.150 && fitLevel(Math.min(dt, 0.6), false)) { return; }
+    if (dt < minDt && dt > 0.003) { minDt = dt; }
+    accT += dt; samples++;
+    if (accT < 0.6 && samples < 50) { return; }
+    var avg = accT / samples;
+    accT = 0; samples = 0;
+    var refresh = Math.min(minDt, 0.034);
+    if (avg > Math.max(BUDGET[level], refresh * 1.25)) {
+      good = 0;
+      fitLevel(avg, true);
+    } else if (avg <= minDt * 1.12 && minDt <= 0.020 && level > bestLevel) {
+      /* holding the panel's own rate with nothing dropped, twice over, and
+         actually quick rather than merely steady: a slow machine is steady too */
+      if (++good >= 2) { applyLevel(level - 1); }
+    } else { good = 0; }
+  }
+
+  /* Whichever of the four compiled sets the current settings ask for. Building
+     one is a shader compile and lands as a single long frame, so the meter is
+     told to forget the window it happened in rather than read it as the
+     machine giving up. */
+  function useProgs() {
+    var want = progsFor(SP > 1, maskUsed);
+    if (!want) {
+      /* A variant that will not compile is a variant this machine does not get
+         offered, rather than a black canvas: it drops back to the one that is
+         already running and puts the control back where it was. */
+      if (SP > 1) { SP = 1; if (speciesSel) { speciesSel.value = "1"; } if (mxSec) { mxSec.hidden = true; } }
+      else if (maskUsed) { maskUsed = false; }
+      want = progsFor(SP > 1, maskUsed);
+      if (!want) { return; }
+    }
+    if (want === progs) { return; }
+    progs = want;
+    resetMeter();
+  }
+
+  var prev = 0, raf = 0, needFit = true;
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    var dt = prev ? (t - prev) / 1000 : 0.016;
+    prev = t;
+    if (document.hidden) { return; }
+
+    useProgs();
+    if (needFit) { needFit = false; resize(true); }
+    var count = activeCount();
+    if (count !== liveCount) { liveCount = count; setAgentStat(fmtAgents(count)); }
+    if (!paused) { simulate(count); }
+    presentToScreen();
+    meter(dt);
+
+    fpsAcc += dt; fpsN++;
+    if (t - fpsAt > 400) {
+      fpsAt = t;
+      setFpsStat(fpsAcc > 0 ? Math.round(fpsN / fpsAcc) : 0);
+      fpsAcc = 0; fpsN = 0;
+    }
+  }
+
+  /* ---------------- pointer ---------------- */
+  function pointAt(e) {
+    var r = cv.getBoundingClientRect();
+    var x = (e.clientX - r.left) / r.width;
+    var y = 1 - (e.clientY - r.top) / r.height;   /* the trail map counts y upward */
+    if (x < 0 || y < 0 || x > 1 || y > 1) { return null; }
+    return { x: x, y: y };
+  }
+  /* The down state lives here rather than in the handler now that the handler
+     may be painting stone, which leaves nothing behind for it to test. */
+  function bindBrush(set) {
+    var down = false;
+    cv.addEventListener("pointerdown", function (e) {
+      var p = pointAt(e); if (!p) { return; }
+      down = true;
+      set(p, false);
+      try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    cv.addEventListener("pointermove", function (e) {
+      if (!down) { return; }
+      var p = pointAt(e); if (p) { set(p, true); }
+    });
+    function up() { if (!down) { return; } down = false; set(null, false); }
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  /* ---------------- controls ---------------- */
+  function fmtAgents(n) {
+    return n >= 1000000 ? (n / 1000000).toFixed(2) + " M" : Math.round(n / 1000) + "k";
+  }
+  function fromRaw(d, raw) {
+    if (!d.log) { return raw; }
+    var v = d.log[0] * Math.pow(d.log[1] / d.log[0], raw / 1000);
+    /* rounded down, not to nearest: rounding up at the top of the range asks
+       for a row of agent state that the square texture does not have */
+    return d.agents ? Math.min(d.log[1], Math.floor(v / 1000) * 1000) : v;
+  }
+  function toRaw(d, v) {
+    if (!d.log) { return v; }
+    return Math.round(1000 * Math.log(v / d.log[0]) / Math.log(d.log[1] / d.log[0]));
+  }
+  /* Three significant figures, then the trailing zeros come off: a sensor
+     angle reading 22.0 degrees and a step size reading 1.00 px are both noise
+     dressed as precision. */
+  function fmtNum(v) {
+    var t = v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3);
+    return t.indexOf(".") < 0 ? t : t.replace(/0+$/, "").replace(/\.$/, "");
+  }
+
+  var sliderEls = {};
+  function buildSliders(host, onChange) {
+    for (var i = 0; i < SLIDERS.length; i++) {
+      (function (d) {
+        var wrap = document.createElement("div");
+        wrap.className = "sm-s";
+        var lab = document.createElement("label");
+        lab.className = "sm-l";
+        var nm = document.createElement("span"); nm.textContent = d.label;
+        var val = document.createElement("span"); val.className = "sm-v";
+        lab.appendChild(nm); lab.appendChild(val);
+        var inp = document.createElement("input");
+        inp.type = "range";
+        inp.min = d.log ? 0 : d.min;
+        inp.max = d.log ? 1000 : d.max;
+        inp.step = d.log ? 1 : d.step;
+        lab.htmlFor = inp.id = "sm-" + d.key;
+        wrap.appendChild(lab); wrap.appendChild(inp);
+        host.appendChild(wrap);
+        sliderEls[d.key] = { input: inp, out: val, def: d };
+        inp.addEventListener("input", function () {
+          P[d.key] = fromRaw(d, parseFloat(inp.value));
+          showValue(d.key);
+          if (onChange) { onChange(d.key); }
+        });
+      })(SLIDERS[i]);
+    }
+  }
+  function showValue(key) {
+    var s = sliderEls[key];
+    if (!s) { return; }
+    s.out.textContent = s.def.agents ? fmtAgents(P[key]) : fmtNum(P[key]) + (s.def.unit || "");
+  }
+  function syncSliders() {
+    for (var k in sliderEls) {
+      sliderEls[k].input.value = toRaw(sliderEls[k].def, P[k]);
+      showValue(k);
+    }
+  }
+
+  var presetBtns = [];
+  function buildPresets(apply) {
+    var host = document.getElementById("presets");
+    for (var i = 0; i < PRESETS.length; i++) {
+      (function (pr, n) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn sm-mini";
+        b.textContent = pr.name;
+        host.appendChild(b);
+        presetBtns.push(b);
+        b.addEventListener("click", function () {
+          for (var k in pr.p) { P[k] = pr.p[k]; }
+          syncSliders();
+          markPreset(n);
+          apply();
+        });
+      })(PRESETS[i], i);
+    }
+  }
+  function markPreset(n) {
+    for (var i = 0; i < presetBtns.length; i++) {
+      presetBtns[i].classList.toggle("sm-on", i === n);
+    }
+  }
+
+  buildSliders(document.getElementById("sliders"), function (key) {
+    markPreset(-1);
+    if (key === "agents" && gl && canFloat) {
+      /* growing past the allocated rows reallocates, and a fresh texture holds
+         nothing, so it has to be seeded before the next update pass reads it */
+      if (allocAgents(P.agents)) { reseed(); resetMeter(); }
+    }
+  });
+  syncSliders();
+
+  document.getElementById("pattern").addEventListener("change", function () {
+    pattern = this.value;
+    restart();
+  });
+  document.getElementById("palette").addEventListener("change", function () {
+    palette = parseInt(this.value, 10) || 0;
+    paintMatrix();
+  });
+  document.getElementById("playBtn").addEventListener("click", function () {
+    paused = !paused;
+    this.textContent = paused ? "Run" : "Pause";
+  });
+  document.getElementById("resetBtn").addEventListener("click", function () { restart(); });
+
+  /* ---------------- the matrix ----------------
+     Nine buttons at most, three states each, and the state is in the colour as
+     well as the glyph so a row reads at a glance rather than being decoded. */
+  var mxHost = document.getElementById("matrix");
+  var mxSec = document.getElementById("mxSec");
+  var speciesSel = document.getElementById("species");
+  var CELLTXT = { "1": "+", "0": "·", "-1": "×" };
+  var CELLSAY = { "1": "follows", "0": "ignores", "-1": "avoids" };
+  var mxCells = [];
+
+  function dot(i) {
+    var d = document.createElement("span");
+    d.className = "sm-dot";
+    d.setAttribute("aria-hidden", "true");
+    d.dataset.k = i;
+    return d;
+  }
+  function buildMatrix() {
+    mxHost.textContent = "";
+    mxCells = [];
+    mxHost.className = "sm-mx" + (SP === 2 ? " n2" : "");
+    var corner = document.createElement("span");
+    mxHost.appendChild(corner);
+    for (var j = 0; j < SP; j++) { mxHost.appendChild(dot(j)); }
+    for (var i = 0; i < SP; i++) {
+      mxHost.appendChild(dot(i));
+      for (var j2 = 0; j2 < SP; j2++) {
+        (function (a, b) {
+          var c = document.createElement("button");
+          c.type = "button";
+          c.className = "sm-cell";
+          mxHost.appendChild(c);
+          mxCells.push({ el: c, i: a, j: b });
+          c.addEventListener("click", function () {
+            /* follows, then ignores, then avoids, then round again */
+            W[a][b] = W[a][b] === 1 ? 0 : W[a][b] === 0 ? -1 : 1;
+            paintMatrix();
+          });
+        })(i, j2);
+      }
+    }
+    paintMatrix();
+  }
+  function paintMatrix() {
+    var dots = mxHost.querySelectorAll(".sm-dot");
+    for (var d = 0; d < dots.length; d++) {
+      dots[d].style.backgroundColor = tintCss(palette, parseInt(dots[d].dataset.k, 10));
+    }
+    for (var i = 0; i < mxCells.length; i++) {
+      var c = mxCells[i], v = String(W[c.i][c.j]);
+      c.el.dataset.v = v;
+      c.el.textContent = CELLTXT[v];
+      c.el.setAttribute("aria-label", "Kind " + (c.i + 1) + " " + CELLSAY[v] + " kind " + (c.j + 1));
+    }
+  }
+
+  /* ---------------- painting the field ---------------- */
+  var tool = "trail", paintLast = null, rubbed = false;
+  var toolBtns = document.getElementById("tools").querySelectorAll("[data-tool]");
+  function markTool() {
+    for (var i = 0; i < toolBtns.length; i++) {
+      toolBtns[i].classList.toggle("sm-on", toolBtns[i].dataset.tool === tool);
+    }
+  }
+  function paintStroke(p) {
+    var kind = tool === "wall" ? 1 : tool === "food" ? 2 : 0;
+    var r = kind ? PAINT_R : PAINT_R * 1.7;
+    var x = p.x * MW, y = p.y * MH;
+    var from = paintLast || { x: x, y: y };
+    var dx = x - from.x, dy = y - from.y;
+    var n = Math.max(1, Math.min(96, Math.ceil(Math.sqrt(dx * dx + dy * dy) / (r * 0.45))));
+    var bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+    for (var s = 1; s <= n; s++) {
+      var f = s / n;
+      stampDisc(from.x + dx * f, from.y + dy * f, r, kind);
+      if (stampBox[0] < bx0) { bx0 = stampBox[0]; }
+      if (stampBox[1] < by0) { by0 = stampBox[1]; }
+      if (stampBox[2] > bx1) { bx1 = stampBox[2]; }
+      if (stampBox[3] > by1) { by1 = stampBox[3]; }
+    }
+    uploadMask(bx0, by0, bx1, by1);
+    paintLast = { x: x, y: y };
+    if (kind) { maskUsed = true; } else { rubbed = true; }
+  }
+  /* Rubbing out is the only thing that can put the field back to bare, and a
+     bare field should cost nothing again, so it is worth the one scan. */
+  function afterStroke() {
+    paintLast = null;
+    if (rubbed) {
+      rubbed = false;
+      if (maskUsed && maskIsBare()) { maskUsed = false; bestLevel = 0; resetMeter(); }
+    }
+  }
+  function clearMask() {
+    ensureMask();
+    maskData.fill(0);
+    uploadMask(0, 0, MW, MH);
+    maskUsed = false;
+    bestLevel = 0;
+    resetMeter();
+  }
+
+  /* A perfect maze on a 13 by 8 grid of cells, carved by the usual depth first
+     walk, with food in opposite corners. There is exactly one route between
+     the two, which is the thing this organism is famous for finding, and the
+     dead ends it prunes on the way are most of the pleasure of watching. */
+  function layoutMaze() {
+    ensureMask();
+    maskData.fill(0);
+    var CX = 13, CY = 8, GX = 2 * CX + 1, GY = 2 * CY + 1;
+    var wall = new Uint8Array(GX * GY);
+    wall.fill(1);
+    var seen = new Uint8Array(CX * CY), stack = [0];
+    seen[0] = 1; wall[1 * GX + 1] = 0;
+    while (stack.length) {
+      var c = stack[stack.length - 1];
+      var cx = c % CX, cy = (c / CX) | 0, nb = [];
+      if (cx > 0 && !seen[c - 1]) { nb.push([c - 1, -1, 0]); }
+      if (cx < CX - 1 && !seen[c + 1]) { nb.push([c + 1, 1, 0]); }
+      if (cy > 0 && !seen[c - CX]) { nb.push([c - CX, 0, -1]); }
+      if (cy < CY - 1 && !seen[c + CX]) { nb.push([c + CX, 0, 1]); }
+      if (!nb.length) { stack.pop(); continue; }
+      var pick = nb[(Math.random() * nb.length) | 0];
+      wall[(2 * cy + 1 + pick[2]) * GX + (2 * cx + 1 + pick[1])] = 0;
+      wall[(2 * (cy + pick[2]) + 1) * GX + (2 * (cx + pick[1]) + 1)] = 0;
+      seen[pick[0]] = 1;
+      stack.push(pick[0]);
+    }
+    var bw = MW / GX, bh = MH / GY;
+    for (var y = 0; y < GY; y++) {
+      for (var x = 0; x < GX; x++) {
+        if (wall[y * GX + x]) { stampRect(x * bw, y * bh, (x + 1) * bw, (y + 1) * bh, 1); }
+      }
+    }
+    var fr = Math.min(bw, bh) * 0.40;
+    stampDisc(bw * 1.5, bh * 1.5, fr, 2);
+    stampDisc(MW - bw * 1.5, MH - bh * 1.5, fr, 2);
+    uploadMask(0, 0, MW, MH);
+    maskUsed = true;
+    bestLevel = 0;
+  }
+
+  /* Food at a scatter of points and no walls at all: the arrangement everyone
+     has seen a photograph of, where the network that settles between the
+     points is a good deal shorter than the one you would have drawn. */
+  function layoutCities() {
+    ensureMask();
+    maskData.fill(0);
+    var TAU = Math.PI * 2, ar = MW / MH;
+    stampDisc(MW * 0.5, MH * 0.5, 15, 2);
+    for (var i = 0; i < 9; i++) {
+      var a = (i + 0.5) / 9 * TAU + (Math.random() - 0.5) * 0.34;
+      var rr = 0.29 + Math.random() * 0.11;
+      stampDisc((0.5 + Math.cos(a) * rr / ar) * MW, (0.5 + Math.sin(a) * rr) * MH, 11, 2);
+    }
+    uploadMask(0, 0, MW, MH);
+    maskUsed = true;
+    bestLevel = 0;
+  }
+
+  /* ---------------- keeping one ----------------
+     A picture is rendered again at twice the size rather than read back off the
+     canvas, because the canvas is not asked to keep its buffer and reading one
+     that has already been composited hands back an empty rectangle. */
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function stamp() {
+    var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" +
+           p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function savePng() {
+    if (!ready) {
+      /* the CPU fallback draws with a 2D context, which keeps what it drew */
+      cv.toBlob(function (b) { if (b) { download(b, "slime-" + stamp() + ".png"); } });
+      return;
+    }
+    var W2 = Math.min(3840, Math.max(1280, outW * 2));
+    var H2 = Math.max(1, Math.round(W2 * outH / outW));
+    var tex = makeTex(W2, H2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST, gl.CLAMP_TO_EDGE);
+    target(tex);
+    present(W2, H2);
+    var px = new Uint8Array(W2 * H2 * 4);
+    gl.readPixels(0, 0, W2, H2, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.deleteTexture(tex);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    var oc = document.createElement("canvas");
+    oc.width = W2; oc.height = H2;
+    var octx = oc.getContext("2d");
+    var img = octx.createImageData(W2, H2);
+    /* the trail map counts y upward and a PNG counts it down */
+    for (var y = 0; y < H2; y++) {
+      img.data.set(px.subarray((H2 - 1 - y) * W2 * 4, (H2 - y) * W2 * 4), y * W2 * 4);
+    }
+    octx.putImageData(img, 0, 0);
+    oc.toBlob(function (b) { if (b) { download(b, "slime-" + stamp() + ".png"); } });
+    resetMeter();
+  }
+
+  var recBtn = document.getElementById("recBtn");
+  var recTime = document.getElementById("recTime");
+  var recorder = null, recChunks = null, recAt = 0, recTimer = 0, recExt = "webm";
+  function recMime() {
+    if (!window.MediaRecorder || !cv.captureStream) { return null; }
+    var want = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+    for (var i = 0; i < want.length; i++) {
+      try { if (MediaRecorder.isTypeSupported(want[i])) { return want[i]; } } catch (e) {}
+    }
+    return null;
+  }
+  function stopRec() {
+    if (!recorder) { return; }
+    try { recorder.stop(); } catch (e) {}
+  }
+  function startRec() {
+    var mime = recMime();
+    if (!mime) { return; }
+    recExt = mime.indexOf("mp4") >= 0 ? "mp4" : "webm";
+    var stream = cv.captureStream(30);
+    recChunks = [];
+    recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 9000000 });
+    recorder.ondataavailable = function (e) { if (e.data && e.data.size) { recChunks.push(e.data); } };
+    recorder.onstop = function () {
+      clearInterval(recTimer);
+      recorder = null;
+      recBtn.textContent = "Record";
+      recBtn.classList.remove("sm-on");
+      recTime.hidden = true;
+      if (recChunks.length) { download(new Blob(recChunks, { type: mime }), "slime-" + stamp() + "." + recExt); }
+      recChunks = null;
+    };
+    recorder.start();
+    recAt = Date.now();
+    recBtn.textContent = "Stop";
+    recBtn.classList.add("sm-on");
+    recTime.hidden = false;
+    recTimer = setInterval(function () {
+      var s = Math.round((Date.now() - recAt) / 1000);
+      recTime.textContent = s + "s";
+      /* a runaway recording is a runaway memory allocation, so it ends itself */
+      if (s >= 60) { stopRec(); }
+    }, 250);
+  }
+  if (recMime()) {
+    recBtn.hidden = false;
+    recBtn.addEventListener("click", function () { if (recorder) { stopRec(); } else { startRec(); } });
+  }
+  document.getElementById("pngBtn").addEventListener("click", savePng);
+
+  /* ---------------- start ---------------- */
+  if (gl && canFloat) { progs = progsFor(false, false); }
+  var ready = !!(gl && canFloat && progs);
+
+  if (ready) {
+    fbo = gl.createFramebuffer();
+    gl.disable(gl.DEPTH_TEST);
+    /* A software rasteriser pays for every agent and every texel in a scalar
+       loop, so it opens well below a real GPU. Not as far below as it looks:
+       the ladder takes another order of magnitude off this before it settles,
+       and the number that has to survive that is the density, not the count. */
+    if (softGl) { P.agents = 260000; syncSliders(); }
+    resize(false);
+    allocAgents(P.agents);
+    reseed();
+    clearTrail();
+    needFit = false;
+
+    restart = function () {
+      allocAgents(P.agents);
+      reseed();
+      clearTrail();
+      frameNo = 0;
+      resetMeter();
+    };
+    buildPresets(restart);
+    bindBrush(function (p, moving) {
+      if (!p) { brushLast = null; brush = null; afterStroke(); return; }
+      if (tool === "trail") { brush = p; }
+      else { brush = null; paintStroke(p); }
+    });
+
+    /* Changing the number of kinds is a different experiment, not a different
+       setting: the trail map is a different shape and there is no honest way
+       to carry the old picture across, so it starts again. */
+    document.getElementById("species").addEventListener("change", function () {
+      var n = parseInt(this.value, 10) || 1;
+      if (n === SP) { return; }
+      SP = n;
+      mxSec.hidden = SP < 2;
+      if (SP > 1) { buildMatrix(); }
+      bestLevel = 0;
+      useProgs();
+      needFit = true;
+      restart();
+    });
+    mxSec.hidden = true;
+
+    for (var ti = 0; ti < toolBtns.length; ti++) {
+      toolBtns[ti].addEventListener("click", function () {
+        tool = this.dataset.tool;
+        markTool();
+        if (tool !== "trail") {
+          /* the field has to exist before it can be painted on, and compiling
+             the passes that read it is better spent on a button press than in
+             the middle of a drag */
+          ensureMask();
+          progsFor(SP > 1, true);
+        }
+      });
+    }
+    document.getElementById("layMaze").addEventListener("click", function () {
+      layoutMaze(); useProgs(); restart();
+    });
+    document.getElementById("layCities").addEventListener("click", function () {
+      layoutCities(); useProgs(); restart();
+    });
+    document.getElementById("layClear").addEventListener("click", function () {
+      clearMask(); useProgs(); restart();
+    });
+
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () { needFit = true; }).observe(cv);
+    } else {
+      window.addEventListener("resize", function () { needFit = true; });
+    }
+    document.addEventListener("fullscreenchange", function () {
+      needFit = true;
+      requestAnimationFrame(function () { needFit = true; });
+    });
+
+    cv.addEventListener("webglcontextlost", function (e) {
+      e.preventDefault();
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      noteEl.hidden = false;
+      noteEl.textContent = "The browser took the graphics context back, which usually means another tab wanted it. Reload to start again.";
+    });
+
+    Shell.fullscreen(stage);
+    raf = requestAnimationFrame(frame);
+  } else {
+    startCpu();
+  }
+
+  /* ---------------- the fallback ----------------
+     No WebGL2, or no float render targets, which for this model amounts to the
+     same thing: agent state cannot survive in eight bits. Rather than show
+     nothing, the same rule runs on the CPU over a small grid with a twentieth
+     of the agents. It is the same simulation and it builds the same networks,
+     coarser and slower, and every control still does what it says. */
+  function startCpu() {
+    /* Sized for a machine that has already told us it is limited, then
+       measured anyway: the arrays are cut once, at the top, and the loop bound
+       comes down from there if the frames say so. */
+    var GW = 400, GH = 250, CAP = 30000, N = CAP;
+
+    /* A canvas only ever hands out one kind of context, so if WebGL2 came up
+       and merely lacked the float targets, this element can never give a 2D
+       one. It is replaced rather than reused. */
+    if (gl) {
+      var fresh = cv.cloneNode(false);
+      cv.parentNode.replaceChild(fresh, cv);
+      cv = fresh;
+    }
+    var ctx2 = cv.getContext("2d");
+    if (!ctx2) {
+      noteEl.hidden = false;
+      noteEl.textContent = "This browser gives neither WebGL2 with float render targets nor a 2D canvas, so there is nothing to run the model on.";
+      return;
+    }
+    var oc = document.createElement("canvas");
+    oc.width = GW; oc.height = GH;
+    var octx = oc.getContext("2d");
+    var img = octx.createImageData(GW, GH);
+    var trail = new Float32Array(GW * GH), tmp = new Float32Array(GW * GH);
+    var ax = new Float32Array(CAP), ay = new Float32Array(CAP), aa = new Float32Array(CAP);
+
+    noteEl.hidden = false;
+    noteEl.textContent = (gl ?
+      "This browser has WebGL2 but not float render targets, " :
+      "This browser has no WebGL2, ") +
+      "so the model is running on the CPU: " + fmtAgents(N) + " agents on a " +
+      GW + " by " + GH + " grid rather than half a million on the GPU. Same rule, coarser picture. " +
+      "Walls, food and a second kind need the GPU path and are switched off here.";
+    setAgentStat(fmtAgents(N));
+    sliderEls.agents.input.disabled = true;
+    /* Nothing behind the panel works without the GPU path, so the panel goes
+       rather than sitting there taking presses that do nothing. */
+    document.getElementById("more").hidden = true;
+    document.getElementById("kindWrap").hidden = true;
+
+    function seedCpu() {
+      var TAU = Math.PI * 2;
+      for (var i = 0; i < CAP; i++) {
+        var t, r;
+        if (pattern === "ring") {
+          t = Math.random() * TAU; r = 0.34 * GH;
+          ax[i] = GW / 2 + r * Math.cos(t); ay[i] = GH / 2 + r * Math.sin(t);
+          aa[i] = t + Math.PI + (Math.random() - 0.5) * 0.5;
+        } else if (pattern === "point") {
+          ax[i] = GW / 2 + (Math.random() - 0.5) * 3; ay[i] = GH / 2 + (Math.random() - 0.5) * 3;
+          aa[i] = Math.random() * TAU;
+        } else if (pattern === "vortex") {
+          t = Math.random() * TAU; r = Math.sqrt(Math.random()) * 0.30 * GH;
+          ax[i] = GW / 2 + r * Math.cos(t); ay[i] = GH / 2 + r * Math.sin(t);
+          aa[i] = t + Math.PI / 2;
+        } else {
+          ax[i] = Math.random() * GW; ay[i] = Math.random() * GH; aa[i] = Math.random() * TAU;
+        }
+        ax[i] = ((ax[i] % GW) + GW) % GW;
+        ay[i] = ((ay[i] % GH) + GH) % GH;
+      }
+      trail.fill(0);
+    }
+
+    function at(x, y) {
+      var xi = x | 0, yi = y | 0;
+      xi = ((xi % GW) + GW) % GW; yi = ((yi % GH) + GH) % GH;
+      return trail[yi * GW + xi];
+    }
+
+    var brushCpu = null, brushCpuLast = null;
+    bindBrush(function (p, moving) {
+      if (moving && !brushCpu) { return; }
+      if (!p) { brushCpuLast = null; }
+      brushCpu = p;
+    });
+    restart = function () { seedCpu(); };
+    buildPresets(restart);
+    seedCpu();
+
+    function stepCpu() {
+      var sa = P.sensorAngle * Math.PI / 180, ta = P.turn * Math.PI / 180;
+      var so = P.sensorDist, ss = P.step, dep = P.deposit;
+      for (var i = 0; i < N; i++) {
+        var a = aa[i], x = ax[i], y = ay[i];
+        var F = at(x + Math.cos(a) * so, y + Math.sin(a) * so);
+        var al = a + sa, ar = a - sa;
+        var L = at(x + Math.cos(al) * so, y + Math.sin(al) * so);
+        var R = at(x + Math.cos(ar) * so, y + Math.sin(ar) * so);
+        if (F > L && F > R) { /* straight on */ }
+        else if (F < L && F < R) { a += Math.random() < 0.5 ? -ta : ta; }
+        else if (R > L) { a -= ta; }
+        else if (L > R) { a += ta; }
+        x += Math.cos(a) * ss; y += Math.sin(a) * ss;
+        x = ((x % GW) + GW) % GW; y = ((y % GH) + GH) % GH;
+        ax[i] = x; ay[i] = y; aa[i] = a;
+        trail[((y | 0) * GW) + (x | 0)] += dep;
+      }
+      if (brushCpu) {
+        var from = brushCpuLast || brushCpu, rr = BRUSH_R * GH;
+        var sp = Math.sqrt(Math.pow((brushCpu.x - from.x) * GW, 2) + Math.pow((brushCpu.y - from.y) * GH, 2));
+        var nst = Math.max(1, Math.min(32, Math.ceil(sp / (rr * 0.35))));
+        for (var st = 1; st <= nst; st++) {
+          var f = st / nst;
+          var bx = (from.x + (brushCpu.x - from.x) * f) * GW;
+          var by = (from.y + (brushCpu.y - from.y) * f) * GH;
+          for (var yy = Math.floor(by - rr); yy <= by + rr; yy++) {
+            for (var xx = Math.floor(bx - rr); xx <= bx + rr; xx++) {
+              var d = ((xx - bx) * (xx - bx) + (yy - by) * (yy - by)) / (rr * rr);
+              if (d > 1) { continue; }
+              var kx = ((xx % GW) + GW) % GW, ky = ((yy % GH) + GH) % GH;
+              trail[ky * GW + kx] += BRUSH_AMT / Math.sqrt(nst) * (1 - d) * (1 - d);
+            }
+          }
+        }
+        brushCpuLast = brushCpu;
+      }
+      /* separable box blur: a nine tap kernel per cell is most of the CPU
+         budget here and two three tap passes reach the same place */
+      var df = P.diffuse, keep = 1 - P.evap, o;
+      for (var y2 = 0; y2 < GH; y2++) {
+        o = y2 * GW;
+        for (var x2 = 0; x2 < GW; x2++) {
+          var l = trail[o + (x2 === 0 ? GW - 1 : x2 - 1)];
+          var c = trail[o + x2];
+          var rt = trail[o + (x2 === GW - 1 ? 0 : x2 + 1)];
+          tmp[o + x2] = c + ((l + 2.0 * c + rt) * 0.25 - c) * df;
+        }
+      }
+      for (var x3 = 0; x3 < GW; x3++) {
+        for (var y3 = 0; y3 < GH; y3++) {
+          var up = tmp[(y3 === 0 ? GH - 1 : y3 - 1) * GW + x3];
+          var cc = tmp[y3 * GW + x3];
+          var dn = tmp[(y3 === GH - 1 ? 0 : y3 + 1) * GW + x3];
+          var v = (cc + ((up + 2 * cc + dn) * 0.25 - cc) * df) * keep;
+          trail[y3 * GW + x3] = v < 0 ? 0 : (v > 1 ? 1 : v);
+        }
+      }
+    }
+
+    function drawCpu() {
+      var d = img.data;
+      var sum = 0;
+      for (var m = 0, mn = GW * GH; m < mn; m++) { sum += trail[m]; }
+      var ex = Math.max(1, Math.min(60, GAIN / Math.max(sum / (GW * GH), 2e-4)));
+      for (var i = 0, n = GW * GH; i < n; i++) {
+        var v = 1 - Math.exp(-trail[i] * ex);
+        v = v * v * (3 - 2 * v);
+        var o = i * 4;
+        if (palette === 1) {
+          d[o] = (Math.pow(v, 0.62) * 255) | 0;
+          d[o + 1] = ((Math.pow(v, 1.9) * 0.86 + Math.pow(v, 5) * 0.14) * 255) | 0;
+          d[o + 2] = (Math.pow(v, 3.4) * 0.72 * 255) | 0;
+        } else if (palette === 2) {
+          d[o] = ((Math.pow(v, 2.6) * 0.52 + Math.pow(v, 6) * 0.48) * 255) | 0;
+          d[o + 1] = (Math.pow(v, 1.2) * 0.88 * 255) | 0;
+          d[o + 2] = (Math.pow(v, 0.8) * 255) | 0;
+        } else {
+          var g = (v * 255) | 0;
+          d[o] = g; d[o + 1] = g; d[o + 2] = g;
+        }
+        d[o + 3] = 255;
+      }
+      octx.putImageData(img, 0, 0);
+      var r = cv.getBoundingClientRect();
+      var bw = Math.max(1, Math.round(r.width)), bh = Math.max(1, Math.round(r.height));
+      if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+      ctx2.imageSmoothingEnabled = true;
+      /* the grid counts y upward like the GPU trail map, so it is flipped once
+         here rather than in every index above */
+      ctx2.save();
+      ctx2.translate(0, cv.height);
+      ctx2.scale(1, -1);
+      ctx2.drawImage(oc, 0, 0, cv.width, cv.height);
+      ctx2.restore();
+    }
+
+    var pAt = 0, pAcc = 0, pN = 0, pPrev = 0, pSeen = 0, pWin = 0, pWinN = 0;
+    function loopCpu(t) {
+      requestAnimationFrame(loopCpu);
+      var dt = pPrev ? (t - pPrev) / 1000 : 0.016;
+      pPrev = t;
+      if (document.hidden) { return; }
+      if (!paused) { stepCpu(); }
+      drawCpu();
+      pAcc += dt; pN++;
+      if (t - pAt > 400) { pAt = t; setFpsStat(Math.round(pN / pAcc)); pAcc = 0; pN = 0; }
+
+      /* The first few frames are the JIT warming up, so they are not evidence.
+         After that, a second of frames slower than twenty four a second buys a
+         cut in the agent count, once per second, down to a floor that still
+         draws a network. There is no way back up: a machine on this path has
+         already been told what it is. */
+      if (pSeen++ < 20) { return; }
+      pWin += dt; pWinN++;
+      if (pWin < 1) { return; }
+      var avg = pWin / pWinN;
+      pWin = 0; pWinN = 0;
+      if (avg > 1 / 24 && N > 7000) {
+        N = Math.max(7000, Math.round(N * 0.6));
+        setAgentStat(fmtAgents(N));
+      }
+    }
+    Shell.fullscreen(stage);
+    requestAnimationFrame(loopCpu);
+  }
+})();
+</script>

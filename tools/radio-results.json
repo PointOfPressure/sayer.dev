@@ -1,0 +1,4922 @@
+{
+ "at": "2026-09-07T10:15:23.564Z",
+ "engines": {
+  "brave": {
+   "soma-dronezone": {
+    "ok": true,
+    "t": 5.29,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 244,
+    "health": 0.67,
+    "line": "Opening Space  ·  Ancient Astronaut",
+    "station": "soma-dronezone",
+    "ms": 6192
+   },
+   "soma-deepspaceone": {
+    "ok": true,
+    "t": 5.27,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 234,
+    "health": 0.68,
+    "line": "Heligt Berg  ·  jarguna / Henrik Meierkord",
+    "station": "soma-deepspaceone",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/dronezone-128-mp3?t=88635",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6052
+   },
+   "soma-groovesalad": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 2.98,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 246,
+    "health": 0.68,
+    "line": "If  ·  Zero Cult",
+    "station": "soma-groovesalad",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/deepspaceone-128-mp3?t=94776",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "soma-doomed": {
+    "ok": true,
+    "t": 5.29,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 244,
+    "health": 0.68,
+    "line": "Veil of the Past  ·  PHELIOS",
+    "station": "soma-doomed",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/groovesalad-128-mp3?t=824",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6059
+   },
+   "soma-darkzone": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 237,
+    "health": 0.68,
+    "line": "A Sacred Moment (feat. Caught in a Moment)  ·  NoRinTon",
+    "station": "soma-darkzone",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/doomed-128-mp3?t=6881",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6044
+   },
+   "nightride-horror": {
+    "ok": true,
+    "t": 5.82,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 248,
+    "health": 0.68,
+    "line": "Nightride  ·  horrorsynth",
+    "station": "nightride-horror",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/darkzone-128-mp3?t=12926",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6044
+   },
+   "soma-secretagent": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 247,
+    "health": 0.68,
+    "line": "7th Galaxy  ·  Dennis Coffey",
+    "station": "soma-secretagent",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/horrorsynth.mp3?t=18975",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6052
+   },
+   "soma-illstreet": {
+    "ok": true,
+    "t": 5.35,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 235,
+    "health": 0.68,
+    "line": "Bwana Banana  ·  Don Tiki",
+    "station": "soma-illstreet",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/secretagent-128-mp3?t=25023",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6053
+   },
+   "soma-lush": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 164,
+    "health": 0.68,
+    "line": "Guiding You  ·  Selah Sue",
+    "station": "soma-lush",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/illstreet-128-mp3?t=31075",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "chillhop": {
+    "ok": true,
+    "t": 5.59,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 227,
+    "health": 0.68,
+    "line": "FluxFM  ·  lofi",
+    "station": "chillhop",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/lush-128-mp3?t=37124",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6051
+   },
+   "tsfjazz": {
+    "ok": true,
+    "t": 5.12,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 218,
+    "health": 0.68,
+    "line": "TSF  ·  jazz",
+    "station": "tsfjazz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://fluxfm.streamabc.net/flx-chillhop-mp3-320-1595440?sABC=6n9r8ons%230%2329s43qp9p519s98r7n8r638r3qqso4ro%23fgernzf.syhksz.qr&t=43174&a",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "fm-jazz": {
+    "ok": true,
+    "t": 5.53,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 213,
+    "health": 0.68,
+    "line": "Radio France  ·  jazz",
+    "station": "fm-jazz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://tsfjazz.ice.infomaniak.ch/tsfjazz-high.mp3?t=49223",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "fip-jazz": {
+    "ok": true,
+    "t": 4.95,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 225,
+    "health": 0.68,
+    "line": "Radio France  ·  jazz",
+    "station": "fip-jazz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiquelajazz-midfi.mp3?t=55273",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "soma-sonicuniverse": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 223,
+    "health": 0.68,
+    "line": "Berchidda  ·  Trilok Gurtu",
+    "station": "soma-sonicuniverse",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipjazz-midfi.mp3?t=61322",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6036
+   },
+   "wwoz": {
+    "ok": true,
+    "t": 4.61,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 239,
+    "health": 0.68,
+    "line": "WWOZ New Orleans  ·  new orleans",
+    "station": "wwoz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/sonicuniverse-128-mp3?t=67355",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "fmusique": {
+    "ok": true,
+    "t": 5.25,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 211,
+    "health": 0.68,
+    "line": "Radio France  ·  classical",
+    "station": "fmusique",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://wwoz-sc.streamguys1.com/wwoz-hi.mp3?t=73405",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "fm-baroque": {
+    "ok": true,
+    "t": 5.4,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 235,
+    "health": 0.68,
+    "line": "Radio France  ·  baroque",
+    "station": "fm-baroque",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusique-midfi.mp3?t=79454",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "fm-classiqueplus": {
+    "ok": true,
+    "t": 5.29,
+    "moved": 2.99,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 235,
+    "health": 0.68,
+    "line": "Radio France  ·  classical",
+    "station": "fm-classiqueplus",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiquebaroque-midfi.mp3?t=85504",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "fm-concerts": {
+    "ok": true,
+    "t": 5.48,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 208,
+    "health": 0.68,
+    "line": "Radio France  ·  concerts",
+    "station": "fm-concerts",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiqueclassiqueplus-midfi.mp3?t=91554",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "venice": {
+    "ok": true,
+    "t": 5.72,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 189,
+    "health": 0.68,
+    "line": "Venice Classic  ·  classical",
+    "station": "venice",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiqueconcertsradiofrance-midfi.mp3?t=97604",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "fm-contemporaine": {
+    "ok": true,
+    "t": 5.42,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 201,
+    "health": 0.68,
+    "line": "Radio France  ·  contemporary",
+    "station": "fm-contemporaine",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://uk2.streamingpulse.com/ssl/vcr1?t=3652",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "cinemix": {
+    "ok": true,
+    "t": 5.91,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 255,
+    "health": 0.68,
+    "line": "Cinemix  ·  soundtrack",
+    "station": "cinemix",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiquelacontemporaine-midfi.mp3?t=9705",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6052
+   },
+   "soma-beatblender": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 2.98,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 192,
+    "health": 0.68,
+    "line": "Garden Of Your Mind (Bluetech'  ·  Hawke",
+    "station": "soma-beatblender",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://kathy.torontocast.com:1825/stream?t=15753",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6051
+   },
+   "soma-cliqhop": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 235,
+    "health": 0.68,
+    "line": "Neon  ·  Lusine Icl",
+    "station": "soma-cliqhop",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/beatblender-128-mp3?t=21806",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "soma-defcon": {
+    "ok": true,
+    "t": 5.35,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 207,
+    "health": 0.68,
+    "line": "Fuck Dub Part 1+2  ·  Tosca",
+    "station": "soma-defcon",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/cliqhop-128-mp3?t=27854",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "fip-electro": {
+    "ok": true,
+    "t": 5.59,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 223,
+    "health": 0.68,
+    "line": "Radio France  ·  electronic",
+    "station": "fip-electro",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/defcon-128-mp3?t=33904",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6046
+   },
+   "frisky": {
+    "ok": true,
+    "t": 4.86,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 255,
+    "health": 0.68,
+    "line": "Frisky  ·  house",
+    "station": "frisky",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipelectro-midfi.mp3?t=39952",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6052
+   },
+   "nightride": {
+    "ok": true,
+    "t": 5.85,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 251,
+    "health": 0.68,
+    "line": "Nightride  ·  synthwave",
+    "station": "nightride",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.friskyradio.com/frisky_mp3_hi?t=46002",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "nightride-chill": {
+    "ok": true,
+    "t": 5.68,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 239,
+    "health": 0.68,
+    "line": "Nightride  ·  chillsynth",
+    "station": "nightride-chill",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/nightride.mp3?t=52051",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "nightride-dark": {
+    "ok": true,
+    "t": 5.91,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 241,
+    "health": 0.68,
+    "line": "Nightride  ·  darksynth",
+    "station": "nightride-dark",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/chillsynth.mp3?t=58101",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6053
+   },
+   "soma-u80s": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 235,
+    "health": 0.68,
+    "line": "Premonition  ·  Simple Minds",
+    "station": "soma-u80s",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/darksynth.mp3?t=64152",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "soma-vaporwaves": {
+    "ok": true,
+    "t": 5.35,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 236,
+    "health": 0.68,
+    "line": "717A [Bus] [Rautatientori]  ·  [Cat] Corp.",
+    "station": "soma-vaporwaves",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/u80s-128-mp3?t=70200",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "soma-poptron": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 246,
+    "health": 0.68,
+    "line": "My Love  ·  Bird & The Bee",
+    "station": "soma-poptron",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/vaporwaves-128-mp3?t=76249",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "rp-rock": {
+    "ok": true,
+    "t": 5.86,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 254,
+    "health": 0.68,
+    "line": "Radio Paradise  ·  rock",
+    "station": "rp-rock",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/poptron-128-mp3?t=82300",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "fip-rock": {
+    "ok": true,
+    "t": 5.59,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 198,
+    "health": 0.68,
+    "line": "Radio France  ·  rock",
+    "station": "fip-rock",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.radioparadise.com/rock-128?t=88349",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "soma-seventies": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 210,
+    "health": 0.68,
+    "line": "A Man For All Seasons  ·  Al Stewart",
+    "station": "soma-seventies",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fiprock-midfi.mp3?t=94400",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6036
+   },
+   "soma-metal": {
+    "ok": true,
+    "t": 5.29,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 247,
+    "health": 0.68,
+    "line": "06 Warlords  ·  CRUEL FORCE",
+    "station": "soma-metal",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/seventies-128-mp3?t=432",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "fip-monde": {
+    "ok": true,
+    "t": 4.5,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 231,
+    "health": 0.68,
+    "line": "Radio France  ·  world",
+    "station": "fip-monde",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/metal-128-mp3?t=6482",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6045
+   },
+   "fip-reggae": {
+    "ok": true,
+    "t": 5.59,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 185,
+    "health": 0.68,
+    "line": "Radio France  ·  reggae",
+    "station": "fip-reggae",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipworld-midfi.mp3?t=12531",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6036
+   },
+   "soma-reggae": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 225,
+    "health": 0.68,
+    "line": "Night And Day  ·  The Maytals",
+    "station": "soma-reggae",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipreggae-midfi.mp3?t=18565",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6055
+   },
+   "soma-suburbsofgoa": {
+    "ok": true,
+    "t": 5.29,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 255,
+    "health": 0.68,
+    "line": "The Star Raga  ·  Funk 'n Gandhi",
+    "station": "soma-suburbsofgoa",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/reggae-128-mp3?t=24616",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "soma-thistle": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 208,
+    "health": 0.68,
+    "line": "Green Grow The Rushes / The Queen Of May / The Queen's Wedding  ·  Na Mooneys",
+    "station": "soma-thistle",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/suburbsofgoa-128-mp3?t=30665",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "fm-ocora": {
+    "ok": true,
+    "t": 5.61,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 224,
+    "health": 0.68,
+    "line": "Radio France  ·  world",
+    "station": "fm-ocora",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/thistle-128-mp3?t=36714",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "soma-fluid": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 210,
+    "health": 0.68,
+    "line": "tinytokyo  ·  [Cat] Corp.",
+    "station": "soma-fluid",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiqueocoramonde-midfi.mp3?t=42763",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6035
+   },
+   "fip-hiphop": {
+    "ok": true,
+    "t": 5.63,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 197,
+    "health": 0.68,
+    "line": "Radio France  ·  hip hop",
+    "station": "fip-hiphop",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/fluid-128-mp3?t=48797",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "soma-bootliquor": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 220,
+    "health": 0.68,
+    "line": "Tell It To Me  ·  Old Crow Medicine Show",
+    "station": "soma-bootliquor",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fiphiphop-midfi.mp3?t=54848",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6035
+   },
+   "soma-folkfwd": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 244,
+    "health": 0.68,
+    "line": "Where's Your Love Now (Waxahatchee Version)  ·  This Is Lorelei",
+    "station": "soma-folkfwd",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/bootliquor-128-mp3?t=60879",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "rp-main": {
+    "ok": true,
+    "t": 5.89,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 235,
+    "health": 0.68,
+    "line": "Radio Paradise  ·  eclectic",
+    "station": "rp-main",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/folkfwd-128-mp3?t=66929",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6052
+   },
+   "rp-mellow": {
+    "ok": true,
+    "t": 5.87,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 255,
+    "health": 0.68,
+    "line": "Radio Paradise  ·  mellow",
+    "station": "rp-mellow",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.radioparadise.com/mp3-128?t=72979",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6045
+   },
+   "fip": {
+    "ok": true,
+    "t": 5.44,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 223,
+    "health": 0.68,
+    "line": "Radio France  ·  eclectic",
+    "station": "fip",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.radioparadise.com/mellow-128?t=79029",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6034
+   },
+   "fip-nouveautes": {
+    "ok": true,
+    "t": 5.53,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 216,
+    "health": 0.68,
+    "line": "Radio France  ·  new music",
+    "station": "fip-nouveautes",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fip-midfi.mp3?t=85062",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6033
+   },
+   "kexp": {
+    "ok": true,
+    "t": 4.12,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 214,
+    "health": 0.67,
+    "line": "KEXP Seattle  ·  eclectic",
+    "station": "kexp",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipnouveautes-midfi.mp3?t=91097",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "kcrw-e24": {
+    "ok": true,
+    "t": 4.44,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 202,
+    "health": 0.67,
+    "line": "KCRW  ·  eclectic",
+    "station": "kcrw-e24",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://kexp-mp3-128.streamguys1.com/kexp128.mp3?t=97145",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "dublab": {
+    "ok": true,
+    "t": 5.46,
+    "moved": 3,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 214,
+    "health": 0.66,
+    "line": "dublab  ·  eclectic",
+    "station": "dublab",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://streams.kcrw.com/e24_mp3?t=3195",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "soma-sf1033": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 230,
+    "health": 0.68,
+    "line": "The Magma Clan  ·  Byron Metcalf, Steve Roach",
+    "station": "soma-sf1033",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://dublab.out.airtime.pro/dublab_a?t=9244",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6051
+   },
+   "soma-7soul": {
+    "ok": true,
+    "t": 5.29,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 226,
+    "health": 0.68,
+    "line": "Hook And Sling-Part 2  ·  Eddie Bo",
+    "station": "soma-7soul",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/sf1033-128-mp3?t=15294",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "the-mine": {
+    "ok": true,
+    "t": 61.97,
+    "moved": 2.98,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 200,
+    "health": 1,
+    "line": "The Hive  ·  Kevin MacLeod",
+    "station": "the-mine",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/7soul-128-mp3?t=21343",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "rain": {
+    "ok": true,
+    "t": 0,
+    "moved": 0,
+    "ready": 0,
+    "err": 0,
+    "direct": false,
+    "spec": 141,
+    "health": 0.86,
+    "line": "Generated here, sample by sample. It does not loop.",
+    "station": "rain",
+    "ms": 6052
+   }
+  },
+  "chromium": {
+   "soma-dronezone": {
+    "ok": true,
+    "t": 5.25,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 242,
+    "health": 0.68,
+    "line": "Opening Space  ·  Ancient Astronaut",
+    "station": "soma-dronezone",
+    "ms": 6136
+   },
+   "soma-deepspaceone": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 235,
+    "health": 0.68,
+    "line": "Heligt Berg  ·  jarguna / Henrik Meierkord",
+    "station": "soma-deepspaceone",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/dronezone-128-mp3?t=83401",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6046
+   },
+   "soma-groovesalad": {
+    "ok": true,
+    "t": 5.29,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 244,
+    "health": 0.68,
+    "line": "If  ·  Zero Cult",
+    "station": "soma-groovesalad",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/deepspaceone-128-mp3?t=89543",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "soma-doomed": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 233,
+    "health": 0.68,
+    "line": "Veil of the Past  ·  PHELIOS",
+    "station": "soma-doomed",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/groovesalad-128-mp3?t=95591",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "soma-darkzone": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 239,
+    "health": 0.68,
+    "line": "A Sacred Moment (feat. Caught in a Moment)  ·  NoRinTon",
+    "station": "soma-darkzone",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/doomed-128-mp3?t=1640",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6052
+   },
+   "nightride-horror": {
+    "ok": true,
+    "t": 4.63,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 246,
+    "health": 0.68,
+    "line": "Nightride  ·  horrorsynth",
+    "station": "nightride-horror",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/darkzone-128-mp3?t=7691",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "soma-secretagent": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 240,
+    "health": 0.68,
+    "line": "7th Galaxy  ·  Dennis Coffey",
+    "station": "soma-secretagent",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/horrorsynth.mp3?t=13741",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6045
+   },
+   "soma-illstreet": {
+    "ok": true,
+    "t": 5.36,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 233,
+    "health": 0.68,
+    "line": "Bwana Banana  ·  Don Tiki",
+    "station": "soma-illstreet",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/secretagent-128-mp3?t=19791",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6053
+   },
+   "soma-lush": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 200,
+    "health": 0.68,
+    "line": "Guiding You  ·  Selah Sue",
+    "station": "soma-lush",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/illstreet-128-mp3?t=25841",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6051
+   },
+   "chillhop": {
+    "ok": true,
+    "t": 5.42,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 245,
+    "health": 0.68,
+    "line": "FluxFM  ·  lofi",
+    "station": "chillhop",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/lush-128-mp3?t=31892",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6046
+   },
+   "tsfjazz": {
+    "ok": true,
+    "t": 5.18,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 210,
+    "health": 0.68,
+    "line": "TSF  ·  jazz",
+    "station": "tsfjazz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://fluxfm.streamabc.net/flx-chillhop-mp3-320-1595440?sABC=6n9r8onn%230%23321no1qqn21271o00408qp48np95q54n%23fgernzf.syhksz.qr&t=37941&a",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "fm-jazz": {
+    "ok": true,
+    "t": 5.42,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 217,
+    "health": 0.68,
+    "line": "Radio France  ·  jazz",
+    "station": "fm-jazz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://tsfjazz.ice.infomaniak.ch/tsfjazz-high.mp3?t=43989",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "fip-jazz": {
+    "ok": true,
+    "t": 5.57,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 229,
+    "health": 0.68,
+    "line": "Radio France  ·  jazz",
+    "station": "fip-jazz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiquelajazz-midfi.mp3?t=50040",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "soma-sonicuniverse": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 229,
+    "health": 0.68,
+    "line": "Berchidda  ·  Trilok Gurtu",
+    "station": "soma-sonicuniverse",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipjazz-midfi.mp3?t=56089",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6052
+   },
+   "wwoz": {
+    "ok": true,
+    "t": 4.46,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 172,
+    "health": 0.67,
+    "line": "WWOZ New Orleans  ·  new orleans",
+    "station": "wwoz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/sonicuniverse-128-mp3?t=62138",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "fmusique": {
+    "ok": true,
+    "t": 5.48,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 207,
+    "health": 0.68,
+    "line": "Radio France  ·  classical",
+    "station": "fmusique",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://wwoz-sc.streamguys1.com/wwoz-hi.mp3?t=68188",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6035
+   },
+   "fm-baroque": {
+    "ok": true,
+    "t": 5.46,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 226,
+    "health": 0.68,
+    "line": "Radio France  ·  baroque",
+    "station": "fm-baroque",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusique-midfi.mp3?t=74222",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "fm-classiqueplus": {
+    "ok": true,
+    "t": 5.57,
+    "moved": 2.99,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 217,
+    "health": 0.68,
+    "line": "Radio France  ·  classical",
+    "station": "fm-classiqueplus",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiquebaroque-midfi.mp3?t=80271",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6032
+   },
+   "fm-concerts": {
+    "ok": true,
+    "t": 4.97,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 220,
+    "health": 0.68,
+    "line": "Radio France  ·  concerts",
+    "station": "fm-concerts",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiqueclassiqueplus-midfi.mp3?t=86304",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6033
+   },
+   "venice": {
+    "ok": true,
+    "t": 5.72,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 214,
+    "health": 0.68,
+    "line": "Venice Classic  ·  classical",
+    "station": "venice",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiqueconcertsradiofrance-midfi.mp3?t=92337",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6037
+   },
+   "fm-contemporaine": {
+    "ok": true,
+    "t": 5.59,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 229,
+    "health": 0.68,
+    "line": "Radio France  ·  contemporary",
+    "station": "fm-contemporaine",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://uk2.streamingpulse.com/ssl/vcr1?t=98369",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "cinemix": {
+    "ok": true,
+    "t": 5.91,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 255,
+    "health": 0.68,
+    "line": "Cinemix  ·  soundtrack",
+    "station": "cinemix",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiquelacontemporaine-midfi.mp3?t=4421",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6036
+   },
+   "soma-beatblender": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 238,
+    "health": 0.68,
+    "line": "Garden Of Your Mind (Bluetech'  ·  Hawke",
+    "station": "soma-beatblender",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://kathy.torontocast.com:1825/stream?t=10453",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "soma-cliqhop": {
+    "ok": true,
+    "t": 5.35,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 255,
+    "health": 0.68,
+    "line": "Neon  ·  Lusine Icl",
+    "station": "soma-cliqhop",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/beatblender-128-mp3?t=16502",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6056
+   },
+   "soma-defcon": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 189,
+    "health": 0.68,
+    "line": "Fuck Dub Part 1+2  ·  Tosca",
+    "station": "soma-defcon",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/cliqhop-128-mp3?t=22555",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6045
+   },
+   "fip-electro": {
+    "ok": true,
+    "t": 5.5,
+    "moved": 3,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 225,
+    "health": 0.68,
+    "line": "Radio France  ·  electronic",
+    "station": "fip-electro",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/defcon-128-mp3?t=28601",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "frisky": {
+    "ok": true,
+    "t": 4.39,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 255,
+    "health": 0.67,
+    "line": "Frisky  ·  house",
+    "station": "frisky",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipelectro-midfi.mp3?t=34652",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6034
+   },
+   "nightride": {
+    "ok": true,
+    "t": 5.59,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 255,
+    "health": 0.68,
+    "line": "Nightride  ·  synthwave",
+    "station": "nightride",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.friskyradio.com/frisky_mp3_hi?t=40685",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "nightride-chill": {
+    "ok": true,
+    "t": 5.72,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 218,
+    "health": 0.68,
+    "line": "Nightride  ·  chillsynth",
+    "station": "nightride-chill",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/nightride.mp3?t=46734",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6037
+   },
+   "nightride-dark": {
+    "ok": true,
+    "t": 5.61,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 247,
+    "health": 0.68,
+    "line": "Nightride  ·  darksynth",
+    "station": "nightride-dark",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/chillsynth.mp3?t=52767",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "soma-u80s": {
+    "ok": true,
+    "t": 5.29,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 255,
+    "health": 0.68,
+    "line": "Premonition  ·  Simple Minds",
+    "station": "soma-u80s",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/darksynth.mp3?t=58818",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6051
+   },
+   "soma-vaporwaves": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 255,
+    "health": 0.68,
+    "line": "717A [Bus] [Rautatientori]  ·  [Cat] Corp.",
+    "station": "soma-vaporwaves",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/u80s-128-mp3?t=64867",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "soma-poptron": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 249,
+    "health": 0.68,
+    "line": "My Love  ·  Bird & The Bee",
+    "station": "soma-poptron",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/vaporwaves-128-mp3?t=70917",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "rp-rock": {
+    "ok": true,
+    "t": 5.85,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 246,
+    "health": 0.68,
+    "line": "Radio Paradise  ·  rock",
+    "station": "rp-rock",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/poptron-128-mp3?t=76966",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "fip-rock": {
+    "ok": true,
+    "t": 5.44,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 211,
+    "health": 0.68,
+    "line": "Radio France  ·  rock",
+    "station": "fip-rock",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.radioparadise.com/rock-128?t=83017",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6034
+   },
+   "soma-seventies": {
+    "ok": true,
+    "t": 5.27,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 198,
+    "health": 0.68,
+    "line": "A Man For All Seasons  ·  Al Stewart",
+    "station": "soma-seventies",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fiprock-midfi.mp3?t=89049",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6051
+   },
+   "soma-metal": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 230,
+    "health": 0.68,
+    "line": "06 Warlords  ·  CRUEL FORCE",
+    "station": "soma-metal",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/seventies-128-mp3?t=95098",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6047
+   },
+   "fip-monde": {
+    "ok": true,
+    "t": 5.63,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 221,
+    "health": 0.68,
+    "line": "Radio France  ·  world",
+    "station": "fip-monde",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/metal-128-mp3?t=1149",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6033
+   },
+   "fip-reggae": {
+    "ok": true,
+    "t": 5.1,
+    "moved": 2.99,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 197,
+    "health": 0.68,
+    "line": "Radio France  ·  reggae",
+    "station": "fip-reggae",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipworld-midfi.mp3?t=7182",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6034
+   },
+   "soma-reggae": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 216,
+    "health": 0.68,
+    "line": "Night And Day  ·  The Maytals",
+    "station": "soma-reggae",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipreggae-midfi.mp3?t=13217",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6052
+   },
+   "soma-suburbsofgoa": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 235,
+    "health": 0.68,
+    "line": "The Star Raga  ·  Funk 'n Gandhi",
+    "station": "soma-suburbsofgoa",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/reggae-128-mp3?t=19265",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "soma-thistle": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 201,
+    "health": 0.68,
+    "line": "Green Grow The Rushes / The Queen Of May / The Queen's Wedding  ·  Na Mooneys",
+    "station": "soma-thistle",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/suburbsofgoa-128-mp3?t=25316",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "fm-ocora": {
+    "ok": true,
+    "t": 5.59,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 214,
+    "health": 0.68,
+    "line": "Radio France  ·  world",
+    "station": "fm-ocora",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/thistle-128-mp3?t=31364",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "soma-fluid": {
+    "ok": true,
+    "t": 5.36,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 214,
+    "health": 0.68,
+    "line": "tinytokyo  ·  [Cat] Corp.",
+    "station": "soma-fluid",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiqueocoramonde-midfi.mp3?t=37415",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "fip-hiphop": {
+    "ok": true,
+    "t": 5.42,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 218,
+    "health": 0.68,
+    "line": "Radio France  ·  hip hop",
+    "station": "fip-hiphop",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/fluid-128-mp3?t=43463",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6032
+   },
+   "soma-bootliquor": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 228,
+    "health": 0.68,
+    "line": "Tell It To Me  ·  Old Crow Medicine Show",
+    "station": "soma-bootliquor",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fiphiphop-midfi.mp3?t=49496",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6036
+   },
+   "soma-folkfwd": {
+    "ok": true,
+    "t": 5.36,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 248,
+    "health": 0.68,
+    "line": "Where's Your Love Now (Waxahatchee Version)  ·  This Is Lorelei",
+    "station": "soma-folkfwd",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/bootliquor-128-mp3?t=55530",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "rp-main": {
+    "ok": true,
+    "t": 5.82,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 255,
+    "health": 0.68,
+    "line": "Radio Paradise  ·  eclectic",
+    "station": "rp-main",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/folkfwd-128-mp3?t=61579",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6052
+   },
+   "rp-mellow": {
+    "ok": true,
+    "t": 5.89,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 246,
+    "health": 0.68,
+    "line": "Radio Paradise  ·  mellow",
+    "station": "rp-mellow",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.radioparadise.com/mp3-128?t=67631",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6045
+   },
+   "fip": {
+    "ok": true,
+    "t": 5.46,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 205,
+    "health": 0.68,
+    "line": "Radio France  ·  eclectic",
+    "station": "fip",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.radioparadise.com/mellow-128?t=73679",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "fip-nouveautes": {
+    "ok": true,
+    "t": 5.61,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 224,
+    "health": 0.68,
+    "line": "Radio France  ·  new music",
+    "station": "fip-nouveautes",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fip-midfi.mp3?t=79729",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6032
+   },
+   "kexp": {
+    "ok": true,
+    "t": 3.99,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 219,
+    "health": 0.67,
+    "line": "KEXP Seattle  ·  eclectic",
+    "station": "kexp",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipnouveautes-midfi.mp3?t=85761",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6054
+   },
+   "kcrw-e24": {
+    "ok": true,
+    "t": 4.31,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 244,
+    "health": 0.67,
+    "line": "KCRW  ·  eclectic",
+    "station": "kcrw-e24",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://kexp-mp3-128.streamguys1.com/kexp128.mp3?t=91812",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6049
+   },
+   "dublab": {
+    "ok": true,
+    "t": 5.25,
+    "moved": 3.01,
+    "ready": 3,
+    "err": 0,
+    "direct": false,
+    "spec": 229,
+    "health": 0.67,
+    "line": "dublab  ·  eclectic",
+    "station": "dublab",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://streams.kcrw.com/e24_mp3?t=97862",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6046
+   },
+   "soma-sf1033": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 184,
+    "health": 0.68,
+    "line": "The Magma Clan  ·  Byron Metcalf, Steve Roach",
+    "station": "soma-sf1033",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://dublab.out.airtime.pro/dublab_a?t=3911",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6040
+   },
+   "soma-7soul": {
+    "ok": true,
+    "t": 5.29,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 223,
+    "health": 0.68,
+    "line": "Hook And Sling-Part 2  ·  Eddie Bo",
+    "station": "soma-7soul",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/sf1033-128-mp3?t=9945",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6050
+   },
+   "the-mine": {
+    "ok": true,
+    "t": 61.99,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 200,
+    "health": 1,
+    "line": "The Hive  ·  Kevin MacLeod",
+    "station": "the-mine",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/7soul-128-mp3?t=15994",
+      "why": "net::ERR_ABORTED"
+     }
+    ],
+    "ms": 6048
+   },
+   "rain": {
+    "ok": true,
+    "t": 0,
+    "moved": 0,
+    "ready": 0,
+    "err": 0,
+    "direct": false,
+    "spec": 152,
+    "health": 0.86,
+    "line": "Generated here, sample by sample. It does not loop.",
+    "station": "rain",
+    "ms": 6051
+   }
+  },
+  "firefox": {
+   "soma-dronezone": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Opening Space  ·  Ancient Astronaut",
+    "station": "soma-dronezone",
+    "ms": 6445
+   },
+   "soma-deepspaceone": {
+    "ok": true,
+    "t": 5.28,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Heligt Berg  ·  jarguna / Henrik Meierkord",
+    "station": "soma-deepspaceone",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/dronezone-128-mp3?t=86420",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6084
+   },
+   "soma-groovesalad": {
+    "ok": true,
+    "t": 5.28,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "If  ·  Zero Cult",
+    "station": "soma-groovesalad",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/deepspaceone-128-mp3?t=92765",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6083
+   },
+   "soma-doomed": {
+    "ok": true,
+    "t": 5.29,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Veil of the Past  ·  PHELIOS",
+    "station": "soma-doomed",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/groovesalad-128-mp3?t=98849",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6077
+   },
+   "soma-darkzone": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "A Sacred Moment (feat. Caught in a Moment)  ·  NoRinTon",
+    "station": "soma-darkzone",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/doomed-128-mp3?t=4933",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6089
+   },
+   "nightride-horror": {
+    "ok": true,
+    "t": 5.8,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Nightride  ·  horrorsynth",
+    "station": "nightride-horror",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/darkzone-128-mp3?t=11017",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6079
+   },
+   "soma-secretagent": {
+    "ok": true,
+    "t": 5.32,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "7th Galaxy  ·  Dennis Coffey",
+    "station": "soma-secretagent",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/horrorsynth.mp3?t=17100",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6063
+   },
+   "soma-illstreet": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Bwana Banana  ·  Don Tiki",
+    "station": "soma-illstreet",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/secretagent-128-mp3?t=23167",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6072
+   },
+   "soma-lush": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Guiding You  ·  Selah Sue",
+    "station": "soma-lush",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/illstreet-128-mp3?t=29233",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6081
+   },
+   "chillhop": {
+    "ok": true,
+    "t": 5.6,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "FluxFM  ·  lofi",
+    "station": "chillhop",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/lush-128-mp3?t=35316",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6066
+   },
+   "tsfjazz": {
+    "ok": true,
+    "t": 5.06,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "TSF  ·  jazz",
+    "station": "tsfjazz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://fluxfm.streamabc.net/flx-chillhop-mp3-320-1595440?sABC=6n9r8onq%230%23nnq7nrs05ss505q016np2810p6194364%23fgernzf.syhksz.qr&t=41382&a",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6068
+   },
+   "fm-jazz": {
+    "ok": true,
+    "t": 5.22,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.83,
+    "line": "Radio France  ·  jazz",
+    "station": "fm-jazz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://tsfjazz.ice.infomaniak.ch/tsfjazz-high.mp3?t=47450",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6065
+   },
+   "fip-jazz": {
+    "ok": true,
+    "t": 5.56,
+    "moved": 2.98,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.82,
+    "line": "Radio France  ·  jazz",
+    "station": "fip-jazz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiquelajazz-midfi.mp3?t=53515",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6070
+   },
+   "soma-sonicuniverse": {
+    "ok": true,
+    "t": 5.24,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Berchidda  ·  Trilok Gurtu",
+    "station": "soma-sonicuniverse",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipjazz-midfi.mp3?t=59583",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6083
+   },
+   "wwoz": {
+    "ok": true,
+    "t": 4.67,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "WWOZ New Orleans  ·  new orleans",
+    "station": "wwoz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/sonicuniverse-128-mp3?t=65667",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6084
+   },
+   "fmusique": {
+    "ok": true,
+    "t": 5.58,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.83,
+    "line": "Radio France  ·  classical",
+    "station": "fmusique",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://wwoz-sc.streamguys1.com/wwoz-hi.mp3?t=71752",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6083
+   },
+   "fm-baroque": {
+    "ok": true,
+    "t": 5.62,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.83,
+    "line": "Radio France  ·  baroque",
+    "station": "fm-baroque",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusique-midfi.mp3?t=77834",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6078
+   },
+   "fm-classiqueplus": {
+    "ok": true,
+    "t": 5.53,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.82,
+    "line": "Radio France  ·  classical",
+    "station": "fm-classiqueplus",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiquebaroque-midfi.mp3?t=83915",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6067
+   },
+   "fm-concerts": {
+    "ok": true,
+    "t": 5.57,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.82,
+    "line": "Radio France  ·  concerts",
+    "station": "fm-concerts",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiqueclassiqueplus-midfi.mp3?t=89982",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6071
+   },
+   "venice": {
+    "ok": true,
+    "t": 5.7,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Venice Classic  ·  classical",
+    "station": "venice",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiqueconcertsradiofrance-midfi.mp3?t=96049",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6079
+   },
+   "fm-contemporaine": {
+    "ok": true,
+    "t": 5.51,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.83,
+    "line": "Radio France  ·  contemporary",
+    "station": "fm-contemporaine",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://uk2.streamingpulse.com/ssl/vcr1?t=2132",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6067
+   },
+   "cinemix": {
+    "ok": true,
+    "t": 5.9,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Cinemix  ·  soundtrack",
+    "station": "cinemix",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiquelacontemporaine-midfi.mp3?t=8200",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6068
+   },
+   "soma-beatblender": {
+    "ok": true,
+    "t": 5.32,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Garden Of Your Mind (Bluetech'  ·  Hawke",
+    "station": "soma-beatblender",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://kathy.torontocast.com:1825/stream?t=14268",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6066
+   },
+   "soma-cliqhop": {
+    "ok": true,
+    "t": 5.32,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Neon  ·  Lusine Icl",
+    "station": "soma-cliqhop",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/beatblender-128-mp3?t=20331",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6082
+   },
+   "soma-defcon": {
+    "ok": true,
+    "t": 5.32,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Fuck Dub Part 1+2  ·  Tosca",
+    "station": "soma-defcon",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/cliqhop-128-mp3?t=26416",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6068
+   },
+   "fip-electro": {
+    "ok": true,
+    "t": 5.39,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.83,
+    "line": "Radio France  ·  electronic",
+    "station": "fip-electro",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/defcon-128-mp3?t=32483",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6066
+   },
+   "frisky": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Frisky  ·  house",
+    "station": "frisky",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipelectro-midfi.mp3?t=38550",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6071
+   },
+   "nightride": {
+    "ok": true,
+    "t": 5.6,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Nightride  ·  synthwave",
+    "station": "nightride",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.friskyradio.com/frisky_mp3_hi?t=44616",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6081
+   },
+   "nightride-chill": {
+    "ok": true,
+    "t": 5.92,
+    "moved": 2.98,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Nightride  ·  chillsynth",
+    "station": "nightride-chill",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/nightride.mp3?t=50700",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6067
+   },
+   "nightride-dark": {
+    "ok": true,
+    "t": 5.8,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Nightride  ·  darksynth",
+    "station": "nightride-dark",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/chillsynth.mp3?t=56766",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6067
+   },
+   "soma-u80s": {
+    "ok": true,
+    "t": 5.32,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Premonition  ·  Simple Minds",
+    "station": "soma-u80s",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/darksynth.mp3?t=62833",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6085
+   },
+   "soma-vaporwaves": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "717A [Bus] [Rautatientori]  ·  [Cat] Corp.",
+    "station": "soma-vaporwaves",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/u80s-128-mp3?t=68918",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6084
+   },
+   "soma-poptron": {
+    "ok": true,
+    "t": 5.32,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "My Love  ·  Bird & The Bee",
+    "station": "soma-poptron",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/vaporwaves-128-mp3?t=75003",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6080
+   },
+   "rp-rock": {
+    "ok": true,
+    "t": 5.84,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.62,
+    "line": "Radio Paradise  ·  rock",
+    "station": "rp-rock",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/poptron-128-mp3?t=81085",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6066
+   },
+   "fip-rock": {
+    "ok": true,
+    "t": 5.43,
+    "moved": 2.98,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.81,
+    "line": "Radio France  ·  rock",
+    "station": "fip-rock",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.radioparadise.com/rock-128?t=87149",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6062
+   },
+   "soma-seventies": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 2.98,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "A Man For All Seasons  ·  Al Stewart",
+    "station": "soma-seventies",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fiprock-midfi.mp3?t=93215",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6068
+   },
+   "soma-metal": {
+    "ok": true,
+    "t": 5.32,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "06 Warlords  ·  CRUEL FORCE",
+    "station": "soma-metal",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/seventies-128-mp3?t=99282",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6069
+   },
+   "fip-monde": {
+    "ok": true,
+    "t": 5.54,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.83,
+    "line": "Radio France  ·  world",
+    "station": "fip-monde",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/metal-128-mp3?t=5349",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6064
+   },
+   "fip-reggae": {
+    "ok": true,
+    "t": 5.39,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.81,
+    "line": "Radio France  ·  reggae",
+    "station": "fip-reggae",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipworld-midfi.mp3?t=11417",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6065
+   },
+   "soma-reggae": {
+    "ok": true,
+    "t": 5.32,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Night And Day  ·  The Maytals",
+    "station": "soma-reggae",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipreggae-midfi.mp3?t=17482",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6071
+   },
+   "soma-suburbsofgoa": {
+    "ok": true,
+    "t": 5.31,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "The Star Raga  ·  Funk 'n Gandhi",
+    "station": "soma-suburbsofgoa",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/reggae-128-mp3?t=23549",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6064
+   },
+   "soma-thistle": {
+    "ok": true,
+    "t": 5.27,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Green Grow The Rushes / The Queen Of May / The Queen's Wedding  ·  Na Mooneys",
+    "station": "soma-thistle",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/suburbsofgoa-128-mp3?t=29615",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6068
+   },
+   "fm-ocora": {
+    "ok": true,
+    "t": 5.56,
+    "moved": 2.98,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.83,
+    "line": "Radio France  ·  world",
+    "station": "fm-ocora",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/thistle-128-mp3?t=35684",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6065
+   },
+   "soma-fluid": {
+    "ok": true,
+    "t": 5.32,
+    "moved": 2.97,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "tinytokyo  ·  [Cat] Corp.",
+    "station": "soma-fluid",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiqueocoramonde-midfi.mp3?t=41750",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6069
+   },
+   "fip-hiphop": {
+    "ok": true,
+    "t": 5.41,
+    "moved": 3.03,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.82,
+    "line": "Radio France  ·  hip hop",
+    "station": "fip-hiphop",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/fluid-128-mp3?t=47816",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6063
+   },
+   "soma-bootliquor": {
+    "ok": true,
+    "t": 5.32,
+    "moved": 2.97,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Tell It To Me  ·  Old Crow Medicine Show",
+    "station": "soma-bootliquor",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fiphiphop-midfi.mp3?t=53881",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6069
+   },
+   "soma-folkfwd": {
+    "ok": true,
+    "t": 5.29,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Where's Your Love Now (Waxahatchee Version)  ·  This Is Lorelei",
+    "station": "soma-folkfwd",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/bootliquor-128-mp3?t=59948",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6069
+   },
+   "rp-main": {
+    "ok": true,
+    "t": 5.87,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Radio Paradise  ·  eclectic",
+    "station": "rp-main",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/folkfwd-128-mp3?t=66017",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6061
+   },
+   "rp-mellow": {
+    "ok": true,
+    "t": 5.84,
+    "moved": 2.97,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.61,
+    "line": "Radio Paradise  ·  mellow",
+    "station": "rp-mellow",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.radioparadise.com/mp3-128?t=72081",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6072
+   },
+   "fip": {
+    "ok": true,
+    "t": 5.58,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.82,
+    "line": "Radio France  ·  eclectic",
+    "station": "fip",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.radioparadise.com/mellow-128?t=78149",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6066
+   },
+   "fip-nouveautes": {
+    "ok": true,
+    "t": 5.4,
+    "moved": 2.99,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.81,
+    "line": "Radio France  ·  new music",
+    "station": "fip-nouveautes",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fip-midfi.mp3?t=84215",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6070
+   },
+   "kexp": {
+    "ok": true,
+    "t": 4.48,
+    "moved": 3.03,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.99,
+    "line": "KEXP Seattle  ·  eclectic",
+    "station": "kexp",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipnouveautes-midfi.mp3?t=90283",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6078
+   },
+   "kcrw-e24": {
+    "ok": true,
+    "t": 4.71,
+    "moved": 2.98,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "KCRW  ·  eclectic",
+    "station": "kcrw-e24",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://kexp-mp3-128.streamguys1.com/kexp128.mp3?t=96365",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6066
+   },
+   "dublab": {
+    "ok": true,
+    "t": 5.57,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.71,
+    "line": "dublab  ·  eclectic",
+    "station": "dublab",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://streams.kcrw.com/e24_mp3?t=2432",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6070
+   },
+   "soma-sf1033": {
+    "ok": true,
+    "t": 5.35,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "The Magma Clan  ·  Byron Metcalf, Steve Roach",
+    "station": "soma-sf1033",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://dublab.out.airtime.pro/dublab_a?t=8500",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6079
+   },
+   "soma-7soul": {
+    "ok": true,
+    "t": 5.33,
+    "moved": 3.03,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "Hook And Sling-Part 2  ·  Eddie Bo",
+    "station": "soma-7soul",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/sf1033-128-mp3?t=14582",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6066
+   },
+   "the-mine": {
+    "ok": true,
+    "t": 61.96,
+    "moved": 2.98,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "The Hive  ·  Kevin MacLeod",
+    "station": "the-mine",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/7soul-128-mp3?t=20649",
+      "why": "NS_ERROR_PARSED_DATA_CACHED"
+     }
+    ],
+    "ms": 6068
+   },
+   "rain": {
+    "ok": false,
+    "t": 0,
+    "moved": 0,
+    "ready": 0,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.86,
+    "line": "Generated here, sample by sample. It does not loop.",
+    "station": "rain",
+    "why": "context suspended",
+    "ms": 6065
+   }
+  },
+  "webkit": {
+   "soma-dronezone": {
+    "ok": true,
+    "t": 5.8,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Opening Space  ·  Ancient Astronaut",
+    "station": "soma-dronezone",
+    "ms": 6190
+   },
+   "soma-deepspaceone": {
+    "ok": true,
+    "t": 5.83,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Heligt Berg  ·  jarguna / Henrik Meierkord",
+    "station": "soma-deepspaceone",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/dronezone-128-mp3?t=88096&_ic2=1788775288640",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6059
+   },
+   "soma-groovesalad": {
+    "ok": true,
+    "t": 5.85,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "If  ·  Zero Cult",
+    "station": "soma-groovesalad",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/deepspaceone-128-mp3?t=94283&_ic2=1788775294817",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6052
+   },
+   "soma-doomed": {
+    "ok": true,
+    "t": 5.88,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Veil of the Past  ·  PHELIOS",
+    "station": "soma-doomed",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/groovesalad-128-mp3?t=338&_ic2=1788775300813",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6053
+   },
+   "soma-darkzone": {
+    "ok": true,
+    "t": 5.9,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "A Sacred Moment (feat. Caught in a Moment)  ·  NoRinTon",
+    "station": "soma-darkzone",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/doomed-128-mp3?t=6390&_ic2=1788775306880",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6073
+   },
+   "nightride-horror": {
+    "ok": true,
+    "t": 6.74,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Nightride  ·  horrorsynth",
+    "station": "nightride-horror",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/darkzone-128-mp3?t=12459&_ic2=1788775312935",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6056
+   },
+   "soma-secretagent": {
+    "ok": true,
+    "t": 5.88,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "7th Galaxy  ·  Dennis Coffey",
+    "station": "soma-secretagent",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/horrorsynth.mp3?t=18522",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6053
+   },
+   "soma-illstreet": {
+    "ok": true,
+    "t": 5.88,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Bwana Banana  ·  Don Tiki",
+    "station": "soma-illstreet",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/secretagent-128-mp3?t=24574&_ic2=1788775325062",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6053
+   },
+   "soma-lush": {
+    "ok": true,
+    "t": 5.88,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Guiding You  ·  Selah Sue",
+    "station": "soma-lush",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/illstreet-128-mp3?t=30628&_ic2=1788775331114",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6050
+   },
+   "chillhop": {
+    "ok": true,
+    "t": 6.64,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "FluxFM  ·  lofi",
+    "station": "chillhop",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/lush-128-mp3?t=36677&_ic2=1788775337168",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6046
+   },
+   "tsfjazz": {
+    "ok": true,
+    "t": 6.14,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "TSF  ·  jazz",
+    "station": "tsfjazz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://fluxfm.streamabc.net/flx-chillhop-mp3-320-1595440?sABC=6n9r8onr%230%23q99n8ooq6s907p540n18ps0n0s8q6o5p%23fgernzf.syhksz.qr&t=42726&a",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6053
+   },
+   "fm-jazz": {
+    "ok": true,
+    "t": 6.46,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  jazz",
+    "station": "fm-jazz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://tsfjazz.ice.infomaniak.ch/tsfjazz-high.mp3?t=48777",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6054
+   },
+   "fip-jazz": {
+    "ok": true,
+    "t": 6.53,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  jazz",
+    "station": "fip-jazz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiquelajazz-midfi.mp3?t=54832",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6050
+   },
+   "soma-sonicuniverse": {
+    "ok": true,
+    "t": 5.9,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Berchidda  ·  Trilok Gurtu",
+    "station": "soma-sonicuniverse",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipjazz-midfi.mp3?t=60881",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6050
+   },
+   "wwoz": {
+    "ok": true,
+    "t": 5.75,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "WWOZ New Orleans  ·  new orleans",
+    "station": "wwoz",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/sonicuniverse-128-mp3?t=66930&_ic2=1788775367383",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6050
+   },
+   "fmusique": {
+    "ok": true,
+    "t": 6.31,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  classical",
+    "station": "fmusique",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://wwoz-sc.streamguys1.com/wwoz-hi.mp3?t=72981",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6048
+   },
+   "fm-baroque": {
+    "ok": true,
+    "t": 5.76,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  baroque",
+    "station": "fm-baroque",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusique-midfi.mp3?t=79030",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6050
+   },
+   "fm-classiqueplus": {
+    "ok": true,
+    "t": 6.43,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  classical",
+    "station": "fm-classiqueplus",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiquebaroque-midfi.mp3?t=85082",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6050
+   },
+   "fm-concerts": {
+    "ok": true,
+    "t": 6.38,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  concerts",
+    "station": "fm-concerts",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiqueclassiqueplus-midfi.mp3?t=91131",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6055
+   },
+   "venice": {
+    "ok": true,
+    "t": 6.74,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Venice Classic  ·  classical",
+    "station": "venice",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiqueconcertsradiofrance-midfi.mp3?t=97186",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6048
+   },
+   "fm-contemporaine": {
+    "ok": true,
+    "t": 6.53,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  contemporary",
+    "station": "fm-contemporaine",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://uk2.streamingpulse.com/ssl/vcr1?t=3234",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6053
+   },
+   "cinemix": {
+    "ok": true,
+    "t": 6.87,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Cinemix  ·  soundtrack",
+    "station": "cinemix",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiquelacontemporaine-midfi.mp3?t=9286",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6047
+   },
+   "soma-beatblender": {
+    "ok": true,
+    "t": 5.93,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Garden Of Your Mind (Bluetech'  ·  Hawke",
+    "station": "soma-beatblender",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://kathy.torontocast.com:1825/stream?t=15332",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6051
+   },
+   "soma-cliqhop": {
+    "ok": true,
+    "t": 5.85,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Neon  ·  Lusine Icl",
+    "station": "soma-cliqhop",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/beatblender-128-mp3?t=21383&_ic2=1788775421844",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6052
+   },
+   "soma-defcon": {
+    "ok": true,
+    "t": 5.85,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Fuck Dub Part 1+2  ·  Tosca",
+    "station": "soma-defcon",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/cliqhop-128-mp3?t=27435&_ic2=1788775427915",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6050
+   },
+   "fip-electro": {
+    "ok": true,
+    "t": 6.5,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  electronic",
+    "station": "fip-electro",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/defcon-128-mp3?t=33487&_ic2=1788775433988",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6049
+   },
+   "frisky": {
+    "ok": true,
+    "t": 6.32,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Frisky  ·  house",
+    "station": "frisky",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipelectro-midfi.mp3?t=39538",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6048
+   },
+   "nightride": {
+    "ok": true,
+    "t": 6.84,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Nightride  ·  synthwave",
+    "station": "nightride",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.friskyradio.com/frisky_mp3_hi?t=45588",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6049
+   },
+   "nightride-chill": {
+    "ok": true,
+    "t": 6.82,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Nightride  ·  chillsynth",
+    "station": "nightride-chill",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/nightride.mp3?t=51636",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6052
+   },
+   "nightride-dark": {
+    "ok": true,
+    "t": 6.87,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Nightride  ·  darksynth",
+    "station": "nightride-dark",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/chillsynth.mp3?t=57688",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6048
+   },
+   "soma-u80s": {
+    "ok": true,
+    "t": 5.88,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Premonition  ·  Simple Minds",
+    "station": "soma-u80s",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.nightride.fm/darksynth.mp3?t=63737",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6053
+   },
+   "soma-vaporwaves": {
+    "ok": true,
+    "t": 5.83,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "717A [Bus] [Rautatientori]  ·  [Cat] Corp.",
+    "station": "soma-vaporwaves",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/u80s-128-mp3?t=69788&_ic2=1788775470290",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6050
+   },
+   "soma-poptron": {
+    "ok": true,
+    "t": 5.83,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "My Love  ·  Bird & The Bee",
+    "station": "soma-poptron",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/vaporwaves-128-mp3?t=75840&_ic2=1788775476347",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6049
+   },
+   "rp-rock": {
+    "ok": true,
+    "t": 6.83,
+    "moved": 3.02,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio Paradise  ·  rock",
+    "station": "rp-rock",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/poptron-128-mp3?t=81889&_ic2=1788775482402",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6048
+   },
+   "fip-rock": {
+    "ok": true,
+    "t": 4.92,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  rock",
+    "station": "fip-rock",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.radioparadise.com/rock-128?t=87938",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6057
+   },
+   "soma-seventies": {
+    "ok": true,
+    "t": 5.93,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "A Man For All Seasons  ·  Al Stewart",
+    "station": "soma-seventies",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fiprock-midfi.mp3?t=93992",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6050
+   },
+   "soma-metal": {
+    "ok": true,
+    "t": 5.83,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "06 Warlords  ·  CRUEL FORCE",
+    "station": "soma-metal",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/seventies-128-mp3?t=44&_ic2=1788775500493",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6053
+   },
+   "fip-monde": {
+    "ok": true,
+    "t": 6.05,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  world",
+    "station": "fip-monde",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/metal-128-mp3?t=6096&_ic2=1788775506578",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6050
+   },
+   "fip-reggae": {
+    "ok": true,
+    "t": 6.53,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  reggae",
+    "station": "fip-reggae",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipworld-midfi.mp3?t=12147",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6050
+   },
+   "soma-reggae": {
+    "ok": true,
+    "t": 5.88,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Night And Day  ·  The Maytals",
+    "station": "soma-reggae",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipreggae-midfi.mp3?t=18196",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6049
+   },
+   "soma-suburbsofgoa": {
+    "ok": true,
+    "t": 5.85,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "The Star Raga  ·  Funk 'n Gandhi",
+    "station": "soma-suburbsofgoa",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/reggae-128-mp3?t=24245&_ic2=1788775524723",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6051
+   },
+   "soma-thistle": {
+    "ok": true,
+    "t": 5.88,
+    "moved": 2.98,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Green Grow The Rushes / The Queen Of May / The Queen's Wedding  ·  Na Mooneys",
+    "station": "soma-thistle",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/suburbsofgoa-128-mp3?t=30297&_ic2=1788775530802",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6047
+   },
+   "fm-ocora": {
+    "ok": true,
+    "t": 6.43,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  world",
+    "station": "fm-ocora",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/thistle-128-mp3?t=36342&_ic2=1788775536818",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6056
+   },
+   "soma-fluid": {
+    "ok": true,
+    "t": 5.88,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "tinytokyo  ·  [Cat] Corp.",
+    "station": "soma-fluid",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/francemusiqueocoramonde-midfi.mp3?t=42400",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6042
+   },
+   "fip-hiphop": {
+    "ok": true,
+    "t": 6.46,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  hip hop",
+    "station": "fip-hiphop",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/fluid-128-mp3?t=48440&_ic2=1788775548929",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6056
+   },
+   "soma-bootliquor": {
+    "ok": true,
+    "t": 5.93,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Tell It To Me  ·  Old Crow Medicine Show",
+    "station": "soma-bootliquor",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fiphiphop-midfi.mp3?t=54498",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6049
+   },
+   "soma-folkfwd": {
+    "ok": true,
+    "t": 5.85,
+    "moved": 2.98,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Where's Your Love Now (Waxahatchee Version)  ·  This Is Lorelei",
+    "station": "soma-folkfwd",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/bootliquor-128-mp3?t=60546&_ic2=1788775561005",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6051
+   },
+   "rp-main": {
+    "ok": true,
+    "t": 6.82,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio Paradise  ·  eclectic",
+    "station": "rp-main",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/folkfwd-128-mp3?t=66598&_ic2=1788775567071",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6054
+   },
+   "rp-mellow": {
+    "ok": true,
+    "t": 6.83,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio Paradise  ·  mellow",
+    "station": "rp-mellow",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.radioparadise.com/mp3-128?t=72653",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6049
+   },
+   "fip": {
+    "ok": true,
+    "t": 6.48,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  eclectic",
+    "station": "fip",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://stream.radioparadise.com/mellow-128?t=78702",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6055
+   },
+   "fip-nouveautes": {
+    "ok": true,
+    "t": 6.36,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Radio France  ·  new music",
+    "station": "fip-nouveautes",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fip-midfi.mp3?t=84756",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6052
+   },
+   "kexp": {
+    "ok": true,
+    "t": 5.28,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "KEXP Seattle  ·  eclectic",
+    "station": "kexp",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://icecast.radiofrance.fr/fipnouveautes-midfi.mp3?t=90808",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6060
+   },
+   "kcrw-e24": {
+    "ok": true,
+    "t": 5.59,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "KCRW  ·  eclectic",
+    "station": "kcrw-e24",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://kexp-mp3-128.streamguys1.com/kexp128.mp3?t=96865",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6046
+   },
+   "dublab": {
+    "ok": true,
+    "t": 6.43,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "dublab  ·  eclectic",
+    "station": "dublab",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://streams.kcrw.com/e24_mp3?t=2914",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6055
+   },
+   "soma-sf1033": {
+    "ok": true,
+    "t": 5.85,
+    "moved": 3,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "The Magma Clan  ·  Byron Metcalf, Steve Roach",
+    "station": "soma-sf1033",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://dublab.out.airtime.pro/dublab_a?t=8966",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6045
+   },
+   "soma-7soul": {
+    "ok": true,
+    "t": 5.83,
+    "moved": 3.01,
+    "ready": 4,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.55,
+    "line": "Hook And Sling-Part 2  ·  Eddie Bo",
+    "station": "soma-7soul",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/sf1033-128-mp3?t=15015&_ic2=1788775615496",
+      "why": "Load request cancelled"
+     }
+    ],
+    "ms": 6047
+   },
+   "the-mine": {
+    "ok": false,
+    "t": 62.93,
+    "moved": 3.01,
+    "ready": 2,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 1,
+    "line": "The Hive  ·  Kevin MacLeod",
+    "station": "the-mine",
+    "net": [
+     {
+      "kind": "requestfailed",
+      "url": "https://ice1.somafm.com/7soul-128-mp3?t=21060&_ic2=1788775621561",
+      "why": "Load request cancelled"
+     }
+    ],
+    "why": "readyState 2",
+    "ms": 6052
+   },
+   "rain": {
+    "ok": true,
+    "t": 0,
+    "moved": 0,
+    "ready": 0,
+    "err": 0,
+    "direct": false,
+    "spec": 0,
+    "health": 0.86,
+    "line": "Generated here, sample by sample. It does not loop.",
+    "station": "rain",
+    "ms": 6063
+   }
+  }
+ },
+ "blocked": {
+  "chromium": {
+   "ok": true,
+   "station": "The Mine",
+   "t": 88.07,
+   "moved": 2.01,
+   "ready": 4,
+   "line": "Nothing on the live band answers here. Local is playing.",
+   "landedMs": 624,
+   "dead": [
+    "soma-dronezone",
+    "soma-deepspaceone",
+    "soma-groovesalad"
+   ]
+  },
+  "firefox": {
+   "ok": true,
+   "station": "The Mine",
+   "t": 87.93,
+   "moved": 2.01,
+   "ready": 4,
+   "line": "Nothing on the live band answers here. Local is playing.",
+   "landedMs": 728,
+   "dead": [
+    "soma-dronezone",
+    "soma-deepspaceone",
+    "soma-groovesalad"
+   ]
+  },
+  "webkit": {
+   "ok": true,
+   "station": "The Mine",
+   "t": 67.81,
+   "moved": 1.98,
+   "ready": 2,
+   "line": "Nothing on the live band answers here. Local is playing.",
+   "landedMs": 21762,
+   "dead": [
+    "soma-dronezone",
+    "soma-deepspaceone",
+    "soma-groovesalad"
+   ]
+  },
+  "brave": {
+   "ok": true,
+   "station": "The Mine",
+   "t": 88.09,
+   "moved": 2.01,
+   "ready": 4,
+   "line": "Nothing live answers here. Turn Shields off for this site. Local is playing.",
+   "landedMs": 725,
+   "dead": [
+    "soma-dronezone",
+    "soma-deepspaceone",
+    "soma-groovesalad"
+   ]
+  }
+ },
+ "iphone": {
+  "ok": true,
+  "t": 4.82,
+  "moved": 3,
+  "ready": 4,
+  "err": 0,
+  "direct": true,
+  "spec": 0,
+  "health": 0.55,
+  "line": "Aftermath  ·  Northumbria",
+  "station": "Drone Zone",
+  "net": [
+   {
+    "kind": "http",
+    "url": "http://127.0.0.1:8847/api/plays",
+    "status": 404
+   }
+  ],
+  "W": 390,
+  "wide": 0,
+  "widest": "",
+  "stripH": 125,
+  "firstRowTop": 229,
+  "rows": 70,
+  "docW": 390,
+  "volShown": true
+ },
+ "osStrict": {
+  "ok": true,
+  "t": 7.75,
+  "moved": 3.01,
+  "ready": 4,
+  "err": 0,
+  "direct": false,
+  "spec": 223,
+  "health": 0.68,
+  "line": "Elegy For An Empty Shell  ·  ASC",
+  "station": "Drone Zone",
+  "net": [
+   {
+    "kind": "http",
+    "url": "http://127.0.0.1:8847/api/plays",
+    "status": 404
+   },
+   {
+    "kind": "http",
+    "url": "http://127.0.0.1:8847/api/plays",
+    "status": 404
+   }
+  ],
+  "bar": {
+   "label": "Pause the radio",
+   "name": "Drone Zone"
+  },
+  "window": {
+   "rows": 70,
+   "visible": 70,
+   "listH": 571,
+   "frameH": 632,
+   "frameW": 920,
+   "scrolls": true
+  },
+  "info": "NotesLive stations play from their own broadcasters. Local plays from this site. Left and right change station, space plays and pauses, up and down set the volume."
+ },
+ "os": {
+  "ok": true,
+  "t": 7.72,
+  "moved": 3,
+  "ready": 4,
+  "err": 0,
+  "direct": false,
+  "spec": 196,
+  "health": 0.68,
+  "line": "Aftermath  ·  Northumbria",
+  "station": "Drone Zone",
+  "net": [
+   {
+    "kind": "http",
+    "url": "http://127.0.0.1:8847/api/plays",
+    "status": 404
+   },
+   {
+    "kind": "http",
+    "url": "http://127.0.0.1:8847/api/plays",
+    "status": 404
+   }
+  ],
+  "bar": {
+   "label": "Pause the radio",
+   "name": "Drone Zone"
+  },
+  "window": {
+   "rows": 70,
+   "visible": 70,
+   "listH": 571,
+   "frameH": 632,
+   "frameW": 920,
+   "scrolls": true
+  },
+  "info": "NotesLive stations play from their own broadcasters. Local plays from this site. Left and right change station, space plays and pauses, up and down set the volume."
+ },
+ "pageStrict": {
+  "chromium": {
+   "ok": true,
+   "t": 5.38,
+   "moved": 3.01,
+   "ready": 4,
+   "err": 0,
+   "direct": false,
+   "spec": 242,
+   "health": 0.67,
+   "line": "Elegy For An Empty Shell  ·  ASC",
+   "station": "Drone Zone",
+   "net": [
+    {
+     "kind": "http",
+     "url": "http://127.0.0.1:8847/api/plays",
+     "status": 404
+    }
+   ],
+   "label": "Pause"
+  },
+  "firefox": {
+   "ok": true,
+   "t": 5.31,
+   "moved": 3.02,
+   "ready": 4,
+   "err": 0,
+   "direct": false,
+   "spec": 0,
+   "health": 1,
+   "line": "Elegy For An Empty Shell  ·  ASC",
+   "station": "Drone Zone",
+   "net": [
+    {
+     "kind": "http",
+     "url": "http://127.0.0.1:8847/api/plays",
+     "status": 404
+    }
+   ],
+   "label": "Pause"
+  },
+  "webkit": {
+   "ok": true,
+   "t": 5.83,
+   "moved": 3.01,
+   "ready": 4,
+   "err": 0,
+   "direct": false,
+   "spec": 255,
+   "health": 0.55,
+   "line": "Elegy For An Empty Shell  ·  ASC",
+   "station": "Drone Zone",
+   "net": [
+    {
+     "kind": "http",
+     "url": "http://127.0.0.1:8847/api/plays",
+     "status": 404
+    }
+   ],
+   "label": "Pause"
+  },
+  "brave": {
+   "ok": true,
+   "t": 5.33,
+   "moved": 3,
+   "ready": 4,
+   "err": 0,
+   "direct": false,
+   "spec": 244,
+   "health": 0.68,
+   "line": "Elegy For An Empty Shell  ·  ASC",
+   "station": "Drone Zone",
+   "net": [
+    {
+     "kind": "http",
+     "url": "http://127.0.0.1:8847/api/plays",
+     "status": 404
+    }
+   ],
+   "label": "Pause"
+  }
+ },
+ "page": {
+  "chromium": {
+   "ok": true,
+   "t": 5.31,
+   "moved": 2.98,
+   "ready": 4,
+   "err": 0,
+   "direct": false,
+   "spec": 241,
+   "health": 0.68,
+   "line": "Opening Space  ·  Ancient Astronaut",
+   "station": "Drone Zone",
+   "net": [
+    {
+     "kind": "http",
+     "url": "http://127.0.0.1:8847/api/plays",
+     "status": 404
+    }
+   ],
+   "label": "Pause"
+  },
+  "firefox": {
+   "ok": true,
+   "t": 5.27,
+   "moved": 2.97,
+   "ready": 4,
+   "err": 0,
+   "direct": false,
+   "spec": 0,
+   "health": 1,
+   "line": "Opening Space  ·  Ancient Astronaut",
+   "station": "Drone Zone",
+   "net": [
+    {
+     "kind": "http",
+     "url": "http://127.0.0.1:8847/api/plays",
+     "status": 404
+    }
+   ],
+   "label": "Pause"
+  },
+  "webkit": {
+   "ok": true,
+   "t": 5.85,
+   "moved": 3,
+   "ready": 4,
+   "err": 0,
+   "direct": false,
+   "spec": 0,
+   "health": 0.55,
+   "line": "Opening Space  ·  Ancient Astronaut",
+   "station": "Drone Zone",
+   "net": [
+    {
+     "kind": "http",
+     "url": "http://127.0.0.1:8847/api/plays",
+     "status": 404
+    }
+   ],
+   "label": "Pause"
+  },
+  "brave": {
+   "ok": true,
+   "t": 5.36,
+   "moved": 3.01,
+   "ready": 4,
+   "err": 0,
+   "direct": false,
+   "spec": 240,
+   "health": 0.67,
+   "line": "Opening Space  ·  Ancient Astronaut",
+   "station": "Drone Zone",
+   "net": [
+    {
+     "kind": "http",
+     "url": "http://127.0.0.1:8847/api/plays",
+     "status": 404
+    }
+   ],
+   "label": "Pause"
+  }
+ }
+}

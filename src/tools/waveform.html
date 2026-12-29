@@ -1,0 +1,175 @@
+<!--
+title: Waveform · sayer
+desc: An oscilloscope and frequency analyser fed by your mic or a test signal.
+scripts: <script src="/assets/js/game.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Waveform</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="t-row">
+          <button class="btn btn-primary" id="srcTone" type="button">Test signal</button>
+          <button class="btn" id="srcMic" type="button">Microphone</button>
+        </div>
+        <p class="t-note" id="micNote" style="margin-top:10px; display:none">Needs microphone access. If declined, it stays on the test signal.</p>
+        <p class="t-err" id="micErr" style="margin-top:6px"></p>
+
+        <div id="toneControls" style="margin-top:14px">
+          <div class="t-grid2">
+            <div>
+              <label class="t-label">Wave shape</label>
+              <select class="t-field" id="shape">
+                <option value="sine">Sine</option>
+                <option value="square">Square</option>
+                <option value="sawtooth">Sawtooth</option>
+                <option value="triangle">Triangle</option>
+              </select>
+            </div>
+            <div>
+              <label class="t-label">Frequency: <span id="freqVal">220</span> Hz</label>
+              <input class="t-field" id="freq" type="range" min="40" max="2000" value="220">
+            </div>
+          </div>
+          <label class="t-row" style="gap:8px; margin-top:12px">
+            <input type="checkbox" id="audible"> <span>Play it out loud (quiet)</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <label class="t-label">Oscilloscope</label>
+        <canvas id="scope" style="width:100%; display:block; border-radius:12px; margin-top:8px"></canvas>
+      </div>
+      <div class="t-panel">
+        <label class="t-label">Spectrum</label>
+        <canvas id="spectrum" style="width:100%; display:block; border-radius:12px; margin-top:8px"></canvas>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var scopeEl = document.getElementById("scope"), spectrumEl = document.getElementById("spectrum");
+  var W = 640, H1 = 180, H2 = 180;
+  var scopeView = Shell.canvas(scopeEl, W, H1);
+  var spectrumView = Shell.canvas(spectrumEl, W, H2);
+
+  var audioCtx = null, analyser = null, freqData, timeData;
+  var oscNodes = null;
+
+  function ensureCtx() {
+    if (!audioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      freqData = new Uint8Array(analyser.frequencyBinCount);
+      timeData = new Uint8Array(analyser.fftSize);
+    }
+  }
+
+  function stopTone() {
+    if (oscNodes) {
+      try { oscNodes.osc.stop(); } catch (e) {}
+      oscNodes.osc.disconnect(); oscNodes.gain.disconnect();
+      oscNodes = null;
+    }
+  }
+
+  function startTone() {
+    ensureCtx();
+    stopTone();
+    var osc = audioCtx.createOscillator();
+    var gain = audioCtx.createGain();
+    osc.type = document.getElementById("shape").value;
+    osc.frequency.value = parseFloat(document.getElementById("freq").value);
+    gain.gain.value = document.getElementById("audible").checked ? 0.06 : 0.0001;
+    osc.connect(gain); gain.connect(analyser);
+    if (document.getElementById("audible").checked) { gain.connect(audioCtx.destination); }
+    osc.start();
+    oscNodes = { osc: osc, gain: gain };
+  }
+
+  var micStream = null;
+  function startMic() {
+    var micErr = document.getElementById("micErr");
+    micErr.textContent = "";
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      micErr.textContent = "This browser can't capture a microphone. Staying on the test signal.";
+      selectSource("tone"); return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      ensureCtx();
+      stopTone();
+      micStream = stream;
+      var src = audioCtx.createMediaStreamSource(stream);
+      src.connect(analyser);
+    }).catch(function (err) {
+      micErr.textContent = "Microphone denied or unavailable (" + err.name + "). Staying on the test signal.";
+      selectSource("tone");
+    });
+  }
+
+  var srcTone = document.getElementById("srcTone"), srcMic = document.getElementById("srcMic");
+  var toneControls = document.getElementById("toneControls"), micNote = document.getElementById("micNote");
+  function selectSource(which) {
+    if (which === "tone") {
+      srcTone.className = "btn btn-primary"; srcMic.className = "btn";
+      toneControls.style.display = ""; micNote.style.display = "none";
+      startTone();
+    } else {
+      srcTone.className = "btn"; srcMic.className = "btn btn-primary";
+      toneControls.style.display = "none"; micNote.style.display = "";
+      startMic();
+    }
+  }
+  srcTone.addEventListener("click", function () { selectSource("tone"); });
+  srcMic.addEventListener("click", function () { selectSource("mic"); });
+
+  ["shape", "freq", "audible"].forEach(function (id) {
+    document.getElementById(id).addEventListener("input", function () {
+      document.getElementById("freqVal").textContent = document.getElementById("freq").value;
+      if (!micStream) { startTone(); }
+    });
+  });
+
+  function drawScope() {
+    var ctx = scopeView.ctx;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H1);
+    ctx.strokeStyle = "rgba(255,255,255,.06)";
+    ctx.beginPath(); ctx.moveTo(0, H1 / 2); ctx.lineTo(W, H1 / 2); ctx.stroke();
+    if (!analyser) { return; }
+    analyser.getByteTimeDomainData(timeData);
+    ctx.strokeStyle = "#f5f5f7"; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (var i = 0; i < timeData.length; i++) {
+      var x = (i / timeData.length) * W;
+      var y = (timeData[i] / 255) * H1;
+      if (i === 0) { ctx.moveTo(x, y); } else { ctx.lineTo(x, y); }
+    }
+    ctx.stroke();
+  }
+  function drawSpectrum() {
+    var ctx = spectrumView.ctx;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H2);
+    if (!analyser) { return; }
+    analyser.getByteFrequencyData(freqData);
+    var n = 96, bw = W / n;
+    for (var i = 0; i < n; i++) {
+      var v = freqData[Math.floor(i * freqData.length / n / 2)] / 255;
+      var h = v * (H2 - 10);
+      var shade = 90 + v * 165;
+      ctx.fillStyle = "rgb(" + shade + "," + shade + "," + shade + ")";
+      ctx.fillRect(i * bw + 1, H2 - h, bw - 2, h);
+    }
+  }
+  function loop() { drawScope(); drawSpectrum(); requestAnimationFrame(loop); }
+
+  selectSource("tone");
+  loop();
+})();
+</script>

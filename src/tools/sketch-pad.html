@@ -1,0 +1,284 @@
+<!--
+title: Sketch Pad · sayer
+desc: Pressure-sensitive drawing for pen, finger or mouse, with smoothing and thinning, saved as SVG or PNG.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Sketch Pad</h1>
+        <p>Draw with a pen, a finger or the mouse. A pen&rsquo;s own pressure sets the width; a finger or mouse gets pressure from its speed instead. Once a pen has touched the pad, fingers are ignored so a resting palm draws nothing. Thinning is how much pressure changes the width, smoothing softens the outline, and streamline makes the line lag behind the pointer to take out wobble. Undo with Ctrl+Z, redo with Ctrl+Shift+Z.</p>
+        <p>Engine: <a href="https://github.com/steveruizok/perfect-freehand" target="_blank" rel="noopener">perfect-freehand</a> by Steve Ruiz, MIT licence.</p>
+      </div>
+    </header>
+
+    <style>
+      .sp-pad { position: relative; border-radius: 16px; overflow: hidden; }
+      .sp-pad canvas { display: block; width: 100%; height: min(68vh, 640px); touch-action: none; cursor: crosshair;
+                       -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      .sp-pad.paper-black { background: #000; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+      .sp-pad.paper-white { background: #fff; }
+      .sp-pad.paper-none { background-color: #2a2a2e;
+                           background-image: linear-gradient(45deg, #3d3d42 25%, transparent 25%, transparent 75%, #3d3d42 75%),
+                                             linear-gradient(45deg, #3d3d42 25%, transparent 25%, transparent 75%, #3d3d42 75%);
+                           background-size: 22px 22px; background-position: 0 0, 11px 11px; }
+      .sp-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+      .sp-sw { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .sp-sw button { width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer; padding: 0;
+                      box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
+      .sp-sw button[aria-pressed="true"] { box-shadow: 0 0 0 2px #000, 0 0 0 4px #f5f5f7; }
+      .sp-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .sp-seg > button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .sp-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .sp-gap { flex: 1 1 auto; }
+      .sp-sliders { display: grid; gap: 6px 22px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+      .sp-sl { min-width: 0; }
+      .sp-sl label { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+      .sp-sl output { font-variant-numeric: tabular-nums; font-size: 13px; }
+      .sp-sl input { display: block; width: 100%; height: 34px; margin: 0; }
+      .sp-opts { display: grid; gap: 18px 22px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 16px; align-items: start; }
+      .sp-opts > div { min-width: 0; }
+      .sp-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .btn:disabled { opacity: 1; cursor: default; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 520px) { .sp-pad canvas { height: 60vh; } .sp-sw { gap: 6px; } .sp-sw button { width: 28px; height: 28px; }
+        .sp-sliders { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sp-seg { display: grid; width: 100%; } .sp-seg > button { padding: 0 6px; } }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="sp-bar">
+          <div class="sp-seg" role="toolbar" aria-label="Tool">
+            <button type="button" data-tool="pen" aria-pressed="true">Pen</button>
+            <button type="button" data-tool="eraser" aria-pressed="false">Eraser</button>
+          </div>
+          <div class="sp-sw" id="swatches" role="toolbar" aria-label="Colour">
+            <button type="button" data-c="#ffffff" style="background:#ffffff" aria-label="White"></button>
+            <button type="button" data-c="#000000" style="background:#000000" aria-label="Black"></button>
+            <button type="button" data-c="#ff453a" style="background:#ff453a" aria-label="Red"></button>
+            <button type="button" data-c="#ff9f0a" style="background:#ff9f0a" aria-label="Orange"></button>
+            <button type="button" data-c="#ffd60a" style="background:#ffd60a" aria-label="Yellow"></button>
+            <button type="button" data-c="#30d158" style="background:#30d158" aria-label="Green"></button>
+            <button type="button" data-c="#0a84ff" style="background:#0a84ff" aria-label="Blue"></button>
+            <button type="button" data-c="#bf5af2" style="background:#bf5af2" aria-label="Purple"></button>
+            <input type="color" id="colour" value="#ffffff" aria-label="Any colour">
+          </div>
+          <span class="sp-gap"></span>
+          <div class="sp-acts" role="toolbar" aria-label="History">
+            <button class="btn" type="button" id="undo" disabled>Undo</button>
+            <button class="btn" type="button" id="redo" disabled>Redo</button>
+            <button class="btn" type="button" id="clear" disabled>Clear</button>
+          </div>
+        </div>
+        <div class="sp-pad paper-black" id="pad"><canvas id="cv" aria-label="Drawing pad"></canvas></div>
+      </div>
+
+      <div class="t-panel">
+        <div class="sp-sliders" id="sliders"></div>
+        <div class="sp-opts">
+          <div>
+            <span class="t-label">Paper</span>
+            <div class="sp-seg" role="group" aria-label="Paper">
+              <button type="button" data-paper="black" aria-pressed="true">Black</button>
+              <button type="button" data-paper="white" aria-pressed="false">White</button>
+              <button type="button" data-paper="none" aria-pressed="false">None</button>
+            </div>
+          </div>
+          <div>
+            <span class="t-label">Mouse and finger</span>
+            <div class="sp-seg" role="group" aria-label="Mouse and finger pressure">
+              <button type="button" data-sim="1" aria-pressed="true">From speed</button>
+              <button type="button" data-sim="0" aria-pressed="false">Even</button>
+            </div>
+          </div>
+        </div>
+        <div class="sp-acts" style="margin-top:18px">
+          <button class="btn btn-primary" type="button" id="savePng">Save PNG</button>
+          <button class="btn" type="button" id="saveSvg">Save SVG</button>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+import { getStroke } from "/assets/js/vendor/perfect-freehand/perfect-freehand.min.mjs";
+const $ = (id) => document.getElementById(id);
+const SLIDERS = [["size", "Size", 1, 64, 1, 12], ["thinning", "Thinning", -1, 1, 0.05, 0.5], ["smoothing", "Smoothing", 0, 1, 0.05, 0.5],
+  ["streamline", "Streamline", 0, 1, 0.05, 0.5], ["taperStart", "Taper start", 0, 100, 1, 0], ["taperEnd", "Taper end", 0, 100, 1, 0]];
+const opt = {}; SLIDERS.forEach(([k, , , , , v]) => { opt[k] = v; });
+let tool = "pen", colour = "#ffffff", paper = "black", sim = true, penSeen = false;
+
+/* strokes: { pts: [[x, y, p]...], o: options, c: colour, erase, pen } in CSS pixels */
+let strokes = [], live = null, undo = [], redo = [];
+const cv = $("cv"), ctx = cv.getContext("2d"), base = document.createElement("canvas"), bctx = base.getContext("2d");
+let dpr = 1, W = 0, H = 0;
+
+/* ---------- outline to path, the usual way: quadratic curves through midpoints ---------- */
+const avg = (a, b) => (a + b) / 2;
+function pathOf(outline) {
+  const n = outline.length;
+  if (n < 4) { return ""; }
+  let a = outline[0], b = outline[1];
+  const c = outline[2];
+  let d = `M${a[0].toFixed(2)},${a[1].toFixed(2)} Q${b[0].toFixed(2)},${b[1].toFixed(2)} ${avg(b[0], c[0]).toFixed(2)},${avg(b[1], c[1]).toFixed(2)} T`;
+  for (let i = 2; i < n - 1; i++) {
+    a = outline[i]; b = outline[i + 1];
+    d += `${avg(a[0], b[0]).toFixed(2)},${avg(a[1], b[1]).toFixed(2)} `;
+  }
+  return d + "Z";
+}
+function outlineOf(s, last) {
+  return getStroke(s.pts, {
+    size: s.o.size, thinning: s.o.thinning, smoothing: s.o.smoothing, streamline: s.o.streamline,
+    simulatePressure: !s.pen && s.o.sim, last,
+    start: { taper: s.o.taperStart ? s.o.taperStart * s.o.size / 10 : 0, cap: true },
+    end: { taper: s.o.taperEnd ? s.o.taperEnd * s.o.size / 10 : 0, cap: true }
+  });
+}
+function paint(x, s, last) {
+  if (!s.path || !last) { s.path = pathOf(outlineOf(s, last)); }
+  if (!s.path) { return; }
+  x.globalCompositeOperation = s.erase ? "destination-out" : "source-over";
+  x.fillStyle = s.erase ? "#000" : s.c;
+  x.fill(new Path2D(s.path));
+  x.globalCompositeOperation = "source-over";
+}
+
+/* ---------- canvas size and redraw ---------- */
+function fit() {
+  const r = cv.getBoundingClientRect();
+  dpr = Math.min(3, window.devicePixelRatio || 1);
+  W = r.width; H = r.height;
+  for (const c of [cv, base]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  rebuild();
+}
+function rebuild() {
+  bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.clearRect(0, 0, base.width, base.height);
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const s of strokes) { paint(bctx, s, true); }
+  show();
+}
+function show() {
+  if (!base.width || !base.height) { return; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(base, 0, 0);
+  if (live) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); paint(ctx, live, false); }
+}
+new ResizeObserver(() => fit()).observe(cv);
+
+/* ---------- drawing ---------- */
+let active = null, frame = 0;
+function point(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top, e.pointerType === "pen" ? e.pressure || 0.5 : 0.5]; }
+cv.addEventListener("pointerdown", (e) => {
+  if (active !== null || (e.pointerType === "mouse" && e.button !== 0)) { return; }
+  if (e.pointerType === "pen") { penSeen = true; }
+  if (e.pointerType === "touch" && penSeen) { return; }
+  e.preventDefault();
+  active = e.pointerId;
+  try { cv.setPointerCapture(e.pointerId); } catch (err) { /* a synthetic pointer */ }
+  live = { pts: [point(e)], o: Object.assign({ sim }, opt), c: colour, erase: tool === "eraser", pen: e.pointerType === "pen" };
+  if (live.erase) { live.o.size = Math.max(opt.size, 16); live.o.thinning = 0; }
+  show();
+});
+cv.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== active || !live) { return; }
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  for (const x of (evs.length ? evs : [e])) { live.pts.push(point(x)); }
+  if (!frame) { frame = requestAnimationFrame(() => { frame = 0; show(); }); }
+});
+function end(e) {
+  if (e.pointerId !== active) { return; }
+  active = null;
+  if (!live) { return; }
+  live.path = null;
+  undo.push(strokes); redo = [];
+  strokes = strokes.concat([live]);
+  paint(bctx, live, true);
+  live = null;
+  show(); history();
+}
+cv.addEventListener("pointerup", end);
+cv.addEventListener("pointercancel", end);
+
+/* ---------- history: each step keeps the list of strokes as it was ---------- */
+function history() {
+  $("undo").disabled = !undo.length; $("redo").disabled = !redo.length; $("clear").disabled = !strokes.length;
+}
+function doUndo() { if (!undo.length) { return; } redo.push(strokes); strokes = undo.pop(); rebuild(); history(); }
+function doRedo() { if (!redo.length) { return; } undo.push(strokes); strokes = redo.pop(); rebuild(); history(); }
+$("undo").addEventListener("click", doUndo);
+$("redo").addEventListener("click", doRedo);
+$("clear").addEventListener("click", () => { if (!strokes.length) { return; } undo.push(strokes); redo = []; strokes = []; rebuild(); history(); });
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || (e.target.closest && e.target.closest("input, textarea"))) { return; }
+  const k = e.key.toLowerCase();
+  if (k === "z" && !e.shiftKey) { e.preventDefault(); doUndo(); }
+  else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); doRedo(); }
+});
+
+/* ---------- controls ---------- */
+$("sliders").innerHTML = SLIDERS.map(([k, label, lo, hi, step, v]) =>
+  `<div class="sp-sl"><label for="s-${k}"><span>${label}</span><output id="o-${k}">${v}</output></label>` +
+  `<input type="range" id="s-${k}" data-k="${k}" min="${lo}" max="${hi}" step="${step}" value="${v}"></div>`).join("");
+$("sliders").addEventListener("input", (e) => {
+  const k = e.target.dataset.k;
+  if (!k) { return; }
+  opt[k] = Number(e.target.value);
+  $("o-" + k).textContent = String(opt[k]).replace("-", "−");
+});
+const press = (sel, b) => document.querySelectorAll(sel).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => { tool = b.dataset.tool; press("[data-tool]", b); }));
+document.querySelectorAll("[data-sim]").forEach((b) => b.addEventListener("click", () => { sim = b.dataset.sim === "1"; press("[data-sim]", b); }));
+document.querySelectorAll("[data-paper]").forEach((b) => b.addEventListener("click", () => {
+  paper = b.dataset.paper; press("[data-paper]", b);
+  $("pad").className = "sp-pad paper-" + paper;
+}));
+function setColour(c) {
+  colour = c;
+  document.querySelectorAll("[data-c]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.c === c)));
+  if (tool === "eraser") { tool = "pen"; press("[data-tool]", document.querySelector('[data-tool="pen"]')); }
+}
+$("swatches").addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) { setColour(b.dataset.c); } });
+$("colour").addEventListener("input", () => setColour($("colour").value));
+$("colour").addEventListener("change", () => setColour($("colour").value));
+setColour("#ffffff");
+
+/* ---------- saving ---------- */
+const PAPER = { black: "#000000", white: "#ffffff", none: null };
+$("savePng").addEventListener("click", () => {
+  const k = Math.max(2, dpr), c = document.createElement("canvas");
+  c.width = Math.round(W * k); c.height = Math.round(H * k);
+  const x = c.getContext("2d");
+  /* the ink on its own layer, so the eraser cuts ink and not the paper */
+  const ink = document.createElement("canvas"); ink.width = c.width; ink.height = c.height;
+  const ix = ink.getContext("2d"); ix.setTransform(k, 0, 0, k, 0, 0);
+  for (const s of strokes) { paint(ix, s, true); }
+  if (PAPER[paper]) { x.fillStyle = PAPER[paper]; x.fillRect(0, 0, c.width, c.height); }
+  x.drawImage(ink, 0, 0);
+  c.toBlob((b) => { if (b) { OSFS.saveFile(b, "sketch.png", "/Pictures"); } }, "image/png");
+});
+/* An eraser stroke cuts everything drawn before it, so in SVG what came
+   before goes in a group masked by the eraser's shape, and the next strokes
+   are drawn on top of that group. */
+function svg() {
+  const w = Math.round(W), h = Math.round(H), defs = [];
+  let body = "", n = 0;
+  for (const s of strokes) {
+    const d = pathOf(outlineOf(s, true));
+    if (!d) { continue; }
+    if (s.erase) {
+      if (!body) { continue; }
+      const id = "e" + (++n);
+      defs.push(`<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#fff"/><path d="${d}" fill="#000"/></mask>`);
+      body = `<g mask="url(#${id})">${body}</g>`;
+    } else {
+      body += `<path d="${d}" fill="${s.c}"/>`;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+    (defs.length ? `<defs>${defs.join("")}</defs>` : "") +
+    (PAPER[paper] ? `<rect width="${w}" height="${h}" fill="${PAPER[paper]}"/>` : "") + body + "</svg>\n";
+}
+$("saveSvg").addEventListener("click", () => OSFS.saveFile(new Blob([svg()], { type: "image/svg+xml" }), "sketch.svg", "/Pictures"));
+history();
+</script>

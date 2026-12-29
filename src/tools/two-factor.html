@@ -1,0 +1,270 @@
+<!--
+title: 2FA Codes · sayer
+desc: Two-factor codes from an otpauth link, a secret or a QR code, with a countdown, and new secrets with their QR code.
+scripts: <script src="/assets/js/tool.js"></script><script type="module" src="/assets/js/code-scan.mjs"></script><script src="/assets/js/vendor/qrcodegen/qrcodegen.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>2FA Codes</h1>
+        <p>Paste an otpauth:// link or a base32 secret, or scan the QR code a site shows when you turn on two-factor sign-in, to see the codes it will accept. Nothing leaves the page: secrets are held in memory only and are gone when the tab closes.</p>
+        <p>Engine: <a href="https://github.com/hectorm/otpauth" target="_blank" rel="noopener">OTPAuth</a> by Héctor Molinero Fernández, MIT licence, on <a href="https://github.com/paulmillr/noble-hashes" target="_blank" rel="noopener">noble-hashes</a> by Paul Miller, MIT licence. QR codes: <a href="https://github.com/nayuki/QR-Code-generator" target="_blank" rel="noopener">QR Code generator</a> by Project Nayuki, MIT licence; read with <a href="https://github.com/Sec-ant/zxing-wasm" target="_blank" rel="noopener">zxing-wasm</a> by Ze-Zheng Wu, on <a href="https://github.com/zxing-cpp/zxing-cpp" target="_blank" rel="noopener">ZXing-C++</a>, MIT and Apache 2.0 licences.</p>
+      </div>
+    </header>
+
+    <style>
+      .tf-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .tf-seg > button { height: 38px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .tf-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .tf-grid { display: grid; gap: 16px 18px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 16px; }
+      .tf-grid > div { min-width: 0; }
+      .tf-grid .t-field { width: 100%; }
+      input.tf-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; }
+      .tf-code { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: center; margin-top: 4px; }
+      .tf-ring { position: relative; width: 84px; height: 84px; }
+      .tf-ring svg { width: 84px; height: 84px; transform: rotate(-90deg); display: block; }
+      .tf-ring circle { fill: none; stroke-width: 6; }
+      .tf-ring .bg { stroke: rgba(255,255,255,.12); }
+      .tf-ring .fg { stroke: #f5f5f7; stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
+      .tf-ring.late .fg { stroke: #ff453a; }
+      .tf-ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .tf-num { font: 650 clamp(40px, 9vw, 64px)/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em;
+                font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+      .tf-who { font-size: 15px; font-weight: 600; margin: 0 0 6px; overflow-wrap: anywhere; }
+      .tf-next { font-size: 14px; margin: 8px 0 0; font-variant-numeric: tabular-nums; }
+      .tf-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+      .tf-empty { font-size: 15px; margin: 0; }
+      .tf-made { display: grid; gap: 18px; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); align-items: start; margin-top: 18px; }
+      .tf-made canvas { width: 100%; max-width: 260px; image-rendering: pixelated; border-radius: 10px; display: block; }
+      .tf-made .t-out { margin-bottom: 10px; }
+      .tf-made .t-out .v { overflow-wrap: anywhere; }
+      .t-wrap [hidden] { display: none !important; }
+      @media (max-width: 620px) {
+        .tf-made { grid-template-columns: minmax(0, 1fr); }
+        .tf-made canvas { margin: 0 auto; }
+        .tf-code { gap: 16px; }
+        .tf-ring, .tf-ring svg { width: 68px; height: 68px; }
+      }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label" for="src">Link or secret</label>
+        <input class="t-field tf-mono" id="src" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+               placeholder="otpauth://totp/… or JBSWY3DPEHPK3PXP" data-1p-ignore data-lpignore="true" />
+        <p class="t-err" id="err" hidden style="margin:10px 0 0"></p>
+        <div class="tf-grid">
+          <div>
+            <span class="t-label">Type</span>
+            <div class="tf-seg" role="group" aria-label="Type">
+              <button type="button" data-type="totp" aria-pressed="true">Time</button>
+              <button type="button" data-type="hotp" aria-pressed="false">Counter</button>
+            </div>
+          </div>
+          <div>
+            <label class="t-label" for="algo">Algorithm</label>
+            <select class="t-field" id="algo"><option>SHA1</option><option>SHA256</option><option>SHA512</option></select>
+          </div>
+          <div>
+            <label class="t-label" for="digits">Digits</label>
+            <select class="t-field" id="digits"><option>6</option><option>7</option><option>8</option></select>
+          </div>
+          <div id="periodBox">
+            <label class="t-label" for="period">Every</label>
+            <select class="t-field" id="period"><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="60">60 seconds</option></select>
+          </div>
+          <div id="counterBox" hidden>
+            <label class="t-label" for="counter">Counter</label>
+            <input class="t-field" id="counter" type="number" min="0" step="1" value="0" inputmode="numeric" />
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <span class="t-label">Code</span>
+        <p class="tf-empty" id="empty">Paste a link or secret above, or scan a QR code below.</p>
+        <div id="out" hidden>
+          <p class="tf-who" id="who" hidden></p>
+          <div class="tf-code">
+            <div class="tf-ring" id="ring">
+              <svg viewBox="0 0 84 84" aria-hidden="true"><circle class="bg" cx="42" cy="42" r="36" /><circle class="fg" id="arc" cx="42" cy="42" r="36" /></svg>
+              <b id="secs">30</b>
+            </div>
+            <div style="min-width:0">
+              <div class="tf-num" id="code" aria-live="polite">000 000</div>
+              <p class="tf-next" id="next"></p>
+            </div>
+          </div>
+          <div class="tf-acts">
+            <button class="btn btn-primary" id="copy" type="button">Copy</button>
+            <button class="btn" id="prev" type="button" hidden>Previous</button>
+            <button class="btn" id="step" type="button" hidden>Next code</button>
+            <button class="btn" id="forget" type="button">Forget</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel" data-code-scan id="scan"></div>
+
+      <div class="t-panel">
+        <div class="tf-grid" style="margin-top:0">
+          <div>
+            <label class="t-label" for="issuer">Issuer</label>
+            <input class="t-field" id="issuer" type="text" placeholder="Example" autocomplete="off" spellcheck="false" />
+          </div>
+          <div>
+            <label class="t-label" for="account">Account</label>
+            <input class="t-field" id="account" type="text" placeholder="name@example.com" autocomplete="off" spellcheck="false" />
+          </div>
+        </div>
+        <div class="tf-acts">
+          <button class="btn btn-primary" id="make" type="button">Make a new secret</button>
+        </div>
+        <div class="tf-made" id="made" hidden>
+          <canvas id="qr" aria-label="QR code for the new secret"></canvas>
+          <div style="min-width:0">
+            <span class="t-label">Secret</span>
+            <div class="t-out"><span class="v" id="newSecret"></span><button class="t-copy" type="button" id="copySecret">Copy</button></div>
+            <span class="t-label">Link</span>
+            <div class="t-out"><span class="v" id="newUri"></span><button class="t-copy" type="button" id="copyUri">Copy</button></div>
+            <div class="tf-acts" style="margin-top:4px">
+              <button class="btn" id="useNew" type="button">Show its codes</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+import { HOTP, TOTP, Secret, URI } from "/assets/js/vendor/otpauth/otpauth.esm.min.mjs";
+
+const $ = (id) => document.getElementById(id);
+const CIRC = 2 * Math.PI * 36;
+/* held here and nowhere else: no storage, no URL, no network */
+let otp = null, type = "totp", lastScan = "";
+
+function fail(msg) { $("err").textContent = msg; $("err").hidden = !msg; }
+function group(code) {
+  const n = code.length, cut = n === 6 ? 3 : n === 8 ? 4 : 3;
+  return code.slice(0, cut) + " " + code.slice(cut);
+}
+function setType(t) {
+  type = t;
+  document.querySelectorAll("[data-type]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.type === t)));
+  $("periodBox").hidden = t !== "totp"; $("counterBox").hidden = t !== "hotp";
+}
+function setSelect(el, v) {
+  if (![...el.options].some((o) => (o.value || o.text) === String(v))) { el.add(new Option(String(v), String(v))); }
+  el.value = String(v);
+}
+
+/* ---------- reading what was pasted ---------- */
+function parse() {
+  const raw = $("src").value.trim();
+  fail("");
+  if (!raw) { otp = null; show(); return; }
+  if (/^otpauth-migration:/i.test(raw)) {
+    otp = null; show();
+    fail("That is a Google Authenticator export, which packs several accounts together. Scan each account's own QR code instead.");
+    return;
+  }
+  if (/^otpauth:/i.test(raw)) {
+    let o;
+    try { o = URI.parse(raw); } catch (e) { otp = null; show(); fail("That link could not be read: " + (e.message || e)); return; }
+    setType(o instanceof HOTP ? "hotp" : "totp");
+    setSelect($("algo"), o.algorithm); setSelect($("digits"), o.digits);
+    if (o instanceof TOTP) { setSelect($("period"), o.period); } else { $("counter").value = o.counter; }
+    otp = o; show(); return;
+  }
+  const b32 = raw.replace(/[\s-]/g, "").toUpperCase();
+  if (!/^[A-Z2-7]+=*$/.test(b32)) { otp = null; show(); fail("A secret is base32: the letters A to Z and the digits 2 to 7."); return; }
+  if (b32.replace(/=+$/, "").length < 16) { fail("That secret is short: most sites use 16 or 32 characters. The codes below may still be right."); }
+  build(Secret.fromBase32(b32), "", "");
+}
+/* the settings below the box apply to a bare secret, and override a link */
+function build(secret, issuer, label) {
+  const opts = { secret, issuer, label: label || "", algorithm: $("algo").value, digits: Number($("digits").value) };
+  otp = type === "hotp" ? new HOTP({ ...opts, counter: Math.max(0, Math.floor(Number($("counter").value) || 0)) })
+    : new TOTP({ ...opts, period: Number($("period").value) });
+  show();
+}
+function rebuild() { if (otp) { build(otp.secret, otp.issuer, otp.label); } }
+
+/* ---------- the code ---------- */
+function show() {
+  $("empty").hidden = !!otp; $("out").hidden = !otp;
+  if (!otp) { return; }
+  const who = [otp.issuer, otp.label].filter(Boolean).join(" · ");
+  $("who").textContent = who; $("who").hidden = !who;
+  const hotp = otp instanceof HOTP;
+  $("ring").hidden = hotp; $("prev").hidden = !hotp; $("step").hidden = !hotp;
+  tick();
+}
+function tick() {
+  if (!otp) { return; }
+  if (otp instanceof HOTP) {
+    $("code").textContent = group(otp.generate({ counter: otp.counter }));
+    $("next").textContent = `Counter ${otp.counter}. Next: ${group(otp.generate({ counter: otp.counter + 1 }))}`;
+    return;
+  }
+  const now = Date.now(), left = otp.remaining({ timestamp: now }) / 1000;
+  $("code").textContent = group(otp.generate({ timestamp: now }));
+  $("next").textContent = "Next: " + group(otp.generate({ timestamp: now + otp.period * 1000 }));
+  $("secs").textContent = Math.ceil(left);
+  $("arc").style.strokeDasharray = CIRC;
+  $("arc").style.strokeDashoffset = CIRC * (1 - left / otp.period);
+  $("ring").classList.toggle("late", left <= 5);
+}
+setInterval(tick, 250);
+
+$("src").addEventListener("input", Tool.debounce(parse, 120));
+document.querySelectorAll("[data-type]").forEach((b) => b.addEventListener("click", () => { setType(b.dataset.type); rebuild(); }));
+["algo", "digits", "period", "counter"].forEach((id) => $(id).addEventListener("change", rebuild));
+$("counter").addEventListener("input", Tool.debounce(rebuild, 150));
+Tool.copy($("copy"), () => (otp ? $("code").textContent.replace(/\s/g, "") : ""));
+$("step").addEventListener("click", () => { $("counter").value = otp.counter + 1; rebuild(); });
+$("prev").addEventListener("click", () => { $("counter").value = Math.max(0, otp.counter - 1); rebuild(); });
+$("forget").addEventListener("click", () => { $("src").value = ""; otp = null; lastScan = ""; fail(""); show(); });
+
+/* a scanned otpauth code goes straight into the box */
+$("scan").addEventListener("codescan", (e) => {
+  const t = (e.detail.text || "").trim();
+  if (t === lastScan || !/^otpauth(-migration)?:/i.test(t)) { return; }
+  lastScan = t;
+  $("src").value = t; parse();
+  $("src").scrollIntoView({ block: "center", behavior: "smooth" });
+});
+
+/* ---------- a new secret ---------- */
+let made = null;
+function drawQr(text) {
+  const qr = window.qrcodegen.QrCode.encodeText(text, window.qrcodegen.QrCode.Ecc.MEDIUM);
+  const quiet = 4, n = qr.size + quiet * 2, scale = Math.max(4, Math.ceil(520 / n)), c = $("qr");
+  c.width = c.height = n * scale;
+  const x = c.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.fillStyle = "#000";
+  for (let y = 0; y < qr.size; y++) {
+    for (let k = 0; k < qr.size; k++) { if (qr.getModule(k, y)) { x.fillRect((k + quiet) * scale, (y + quiet) * scale, scale, scale); } }
+  }
+}
+$("make").addEventListener("click", () => {
+  /* 20 random bytes, 160 bits: what RFC 4226 recommends for SHA-1 */
+  const secret = new Secret({ size: 20 });
+  made = new TOTP({ issuer: $("issuer").value.trim(), label: $("account").value.trim() || "Account", secret,
+                    algorithm: "SHA1", digits: 6, period: 30 });
+  const uri = made.toString();
+  $("newSecret").textContent = secret.base32.replace(/(.{4})/g, "$1 ").trim();
+  $("newUri").textContent = uri;
+  drawQr(uri);
+  $("made").hidden = false;
+});
+Tool.copy($("copySecret"), () => (made ? made.secret.base32 : ""));
+Tool.copy($("copyUri"), () => (made ? made.toString() : ""));
+$("useNew").addEventListener("click", () => {
+  if (!made) { return; }
+  $("src").value = made.toString(); parse();
+  $("src").scrollIntoView({ block: "center", behavior: "smooth" });
+});
+window.addEventListener("pagehide", () => { otp = null; made = null; $("src").value = ""; });
+</script>

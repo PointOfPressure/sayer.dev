@@ -1,0 +1,658 @@
+# Thicket element drawings: id, shapes. Same hand as the page icons: monoline,
+# 24 unit grid, 1.5 stroke, every edge on the quarter unit, solid fill only
+# where a dot is the metaphor. build-thicket.mjs refuses two that match.
+water	<path d="M12 3.5c4 5 6.5 7.5 6.5 10.5a6.5 6.5 0 0 1-13 0c0-3 2.5-5.5 6.5-10.5z"/>
+earth	<path d="M3.5 8.5h17v11h-17z"/><path d="M3.5 12.5h17"/><circle cx="8" cy="16" r="1" fill="currentColor" stroke="none"/>
+fire	<path d="M12 3.5c3.5 4 5.5 6 5.5 9a5.5 5.5 0 0 1-11 0c0-1.5.5-2.5 1.5-3.5.5 2 1.5 2.5 2 2 .5-.5-1-3.5 2-7.5z"/>
+air	<path d="M3.5 9.5h12a2.5 2.5 0 1 0-2.5-2.5"/><path d="M3.5 14.5h9"/><path d="M3.5 19.5h13a2 2 0 1 1-2 2"/>
+mud	<path d="M3.5 17.5h17"/><path d="M5.5 17.5c1-3 3-4 5.5-4s4.5 1 5.5 4"/><circle cx="9" cy="11" r=".75" fill="currentColor" stroke="none"/><circle cx="14" cy="9.5" r=".75" fill="currentColor" stroke="none"/>
+steam	<path d="M4.5 19.5h15"/><path d="M8.5 15.5c0-2 2-2 2-4s-2-2-2-4"/><path d="M15.5 15.5c0-2 2-2 2-4s-2-2-2-4"/>
+mist	<path d="M3.5 8.5h8M14.5 8.5h6M3.5 12.5h5M11.5 12.5h9M5.5 16.5h9M17.5 16.5h3"/>
+lava	<path d="M2.5 9.5c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/><path d="M5.5 13.5v3M10 14.5v4M15 13.5v3M19 15.5v2"/>
+dust	<circle cx="6" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="5.5" r=".75" fill="currentColor" stroke="none"/><circle cx="17.5" cy="9" r="1" fill="currentColor" stroke="none"/><circle cx="8.5" cy="13.5" r=".75" fill="currentColor" stroke="none"/><circle cx="15" cy="16" r="1" fill="currentColor" stroke="none"/><circle cx="10" cy="19" r=".75" fill="currentColor" stroke="none"/>
+smoke	<path d="M8.5 20.5h7"/><path d="M12 20.5c0-3 3-3 3-6s-3-3-3-6 2-3 2-5"/>
+sea	<path d="M2.5 9.5c2.5 0 2.5 2 5 2s2.5-2 5-2 2.5 2 5 2 2.5-2 4-2"/><path d="M2.5 14.5c2.5 0 2.5 2 5 2s2.5-2 5-2 2.5 2 5 2 2.5-2 4-2"/><path d="M2.5 19.5c2.5 0 2.5 2 5 2s2.5-2 5-2 2.5 2 5 2 2.5-2 4-2"/>
+land	<path d="M2.5 15.5h19"/><path d="M2.5 19.5h19"/><path d="M7.5 15.5v4M14.5 15.5v4"/>
+blaze	<path d="M9 20.5c-2.5-1.5-3.5-3.5-3.5-6 0-3 2.5-5 3.5-8 1 3 3 4 3 7 0 2-1 4-3 7z"/><path d="M16 20.5c-1.5-1-2-2.5-2-4 0-2 1.5-3.5 2-5.5.5 2 2 2.5 2 5 0 1.5-.5 3-2 4.5z"/>
+wind	<path d="M3.5 8.5c4-3 9 3 13 0"/><path d="M3.5 13.5c5-3 11 3 16 0"/><path d="M3.5 18.5c4-3 8 3 12 0"/>
+cloud	<path d="M7 18.5h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.5 1.5A3.25 3.25 0 0 0 7 18.5z"/>
+rain	<path d="M7 13.5h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.5 1.5A3.25 3.25 0 0 0 7 13.5z"/><path d="M8.5 16.5l-1 3.5M12 16.5l-1 3.5M15.5 16.5l-1 3.5"/>
+storm	<path d="M7 12.5h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.5 1.5A3.25 3.25 0 0 0 7 12.5z"/><path d="M13.5 15.5l-3.5 4h3.5l-2 3"/>
+energy	<circle cx="12" cy="12" r="8.5"/><path d="M13 7.5l-3.5 5h4.5l-4 4"/>
+lightning	<path d="M14.5 2.5l-8 11h5l-2 8 8-11h-5z"/>
+sound	<path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="M16 9c1.5 1.75 1.5 4.25 0 6"/><path d="M18.5 6.5c3 3.25 3 7.75 0 11"/>
+thunder	<path d="M11.5 3.5l-5 8h4l-2 7 6-8h-4z"/><path d="M17 8.5c2 2 2 5 0 7"/><path d="M19.5 6c3.5 3 3.5 9 0 12"/>
+light	<path d="M8.5 3.5h7l4 6h-15z"/><path d="M9.5 9.5l-2 11M14.5 9.5l2 11"/>
+shadow	<path d="M6.5 4.5h5v10h-5z"/><path d="M11.5 14.5l7.5 5h-12.5z"/>
+sky	<path d="M2.5 17.5h19"/><path d="M4.5 17.5a7.5 7.5 0 0 1 15 0"/>
+sun	<circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12h2.5M19 12h2.5M5.25 5.25l1.75 1.75M17 17l1.75 1.75M18.75 5.25l-1.75 1.75M7 17l-1.75 1.75"/>
+moon	<path d="M19 15.5a8.5 8.5 0 1 1-10.5-11 7 7 0 0 0 10.5 11z"/>
+star	<path d="M12 3.5l2.75 5.5 6 .75-4.25 4.25 1 6-5.5-3-5.5 3 1-6-4.25-4.25 6-.75z"/>
+day	<path d="M2.5 18.5h19"/><circle cx="12" cy="12" r="4"/><path d="M12 4.5v2M5.5 7.5l1.5 1.5M18.5 7.5l-1.5 1.5"/>
+night	<path d="M18 15a6.5 6.5 0 1 1-8-8.5 5.5 5.5 0 0 0 8 8.5z"/><circle cx="7" cy="6" r=".75" fill="currentColor" stroke="none"/><circle cx="17.5" cy="19.5" r=".75" fill="currentColor" stroke="none"/>
+dawn	<path d="M2.5 17.5h19"/><path d="M7 17.5a5 5 0 0 1 10 0"/><path d="M12 5.5v2.5M6 8l1.5 1.5M18 8l-1.5 1.5"/>
+dusk	<path d="M2.5 15.5h19"/><path d="M7.5 15.5a4.5 4.5 0 0 0 9 0"/><path d="M4.5 19.5h3M16.5 19.5h3"/>
+time	<path d="M6.5 3.5h11M6.5 20.5h11"/><path d="M8 3.5v3l4 5.5 4-5.5v-3M8 20.5v-3l4-5.5 4 5.5v3"/>
+rainbow	<path d="M3.5 19.5a8.5 8.5 0 0 1 17 0"/><path d="M6.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M9.5 19.5a2.5 2.5 0 0 1 5 0"/>
+ice	<path d="M4.5 8.5h11v11h-11z"/><path d="M4.5 8.5l4-4h11v11l-4 4"/><path d="M15.5 8.5l4-4"/>
+snow	<path d="M12 2.5v19M4 7l16 10M20 7L4 17"/><path d="M9.5 4.5l2.5 2 2.5-2M9.5 19.5l2.5-2 2.5 2"/>
+frost	<path d="M2.5 20.5h19"/><path d="M6.5 20.5v-5M4.5 17.5l2 2 2-2"/><path d="M13 20.5v-7M10.5 16.5l2.5 2 2.5-2"/><path d="M18.5 20.5v-4M17 18l1.5 1.5 1.5-1.5"/>
+hail	<path d="M7 12.5h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.5 1.5A3.25 3.25 0 0 0 7 12.5z"/><circle cx="8.5" cy="17" r="1.25"/><circle cx="13" cy="19.5" r="1.25"/><circle cx="17" cy="16.5" r="1.25"/>
+fog	<path d="M6.5 15.5l5.5-6 5.5 6"/><path d="M2.5 13.5h6M15.5 13.5h6M2.5 17.5h19M4.5 20.5h15"/>
+drizzle	<path d="M6.5 5.5v2M12 4.5v2M17.5 5.5v2M4.5 10.5v2M9.5 9.5v2M15 10.5v2M19.5 9.5v2M7 15.5v2M12.5 14.5v2M18 15.5v2M10 19.5v2"/>
+puddle	<path d="M3.5 15.5c0-2.5 4-4 8.5-4s8.5 1.5 8.5 4-4 4-8.5 4-8.5-1.5-8.5-4z"/><path d="M9.5 15.5a3 3 0 0 0 5 0"/>
+stone	<path d="M4.5 14.5l3-7 7-3 5 6-2 8-9 1z"/>
+sand	<path d="M2.5 17.5c3-4 6-4 9 0s6 4 9 0"/><circle cx="7" cy="9" r=".75" fill="currentColor" stroke="none"/><circle cx="12.5" cy="6.5" r=".75" fill="currentColor" stroke="none"/><circle cx="17" cy="9.5" r=".75" fill="currentColor" stroke="none"/>
+clay	<path d="M4.5 19.5h15"/><path d="M8 19.5c-1-4 0-7 4-7s5 3 4 7z"/>
+dune	<path d="M2.5 18.5c4-1 5-8 9-8s5 7 10 8z"/><path d="M11.5 10.5c-1 3-3 6-6 8"/>
+desert	<path d="M2.5 19.5c4 0 5-4 9-4s6 4 10 4"/><circle cx="17" cy="7" r="2.75"/><path d="M2.5 13.5c3 0 4-3 7-3"/>
+beach	<path d="M2.5 8.5c5 0 8 3 8 6s-3 6-8 6"/><path d="M13.5 6.5c3 0 3 2 5 2M13.5 12.5c3 0 3 2 5 2M13.5 18.5c3 0 3 2 5 2"/>
+island	<path d="M3.5 17.5c3-4 6-6 8.5-6s5.5 2 8.5 6z"/><path d="M2.5 17.5h19"/><path d="M12 11.5v-4"/><path d="M12 7.5c-1.5-1.5-3-1.5-4 0M12 7.5c1.5-1.5 3-1.5 4 0"/>
+river	<path d="M6.5 2.5c0 5 6 6 6 10s-5 5-5 9"/><path d="M13.5 2.5c0 6 6 6 6 10s-5 5-5 9"/>
+mountain	<path d="M2.5 19.5l7-12 4.5 7.5 2.5-3.5 5 8z"/>
+valley	<path d="M2.5 5.5l8 15h3l8-15"/><path d="M11 14.5h2"/>
+lake	<path d="M3.5 14.5c1-3 4-4 8-4s9 1 9 4-4 5-9 5-9-2-8-5z"/><path d="M7 8.5l3-3 3 3"/>
+hill	<path d="M2.5 18.5c4 0 5-8 9.5-8s5.5 8 9.5 8z"/>
+cliff	<path d="M2.5 5.5h10v14h9"/><path d="M12.5 12.5h3M12.5 16.5h2"/>
+cave	<path d="M2.5 20.5c0-7 4-11 9.5-11s9.5 4 9.5 11z"/><path d="M8.5 20.5c0-3 1.5-5 3.5-5s3.5 2 3.5 5"/>
+canyon	<path d="M4.5 3.5v13l3 4M19.5 3.5v13l-3 4"/><path d="M7.5 20.5h9"/>
+geyser	<path d="M2.5 20.5h19"/><path d="M12 20.5v-9"/><path d="M12 11.5c-2-3-1-6 0-8 1 2 2 5 0 8z"/><path d="M8 15.5c-1-1-1-2-1-3M16 15.5c1-1 1-2 1-3"/>
+volcano	<path d="M2.5 20.5l6.5-11h6l6.5 11z"/><path d="M9 9.5c1.5 1 4.5 1 6 0"/><path d="M12 6.5c0-2 2-2 2-4"/>
+pressure	<path d="M6.5 10.5h11v3h-11z"/><path d="M8 3.5v4M8 7.5l-1.5-1.5M8 7.5l1.5-1.5M16 3.5v4M16 7.5l-1.5-1.5M16 7.5l1.5-1.5"/><path d="M8 20.5v-4M8 16.5l-1.5 1.5M8 16.5l1.5 1.5M16 20.5v-4M16 16.5l-1.5 1.5M16 16.5l1.5 1.5"/>
+earthquake	<path d="M2.5 12.5h6l2.5-4 2 8 2.5-4h6"/><path d="M2.5 18.5h19"/><path d="M5.5 5.5h3M15.5 5.5h3"/>
+avalanche	<path d="M3.5 20.5l9-15 9 15z"/><circle cx="10" cy="16" r="1.5"/><circle cx="14.5" cy="18" r="1"/><circle cx="7" cy="19" r="1"/>
+glacier	<path d="M2.5 17.5l4-7h11l4 7z"/><path d="M6.5 10.5l3 7M13.5 10.5l3 7"/><path d="M2.5 20.5h19"/>
+iceberg	<path d="M2.5 14.5h19"/><path d="M8 14.5l3.5-8 3.5 8z"/><path d="M4.5 14.5l3 6h9l3-6z"/>
+tide	<path d="M2.5 17.5c3 0 3 2 6 2s3-2 6-2 3 2 5 2"/><path d="M19 8a4 4 0 1 1-5-5 3.25 3.25 0 0 0 5 5z"/><path d="M3.5 13.5h6"/>
+wave	<path d="M2.5 18.5c5 0 5-10 11-10 5 0 7 4 6 7"/><path d="M13.5 8.5c-3 1-4 5-2 7"/>
+whirlpool	<path d="M12 5.5a6.5 6.5 0 1 0 6.5 6.5 5 5 0 0 0-5-5 3.75 3.75 0 0 0-3.75 3.75A2.5 2.5 0 0 0 12 13"/>
+waterfall	<path d="M3.5 3.5h7v5h11"/><path d="M11.5 8.5v10M15 8.5v10M18.5 8.5v10"/><path d="M9.5 20.5h12"/>
+spring	<path d="M2.5 18.5h19"/><path d="M9 18.5a3 3 0 0 1 6 0z"/><path d="M12 15.5v-4M12 11.5c-1.5-1-1.5-3 0-4.5 1.5 1.5 1.5 3.5 0 4.5z"/>
+swamp	<path d="M2.5 18.5h19"/><path d="M6.5 18.5v-8M9.5 18.5v-6M13.5 18.5v-9M17 18.5v-5"/><path d="M2.5 21.5c3 0 3-1 6-1s3 1 6 1 3-1 5-1"/>
+soil	<path d="M2.5 10.5h19v10h-19z"/><path d="M2.5 15.5h19"/><path d="M6.5 18c1.5-2 3.5 0 5-2s3.5 0 5-2"/>
+mineral	<path d="M12 3.5l7 5-2.5 11h-9l-2.5-11z"/><path d="M5 8.5h14M12 3.5v15.5"/>
+crystal	<path d="M8.5 3.5h7l3 7-6.5 10-6.5-10z"/><path d="M8.5 3.5l3.5 7 3.5-7M5 10.5h14"/>
+salt	<path d="M6.5 8.5h11v12h-11z"/><path d="M6.5 8.5c0-3 2-5 5.5-5s5.5 2 5.5 5"/><path d="M10 5.5v-1.5M12 4.5v-1.5M14 5.5v-1.5"/>
+quartz	<path d="M12 2.5l4 6v9l-4 4-4-4v-9z"/><path d="M8 8.5h8"/>
+obsidian	<path d="M6.5 6.5l8-3 5 8-4 10-8-4z"/><path d="M14.5 3.5l-3 11 8-6"/>
+pumice	<path d="M4.5 13.5l3-6 8-2 4 6-3 8-9-1z"/><circle cx="10" cy="11" r="1"/><circle cx="14" cy="14" r="1.25"/><circle cx="8.5" cy="15.5" r=".75"/>
+basalt	<path d="M3.5 20.5v-9l3-2 3 2v9M9.5 20.5v-12l3-2 3 2v12M15.5 20.5v-8l3-2 3 2v8"/>
+granite	<path d="M4.5 6.5h15v13h-15z"/><circle cx="8" cy="10" r=".75" fill="currentColor" stroke="none"/><circle cx="14" cy="9" r=".75" fill="currentColor" stroke="none"/><circle cx="11" cy="14" r=".75" fill="currentColor" stroke="none"/><circle cx="16" cy="16" r=".75" fill="currentColor" stroke="none"/><circle cx="7" cy="16" r=".75" fill="currentColor" stroke="none"/>
+limestone	<path d="M3.5 7.5h17v12h-17z"/><path d="M3.5 11.5h17M3.5 15.5h17"/><path d="M9 15.5a3 3 0 0 1 6 0"/>
+marble	<path d="M4.5 6.5h15v13h-15z"/><path d="M4.5 11c3 1 4-2 7-1s4 3 8 2"/><path d="M7.5 19.5c1-3 3-3 4-5"/>
+chalk	<path d="M2.5 20.5h19"/><path d="M4.5 20.5v-12h6v4h6v8"/><path d="M4.5 12.5h6M10.5 16.5h6"/>
+flint	<path d="M5.5 15.5l4-11 8 5-4 10z"/><path d="M9.5 4.5l-1 8 5 7M5.5 15.5l3-3M17.5 9.5l-4.5 2.5"/>
+spark	<path d="M12 6.5v4M12 13.5v4M6.5 12h4M13.5 12h4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>
+ember	<path d="M5.5 16.5c0-3 3-5 6.5-5s6.5 2 6.5 5-3 4-6.5 4-6.5-1-6.5-4z"/><path d="M9.5 11.5c0-2 1-3 1-4.5M14 11.5c0-1.5.5-2.5.5-3.5"/>
+ash	<path d="M3.5 19.5h17"/><path d="M6.5 19.5c1-4 3-5 5.5-5s4.5 1 5.5 5"/><circle cx="8" cy="8.5" r=".75" fill="currentColor" stroke="none"/><circle cx="14" cy="6.5" r=".75" fill="currentColor" stroke="none"/><circle cx="16.5" cy="10.5" r=".75" fill="currentColor" stroke="none"/>
+charcoal	<path d="M4.5 18.5l4-13 3 1-3.5 13z"/><path d="M11.5 19.5l5-12 3 1.5-4.5 11.5z"/>
+coal	<path d="M4.5 12.5l4-5 6-1 5 6-3 7-9 1z"/><path d="M8.5 7.5l2 6 4-2M11.5 19.5l-1-6"/>
+peat	<path d="M3.5 11.5h17v9h-17z"/><path d="M3.5 15.5h17"/><path d="M6.5 11.5v-3M10 11.5v-4M13.5 11.5v-3M17 11.5v-4"/>
+oil	<path d="M4.5 20.5h15"/><path d="M11 20.5v-8l-4-2"/><path d="M7 10.5l-2.5 2.5M7 10.5l9-4"/><path d="M16 6.5v5"/>
+gas	<path d="M3.5 4.5h17v15h-17z"/><circle cx="8" cy="9" r="1.25"/><circle cx="15.5" cy="8" r="1.25"/><circle cx="11" cy="15" r="1.25"/><circle cx="17" cy="15.5" r="1.25"/>
+tar	<path d="M4.5 6.5h15v3h-15z"/><path d="M8 9.5c0 3 1 4 1 6M12 9.5c0 4 1 5.5 1 7.5M16 9.5c0 3 1 4 1 5"/><circle cx="13" cy="19.5" r="1.25"/>
+amber	<path d="M12 3.5c4.5 6 6.5 8.5 6.5 11.5a6.5 6.5 0 0 1-13 0c0-3 2-5.5 6.5-11.5z"/><circle cx="12" cy="14" r="1.5"/><path d="M10.5 12.5l-1.5-1.5M13.5 12.5l1.5-1.5M10.5 15.5l-1.5 1.5M13.5 15.5l1.5 1.5"/>
+sulphur	<path d="M12 4.5l3.5 6h-7z"/><path d="M6 12.5l3 5h-6z"/><path d="M18 12.5l3 5h-6z"/><path d="M4.5 20.5h15"/>
+ore	<path d="M4.5 13.5l4-7 8-1 3.5 7-3 7h-9z"/><circle cx="10" cy="11" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="14" r="1" fill="currentColor" stroke="none"/>
+furnace	<path d="M4.5 4.5h15v16h-15z"/><path d="M8 20.5v-6h8v6"/><path d="M12 18.5c-1.5-1-2-2-2-3 0-1.5 1-2 2-3.5 1 1.5 2 2 2 3.5 0 1-.5 2-2 3z"/>
+metal	<path d="M5.5 10.5h13l2 4v5h-17v-5z"/><path d="M3.5 14.5h17"/>
+iron	<path d="M4.5 9.5h15v5h-15z"/><path d="M7.5 9.5v-3h9v3M7.5 14.5v3h9v-3"/>
+copper	<path d="M3.5 12h3"/><path d="M6.5 12a2 2 0 0 1 4 0 2 2 0 0 0 4 0 2 2 0 0 1 4 0"/><path d="M6.5 12a2 2 0 0 0 4 0 2 2 0 0 1 4 0 2 2 0 0 0 4 0"/><path d="M18.5 12h2"/>
+tin	<path d="M6.5 6.5h11v13h-11z"/><path d="M6.5 9.5h11M6.5 16.5h11"/><path d="M9.5 6.5v-2h5v2"/>
+bronze	<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/>
+steel	<path d="M3.5 4.5h4v15h-4zM16.5 4.5h4v15h-4z"/><path d="M7.5 10.5h9v3h-9z"/>
+gold	<path d="M6.5 11.5h11l2.5 6h-16z"/><path d="M8.5 5.5h7l1.5 6h-10z"/>
+silver	<circle cx="12" cy="12" r="8.5"/><path d="M8 16c0-4 3-7 7-7"/><path d="M6.5 8.5c1-1.5 2-2 3-2.5"/>
+lead	<path d="M8.5 8.5h7l3.5 11h-14z"/><path d="M10 8.5c0-2 1-3 2-3s2 1 2 3"/>
+mercury	<circle cx="9" cy="10" r="3.5"/><circle cx="16" cy="15" r="2.5"/><circle cx="7.5" cy="17.5" r="1.5"/>
+diamond	<path d="M4.5 9.5h15l-7.5 11z"/><path d="M8.5 4.5h7l4 5h-15z"/><path d="M8.5 4.5l-1 5 4.5 11 4.5-11-1-5"/>
+rust	<path d="M4.5 5.5h15v13h-15z"/><path d="M7 9c1.5 0 2 1.5 3.5 1.5M13 8c1 1 2 1 3.5 1M6.5 14c2 0 2.5 1.5 4.5 1.5M14 15c1 0 2 .5 3 .5"/>
+magnet	<path d="M6.5 20.5v-8a5.5 5.5 0 0 1 11 0v8"/><path d="M6.5 16.5h4M13.5 16.5h4"/><path d="M6.5 20.5h4v-4M17.5 20.5h-4v-4"/>
+soup	<path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M8 8.5c0-1.5 1-2 1-3.5M12 7.5c0-2 1-2.5 1-4M16 8.5c0-1.5 1-2 1-3"/>
+microbe	<path d="M6.5 9.5c1-3 5-4 8-2s4 6 2 8-6 2-8.5-1-2.5-3-1.5-5z"/><circle cx="12" cy="12" r="1.5"/><path d="M17.5 6.5l2-2M6 17.5l-2 2M18.5 16.5l2 2"/>
+cell	<circle cx="12" cy="12" r="8.5"/><circle cx="11" cy="11" r="2.5"/><circle cx="16" cy="15" r="1.25"/><circle cx="7.5" cy="15.5" r="1"/>
+dna	<path d="M8.5 3.5c0 5 7 5 7 8.5s-7 3.5-7 8.5"/><path d="M15.5 3.5c0 5-7 5-7 8.5s7 3.5 7 8.5"/><path d="M9.5 7.5h5M9.5 16.5h5M8.5 12h7"/>
+evolution	<path d="M3.5 12h5"/><path d="M8.5 12l5-5M8.5 12l5 5"/><path d="M13.5 7l4-3M13.5 7l4 1M13.5 17l4 3M13.5 17l4-1"/>
+life	<path d="M12 20.5v-9"/><path d="M12 14.5c-3.5 0-5-2-5-5 3.5 0 5 2 5 5z"/><path d="M12 12.5c3 0 4.5-1.5 4.5-4.5-3 0-4.5 1.5-4.5 4.5z"/>
+death	<path d="M7.5 20.5v-9a4.5 4.5 0 0 1 9 0v9z"/><path d="M9.5 14.5h5M9.5 17.5h3"/>
+fossil	<path d="M4.5 6.5h15v13h-15z"/><path d="M13 13a3 3 0 1 1-3-3 4.5 4.5 0 0 1 4.5 4.5 6 6 0 0 1-6 6"/>
+algae	<path d="M12 20.5c0-6-3-7-3-11"/><path d="M9 12.5c-2 0-3-1-3-3 2 0 3 1 3 3zM10 16.5c2 0 3-1 3-3-2 0-3 1-3 3z"/><path d="M15.5 20.5c0-4 2-5 2-8"/>
+plankton	<circle cx="7" cy="8" r="2"/><path d="M7 6v-1.5M7 10v1.5M5 8h-1.5M9 8h1.5"/><circle cx="16" cy="14" r="1.5"/><path d="M16 12.5v-1.5M16 15.5v1.5M14.5 14h-1.5M17.5 14h1.5"/><circle cx="9" cy="17.5" r="1"/>
+moss	<path d="M4.5 19.5c0-4 3-7 7.5-7s7.5 3 7.5 7z"/><path d="M6 15.5v-2M9 13.5v-2.5M12 12.5v-3M15 13.5v-2.5M18 15.5v-2"/>
+fungus	<path d="M6.5 3.5v17"/><path d="M6.5 9.5c4 0 6 1 6 3h-6M6.5 15.5c5 0 7.5 1.5 7.5 3.5h-7.5"/>
+mushroom	<path d="M4.5 11.5a7.5 7.5 0 0 1 15 0z"/><path d="M10 11.5v6a2 2 0 0 0 4 0v-6"/>
+lichen	<circle cx="9" cy="10" r="4"/><circle cx="15.5" cy="15" r="3.5"/><circle cx="9" cy="10" r="1.75"/><circle cx="15.5" cy="15" r="1.5"/>
+spore	<path d="M6.5 17.5a5.5 5.5 0 0 1 11 0z"/><path d="M2.5 20.5h19"/><circle cx="9" cy="8" r=".75" fill="currentColor" stroke="none"/><circle cx="13" cy="5" r=".75" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r=".75" fill="currentColor" stroke="none"/>
+yeast	<circle cx="9" cy="13" r="4.5"/><circle cx="16" cy="8.5" r="2.5"/><circle cx="17.5" cy="16" r="1.75"/>
+mould	<path d="M3.5 18.5h17"/><path d="M6 18.5v-4M10 18.5v-6M14 18.5v-5M18 18.5v-7"/><circle cx="6" cy="13.5" r="1"/><circle cx="10" cy="11.5" r="1"/><circle cx="14" cy="12.5" r="1"/><circle cx="18" cy="10.5" r="1"/>
+seed	<path d="M12 4.5c3.5 2 5 5 5 8s-2 5.5-5 5.5-5-2.5-5-5.5 1.5-6 5-8z"/><path d="M12 18v3"/>
+plant	<path d="M12 20.5v-10"/><path d="M12 15.5c-4 0-5.5-2-5.5-5.5 4 0 5.5 2 5.5 5.5z"/><path d="M12 13c3.5 0 5-1.5 5-5-3.5 0-5 1.5-5 5z"/>
+grass	<path d="M4.5 20.5c0-4 1-6 2-8M8.5 20.5c0-5 .5-7 0-9M12.5 20.5c0-4 1.5-6 3-8M16.5 20.5c0-5 0-6-.5-8M20 20.5c0-3 .5-5 1-6"/>
+bush	<path d="M4.5 18.5a4 4 0 0 1 1-6.5 4.5 4.5 0 0 1 4-4.5 4.5 4.5 0 0 1 6 1 4 4 0 0 1 4 6.5 4 4 0 0 1-3.5 3.5z"/><path d="M12 20.5v-4"/>
+tree	<circle cx="12" cy="9.5" r="6"/><path d="M12 20.5v-8"/><path d="M12 15.5l-3-3M12 13.5l2.5-2.5"/>
+branch	<path d="M3.5 20.5l8-8"/><path d="M11.5 12.5l3-6M11.5 12.5l6-3M11.5 12.5l7 2"/><path d="M14.5 6.5l2.5-2M17.5 9.5l3-1"/>
+wood	<path d="M7.5 5.5h9a3.5 3.5 0 0 1 0 13h-9a3.5 3.5 0 0 1 0-13z"/><circle cx="7.5" cy="12" r="2"/><circle cx="7.5" cy="12" r=".75"/>
+forest	<path d="M6 16.5l-3-5.5h6z"/><path d="M6 20.5v-4"/><path d="M15 18.5l-4-7h8z"/><path d="M15 20.5v-2"/><path d="M15 13l-3-5.5h6z"/>
+jungle	<path d="M2.5 20.5h19"/><path d="M4.5 20.5c0-5 2-8 5-8s5 3 5 8"/><path d="M12.5 20.5c0-4 2-6 4.5-6s4.5 2 4.5 6"/><path d="M9.5 12.5v-4M17 14.5v-3"/>
+leaf	<path d="M19.5 4.5c0 9-5 14-11 14-2 0-3.5-.5-4.5-1.5 0-9 5-13 11-13 2 0 3.5.25 4.5.5z"/><path d="M4 18.5l11-11"/>
+root	<path d="M12 3.5v8"/><path d="M2.5 11.5h19"/><path d="M12 11.5c0 4-3 5-4 9M12 11.5c0 5 3 5 4 9M12 11.5v9"/>
+bark	<path d="M4.5 3.5h15v17h-15z"/><path d="M8 3.5c-1 4 1 6 0 9s1 5 0 8M13 3.5c1 5-1 6 0 9s-1 5 0 8M17 3.5c-.5 4 .5 6 0 9s.5 5 0 8"/>
+sap	<path d="M7.5 3.5v17M16.5 3.5v17"/><path d="M7.5 9.5h9"/><path d="M12 9.5c0 3 1.5 3.5 1.5 5.5"/><circle cx="13.5" cy="17.5" r="1.75"/>
+rubber	<path d="M5.5 8.5c0-2 3-3 6.5-3s6.5 1 6.5 3-3 3-6.5 3-6.5-1-6.5-3z"/><path d="M5.5 8.5v6c0 2 3 3 6.5 3s6.5-1 6.5-3v-6"/>
+flower	<circle cx="12" cy="8" r="2.25"/><path d="M12 3.5a2.25 2.25 0 0 1 0 4.5M12 12.5a2.25 2.25 0 0 1 0-4.5M7.5 8a2.25 2.25 0 0 1 4.5 0M16.5 8a2.25 2.25 0 0 1-4.5 0"/><path d="M12 12.5v8"/>
+fruit	<path d="M12 8.5c3 0 5 3 5 6.5a5 5 0 0 1-10 0c0-3.5 2-6.5 5-6.5z"/><path d="M12 8.5v-4"/><path d="M12 6.5c2 0 3-1 3-2.5-2 0-3 1-3 2.5z"/>
+berry	<circle cx="9" cy="15" r="3"/><circle cx="15" cy="15" r="3"/><circle cx="12" cy="10.5" r="3"/><path d="M12 7.5v-4"/>
+nut	<circle cx="12" cy="13.5" r="6"/><path d="M6.5 11.5h11"/><path d="M12 7.5v-4"/>
+apple	<path d="M12 8.5c-1-1-4-1.5-5.5.5s-.5 8 2 10 2.5-.5 3.5-.5 1 2.5 3.5.5 3.5-8 2-10-4.5-1.5-5.5-.5z"/><path d="M12 8.5v-4"/><path d="M12 6.5c2.5 0 3.5-1 3.5-3-2.5 0-3.5 1-3.5 3z"/>
+vine	<path d="M8.5 20.5c0-6 2-9 2-14"/><path d="M10.5 6.5c0-2 2-3 3.5-2s1 3.5-1 3.5-3-1.5-2.5-3.5z"/><path d="M9.5 13.5c3 0 4.5-1 5-3M9.5 17.5c2.5 0 4-1 4.5-2.5"/>
+grape	<circle cx="12" cy="9.5" r="2"/><circle cx="8.5" cy="12.5" r="2"/><circle cx="15.5" cy="12.5" r="2"/><circle cx="12" cy="15.5" r="2"/><circle cx="12" cy="19.5" r="1.75"/><path d="M12 7.5v-4"/>
+wheat	<path d="M12 20.5v-11"/><path d="M12 12.5c-2.5 0-4-1.5-4-3.5 2.5 0 4 1.5 4 3.5zM12 12.5c2.5 0 4-1.5 4-3.5-2.5 0-4 1.5-4 3.5z"/><path d="M12 8.5c-2.5 0-4-1.5-4-3.5 2.5 0 4 1.5 4 3.5zM12 8.5c2.5 0 4-1.5 4-3.5-2.5 0-4 1.5-4 3.5z"/>
+grain	<path d="M8 6.5c2 0 3 2 3 4.5s-1 4.5-3 4.5-3-2-3-4.5 1-4.5 3-4.5z"/><path d="M16 9.5c2 0 3 2 3 4.5s-1 4.5-3 4.5-3-2-3-4.5 1-4.5 3-4.5z"/>
+flour	<path d="M6.5 20.5v-9l2-4h7l2 4v9z"/><path d="M8.5 7.5h7"/><path d="M9.5 14.5h5"/>
+hay	<circle cx="12" cy="13.5" r="7"/><path d="M6 9.5c3 1 9 1 12 0M5.5 13.5h13M6 17.5c3-1 9-1 12 0"/>
+straw	<path d="M3.5 18.5l7-11M8.5 20.5l5-13M14.5 20.5l3-12M19.5 18.5l-2-9"/>
+reed	<path d="M7.5 20.5v-12M13 20.5v-10M18 20.5v-13"/><path d="M7.5 8.5c-1.5 0-1.5-4 0-4s1.5 4 0 4zM13 10.5c-1.5 0-1.5-3.5 0-3.5s1.5 3.5 0 3.5zM18 7.5c-1.5 0-1.5-4 0-4s1.5 4 0 4z"/>
+paper	<path d="M5.5 3.5h9l4.5 4.5v12h-13.5z"/><path d="M14.5 3.5v4.5h4.5"/><path d="M8.5 12.5h7M8.5 16h5"/>
+cotton	<circle cx="12" cy="9" r="3"/><circle cx="8" cy="11.5" r="2.5"/><circle cx="16" cy="11.5" r="2.5"/><path d="M12 14.5v6"/><path d="M9.5 20.5h5"/>
+flax	<path d="M8 20.5v-10M16 20.5v-12"/><circle cx="8" cy="8.5" r="2"/><circle cx="16" cy="6.5" r="2"/><path d="M8 14.5c-2 0-3-1-3-2.5M16 12.5c2 0 3-1 3-2.5"/>
+herb	<path d="M12 20.5v-14"/><path d="M12 16.5c-3 0-4-2-4-4 3 0 4 2 4 4zM12 12.5c3 0 4-2 4-4-3 0-4 2-4 4zM12 9.5c-2.5 0-3.5-1.5-3.5-3.5 2.5 0 3.5 1.5 3.5 3.5z"/>
+spice	<path d="M4.5 18.5c1.5-4 4-6 7.5-6s6 2 7.5 6z"/><path d="M2.5 18.5h19"/><circle cx="8" cy="7" r="1.5"/><circle cx="15" cy="8.5" r="1.5"/>
+tea	<path d="M4.5 10.5h12v4a5 5 0 0 1-10 0z"/><path d="M16.5 11.5h2a2 2 0 0 1 0 4h-2"/><path d="M8.5 7.5c0-1.5 1.5-1.5 1.5-3M12.5 7.5c0-1.5 1.5-1.5 1.5-3"/>
+coffee	<path d="M12 3.5c4.5 0 7.5 3.75 7.5 8.5s-3 8.5-7.5 8.5-7.5-3.75-7.5-8.5 3-8.5 7.5-8.5z"/><path d="M12 3.5c-2 4-2 13 0 17"/>
+sugar	<path d="M3.5 10.5h8v8h-8z"/><path d="M12.5 6.5h8v8h-8z"/>
+savanna	<path d="M2.5 19.5h19"/><path d="M12 19.5v-8"/><path d="M6 11.5h12c-1-3-3.5-4-6-4s-5 1-6 4z"/>
+hedge	<path d="M3.5 12.5h17v8h-17z"/><path d="M3.5 12.5c1-2 3-2 4 0s3-2 4.5 0 3-2 4.5 0 2-1 3.5 0"/><path d="M8 20.5v-8M13 20.5v-8"/>
+garden	<path d="M2.5 17.5h19"/><path d="M5 17.5v3M9 17.5v3M13 17.5v3M17 17.5v3"/><circle cx="7" cy="9" r="2"/><circle cx="13" cy="7" r="2"/><circle cx="18" cy="10" r="2"/><path d="M7 11v6.5M13 9v8.5M18 12v5.5"/>
+field	<path d="M2.5 19.5h19"/><path d="M2.5 19.5l6-9h7l6 9"/><path d="M9 10.5l-3.5 9M12 10.5l-.5 9M15 10.5l3.5 9"/>
+dam	<path d="M6.5 3.5h11v17h-11z"/><path d="M2.5 8.5h4M2.5 12.5h4M2.5 16.5h4"/><path d="M17.5 20.5h4"/>
+worm	<path d="M4.5 19.5c3 0 3-3 6-3s3-3 6-3 3-3 3-5"/><path d="M7 17.5v2M13 14.5v2M18 9.5v2"/>
+insect	<circle cx="12" cy="7" r="2"/><path d="M12 9.5v9"/><path d="M12 11.5h-5l-2-2M12 11.5h5l2-2M12 15h-5l-2 2M12 15h5l2 2"/><path d="M11 5.5l-1.5-2M13 5.5l1.5-2"/>
+swarm	<path d="M4.5 6.5l1.5 1.5 1.5-1.5M10.5 4.5l1.5 1.5 1.5-1.5M16.5 7.5l1.5 1.5 1.5-1.5M6.5 12.5l1.5 1.5 1.5-1.5M13 11.5l1.5 1.5 1.5-1.5M4.5 18.5l1.5 1.5 1.5-1.5M11 17.5l1.5 1.5 1.5-1.5M16.5 16.5l1.5 1.5 1.5-1.5"/>
+bee	<path d="M8.5 12.5h7a3.5 3.5 0 0 1 0 7h-7a3.5 3.5 0 0 1 0-7z"/><path d="M11.5 12.5v7M14.5 12.5v7"/><path d="M10 12.5c-2-3-1-6 1.5-6M14 12.5c2-3 1-6-1.5-6"/>
+hive	<path d="M5.5 20.5h13"/><path d="M6.5 20.5v-5a5.5 5.5 0 0 1 11 0v5z"/><path d="M6.5 16.5h11M7.5 12.5h9"/><circle cx="12" cy="18.5" r="1"/>
+honey	<path d="M12 3.5v9"/><circle cx="12" cy="14.5" r="3.5"/><path d="M8.5 13h7M8.5 16h7"/><path d="M12 18v3"/>
+wax	<path d="M8.5 4.5h5l2.5 4-2.5 4h-5l-2.5-4z"/><path d="M8.5 12.5h5l2.5 4-2.5 4h-5l-2.5-4z"/><path d="M16 8.5h4"/>
+ant	<circle cx="6" cy="12" r="2"/><circle cx="11.5" cy="12" r="2.5"/><circle cx="18" cy="12" r="3"/><path d="M11 9.5l-2-3M12 9.5l1-3M11 14.5l-2 3M12 14.5l1 3"/><path d="M5 10.5l-1.5-2M5.5 9.5l1-2"/>
+moth	<path d="M12 8.5v9"/><path d="M12 10.5c-3-4-7-4-8 0-1 3.5 3 6 8 5zM12 10.5c3-4 7-4 8 0 1 3.5-3 6-8 5z"/><path d="M11 7l-2-3M13 7l2-3"/>
+butterfly	<path d="M12 6.5v12"/><path d="M12 9.5c-4-5-9-3-8 2s6 6 8 2zM12 9.5c4-5 9-3 8 2s-6 6-8 2z"/><path d="M11.5 6.5l-2.5-3M12.5 6.5l2.5-3"/>
+beetle	<path d="M12 5.5c4 0 6.5 3.5 6.5 8s-2.5 7-6.5 7-6.5-2.5-6.5-7 2.5-8 6.5-8z"/><path d="M12 5.5v15"/><path d="M5.5 11.5l-3-2M18.5 11.5l3-2M5.5 16.5l-3 2M18.5 16.5l3 2"/>
+spider	<circle cx="12" cy="12" r="3.5"/><path d="M8.5 10.5l-4-3M8.5 12h-5M8.5 13.5l-4 3M9.5 15l-2.5 4M15.5 10.5l4-3M15.5 12h5M15.5 13.5l4 3M14.5 15l2.5 4"/>
+web	<path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6L6 18"/><path d="M12 8.5l-4 3.5 4 3.5 4-3.5z"/><path d="M12 4.5l-7.5 7.5 7.5 7.5 7.5-7.5z"/>
+flea	<path d="M13.5 15.5c2.5 0 4 2 4 4h-8c0-3.5 1.5-6 4-6z"/><path d="M9.5 19.5l-3 1.5M13 15.5l-2-3M15 15.5l2.5-2"/><path d="M3.5 19.5c1-6 5-9 9-10"/>
+fish	<path d="M3.5 12c4-4 8-5.5 11-5.5 3.5 0 5.5 2.5 6 5.5-.5 3-2.5 5.5-6 5.5-3 0-7-1.5-11-5.5z"/><path d="M3.5 12l-1.5-3.5M3.5 12l-1.5 3.5"/><circle cx="16.5" cy="10.5" r=".75" fill="currentColor" stroke="none"/>
+shell	<path d="M12 19.5c-5 0-8.5-3.5-8.5-8a8.5 8.5 0 0 1 17 0c0 4.5-3.5 8-8.5 8z"/><path d="M12 19.5v-14M8 18.5l1.5-13M16 18.5l-1.5-13"/>
+snail	<path d="M2.5 18.5h13"/><path d="M15 18.5a6 6 0 1 0-6-6 4 4 0 0 0 4 4 2.5 2.5 0 0 0 2.5-2.5"/><path d="M4.5 18.5c-1-2 0-3 1.5-3"/><path d="M6 15.5l-1-3M6 15.5l1.5-2.5"/>
+crab	<circle cx="12" cy="13" r="5"/><path d="M7 11l-3-2M17 11l3-2M7.5 16.5l-3 2M16.5 16.5l3 2M9.5 18l-1.5 3M14.5 18l1.5 3"/><path d="M4 9l-2-2.5 3-.5M20 9l2-2.5-3-.5"/>
+coral	<path d="M12 20.5v-6"/><path d="M12 14.5l-4-4v-3M12 14.5l4-4v-4"/><path d="M8 10.5l-3 2v3M16 10.5l3 2v3"/><path d="M2.5 20.5h19"/>
+reef	<path d="M2.5 20.5h19"/><path d="M4 20.5c0-4 2-6 4.5-6s4.5 2 4.5 6"/><path d="M13 20.5c0-3 1.5-5 3.5-5s3.5 2 3.5 5"/><path d="M5.5 8.5c2-2 5-2 6 0-1 2-4 2-6 0z"/><path d="M11.5 8.5l2-1.5v3z"/>
+squid	<path d="M12 3.5c3 0 4.5 2.5 4.5 5.5s-1 4.5-4.5 4.5-4.5-1.5-4.5-4.5 1.5-5.5 4.5-5.5z"/><path d="M9 13.5c-1 3-2 4-3.5 5M10.5 13.5c-.5 3-.5 5-1.5 7M13.5 13.5c.5 3 .5 5 1.5 7M15 13.5c1 3 2 4 3.5 5"/>
+ink	<path d="M6.5 6.5c3-2 7-1 8 2s-1 6-4 6.5-6-1-6.5-3.5 0-4 2.5-5z"/><circle cx="16.5" cy="17" r="1.75"/><circle cx="8.5" cy="19" r="1.25"/>
+whale	<path d="M2.5 15.5c2-4 6-6.5 10.5-6.5 4 0 6.5 2.5 6.5 5.5 0 2.5-2 5-5 5h-9c-2.5 0-4-2-3-4z"/><path d="M19.5 14.5l2-3v6z"/><path d="M11.5 9c0-2.5 1-4 2-5.5"/>
+dolphin	<path d="M3.5 16.5c3-6 8-9 13-9 2 0 3.5.5 4.5 1.5-2 1-3 2-3 4 0 3-3 6-7 6h-4c-2.5 0-3.5-1-3.5-2.5z"/><path d="M11 10.5l-2-4 5 2"/><circle cx="17" cy="10.5" r=".75" fill="currentColor" stroke="none"/>
+shark	<path d="M2.5 15.5c4-4 9-6 13-6 3 0 5 1.5 5.5 3.5-.5 3-3 5.5-7 5.5h-8c-2.5 0-4-1.5-3.5-3z"/><path d="M11.5 9.5l2-6 2.5 6"/><path d="M6.5 18.5l2-2M17 16l1.5 3"/>
+eel	<path d="M2.5 8.5c4 0 4 5 8 5s4-5 8-5 3 3 3 5"/><path d="M2.5 8.5l-.5-2M2.5 8.5l-.5 2"/><circle cx="20.5" cy="12" r=".75" fill="currentColor" stroke="none"/>
+salmon	<path d="M4.5 13c3.5-3.5 7-5 10-5 3 0 4.5 2 5 4-.5 2.5-2 4.5-5 4.5-3 0-6.5-1.5-10-3.5z"/><path d="M4.5 13l-2-3M4.5 13l-2 3"/><path d="M8.5 20.5h11l-2.5-2.5M19.5 20.5l-2.5 2.5"/>
+frog	<path d="M12 8.5c4 0 6.5 2.5 6.5 5.5s-3 5-6.5 5-6.5-2-6.5-5 2.5-5.5 6.5-5.5z"/><circle cx="9" cy="7.5" r="2"/><circle cx="15" cy="7.5" r="2"/><path d="M5.5 15.5l-3 3M18.5 15.5l3 3"/>
+lizard	<path d="M6.5 12.5c0-2 2-3.5 4-3.5s4 1.5 4 3.5 3 2 4 3"/><path d="M6.5 12.5c-1.5 0-3-1-3-2.5"/><path d="M8 15c-1 1-2 1.5-3.5 1.5M13 15c1 1 2 1.5 3.5 1.5M8 10c-1-1-2-1.5-3-1.5M13 10c1-1 2-1.5 3-1.5"/><circle cx="5" cy="9.5" r=".75" fill="currentColor" stroke="none"/>
+snake	<path d="M3.5 8.5c4 0 4 4 8 4s4 4 8 4"/><path d="M19.5 16.5c1.5 0 2.5-1 2.5-2.5"/><path d="M3.5 8.5l-1.5-1.5M3.5 8.5l-1.5 1.5"/>
+crocodile	<path d="M2.5 12.5h13l5-3v6h-4"/><path d="M2.5 12.5c0 2 1.5 3.5 3.5 3.5h9c2 0 3.5-1.5 3.5-3.5"/><path d="M5 16l.5 2M9 16l.5 2M13 16l.5 2"/>
+turtle	<path d="M4.5 15.5a7.5 7.5 0 0 1 15 0z"/><path d="M12 8v7.5M7 10.5l2.5 5M17 10.5l-2.5 5"/><circle cx="21" cy="14" r="1.75"/><path d="M6 15.5v3M18 15.5v3"/>
+dinosaur	<path d="M2.5 19.5c1-5 4-8 8-8h4c2 0 3 1 3 3"/><path d="M17.5 14.5c0-4 1-6 1-8a2 2 0 0 1 4 0c0 1-.5 1.5-1.5 1.5"/><path d="M6 19.5v2M13 19.5v2"/>
+bird	<path d="M3.5 13.5c3-5 7-7 11-7 2.5 0 4 1 4.5 2.5l2.5.5-2.5 1.5c-.5 4-4 7-8.5 7-3.5 0-6-1.5-7-4.5z"/><circle cx="17" cy="9" r=".75" fill="currentColor" stroke="none"/>
+egg	<path d="M12 3.5c3.5 0 6 4 6 8.5s-2.5 8-6 8-6-3.5-6-8 2.5-8.5 6-8.5z"/><path d="M6.5 13.5l3 1.5 2.5-2 2.5 2 3-1.5"/>
+nest	<path d="M3.5 13.5c0 4 4 6 8.5 6s8.5-2 8.5-6z"/><path d="M3.5 13.5c2-1 4-1.5 6-1.5M14.5 12c2 0 4 .5 6 1.5"/><circle cx="9.5" cy="11" r="2"/><circle cx="14" cy="11" r="2"/>
+feather	<path d="M18.5 4.5c0 8-4.5 13-11 14l-3-3c1-6.5 6-11 14-11z"/><path d="M4.5 18.5l13-13"/><path d="M8 11.5h4M11 8.5h4"/>
+owl	<circle cx="12" cy="13" r="7.5"/><circle cx="9" cy="11.5" r="2"/><circle cx="15" cy="11.5" r="2"/><path d="M12 14l-1.5 2h3z"/><path d="M6 7l2 2M18 7l-2 2"/>
+crow	<path d="M4.5 17.5c0-5 3-9 7.5-9 3 0 5 2 5 4.5 0 1.5-1 2.5-2.5 2.5"/><path d="M17 13l4.5-1-3 2.5"/><path d="M4.5 17.5c2 2 5 3 8 3"/><circle cx="15" cy="11" r=".75" fill="currentColor" stroke="none"/>
+seagull	<path d="M2.5 13.5c2.5-3 5-3 6.5 0 1.5-3 4-3 6.5 0"/><path d="M14.5 19.5c2-2.5 4-2.5 5.5 0"/><path d="M4.5 7.5c1.5-2 3-2 4 0"/>
+swan	<path d="M3.5 18.5c0-4 3-6 6.5-6"/><path d="M10 12.5c0-4 1.5-6 4-6s3.5 1.5 3.5 3.5c0 1.5-1 2.5-2 2.5"/><path d="M3.5 18.5c2 2 6 2.5 10 2.5"/><path d="M17.5 9l3-1"/>
+penguin	<path d="M12 3.5c3.5 0 5.5 3 5.5 7v6a5.5 5.5 0 0 1-11 0v-6c0-4 2-7 5.5-7z"/><path d="M12 8.5c2 0 3 2 3 5s-1 5-3 5-3-2-3-5 1-5 3-5z"/><path d="M8 20.5l-2 2M16 20.5l2 2"/>
+eagle	<path d="M12 6.5l-9 4c3 0 4 1 5 3l4 6 4-6c1-2 2-3 5-3z"/><path d="M12 6.5v-2"/><path d="M10.5 4.5h3l-1.5-2z"/>
+chicken	<path d="M6.5 19.5c0-5 2.5-8 6-8s5 2 5 4.5-2 4.5-5 4.5z"/><circle cx="16" cy="8.5" r="2.5"/><path d="M16 6c0-1.5.5-2.5 1.5-3M18.5 8.5l2.5-.5-2 2"/><path d="M9 19.5v2M14 19.5v2"/>
+animal	<path d="M5.5 11.5c0-2 1.5-3 4-3h4c2.5 0 4 1 4 3v3c0 2-1.5 3-4 3h-4c-2.5 0-4-1-4-3z"/><path d="M7.5 17.5v3M15.5 17.5v3"/><path d="M17.5 11.5l3-3M5.5 14.5l-3 1"/>
+fur	<path d="M3.5 8.5c2-3 4-3 6 0s4 3 6 0 4-3 5 0"/><path d="M3.5 13.5c2-3 4-3 6 0s4 3 6 0 4-3 5 0"/><path d="M3.5 18.5c2-3 4-3 6 0s4 3 6 0 4-3 5 0"/>
+hide	<path d="M7.5 3.5c-2 1-4 3-4 5s2 2 2 4-2 2-2 4 2 4 4 5c2-1 3-2 6-2s4 1 6 2c2-1 4-3 4-5s-2-2-2-4 2-2 2-4-2-4-4-5c-2 1-3 2-6 2s-4-1-6-2z"/>
+leather	<path d="M4.5 6.5h15v11h-15z"/><path d="M7 9h2M11 9h2M15 9h2M7 15h2M11 15h2M15 15h2"/>
+bone	<path d="M8.5 10.5l7 3"/><circle cx="6.5" cy="8" r="2.5"/><circle cx="8" cy="12" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/><circle cx="16" cy="12" r="2.5"/>
+skull	<path d="M6 17.5c-1.5-1.5-2.5-3.5-2.5-6a8.5 8.5 0 0 1 17 0c0 2.5-1 4.5-2.5 6z"/><circle cx="9" cy="11.5" r="2"/><circle cx="15" cy="11.5" r="2"/><path d="M6 17.5h12v3h-12z"/><path d="M9.5 17.5v3M14.5 17.5v3"/>
+tooth	<path d="M7 3.5c3 0 3 1.5 5 1.5s2-1.5 5-1.5c2 0 3 2 3 5 0 4-2 5-2.5 9-.5 3-3.5 3-4-1-.25-2-1-2-1.5 0s-.5 4-1.5 4c-1.5 0-2-3-2.5-6-.5-3.5-2-4.5-2-6 0-3 1-5 3-5z"/>
+blood	<path d="M12 4.5c3.5 4.5 5.5 7 5.5 9.5a5.5 5.5 0 0 1-11 0c0-2.5 2-5 5.5-9.5z"/><circle cx="10.5" cy="14" r="1.25"/><circle cx="14" cy="16" r="1.25"/>
+mouse	<path d="M6.5 16.5c0-4 3-6.5 7-6.5s6 2 6 5-2 5-6 5-7-1-7-3.5z"/><circle cx="8.5" cy="8.5" r="3"/><circle cx="15.5" cy="7.5" r="3"/><path d="M19.5 18.5c2 0 2.5-2 1.5-3.5"/>
+rat	<path d="M4.5 16.5c0-3.5 3-6 7-6 4 0 6 2 6 4.5s-2 4.5-6 4.5-7-.5-7-3z"/><circle cx="9" cy="9" r="2.5"/><path d="M4.5 15.5c-1.5-1-2.5-1-3.5 0"/><path d="M17.5 17.5c2.5 0 4-2 4-4.5s-1-3.5-2-4"/>
+rabbit	<path d="M7.5 20.5c0-4 2-6.5 4.5-6.5s4.5 2.5 4.5 6.5z"/><path d="M10 14c-1.5-3-1.5-8 0-9.5 1.5 1 2 5.5 1 9M14 14c1.5-3 1.5-8 0-9.5-1.5 1-2 5.5-1 9"/>
+mole	<path d="M2.5 20.5c2-5 5-7 9.5-7s7.5 2 9.5 7z"/><circle cx="12" cy="15" r="2.5"/><path d="M9 14l-3-1M9 16l-3 1M15 14l3-1M15 16l3 1"/>
+badger	<path d="M6 8.5a6 6 0 0 1 12 0v4a6 6 0 0 1-12 0z"/><path d="M12 3.5v14"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M7 5l-1.5-2M17 5l1.5-2"/>
+squirrel	<path d="M7.5 20.5c0-4 2-7 5-7s4.5 2 4.5 4.5v2.5z"/><circle cx="14.5" cy="10" r="2.5"/><path d="M16.5 8.5c1-1 2.5-1 3 .5"/><path d="M6.5 20.5c-3-1-4.5-4-4-7.5.5-3 3-4.5 5-4"/>
+otter	<path d="M3.5 17.5c0-3 2.5-5 6-5h5c2.5 0 4 1.5 4 3.5s-1.5 3.5-4 3.5h-5c-3.5 0-6-.5-6-2z"/><circle cx="5.5" cy="9.5" r="3"/><path d="M18.5 16c2 0 3-1.5 3-3.5"/><path d="M3.5 8l-1-1.5M7.5 8l1-1.5"/>
+beaver	<path d="M5.5 16.5c0-4 2.5-6.5 6-6.5s6 2.5 6 6.5z"/><path d="M17.5 16.5c2 0 3.5 1 4 2.5-1.5 1.5-3 2-4.5 1.5"/><path d="M9.5 16.5h5v4h-5z"/><circle cx="9.5" cy="12.5" r=".75" fill="currentColor" stroke="none"/>
+deer	<path d="M8.5 12.5a3.5 3.5 0 0 1 7 0v3a3.5 3.5 0 0 1-7 0z"/><path d="M9.5 9.5l-2-4M7.5 5.5l-3-1M7.5 5.5l-1-3M14.5 9.5l2-4M16.5 5.5l3-1M16.5 5.5l1-3"/><path d="M10.5 18.5v3M13.5 18.5v3"/>
+wolf	<path d="M6.5 9.5l-1-5 4 2.5h5l4-2.5-1 5c1 1.5 1.5 3 1.5 4.5 0 3.5-3 6.5-7 6.5s-7-3-7-6.5c0-1.5.5-3 1.5-4.5z"/><circle cx="9.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r="1" fill="currentColor" stroke="none"/><path d="M12 15.5v2"/>
+fox	<path d="M5.5 6.5l1 5c-.5 1.5-.5 3 .5 4.5 1.5 2.5 4 4 5 4s3.5-1.5 5-4c1-1.5 1-3 .5-4.5l1-5-4 3h-5z"/><circle cx="10" cy="12.5" r="1" fill="currentColor" stroke="none"/><circle cx="14" cy="12.5" r="1" fill="currentColor" stroke="none"/>
+bear	<circle cx="12" cy="13.5" r="6.5"/><circle cx="6.5" cy="7" r="2.75"/><circle cx="17.5" cy="7" r="2.75"/><circle cx="12" cy="15" r="2"/><circle cx="10" cy="11.5" r=".75" fill="currentColor" stroke="none"/><circle cx="14" cy="11.5" r=".75" fill="currentColor" stroke="none"/>
+bat	<path d="M12 8.5c1.5 0 2.5 1 2.5 2.5 2-3 4-4.5 7-4.5-1.5 2-1.5 4-1 6-2.5-1-4.5 0-5.5 2-1-1.5-2-2-3-2s-2 .5-3 2c-1-2-3-3-5.5-2 .5-2 .5-4-1-6 3 0 5 1.5 7 4.5 0-1.5 1-2.5 2.5-2.5z"/><path d="M10.5 7l-1-2.5M13.5 7l1-2.5"/>
+cow	<path d="M6.5 11.5a5.5 5.5 0 0 1 11 0v3a5.5 5.5 0 0 1-11 0z"/><path d="M6.5 11c-2 0-3.5-1.5-3.5-3.5 2.5 0 3.5 1 4 2.5M17.5 11c2 0 3.5-1.5 3.5-3.5-2.5 0-3.5 1-4 2.5"/><path d="M9 16.5h6"/><circle cx="10.5" cy="18" r=".75" fill="currentColor" stroke="none"/><circle cx="13.5" cy="18" r=".75" fill="currentColor" stroke="none"/>
+sheep	<path d="M5.5 15.5a3.5 3.5 0 0 1 1-6.5 3.5 3.5 0 0 1 3-2.5 3.5 3.5 0 0 1 5 0 3.5 3.5 0 0 1 3 2.5 3.5 3.5 0 0 1 1 6.5z"/><path d="M7.5 15.5v5M16.5 15.5v5"/>
+pig	<circle cx="12" cy="13" r="7"/><circle cx="12" cy="14.5" r="3"/><circle cx="10.75" cy="14.5" r=".75" fill="currentColor" stroke="none"/><circle cx="13.25" cy="14.5" r=".75" fill="currentColor" stroke="none"/><path d="M7 7l-1.5-2.5 3.5 1M17 7l1.5-2.5-3.5 1"/>
+horse	<path d="M8.5 20.5v-6c0-3 1.5-5 4-6l5-2 2 3-3 3v8z"/><path d="M17.5 6.5l1-3-3.5 1.5"/><circle cx="15.5" cy="8.5" r=".75" fill="currentColor" stroke="none"/>
+dog	<path d="M7.5 8.5c0-2 1.5-3.5 4.5-3.5s4.5 1.5 4.5 3.5v4c0 3-2 5-4.5 5s-4.5-2-4.5-5z"/><path d="M7.5 8.5c-2 0-3.5 2-3.5 4.5s1.5 3.5 3.5 3M16.5 8.5c2 0 3.5 2 3.5 4.5s-1.5 3.5-3.5 3"/><circle cx="12" cy="14" r="1.25"/>
+cat	<path d="M6.5 10.5l-1-5 4 2h5l4-2-1 5v3a5.5 5.5 0 0 1-11 0z"/><circle cx="9.5" cy="12" r=".75" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r=".75" fill="currentColor" stroke="none"/><path d="M4.5 15.5h4M15.5 15.5h4"/>
+camel	<path d="M4.5 19.5v-3c0-2 2-3.5 3-1.5 1-3.5 4-3.5 5 0 1-3.5 4-3 4.5.5"/><path d="M17 15.5c0-3 1-5 3-6"/><path d="M20 9.5l1.5 1-1.5 1.5"/><path d="M6.5 19.5v2M12 19.5v2M16 19.5v2"/>
+elephant	<path d="M4.5 19.5v-6a7.5 7.5 0 0 1 15 0v6"/><path d="M12 13.5v7c0 1.5 2 2 2.5 0"/><path d="M4.5 12.5c-2 0-3 2-2 4s3 1.5 3 0M19.5 12.5c2 0 3 2 2 4s-3 1.5-3 0"/><circle cx="9.5" cy="12" r=".75" fill="currentColor" stroke="none"/>
+lion	<circle cx="12" cy="12" r="4.5"/><path d="M12 3.5l1.5 3 3-1.5-.5 3.5 3.5-.5-1.5 3 3 1.5-3 1.5 1.5 3-3.5-.5.5 3.5-3-1.5-1.5 3-1.5-3-3 1.5.5-3.5-3.5.5 1.5-3-3-1.5 3-1.5-1.5-3 3.5.5-.5-3.5 3 1.5z"/>
+tiger	<path d="M6.5 11.5a5.5 5.5 0 0 1 11 0v2a5.5 5.5 0 0 1-11 0z"/><path d="M6.5 9.5l-1-4 3.5 2M17.5 9.5l1-4-3.5 2"/><path d="M9 8.5v3M12 7.5v3M15 8.5v3"/><path d="M8 16h3M13 16h3"/>
+monkey	<circle cx="12" cy="12.5" r="6"/><circle cx="5.5" cy="10.5" r="2.5"/><circle cx="18.5" cy="10.5" r="2.5"/><circle cx="12" cy="14.5" r="3.5"/><circle cx="10.5" cy="11" r=".75" fill="currentColor" stroke="none"/><circle cx="13.5" cy="11" r=".75" fill="currentColor" stroke="none"/>
+ape	<path d="M5.5 13.5c0-5 3-8.5 6.5-8.5s6.5 3.5 6.5 8.5-3 7-6.5 7-6.5-2-6.5-7z"/><path d="M8 12.5c0-2 1.5-3.5 4-3.5s4 1.5 4 3.5"/><circle cx="10" cy="12" r=".75" fill="currentColor" stroke="none"/><circle cx="14" cy="12" r=".75" fill="currentColor" stroke="none"/><path d="M9 17c2 1.5 4 1.5 6 0"/>
+human	<circle cx="12" cy="6.5" r="3"/><path d="M12 9.5v7"/><path d="M6.5 12.5h11"/><path d="M12 16.5l-3.5 5M12 16.5l3.5 5"/>
+milk	<path d="M9.5 3.5h5v3l2 3v11h-9v-11l2-3z"/><path d="M7.5 13.5h9"/>
+axe	<path d="M5.5 20.5l7.5-9.5"/><path d="M12 4.5l3.5-1.5 4.5 5.5-3 2.5c-2.5-1.5-4-3.5-5-6.5z"/>
+spear	<path d="M4.5 20.5l12-12"/><path d="M16.5 8.5l1-5.5-5.5 1z"/>
+knife	<path d="M7.5 16.5l7-7c2-2 4-3 6-3.5-.5 2-1.5 4-3.5 6l-7 7z"/><path d="M7.5 16.5l-4.5 4.5"/>
+hammer	<path d="M6.5 20.5l6.5-6.5"/><path d="M12 7.5l4.5-4.5 4 4-4.5 4.5z"/><path d="M10.5 9l4.5 4.5"/>
+blade	<path d="M12 2.5c3 4 4.5 7 4.5 10s-2 6-4.5 9c-2.5-3-4.5-6-4.5-9s1.5-6 4.5-10z"/><path d="M12 2.5v19"/>
+shears	<path d="M5.5 5.5l9 11M18.5 5.5l-9 11"/><circle cx="7" cy="18.5" r="2.5"/><circle cx="17" cy="18.5" r="2.5"/>
+needle	<path d="M20.5 3.5l-13 13-4 4"/><circle cx="18.5" cy="5.5" r="1.25"/><path d="M3.5 20.5c2 1 4 0 4-2"/>
+wheel	<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2"/><path d="M12 3.5v6.5M12 14v6.5M3.5 12h6.5M14 12h6.5"/>
+thread	<path d="M6.5 3.5h11v17h-11z"/><path d="M6.5 6.5h11M6.5 17.5h11"/><path d="M17.5 8.5c2 0 3 1.5 3 3.5"/>
+rope	<path d="M4.5 12c2.5-4 5-4 7.5 0s5 4 7.5 0"/><path d="M4.5 12c2.5 4 5 4 7.5 0s5-4 7.5 0"/><path d="M2.5 12h2M19.5 12h2"/>
+string	<path d="M3.5 5.5c5 0 5 6 10 6s5 6 7 6"/><circle cx="3.5" cy="5.5" r="1" fill="currentColor" stroke="none"/><circle cx="20.5" cy="17.5" r="1" fill="currentColor" stroke="none"/>
+loom	<path d="M4.5 3.5h15v17h-15z"/><path d="M7.5 3.5v17M11 3.5v17M14.5 3.5v17M18 3.5v17"/><path d="M4.5 12.5h15"/>
+cloth	<path d="M4.5 5.5c3-2 5 2 8 0s5-2 7-1v13c-2-1-4 1-7 1s-5-2-8 0z"/><path d="M4.5 11.5c3-2 5 2 8 0s5-2 7-1"/>
+linen	<path d="M3.5 8.5h17v10h-17z"/><path d="M3.5 8.5l4-4h13v10l-4 4"/><path d="M6.5 11.5h11M6.5 15.5h11"/>
+wool	<circle cx="12" cy="12" r="8.5"/><path d="M4.5 8c4 1 7 4 8 8.5M11 3.5c2 4 5 6 9 6.5M8 20c1-5 4-8 9-9"/>
+yarn	<path d="M6.5 5.5h11a3 3 0 0 1 0 13h-11a3 3 0 0 1 0-13z"/><path d="M9.5 5.5v13M14 5.5v13"/><path d="M20.5 12h2"/>
+carpet	<path d="M3.5 7.5h17v10h-17z"/><path d="M3.5 7.5l-1.5-2h20l-1.5 2M3.5 17.5l-1.5 2h20l-1.5-2"/><path d="M6.5 10.5h11v4h-11z"/>
+sail	<path d="M11.5 3.5v17"/><path d="M11.5 5.5c4 2 6 6 6 12h-6z"/><path d="M4.5 20.5h15"/>
+net	<path d="M12 3.5l8.5 8.5-8.5 8.5-8.5-8.5z"/><path d="M7.75 7.75l8.5 8.5M16.25 7.75l-8.5 8.5"/><path d="M12 3.5v17M3.5 12h17"/>
+tent	<path d="M12 4.5l8 16h-16z"/><path d="M12 4.5v16"/><path d="M9 20.5c0-4 1.5-6 3-6s3 2 3 6"/>
+flag	<path d="M6.5 20.5v-17"/><path d="M6.5 4.5c4-2 7 2 11 0v7c-4 2-7-2-11 0z"/>
+pole	<path d="M12 2.5v19"/><path d="M10.5 5.5h3M10.5 18.5h3"/><circle cx="12" cy="12" r="1.5"/>
+dye	<path d="M5.5 9.5h13v7a6.5 6.5 0 0 1-13 0z"/><path d="M8 12.5c2-2 4 2 6 0s3-1 4 0"/><path d="M12 9.5v-6"/><circle cx="12" cy="4" r="1.5"/>
+paint	<path d="M5.5 8.5h13v12h-13z"/><path d="M5.5 8.5c0-2 3-3 6.5-3s6.5 1 6.5 3"/><path d="M8.5 13.5c2 0 3 2 5 2s2-1 3-1"/>
+brush	<path d="M9.5 20.5h5v-5h-5z"/><path d="M10 15.5l1-11h2l1 11"/><path d="M9.5 18h5"/>
+pot	<path d="M5.5 8.5h13v6a6.5 6.5 0 0 1-13 0z"/><path d="M3.5 8.5h17"/><path d="M9 5.5c0-1 1-2 3-2s3 1 3 2"/>
+brick	<path d="M3.5 7.5h17v10h-17z"/><path d="M3.5 12.5h17"/><path d="M9 7.5v5M15 7.5v5M6 12.5v5M12 12.5v5M18 12.5v5"/>
+glass	<path d="M7.5 4.5h9l-1.5 16h-6z"/><path d="M7 9.5h10"/>
+mirror	<path d="M12 3.5a5.5 5.5 0 0 1 5.5 5.5v4a5.5 5.5 0 0 1-11 0v-4a5.5 5.5 0 0 1 5.5-5.5z"/><path d="M12 18.5v3M9 21.5h6"/><path d="M9.5 8.5c0 2 .5 3 1.5 4"/>
+lens	<path d="M12 4.5c4 3 6 5 6 7.5s-2 4.5-6 7.5c-4-3-6-5-6-7.5s2-4.5 6-7.5z"/><path d="M2.5 12h3M18.5 12h3"/>
+telescope	<path d="M4.5 15.5l12-8 2.5 3.5-12 8z"/><path d="M7 20.5l2-4M14 20.5l-2-3"/><path d="M17.5 6.5l3 4"/>
+microscope	<path d="M10 3.5h4v6h-4z"/><path d="M12 9.5c0 3-3 4-3 8"/><path d="M6.5 20.5h11M8.5 17.5h7"/><path d="M14 6.5c3 0 4 3 4 6"/>
+eye	<path d="M2.5 12c3-4.5 6.5-7 9.5-7s6.5 2.5 9.5 7c-3 4.5-6.5 7-9.5 7s-6.5-2.5-9.5-7z"/><circle cx="12" cy="12" r="3"/>
+glasses	<circle cx="6.5" cy="14" r="3.5"/><circle cx="17.5" cy="14" r="3.5"/><path d="M10 13.5c1-1 3-1 4 0"/><path d="M3 12l-1.5-3M21 12l1.5-3"/>
+bottle	<path d="M10 6.5h4v3.5c2 1.5 3 3.5 3 6v4.5h-10v-4.5c0-2.5 1-4.5 3-6z"/><path d="M10.5 3.5h3v3h-3z"/><path d="M7 15.5h10"/>
+window	<path d="M4.5 4.5h15v15h-15z"/><path d="M12 4.5v15M4.5 12h15"/><path d="M2.5 19.5h19"/>
+wall	<path d="M4.5 8.5h15v11h-15z"/><path d="M3.5 8.5h17"/><path d="M4.5 12.5h15M4.5 16h15"/>
+roof	<path d="M2.5 14.5l9.5-9 9.5 9z"/><path d="M6 11h12M8 8h8"/>
+house	<path d="M3.5 11.5l8.5-7 8.5 7v9h-17z"/><path d="M9.5 20.5v-6h5v6"/>
+door	<path d="M6.5 3.5h11v17h-11z"/><circle cx="14" cy="12" r="1" fill="currentColor" stroke="none"/><path d="M4.5 20.5h15"/>
+gate	<path d="M3.5 7.5h17v12h-17z"/><path d="M3.5 11.5h17M3.5 15.5h17"/><path d="M3.5 19.5l17-12"/>
+chimney	<path d="M8.5 20.5v-13h6v13z"/><path d="M7 7.5h9"/><path d="M11.5 4.5c0-2 3-2 3-4"/><path d="M4.5 20.5h15"/>
+oven	<path d="M3.5 5.5h17v14h-17z"/><path d="M6.5 9.5h11v7h-11z"/><path d="M3.5 8.5h17"/><circle cx="6" cy="7" r=".75" fill="currentColor" stroke="none"/><circle cx="9" cy="7" r=".75" fill="currentColor" stroke="none"/>
+kiln	<path d="M5.5 20.5c0-6 2-9 3-12h7c1 3 3 6 3 12z"/><path d="M8.5 8.5h7"/><path d="M9.5 20.5v-4h5v4"/>
+forge	<path d="M4.5 20.5h15"/><path d="M6.5 20.5v-8h11v8"/><path d="M9.5 20.5v-5h5v5"/><path d="M12 9.5c0-2 2-2 2-4"/>
+anvil	<path d="M4.5 8.5h16l-3.5 4h-2v4h2v3h-8v-3h2v-4h-3z"/>
+nail	<path d="M7.5 5.5h9v2h-9z"/><path d="M10.5 7.5h3l-1.5 13z"/>
+wire	<path d="M2.5 15.5c4 0 4-7 8-7s4 7 8 7"/><circle cx="2.5" cy="15.5" r=".75" fill="currentColor" stroke="none"/><circle cx="18.5" cy="15.5" r=".75" fill="currentColor" stroke="none"/>
+screw	<path d="M12 8.5v12"/><path d="M8.5 4.5h7"/><path d="M9 4.5l3 4 3-4"/><path d="M9.5 11h5M9.5 14h5M9.5 17h5"/>
+saw	<path d="M3.5 7.5h14v4h-14z"/><path d="M3.5 11.5l1.5 2 1.5-2 1.5 2 1.5-2 1.5 2 1.5-2 1.5 2 1.5-2 1.5 2 1.5-2"/><path d="M17.5 7.5h3v6h-3"/>
+plank	<path d="M2.5 9.5h19v6h-19z"/><path d="M4.5 11.5c4 0 4 2 8 2s4-2 7-2"/>
+chisel	<path d="M9.5 3.5h5v9h-5z"/><path d="M10 12.5h4l-2 8z"/><path d="M9.5 6.5h5"/>
+plough	<path d="M3.5 20.5h9"/><path d="M12.5 20.5l-4-8 12-6-4 14z"/><path d="M8.5 12.5l-4-2"/>
+sickle	<path d="M4.5 20.5l4.5-4.5"/><path d="M9 16c-2-5 0-10 5-12.5 1 6 0 11-5 12.5z"/>
+scythe	<path d="M18.5 20.5l-13-13"/><path d="M5.5 7.5c5-3 10-2 13 2-4 3-9 3-13-2z"/><path d="M12 14l3-2"/>
+spade	<path d="M12 3.5v9"/><path d="M9.5 3.5h5"/><path d="M8 12.5h8v4l-4 4-4-4z"/>
+bucket	<path d="M5.5 8.5h13l-1.5 12h-10z"/><path d="M6.5 8.5a5.5 5.5 0 0 1 11 0"/>
+well	<path d="M6.5 12.5h11v8h-11z"/><path d="M6.5 15.5h11"/><path d="M8.5 12.5v-2h7v2"/><path d="M4.5 8.5l7.5-5 7.5 5"/><path d="M12 8.5v4"/>
+mill	<path d="M4.5 20.5h15"/><path d="M7.5 20.5v-9h9v9"/><circle cx="19" cy="12" r="4.5"/><path d="M19 7.5v9M14.5 12h9"/>
+windmill	<path d="M8.5 20.5l3.5-11 3.5 11z"/><path d="M12 9.5l-6-3M12 9.5l6 3M12 9.5l3-6M12 9.5l-3 6"/><circle cx="12" cy="9.5" r="1"/>
+box	<path d="M4.5 8.5h15v11h-15z"/><path d="M4.5 12.5h15"/><path d="M10.5 8.5v4h3v-4"/>
+chest	<path d="M4.5 10.5h15v9h-15z"/><path d="M4.5 10.5a7.5 7.5 0 0 1 15 0"/><path d="M4.5 14.5h15"/><path d="M11 13.5h2v3h-2z"/>
+lock	<path d="M5.5 10.5h13v10h-13z"/><path d="M8.5 10.5v-3a3.5 3.5 0 0 1 7 0v3"/><circle cx="12" cy="15" r="1.5"/>
+key	<circle cx="7.5" cy="8.5" r="4"/><path d="M10.5 11.5l8 8"/><path d="M15.5 16.5l-2 2M18 19l-2 2"/>
+table	<path d="M2.5 9.5h19v2h-19z"/><path d="M5.5 11.5v9M18.5 11.5v9"/>
+chair	<path d="M7.5 20.5v-17"/><path d="M7.5 12.5h9v2h-9z"/><path d="M15.5 14.5v6"/><path d="M7.5 7.5h3"/>
+bed	<path d="M2.5 19.5v-11"/><path d="M2.5 13.5h19v6h-19z"/><path d="M21.5 19.5v-4"/><path d="M5 13.5v-2h5v2"/>
+candle	<path d="M9.5 9.5h5v11h-5z"/><path d="M12 9.5v-2"/><path d="M12 7.5c-1.5-1-1.5-3 0-4 1.5 1 1.5 3 0 4z"/><path d="M7.5 20.5h9"/>
+wick	<path d="M12 21.5v-13"/><path d="M10.5 8.5c0-2 3-2 3-5"/><path d="M9.5 15c1.5-1 3.5 1 5 0M9.5 18.5c1.5-1 3.5 1 5 0"/>
+lamp	<path d="M7.5 3.5h9l3 7h-15z"/><path d="M12 10.5v7"/><path d="M8.5 17.5h7v3h-7z"/>
+lantern	<path d="M7.5 6.5h9v11h-9z"/><path d="M9.5 6.5v-2h5v2"/><path d="M9.5 17.5v2h5v-2"/><path d="M12 4.5v-2"/><path d="M10.5 9.5h3v5h-3z"/>
+torch	<path d="M10.5 20.5l1-9h2l1 9z"/><path d="M12.5 11.5c-2-1.5-2.5-3.5-1.5-6 1 2 2 2 2.5 1 1 1.5 1 3.5-1 5z"/>
+soap	<path d="M4.5 12.5h15v6h-15z"/><path d="M4.5 12.5l2-3h15v6l-2 3"/><path d="M8 15.5c2-1 3 1 5 0"/><circle cx="17" cy="6.5" r="1.75"/><circle cx="13" cy="4.5" r="1.25"/>
+bath	<path d="M2.5 11.5h19v3a6 6 0 0 1-6 6h-7a6 6 0 0 1-6-6z"/><path d="M5.5 11.5v-5a2.5 2.5 0 0 1 5 0"/><path d="M5.5 20.5v1.5M18.5 20.5v1.5"/>
+teapot	<path d="M4.5 11.5h12v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4z"/><path d="M16.5 12.5c2 0 3 1.5 3 3s-1 3-3 3"/><path d="M4.5 11.5c-2 0-3-1-3-2.5"/><path d="M10.5 11.5v-2M9 9.5h3"/>
+bread	<path d="M4.5 12.5c0-4 3.5-6 7.5-6s7.5 2 7.5 6v4a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z"/><path d="M7.5 7.5c1 2 1 3 0 5M12 6.5c1 2 1 3.5 0 5.5M16.5 7.5c1 2 1 3 0 5"/>
+toast	<path d="M6.5 8.5h11v11h-11z"/><path d="M6.5 8.5c0-3 2.5-4.5 5.5-4.5s5.5 1.5 5.5 4.5"/><path d="M9.5 12.5h5M9.5 15.5h3"/>
+sandwich	<path d="M3.5 9.5l8.5-4 8.5 4-8.5 4z"/><path d="M3.5 13.5l8.5 4 8.5-4"/><path d="M3.5 9.5v4M20.5 9.5v4"/>
+butter	<path d="M3.5 12.5h13l4-4v7l-4 4h-13z"/><path d="M16.5 12.5v7"/><path d="M3.5 12.5l4-4h13"/>
+cheese	<path d="M3.5 10.5l10-4 7 4v6l-17 3z"/><circle cx="8" cy="14" r="1.5"/><circle cx="14" cy="12.5" r="1.25"/><circle cx="16" cy="16.5" r="1"/>
+cream	<path d="M6.5 8.5h9v8a4 4 0 0 1-4 4h-1a4 4 0 0 1-4-4z"/><path d="M15.5 10.5c2 0 3 1 3 2.5s-1 2.5-3 2.5"/><path d="M6.5 8.5l-2-2h4"/>
+yoghurt	<path d="M6.5 8.5h11l-1.5 12h-8z"/><path d="M5.5 8.5h13"/><path d="M9 5.5c1-1 5-1 6 0"/><path d="M9 12.5c2 1 4 1 6 0"/>
+cake	<path d="M4.5 12.5h15v8h-15z"/><path d="M4.5 16.5c2-1 3 1 5 0s3 1 5 0 3 1 5 0"/><path d="M9 12.5v-3M12 12.5v-4M15 12.5v-3"/><circle cx="9" cy="8.5" r=".75" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r=".75" fill="currentColor" stroke="none"/><circle cx="15" cy="8.5" r=".75" fill="currentColor" stroke="none"/>
+biscuit	<circle cx="12" cy="12" r="8"/><circle cx="9" cy="9.5" r=".75" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10" r=".75" fill="currentColor" stroke="none"/><circle cx="11" cy="14" r=".75" fill="currentColor" stroke="none"/><circle cx="15" cy="14.5" r=".75" fill="currentColor" stroke="none"/>
+pastry	<path d="M3.5 15.5h17l-1.5 5h-14z"/><path d="M3.5 15.5c1-2 3-3 4-5s3-3 4.5-3 3 1 4.5 3 3 3 4 5"/><path d="M8 10.5c1 1 1 3 0 5M16 10.5c-1 1-1 3 0 5"/>
+pie	<path d="M3.5 13.5h17v2a5 5 0 0 1-5 5h-7a5 5 0 0 1-5-5z"/><path d="M4.5 13.5c1-4 4-6 7.5-6s6.5 2 7.5 6"/><path d="M10 8.5v4M14 8.5v4"/>
+porridge	<path d="M4.5 12.5h15v2a6 6 0 0 1-6 6h-3a6 6 0 0 1-6-6z"/><path d="M2.5 12.5h19"/><path d="M9 9.5c0-1.5 1.5-1.5 1.5-3M13.5 9.5c0-1.5 1.5-1.5 1.5-3"/>
+meat	<path d="M7.5 8.5c3-3 8-3 10.5 0s1.5 8-2 9.5-8 .5-9.5-2.5-1.5-5 1-7z"/><path d="M6 17.5l-3 3"/><circle cx="4" cy="19.5" r="1.75"/>
+bacon	<path d="M3.5 7.5c4-3 7 3 11 0 3-2 4 0 6 1v5c-2-1-3-3-6-1-4 3-7-3-11 0z"/><path d="M3.5 12.5c4-3 7 3 11 0 3-2 4 0 6 1"/>
+sausage	<path d="M6 18c-2.5-2.5-2.5-6.5 0-9l3-3c2.5-2.5 6.5-2.5 9 0s2.5 6.5 0 9l-3 3c-2.5 2.5-6.5 2.5-9 0z"/><path d="M8.5 10.5l5 5M11.5 7.5l5 5"/>
+broth	<path d="M3.5 12.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M9 8.5l6 3"/><circle cx="8" cy="8" r="1.5"/><circle cx="16" cy="12" r="1.5"/>
+stew	<path d="M4.5 10.5h15v4a6 6 0 0 1-6 6h-3a6 6 0 0 1-6-6z"/><path d="M2.5 12.5h2M19.5 12.5h2"/><circle cx="9" cy="14.5" r="1.25"/><circle cx="13" cy="16" r="1.25"/><circle cx="15" cy="13" r="1.25"/>
+potato	<path d="M5.5 12.5c0-4 3.5-7 7.5-7s6 2.5 6 6-2.5 7-6.5 7-7-2-7-6z"/><circle cx="10" cy="11" r=".75" fill="currentColor" stroke="none"/><circle cx="14.5" cy="14" r=".75" fill="currentColor" stroke="none"/><circle cx="13" cy="9.5" r=".75" fill="currentColor" stroke="none"/>
+chips	<path d="M5.5 10.5h13l-1.5 10h-10z"/><path d="M8 10.5l1-6 2 .5-.5 5.5M12 10.5l1.5-7 2 .5-1.5 6.5M15.5 10.5l2-5 2 1-2 4"/>
+fish-and-chips	<path d="M3.5 16.5l9-4 8 4-8 4z"/><path d="M6 12.5l2-5M9.5 11.5l1.5-5M13 11.5l2-4"/><path d="M12.5 8.5c2-2 4-2 5.5 0-1.5 2-3.5 2-5.5 0z"/><path d="M18 8.5l2-1.5v3z"/>
+pepper	<path d="M8.5 9.5h7l1 11h-9z"/><path d="M8.5 9.5c0-2 1.5-3 3.5-3s3.5 1 3.5 3"/><circle cx="10.5" cy="13" r=".75" fill="currentColor" stroke="none"/><circle cx="13.5" cy="14.5" r=".75" fill="currentColor" stroke="none"/><circle cx="11.5" cy="17" r=".75" fill="currentColor" stroke="none"/>
+cocoa	<path d="M12 3.5c4 2 6 5 6 9s-2 7-6 8c-4-1-6-4-6-8s2-7 6-9z"/><path d="M12 3.5v17"/><path d="M8.5 8c1 1 2 1 3.5 1M15.5 8c-1 1-2 1-3.5 1M8.5 13c1 1 2 1 3.5 1M15.5 13c-1 1-2 1-3.5 1"/>
+chocolate	<path d="M4.5 6.5h15v13h-15z"/><path d="M9.5 6.5v13M14.5 6.5v13M4.5 11h15M4.5 15h15"/>
+jam	<path d="M7.5 9.5h9v11h-9z"/><path d="M9.5 9.5v-3h5v3"/><path d="M7.5 13.5h9"/><path d="M9 6.5c1-1 5-1 6 0"/>
+beer	<path d="M6.5 4.5h11c1 2.5 1 12.5 0 15h-11c-1-2.5-1-12.5 0-15z"/><path d="M5.5 9.5h13M5.5 14.5h13"/>
+wine	<path d="M7.5 3.5h9v4a4.5 4.5 0 0 1-9 0z"/><path d="M12 12v8"/><path d="M8.5 20.5h7"/><path d="M7.5 7.5h9"/>
+cider	<path d="M8.5 6.5h7v14h-7z"/><path d="M8.5 10.5h7"/><path d="M10 6.5v-2h4v2"/><circle cx="12" cy="15" r="2"/><path d="M12 13v-1.5"/>
+whisky	<path d="M7.5 9.5h9l-1 11h-7z"/><path d="M7.5 15.5h8.5"/><path d="M12 6.5c0-1.5 2-1.5 2-3"/>
+vinegar	<path d="M10 3.5h4v4l2.5 4v9h-9v-9l2.5-4z"/><path d="M8 14.5c2-1 3 1 5 0s2 0 3 .5"/><path d="M9.5 7.5h5"/>
+feast	<path d="M2.5 12.5h19v2h-19z"/><path d="M5 14.5v6M19 14.5v6"/><path d="M7 12.5c0-2 1.5-3 3-3s3 1 3 3"/><circle cx="16" cy="10" r="2.5"/><path d="M10 5.5c0-1.5 1-1.5 1-3M13 5.5c0-1.5 1-1.5 1-3"/>
+cart	<path d="M4.5 7.5h13v7h-13z"/><circle cx="8" cy="18" r="2.5"/><circle cx="16" cy="18" r="2.5"/><path d="M4.5 14.5h13"/>
+wagon	<path d="M4.5 15.5h14v-3a7 7 0 0 0-14 0z"/><circle cx="8" cy="18.5" r="2.5"/><circle cx="16" cy="18.5" r="2.5"/><path d="M9 15.5v-5M13.5 15.5v-6"/>
+raft	<path d="M2.5 12.5h19v4h-19z"/><path d="M6 12.5v4M10 12.5v4M14 12.5v4M18 12.5v4"/><path d="M2.5 19.5c3 0 3 2 6 2s3-2 6-2 3 2 5 2"/>
+canoe	<path d="M2.5 12.5h19c-1 4-4.5 6-9.5 6s-8.5-2-9.5-6z"/><path d="M7 4.5l5 8M5 4.5h4"/>
+boat	<path d="M3.5 15.5h17l-2.5 5h-12z"/><path d="M12 15.5v-11"/><path d="M12 6.5l5 5h-5"/>
+ship	<path d="M2.5 16.5h19l-2 4h-15z"/><path d="M11.5 16.5v-13"/><path d="M11.5 5.5c3 2 4.5 5 5 11h-5z"/><path d="M11.5 8.5c-2.5 1.5-3.5 4-4 8h4"/>
+sailor	<circle cx="12" cy="9" r="3.5"/><path d="M5.5 20.5c0-4 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5z"/><path d="M7 5.5h10l-1-2h-8z"/><path d="M6 5.5h12"/>
+anchor	<circle cx="12" cy="5" r="2"/><path d="M12 7v13"/><path d="M8.5 9.5h7"/><path d="M4.5 13.5c0 4 3.5 7 7.5 7s7.5-3 7.5-7"/><path d="M4.5 13.5l-2 1.5M4.5 13.5l2 1.5M19.5 13.5l-2 1.5M19.5 13.5l2 1.5"/>
+harbour	<path d="M2.5 16.5h19"/><path d="M4.5 16.5v-6h5v6"/><path d="M12 16.5v-9"/><path d="M12 9.5l4 4h-4"/><path d="M2.5 20.5c3 0 3 1.5 6 1.5s3-1.5 6-1.5 3 1.5 5 1.5"/>
+lighthouse	<path d="M8.5 20.5l1.5-11h4l1.5 11z"/><path d="M9.5 12.5h5"/><path d="M9 9.5h6v-3h-6z"/><path d="M9 6.5l3-3 3 3"/><path d="M6 6l-3-1.5M18 6l3-1.5"/>
+compass	<circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>
+map	<path d="M2.5 6.5l6.5-2.5 6 2.5 6.5-2.5v14l-6.5 2.5-6-2.5-6.5 2.5z"/><path d="M9 4v14M15 6.5v14"/>
+explorer	<circle cx="12" cy="7.5" r="3"/><path d="M6.5 20.5c0-4 2.5-6.5 5.5-6.5s5.5 2.5 5.5 6.5z"/><path d="M7 5.5h10"/><path d="M8.5 5.5c0-1.5 1.5-2.5 3.5-2.5s3.5 1 3.5 2.5"/>
+road	<path d="M6.5 20.5l3-17h5l3 17"/><path d="M12 6.5v3M12 12.5v3M12 18.5v2"/>
+street	<path d="M2.5 20.5h19"/><path d="M4.5 20.5v-8l3-3 3 3v8"/><path d="M13.5 20.5v-10l3-2.5 3 2.5v10"/><path d="M6 20.5v-4h3v4"/>
+bridge	<path d="M2.5 15.5h19"/><path d="M2.5 15.5c3 0 4-6 9.5-6s6.5 6 9.5 6"/><path d="M6 15.5v-3.5M12 15.5v-6M18 15.5v-3.5"/><path d="M2.5 20.5h19"/>
+tunnel	<path d="M2.5 20.5h19"/><path d="M4.5 20.5v-6a7.5 7.5 0 0 1 15 0v6"/><path d="M9 20.5v-4a3 3 0 0 1 6 0v4"/>
+pipe	<path d="M2.5 9.5h19v5h-19z"/><path d="M5.5 8.5h2v7h-2zM16.5 8.5h2v7h-2z"/>
+pump	<path d="M7.5 20.5h9v-7h-9z"/><path d="M12 13.5v-7"/><path d="M9.5 6.5h9"/><path d="M16.5 13.5c2 0 3-1 3-3"/>
+gear	<circle cx="12" cy="12" r="3.5"/><path d="M10.5 2.5h3v3h-3zM10.5 18.5h3v3h-3zM2.5 10.5h3v3h-3zM18.5 10.5h3v3h-3z"/><circle cx="12" cy="12" r="7"/>
+piston	<path d="M6.5 12.5h11v8h-11z"/><path d="M12 12.5v-6"/><circle cx="12" cy="5" r="2"/><path d="M6.5 16.5h11"/>
+engine	<path d="M3.5 11.5h14v8h-14z"/><path d="M6 11.5v-4h3v4M11 11.5v-5h3v5"/><path d="M17.5 13.5h3v4h-3z"/>
+turbine	<circle cx="12" cy="12" r="2"/><path d="M12 10c-1-3 0-6 2.5-7 1 2.5 0 5-2.5 7zM14 12c3-1 6 0 7 2.5-2.5 1-5 0-7-2.5zM12 14c1 3 0 6-2.5 7-1-2.5 0-5 2.5-7zM10 12c-3 1-6 0-7-2.5 2.5-1 5 0 7 2.5z"/>
+generator	<path d="M3.5 8.5h13v9h-13z"/><path d="M16.5 11.5h4v3h-4z"/><path d="M11 10.5l-3 4h4l-3 4"/><path d="M6 17.5v3M14 17.5v3"/>
+electricity	<path d="M12 3.5v17"/><path d="M6.5 20.5l5.5-17 5.5 17"/><path d="M8 12.5h8M7 16.5h10"/><path d="M5.5 8.5h13"/>
+battery	<path d="M3.5 8.5h14v7h-14z"/><path d="M17.5 10.5h2v3h-2z"/><path d="M6 10.5v3M9 10.5v3M12 10.5v3"/>
+acid	<path d="M8.5 3.5h7v4l3 8a4 4 0 0 1-4 5h-5a4 4 0 0 1-4-5l3-8z"/><path d="M6.5 15.5h11"/><path d="M10 10c1.5 1 3 1 4 0"/>
+bulb	<path d="M12 3.5a6 6 0 0 1 4 10.5v2h-8v-2a6 6 0 0 1 4-10.5z"/><path d="M8.5 18.5h7M9.5 20.5h5"/>
+motor	<path d="M4.5 7.5h12v9h-12z"/><path d="M16.5 11h5"/><circle cx="10.5" cy="12" r="3"/><path d="M10.5 9v6M7.5 12h6"/>
+rail	<path d="M8.5 20.5l2-17M15.5 20.5l-2-17"/><path d="M6.5 19.5h11M7.5 14.5h9M8.5 9.5h7M9.5 5.5h5"/>
+train	<path d="M4.5 5.5h15v10h-15z"/><path d="M7 8.5h4v4h-4zM13 8.5h4v4h-4z"/><circle cx="8" cy="18" r="2.5"/><circle cx="16" cy="18" r="2.5"/>
+station	<path d="M2.5 18.5h19"/><path d="M3.5 18.5v-4h17v4"/><path d="M2.5 14.5l6-8h13"/><circle cx="13" cy="10.5" r="2.5"/><path d="M13 9v1.5h1.5"/>
+factory	<path d="M3.5 20.5v-9l5 3v-3l5 3v-3l5 3v6z"/><path d="M18.5 11.5v-8h-3v8"/><path d="M6.5 17.5h3M12.5 17.5h3"/>
+crane	<path d="M11.5 20.5v-16"/><path d="M3.5 4.5h16"/><path d="M3.5 4.5l8 5M11.5 9.5l8-5"/><path d="M6.5 4.5v6"/><path d="M5 10.5h3v3h-3z"/><path d="M8 20.5h7"/>
+car	<path d="M3.5 14.5h17v-2.5l-2.5-4.5h-12l-2.5 4.5z"/><path d="M3.5 12h17"/><circle cx="7.5" cy="17" r="2.5"/><circle cx="16.5" cy="17" r="2.5"/>
+motorway	<path d="M2.5 20.5l5-17h9l5 17"/><path d="M12 4.5v16"/><path d="M8 8.5h2M7 13.5h2M6 18.5h2M14 8.5h2M15 13.5h2M16 18.5h2"/>
+bicycle	<circle cx="6" cy="16" r="4"/><circle cx="18" cy="16" r="4"/><path d="M6 16l4-8h4l4 8"/><path d="M9 8.5h4"/><path d="M6 16h6"/>
+wing	<path d="M2.5 16.5c5-8 12-11 19-11-1 7-7 12-15 12z"/><path d="M6 16c3-4 7-7 12-8.5M9 17c2-3 5-5 9-6.5"/>
+glider	<path d="M2.5 12.5h19"/><path d="M12 12.5l-2-6h4z"/><path d="M12 12.5v5M10 17.5h4"/>
+aeroplane	<path d="M12 2.5c1.5 0 2.5 2 2.5 5v3l7 4.5v2.5l-7-2v3.5l2 2v1.5l-4.5-1.5-4.5 1.5v-1.5l2-2v-3.5l-7 2v-2.5l7-4.5v-3c0-3 1-5 2.5-5z"/>
+rotor	<circle cx="12" cy="12" r="1.5"/><path d="M12 10.5c0-3 3-5 7-5 0 3-3 5-7 5zM12 13.5c0 3-3 5-7 5 0-3 3-5 7-5z"/><path d="M10.5 12c-3 0-5-3-5-7 3 0 5 3 5 7zM13.5 12c3 0 5 3 5 7-3 0-5-3-5-7z"/>
+helicopter	<path d="M2.5 5.5h19"/><path d="M12 5.5v3"/><path d="M6.5 12.5c0-2.5 2.5-4 6-4 4 0 6.5 2 7 5l-3 3h-8a2 2 0 0 1-2-2z"/><path d="M19.5 14.5h2"/><path d="M6 18.5h9"/>
+rocket	<path d="M12 2.5c3 3 4.5 6.5 4.5 11l-1.5 4h-6l-1.5-4c0-4.5 1.5-8 4.5-11z"/><path d="M9 12.5l-3 4v3l3-2M15 12.5l3 4v3l-3-2"/><circle cx="12" cy="9.5" r="1.75"/>
+satellite	<path d="M9.5 9.5h5v5h-5z"/><path d="M2.5 8.5h6v7h-6zM15.5 8.5h6v7h-6z"/><path d="M12 9.5v-4"/><path d="M10 5.5h4"/>
+astronaut	<circle cx="12" cy="9" r="5"/><path d="M9 8c0-1.5 1.5-3 3-3"/><path d="M6.5 20.5c0-3.5 2.5-6 5.5-6s5.5 2.5 5.5 6z"/><path d="M4.5 17.5h2M17.5 17.5h2"/>
+spacecraft	<path d="M4.5 12.5h15"/><path d="M8.5 8.5h7c2 0 3.5 1.5 3.5 3.5s-1.5 3.5-3.5 3.5h-7c-2 0-3.5-1.5-3.5-3.5s1.5-3.5 3.5-3.5z"/><path d="M8.5 8.5v7M13 8.5v7"/><path d="M19.5 12h2"/>
+space-station	<path d="M11.5 4.5h1v15h-1z"/><path d="M3.5 6.5h6v4h-6zM14.5 6.5h6v4h-6z"/><path d="M3.5 13.5h6v4h-6zM14.5 13.5h6v4h-6z"/>
+rover	<path d="M5.5 11.5h11v4h-11z"/><circle cx="7" cy="18" r="2.5"/><circle cx="15" cy="18" r="2.5"/><path d="M8 11.5v-3h5v3"/><path d="M16.5 13.5h4l-2-5"/>
+voice	<path d="M12 3.5a3.5 3.5 0 0 1 3.5 3.5v4a3.5 3.5 0 0 1-7 0v-4a3.5 3.5 0 0 1 3.5-3.5z"/><path d="M6.5 11c0 3 2.5 5.5 5.5 5.5s5.5-2.5 5.5-5.5"/><path d="M12 16.5v4M9 20.5h6"/>
+radio	<path d="M3.5 10.5h17v9h-17z"/><circle cx="8" cy="15" r="2.5"/><path d="M13 13.5h5M13 16.5h5"/><path d="M14 10.5l6-6"/>
+telephone	<path d="M4.5 9.5c0-3 3.5-5 7.5-5s7.5 2 7.5 5l-2 3-3-1-1-2h-3l-1 2-3 1z"/><path d="M6.5 16.5h11v3h-11z"/>
+camera	<path d="M3.5 8.5h17v11h-17z"/><circle cx="12" cy="14" r="3.5"/><path d="M8 8.5l1.5-2.5h5l1.5 2.5"/><circle cx="17.5" cy="11" r=".75" fill="currentColor" stroke="none"/>
+photograph	<path d="M4.5 4.5h15v15h-15z"/><path d="M4.5 15.5l4.5-4.5 3.5 3.5 3-3 4 4"/><circle cx="9" cy="8.5" r="1.5"/>
+film	<path d="M3.5 5.5h17v13h-17z"/><path d="M3.5 8.5h17M3.5 15.5h17"/><path d="M6 5.5v3M10 5.5v3M14 5.5v3M18 5.5v3M6 15.5v3M10 15.5v3M14 15.5v3M18 15.5v3"/>
+cinema	<path d="M3.5 3.5h17v10h-17z"/><path d="M4.5 17.5h15v3h-15z"/><path d="M8 17.5v-2M12 17.5v-2M16 17.5v-2"/>
+television	<path d="M3.5 6.5h17v11h-17z"/><path d="M7.5 20.5h9"/><path d="M12 17.5v3"/><path d="M9 3.5l3 3 3-3"/>
+transistor	<path d="M7.5 4.5h9v9h-9z"/><path d="M7.5 13.5c1.5 1 7.5 1 9 0"/><path d="M9.5 13.5v7M12 13.5v7M14.5 13.5v7"/>
+microchip	<path d="M7.5 7.5h9v9h-9z"/><path d="M10.5 10.5h3v3h-3z"/><path d="M9.5 7.5v-4M12 7.5v-4M14.5 7.5v-4M9.5 16.5v4M12 16.5v4M14.5 16.5v4M7.5 9.5h-4M7.5 12h-4M7.5 14.5h-4M16.5 9.5h4M16.5 12h4M16.5 14.5h4"/>
+screen	<path d="M2.5 4.5h19v12h-19z"/><path d="M2.5 16.5l-1 4h21l-1-4"/><path d="M5.5 7.5h8"/>
+computer	<path d="M4.5 5.5h15v10h-15z"/><path d="M2.5 18.5h19"/><path d="M9.5 15.5l-1 3M14.5 15.5l1 3"/><path d="M7.5 8.5h6M7.5 11.5h4"/>
+keyboard	<path d="M2.5 8.5h19v9h-19z"/><path d="M5 11h2M8.5 11h2M12 11h2M15.5 11h2M5 14h2M8.5 14h2M15.5 14h2"/><path d="M12 13.5h2.5v2h-2.5z"/>
+internet	<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c3 3 3 14 0 17-3-3-3-14 0-17z"/>
+page	<path d="M5.5 3.5h13v17h-13z"/><path d="M8.5 7.5h7M8.5 11h7M8.5 14.5h4"/>
+website	<path d="M3.5 5.5h17v13h-17z"/><path d="M3.5 9.5h17"/><circle cx="6.5" cy="7.5" r=".75" fill="currentColor" stroke="none"/><circle cx="9" cy="7.5" r=".75" fill="currentColor" stroke="none"/><path d="M6.5 12.5h6M6.5 15.5h11"/>
+email	<path d="M2.5 6.5h19v11h-19z"/><path d="M2.5 7.5l9.5 6 9.5-6"/>
+game	<path d="M4.5 8.5h15a4 4 0 0 1 0 8h-15a4 4 0 0 1 0-8z"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="16" cy="11.5" r="1" fill="currentColor" stroke="none"/><circle cx="18" cy="13.5" r="1" fill="currentColor" stroke="none"/>
+robot	<path d="M5.5 8.5h13v10h-13z"/><circle cx="9.5" cy="12.5" r="1.5"/><circle cx="14.5" cy="12.5" r="1.5"/><path d="M9.5 15.5h5"/><path d="M12 8.5v-3"/><circle cx="12" cy="4" r="1.5"/><path d="M3.5 11.5v4M20.5 11.5v4"/>
+laser	<path d="M2.5 9.5h7v5h-7z"/><path d="M9.5 12h12"/><path d="M13 10.5h2M17 10.5h2M13 13.5h2M17 13.5h2"/>
+radar	<path d="M12 20.5a8.5 8.5 0 1 1 8.5-8.5"/><path d="M12 12l8.5-8.5"/><path d="M12 15.5a3.5 3.5 0 1 1 3.5-3.5"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>
+sonar	<path d="M2.5 4.5h19"/><path d="M12 4.5v3"/><path d="M8.5 9.5c2-1.5 5-1.5 7 0M7 12.5c3-2 7-2 10 0M5.5 15.5c4-2.5 9-2.5 13 0"/><path d="M2.5 20.5h19"/>
+xray	<path d="M4.5 3.5h15v17h-15z"/><path d="M8.5 17.5v-4a1 1 0 0 1 2 0M10.5 13.5v-6a1 1 0 0 1 2 0M12.5 7.5v6M12.5 8.5a1 1 0 0 1 2 0v5"/><path d="M8.5 17.5h6"/>
+atom	<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="4.5" r="1.5"/><circle cx="18.5" cy="15.5" r="1.5"/><circle cx="5.5" cy="15.5" r="1.5"/>
+electron	<circle cx="12" cy="12" r="7.5"/><circle cx="19.5" cy="12" r="2.5"/><path d="M18.25 12h2.5"/><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none"/>
+nucleus	<circle cx="10.5" cy="11" r="2.5"/><circle cx="14.5" cy="10.5" r="2.5"/><circle cx="12.5" cy="14.5" r="2.5"/><circle cx="12" cy="12" r="8.5"/>
+radiation	<circle cx="12" cy="12" r="2"/><path d="M10.5 10.5l-3-6c3-1.5 6-1.5 9 0l-3 6M10.5 13.5l-4.5 5c-2-2.5-3-5.5-2.5-8.5l6.5 2M13.5 13.5l4.5 5c2-2.5 3-5.5 2.5-8.5l-6.5 2"/>
+uranium	<path d="M4.5 12.5l4-6 7-1 4.5 6-3 7-9.5 1z"/><circle cx="12" cy="12" r="2.5"/><path d="M12 9.5v-2M9.5 13.5l-2 1M14.5 13.5l2 1"/>
+reactor	<path d="M4.5 20.5c0-5 2-8 2-10 0-2-2-3-2-5h15c0 2-2 3-2 5 0 2 2 5 2 10z"/><circle cx="12" cy="13" r="2"/><path d="M2.5 20.5h19"/>
+gunpowder	<path d="M5.5 16.5c0-4 3-7 7-8l6-2-1 4-4 2c-1 3-3 5-5 5s-3-.5-3-1z"/><circle cx="9" cy="14" r=".75" fill="currentColor" stroke="none"/><circle cx="12" cy="11" r=".75" fill="currentColor" stroke="none"/>
+gun	<path d="M3.5 8.5h16v4h-6l-2.5 6h-4l1-6h-4.5z"/><path d="M13.5 12.5h-3"/>
+cannon	<path d="M5.5 10.5h13v5h-13z"/><circle cx="6" cy="18" r="3"/><path d="M18.5 9.5h2v7h-2z"/><path d="M8.5 15.5l-3 3"/>
+rifle	<path d="M2.5 11.5h19v2h-19z"/><path d="M2.5 13.5c0 3 2 5 5 6l1.5-6"/><path d="M11.5 13.5v3M15 13.5v2"/><path d="M14 9.5h4v2h-4z"/>
+bomb	<circle cx="11" cy="14.5" r="6"/><path d="M14.5 9.5l2-2"/><path d="M16.5 7.5c1-2 3-2 4-3"/><path d="M20.5 4.5l1.5-1M19 3l.5 2M22 6l-2 .5"/>
+farm	<path d="M2.5 20.5h19"/><path d="M4.5 20.5v-7l4-3.5 4 3.5v7"/><path d="M7 20.5v-4h3v4"/><path d="M14.5 20.5v-6h6v6"/><path d="M14.5 14.5l3-2 3 2"/>
+village	<path d="M2.5 20.5h19"/><path d="M3.5 20.5v-5l3-2.5 3 2.5v5"/><path d="M10.5 20.5v-7l3.5-3 3.5 3v7"/><path d="M18.5 20.5v-4l2-1.5 1 .75"/>
+trade	<path d="M3.5 8.5h17l-4-4M20.5 15.5h-17l4 4"/>
+market	<path d="M3.5 9.5h17v10h-17z"/><path d="M2.5 9.5l2-5h15l2 5"/><path d="M6.5 9.5l1-5M11 9.5l.5-5M15.5 9.5l-.5-5M19.5 9.5l-1.5-5"/>
+town	<path d="M2.5 20.5h19"/><path d="M3.5 20.5v-8h5v8"/><path d="M9.5 20.5v-12h5v12"/><path d="M15.5 20.5v-6h5v6"/><path d="M11 11.5h2M5 15.5h2M17 17h2"/>
+city	<path d="M2.5 20.5h19"/><path d="M3.5 20.5v-11h4v11M8.5 20.5v-16h4v16M13.5 20.5v-8h3v8M17.5 20.5v-13h3v13"/><path d="M9.5 8h2M9.5 12h2M4.5 13h2M18.5 11h1"/>
+capital	<path d="M2.5 20.5h19"/><path d="M4.5 20.5v-9h15v9"/><path d="M4.5 11.5l7.5-6 7.5 6"/><path d="M12 5.5v-2"/><path d="M9.5 20.5v-5h5v5"/>
+shop	<path d="M4.5 10.5h15v10h-15z"/><path d="M3.5 10.5l1.5-4h14l1.5 4"/><path d="M9 20.5v-6h6v6"/>
+bakery	<path d="M3.5 10.5h17v10h-17z"/><path d="M3.5 10.5l1-4h15l1 4"/><path d="M7.5 15c0-2 2-3 4.5-3s4.5 1 4.5 3v2h-9z"/>
+inn	<path d="M4.5 3.5v17"/><path d="M4.5 4.5h9"/><path d="M13.5 4.5v3"/><path d="M8.5 7.5h10v8h-10z"/><path d="M11 10.5h5M11 12.5h3"/>
+pub	<path d="M7.5 6.5h9v10a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3z"/><path d="M16.5 8.5h2.5a2 2 0 0 1 0 4h-2.5"/><path d="M7.5 9.5c2-1 3 1 5 0s3 1 4 0"/>
+tower	<path d="M7.5 20.5v-14h9v14z"/><path d="M6.5 6.5h11"/><path d="M6.5 6.5v-2h2v2M10.5 6.5v-2h3v2M15.5 6.5v-2h2v2"/><path d="M11 12.5h2v3h-2z"/>
+castle	<path d="M3.5 9.5h17v11h-17z"/><path d="M3.5 9.5v-3h3v2h3v-2h3v2h3v-2h3v3"/><path d="M10 20.5v-6h4v6"/>
+moat	<path d="M9 7.5h6v9h-6z"/><path d="M9 7.5v-2h2v1h2v-1h2v2"/><path d="M2.5 18.5c3 0 3 2 6 2s3-2 6-2 3 2 5 2"/><path d="M2.5 16.5h4M17.5 16.5h4"/>
+ruin	<path d="M4.5 20.5v-9h3v-4h3v4h2v-6h3v10"/><path d="M2.5 20.5h19"/><path d="M15.5 20.5v-5h4v5"/>
+mine	<path d="M3.5 20.5v-4a8.5 8.5 0 0 1 17 0v4z"/><path d="M7.5 20.5v-3h9v3"/><path d="M12 3.5v4M9 6l3-2.5 3 2.5"/>
+quarry	<path d="M2.5 20.5h19"/><path d="M2.5 20.5l3-4h4l2-4h5l3-4h3"/><path d="M6 16.5v4M11.5 12.5v8M17 8.5v12"/>
+temple	<path d="M2.5 20.5h19"/><path d="M4.5 20.5v-9M8 20.5v-9M12 20.5v-9M16 20.5v-9M19.5 20.5v-9"/><path d="M3.5 11.5h17"/><path d="M2.5 11.5l9.5-7 9.5 7"/>
+priest	<circle cx="12" cy="7" r="3"/><path d="M6.5 20.5c0-4 2.5-7 5.5-7s5.5 3 5.5 7z"/><path d="M12 14.5v6M9.5 17h5"/>
+prayer	<path d="M9.5 20.5c-1.5-2-2.5-4-2.5-6.5v-6a1.5 1.5 0 0 1 3 0v4M14.5 20.5c1.5-2 2.5-4 2.5-6.5v-6a1.5 1.5 0 0 0-3 0v4"/><path d="M12 20.5v-14"/>
+graveyard	<path d="M2.5 20.5h19"/><path d="M5.5 20.5v-6a2.5 2.5 0 0 1 5 0v6z"/><path d="M6 16h4"/><path d="M14.5 20.5v-9M12.5 14h4"/><path d="M18 20.5v-4a1.5 1.5 0 0 1 3 0v4z"/>
+park	<path d="M2.5 20.5h19"/><circle cx="7" cy="9" r="4.5"/><path d="M7 20.5v-7"/><path d="M13.5 17.5h7v-2h-7z"/><path d="M14.5 17.5v3M19.5 17.5v3"/>
+zoo	<path d="M4.5 4.5h15v16h-15z"/><path d="M7.5 4.5v16M10.5 4.5v16M13.5 4.5v16M16.5 4.5v16"/><circle cx="9" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1" fill="currentColor" stroke="none"/><path d="M11 15c1 1 2 1 3 0"/>
+stadium	<path d="M3.5 12.5c0-3 4-5.5 8.5-5.5s8.5 2.5 8.5 5.5-4 5.5-8.5 5.5-8.5-2.5-8.5-5.5z"/><path d="M6.5 12.5c0-1.5 2.5-3 5.5-3s5.5 1.5 5.5 3-2.5 3-5.5 3-5.5-1.5-5.5-3z"/><path d="M3.5 12.5v3c0 3 4 5 8.5 5s8.5-2 8.5-5v-3"/>
+airport	<path d="M2.5 20.5h19"/><path d="M8.5 20.5v-9h5v9"/><path d="M7.5 11.5h7l-1-4h-5z"/><path d="M16 5.5l5 2-3 1.5-1 3-1-3-3-1.5z"/>
+library	<path d="M4.5 4.5h5v16h-5zM9.5 4.5h4v16h-4z"/><path d="M13.5 6.5l4-1 3 15-4 1z"/><path d="M4.5 8.5h5M9.5 8.5h4"/>
+school	<path d="M2.5 20.5h19"/><path d="M4.5 20.5v-9h15v9"/><path d="M4.5 11.5l7.5-6 7.5 6"/><path d="M10 20.5v-5h4v5"/><path d="M12 5.5v-2h3"/>
+teacher	<circle cx="8" cy="7.5" r="3"/><path d="M3.5 20.5c0-4 2-6.5 4.5-6.5s4.5 2.5 4.5 6.5z"/><path d="M14.5 5.5h6v9h-6z"/><path d="M16 8.5h3M16 11h2"/>
+university	<path d="M2.5 9.5l9.5-4.5 9.5 4.5-9.5 4.5z"/><path d="M6.5 11.5v5c0 1.5 2.5 3 5.5 3s5.5-1.5 5.5-3v-5"/><path d="M20.5 10v5"/>
+museum	<path d="M2.5 20.5h19"/><path d="M3.5 17.5h17"/><path d="M5.5 17.5v-7M9.5 17.5v-7M14 17.5v-7M18 17.5v-7"/><path d="M2.5 10.5l9.5-6 9.5 6z"/>
+theatre	<path d="M4.5 6.5h15v6c0 4-3.5 8-7.5 8s-7.5-4-7.5-8z"/><circle cx="9" cy="11" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="11" r="1" fill="currentColor" stroke="none"/><path d="M9 15.5c1.5 1.5 4.5 1.5 6 0"/>
+hospital	<path d="M4.5 6.5h15v14h-15z"/><path d="M10 9.5h4v2.5h2.5v4h-2.5v2.5h-4v-2.5h-2.5v-4h2.5z"/><path d="M2.5 20.5h19"/>
+prison	<path d="M4.5 4.5h15v16h-15z"/><path d="M8 4.5v16M12 4.5v16M16 4.5v16"/><path d="M4.5 12h15"/>
+maze	<path d="M3.5 3.5h17v17h-17z"/><path d="M3.5 8.5h10v3h-6v6h13"/><path d="M16.5 3.5v10"/><path d="M7.5 20.5v-3"/>
+tribe	<circle cx="7" cy="8" r="2.5"/><circle cx="17" cy="8" r="2.5"/><circle cx="12" cy="13" r="2.5"/><path d="M2.5 15.5c0-2.5 2-4.5 4.5-4.5s4.5 2 4.5 4.5M12.5 15.5c0-2.5 2-4.5 4.5-4.5s4.5 2 4.5 4.5"/><path d="M7.5 20.5c0-2.5 2-4.5 4.5-4.5s4.5 2 4.5 4.5"/>
+language	<path d="M3.5 5.5h11v8h-7l-4 3z"/><path d="M9.5 10.5h11v8h-3v3l-4-3h-4z"/>
+word	<path d="M3.5 6.5h17v10h-11l-4 3.5v-3.5h-2z"/><path d="M7.5 11.5h9"/>
+writing	<path d="M4.5 19.5l1-4 11-11 3 3-11 11z"/><path d="M14.5 6.5l3 3"/><path d="M5.5 15.5l3 3"/>
+alphabet	<path d="M3.5 5.5h7v7h-7zM13.5 5.5h7v7h-7z"/><path d="M3.5 14.5h7v5h-7z"/><path d="M5.5 10.5l1.5-3.5 1.5 3.5M6 9.5h2"/><path d="M15.5 10.5v-3.5h2a1 1 0 0 1 0 2h-2"/>
+book	<path d="M3.5 5.5c3-1.5 6-1.5 8.5 0 2.5-1.5 5.5-1.5 8.5 0v13c-3-1.5-6-1.5-8.5 0-2.5-1.5-5.5-1.5-8.5 0z"/><path d="M12 5.5v13"/>
+press	<path d="M4.5 3.5h15v2h-15z"/><path d="M11 5.5h2v5h-2z"/><path d="M10.5 6.5h3M10.5 8.5h3"/><path d="M5.5 10.5h13v3h-13z"/><path d="M3.5 20.5h17v-3h-17z"/><path d="M6 13.5v4M18 13.5v4"/>
+printing	<path d="M6.5 3.5h11v5h-11z"/><path d="M3.5 8.5h17v7h-17z"/><path d="M6.5 15.5h11v5h-11z"/><path d="M9 17.5h6M9 19h4"/>
+letter	<path d="M5.5 4.5h13v15h-13z"/><path d="M8 8.5h8M8 11.5h8M8 14.5h5"/><circle cx="16" cy="16" r="1.75"/>
+message	<path d="M3.5 5.5h17v10h-9l-5 4v-4h-3z"/><circle cx="8.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10.5" r="1" fill="currentColor" stroke="none"/>
+news	<path d="M3.5 6.5h13v13h-13z"/><path d="M16.5 9.5h4v8a2 2 0 0 1-4 0z"/><path d="M6 9.5h7M6 13h7M6 16h4"/>
+newspaper	<path d="M2.5 5.5h19v14h-19z"/><path d="M5 8.5h6v5h-6z"/><path d="M13 8.5h6M13 11h6M13 13.5h6M5 16h14"/>
+poem	<path d="M4.5 20.5h6M4.5 17h8M4.5 13.5h5M4.5 10h9"/><path d="M20.5 3.5c-4 1-7 4-8.5 8l2 2c4-1.5 6.5-5 6.5-10z"/>
+story	<path d="M6.5 4.5h11v15h-11z"/><path d="M6.5 4.5a2 2 0 0 0-2 2 2 2 0 0 0 2 2M17.5 19.5a2 2 0 0 0 2-2 2 2 0 0 0-2-2"/><path d="M9 9h6M9 12h6M9 15h4"/>
+history	<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5v6l4 2"/><path d="M4 7l-1.5-3.5 3.5 1"/>
+knowledge	<path d="M3.5 12.5c3-1.5 6-1.5 8.5 0 2.5-1.5 5.5-1.5 8.5 0v7c-3-1.5-6-1.5-8.5 0-2.5-1.5-5.5-1.5-8.5 0z"/><path d="M12 4.5a3.5 3.5 0 0 1 2 6.5h-4a3.5 3.5 0 0 1 2-6.5z"/>
+mind	<path d="M6.5 20.5v-4c-2-1.5-3-4-3-6.5 0-3.5 3-6.5 7-6.5s7 3 7 6.5c0 2.5-1.5 4-3 5v5.5z"/><path d="M13.5 11a2 2 0 1 0-2 2"/>
+idea	<path d="M12 4.5a5.5 5.5 0 0 1 3.5 9.75V17h-7v-2.75A5.5 5.5 0 0 1 12 4.5z"/><path d="M9 19.5h6"/><path d="M12 2.5v-1M5 6l-1.5-1M19 6l1.5-1"/>
+question	<path d="M8.5 8.5a3.5 3.5 0 1 1 3.5 4v2.5"/><circle cx="12" cy="18.5" r="1.25" fill="currentColor" stroke="none"/>
+philosophy	<path d="M9.5 20.5h5"/><path d="M10 20.5l.5-9h3l.5 9"/><path d="M8.5 11.5h7"/><circle cx="12" cy="7" r="3.5"/><path d="M8.5 8.5c0-3 1.5-5 3.5-5"/>
+science	<path d="M6.5 4.5h11v13a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3z"/><path d="M6.5 12.5h11"/><path d="M17.5 7.5h-2M17.5 10h-2"/><circle cx="11" cy="16" r="1.25"/>
+measurement	<path d="M2.5 8.5h19v7h-19z"/><path d="M6 8.5v3M9.5 8.5v4M13 8.5v3M16.5 8.5v4"/>
+number	<path d="M8.5 4.5l-2 15M15.5 4.5l-2 15"/><path d="M4.5 9.5h15M3.5 14.5h15"/>
+maths	<path d="M4.5 7.5h5M7 5v5"/><path d="M14.5 7.5h5"/><path d="M4.5 15l4 4M8.5 15l-4 4"/><path d="M14.5 14.5h5M14.5 18h5"/>
+logic	<path d="M5.5 5.5h5c4 0 7 3 7 6.5s-3 6.5-7 6.5h-5z"/><path d="M2.5 9h3M2.5 15h3M17.5 12h4"/>
+physics	<circle cx="15" cy="7" r="3.5"/><path d="M15 3.5v-2"/><path d="M15 13.5v6M13 17.5l2 2 2-2"/><path d="M4.5 20.5h15"/>
+chemistry	<circle cx="6.5" cy="16" r="3"/><circle cx="16" cy="16" r="3"/><circle cx="11" cy="6.5" r="3"/><path d="M8.5 14l1.5-4.5M13.5 9.5l1.5 4.5M9.5 16h3.5"/>
+biology	<path d="M11.5 20.5c0-6 4-10 9-10 0 6-4 10-9 10z"/><circle cx="7" cy="8" r="4.5"/><circle cx="7" cy="8" r="1.5"/>
+medicine	<path d="M7.5 8.5h9v10a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2z"/><path d="M9.5 8.5v-3h5v3"/><path d="M12 12v5M9.5 14.5h5"/>
+doctor	<path d="M6.5 4.5v5a4 4 0 0 0 8 0v-5"/><path d="M5 4.5h3M13 4.5h3"/><path d="M10.5 13.5v2a3.5 3.5 0 0 0 7 0v-1"/><circle cx="17.5" cy="11" r="2.5"/>
+surgery	<path d="M4.5 19.5l10-10 3 3-10 10z"/><path d="M14.5 9.5l4-4 1 1-4 4"/><path d="M3.5 20.5l2-1"/><path d="M9.5 14.5l3 3"/>
+vaccine	<path d="M14.5 3.5l6 6"/><path d="M12.5 8.5l3 3"/><path d="M17 6l-9.5 9.5-4 1.5 1.5-4z"/><path d="M9.5 11.5l3 3"/>
+memory	<path d="M6.5 20.5v-4c-2-1.5-3-4-3-6.5 0-3.5 3-6.5 7-6.5s7 3 7 6.5c0 2.5-1.5 4-3 5v5.5z"/><path d="M8.5 11h7M8.5 14h5"/>
+dream	<path d="M4.5 16.5h8a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.5 1.5A3 3 0 0 0 4.5 16.5z"/><path d="M15.5 5.5h4l-4 5h4"/><path d="M17 13.5h3.5l-3.5 4h3.5"/>
+art	<path d="M12 3.5c5 0 9 3.5 9 8 0 3-2.5 4.5-4.5 4.5h-2a2 2 0 0 0-1 3.5c.5.5.5 1.5-.5 1.5-4.5 0-9-3.5-9-8.5s3.5-9 8-9z"/><circle cx="8" cy="10" r="1.25"/><circle cx="12" cy="7.5" r="1.25"/><circle cx="16" cy="10" r="1.25"/>
+statue	<path d="M8.5 20.5h7"/><path d="M9.5 20.5l1-9h3l1 9"/><circle cx="12" cy="7.5" r="3"/><path d="M10.5 11.5h3"/><path d="M8.5 14.5l-2-3M15.5 14.5l2-3"/>
+painting	<path d="M4.5 4.5h15v13h-15z"/><path d="M4.5 14.5l4-4 3 3 3.5-4 4.5 5"/><circle cx="9" cy="8" r="1.25"/><path d="M8 20.5h8M12 17.5v3"/>
+pottery	<path d="M9 4.5h6"/><path d="M9.5 4.5c0 3-4 4-4 8a6.5 6.5 0 0 0 13 0c0-4-4-5-4-8"/><path d="M4.5 20.5h15"/>
+jewellery	<path d="M5.5 4.5c0 6 3 10 6.5 10s6.5-4 6.5-10"/><path d="M12 14.5l-2.5 3 2.5 3 2.5-3z"/><circle cx="7" cy="8" r=".75" fill="currentColor" stroke="none"/><circle cx="17" cy="8" r=".75" fill="currentColor" stroke="none"/>
+music	<path d="M9.5 17v-12l9-2v12"/><circle cx="6.5" cy="17" r="3"/><circle cx="15.5" cy="15" r="3"/>
+rhythm	<path d="M2.5 12h3l2-6 3 12 3-9 2 5h6"/>
+song	<circle cx="7" cy="17" r="2.5"/><path d="M9.5 17v-11l6-1.5v11"/><circle cx="13" cy="15.5" r="2.5"/><path d="M17.5 6c1.5 1 1.5 3 0 4M20 4c2.5 2 2.5 6 0 8"/>
+instrument	<path d="M9 20.5a4.5 4.5 0 0 1-1-8.5c-.5-2 .5-3.5 2.5-3.5s3 1.5 2.5 3.5a4.5 4.5 0 0 1-1 8.5z"/><circle cx="11" cy="15" r="1.75"/><path d="M11 8.5l6-6"/><path d="M15.5 4l2 2"/>
+drum	<path d="M6.5 9.5h11v7a5.5 5.5 0 0 1-11 0z"/><path d="M6.5 9.5a5.5 5.5 0 0 1 11 0"/><path d="M8 12l3 4M16 12l-3 4"/><path d="M18.5 6.5l3-3M4.5 5.5l-3-2"/>
+flute	<path d="M3.5 14.5h17a2 2 0 0 0 0-4h-17a2 2 0 0 0 0 4z"/><circle cx="8" cy="12.5" r=".75" fill="currentColor" stroke="none"/><circle cx="11" cy="12.5" r=".75" fill="currentColor" stroke="none"/><circle cx="14" cy="12.5" r=".75" fill="currentColor" stroke="none"/><circle cx="17" cy="12.5" r=".75" fill="currentColor" stroke="none"/>
+harp	<path d="M6.5 20.5c0-9 4-15 12-17"/><path d="M18.5 3.5v17h-12"/><path d="M10 20.5v-11M13 20.5v-13M16 20.5v-15"/>
+violin	<path d="M12 20.5c-2.5 0-4.5-2-4.5-4.5 0-2 1.5-3 1.5-4.5s-1.5-2-1.5-3.5c0-2 1.5-3.5 4.5-3.5s4.5 1.5 4.5 3.5c0 1.5-1.5 2-1.5 3.5s1.5 2.5 1.5 4.5c0 2.5-2 4.5-4.5 4.5z"/><path d="M12 4.5v-2"/><path d="M10.5 10h3"/>
+dance	<circle cx="10" cy="5" r="2.5"/><path d="M10 7.5l-1 6 3 3-1 4"/><path d="M9 10l-4 2M9.5 11l4-3"/><circle cx="18" cy="16" r="2"/><path d="M20 16v-6l2 1"/>
+festival	<path d="M2.5 5.5c5 4 14 4 19 0"/><path d="M6 7.5l1-3M10 8.5l.5-3M14 8.5l-.5-3M18 7.5l-1-3"/><path d="M12 11.5l7 9h-14z"/>
+bow	<path d="M7.5 4.5c6 2 10 7 10 15"/><path d="M7.5 4.5l10 15"/><path d="M6.5 3.5l2 2M16.5 18.5l2 2"/>
+arrow	<path d="M4.5 19.5l15-15"/><path d="M19.5 4.5h-4.5M19.5 4.5v4.5"/><path d="M7 17l1.5 1.5M9.5 14.5l1.5 1.5"/>
+archer	<circle cx="6.5" cy="5.5" r="2.5"/><path d="M6.5 8v5l-2 7M6.5 13l3 7"/><path d="M6.5 10l9-2"/><path d="M17.5 3.5c2 4 2 11 0 15"/><path d="M17.5 3.5v15"/>
+hunt	<path d="M2.5 20.5l10-10"/><path d="M12.5 10.5l1-4 4-1z"/><circle cx="17.5" cy="15" r="1.5"/><circle cx="20.5" cy="18.5" r="1.5"/><circle cx="14.5" cy="18.5" r="1.5"/>
+war	<path d="M4.5 4.5l12 12M19.5 4.5l-12 12"/><path d="M4.5 4.5v3h3M19.5 4.5v3h-3"/><path d="M5.5 19.5h4l-2-2zM14.5 19.5h4l-2-2z"/>
+army	<path d="M4.5 20.5c0-3 1.5-5 3.5-5s3.5 2 3.5 5z"/><circle cx="8" cy="11" r="2.5"/><path d="M12.5 20.5c0-3 1.5-5 3.5-5s3.5 2 3.5 5z"/><circle cx="16" cy="11" r="2.5"/><path d="M5 8.5h6M13 8.5h6"/>
+soldier	<circle cx="12" cy="8.5" r="3.5"/><path d="M8 7.5h8"/><path d="M6.5 20.5c0-4 2.5-7 5.5-7s5.5 3 5.5 7z"/><path d="M9.5 14.5l5 6"/>
+knight	<path d="M7.5 20.5c0-6 1.5-9 4-11l-1-3 3 1 3-3c2 2 3 5 3 9 0 4-2 7-4 7z"/><circle cx="14" cy="9" r=".75" fill="currentColor" stroke="none"/><path d="M5.5 20.5h13"/>
+sword	<path d="M12 2.5l2 3v9h-4v-9z"/><path d="M8.5 14.5h7"/><path d="M11 16.5h2v5h-2z"/>
+shield	<path d="M12 3.5l8 2.5v6c0 4.5-3.5 7.5-8 9-4.5-1.5-8-4.5-8-9v-6z"/><path d="M12 3.5v18"/>
+armour	<path d="M8 3.5h8l4 3-2 3v6c0 3-3 5-6 5s-6-2-6-5v-6l-2-3z"/><path d="M12 3.5v17"/><path d="M6 9.5h12"/>
+helmet	<path d="M5.5 20.5v-8a6.5 6.5 0 0 1 13 0v8z"/><path d="M5.5 12.5h13"/><path d="M9.5 12.5v8M14.5 12.5v8"/><path d="M12 5.5v-2"/>
+king	<circle cx="12" cy="12" r="3.5"/><path d="M7 8.5l-.5-4 3 2 2.5-3 2.5 3 3-2-.5 4z"/><path d="M6 20.5c0-3 2.5-5 6-5s6 2 6 5z"/>
+crown	<path d="M4.5 17.5l-1-11 5 4 3.5-6 3.5 6 5-4-1 11z"/><path d="M4.5 20.5h15"/>
+law	<path d="M12 3.5v17"/><path d="M8.5 20.5h7"/><path d="M4.5 7.5h15"/><path d="M4.5 7.5l-2 6a3 3 0 0 0 4 0zM19.5 7.5l-2 6a3 3 0 0 0 4 0z"/>
+money	<path d="M2.5 7.5h19v9h-19z"/><circle cx="12" cy="12" r="2.5"/><path d="M6 7.5v9M18 7.5v9"/>
+coin	<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5.5"/><path d="M12 9v6M10.5 10.5h3M10.5 13.5h3"/>
+bank	<path d="M2.5 9.5l9.5-6 9.5 6z"/><path d="M5.5 9.5v8M9.5 9.5v8M14.5 9.5v8M18.5 9.5v8"/><path d="M3.5 17.5h17v3h-17z"/>
+tax	<path d="M5.5 3.5h13v17l-3-2-3 2-3-2-3 2z"/><path d="M8.5 8h7M8.5 12h7M8.5 15.5h4"/>
+debt	<circle cx="12" cy="16.5" r="4"/><path d="M10.5 15h3M12 14.5v4"/><path d="M7.5 3.5h9M8.5 3.5v2l3 3 3-3v-2"/><path d="M9 10.5h6"/>
+religion	<circle cx="12" cy="7.5" r="4"/><path d="M12 1.5v2M6.5 4l1.5 1.5M17.5 4l-1.5 1.5M4.5 9h2M17.5 9h2"/><path d="M7.5 20.5c1-4 2.5-6 4.5-6s3.5 2 4.5 6z"/>
+god	<path d="M12 3.5l9 16h-18z"/><path d="M7 15c2.5-3 7.5-3 10 0-2.5 3-7.5 3-10 0z"/><circle cx="12" cy="15" r="1.5"/>
+myth	<circle cx="6" cy="6" r="1.25" fill="currentColor" stroke="none"/><circle cx="13" cy="4.5" r="1.25" fill="currentColor" stroke="none"/><circle cx="18" cy="9" r="1.25" fill="currentColor" stroke="none"/><circle cx="10" cy="13" r="1.25" fill="currentColor" stroke="none"/><circle cx="15.5" cy="18.5" r="1.25" fill="currentColor" stroke="none"/><path d="M6 6l7-1.5 5 4.5-8 4 5.5 5.5"/>
+magic	<path d="M4.5 19.5l12-12"/><path d="M16.5 7.5l3-3"/><path d="M8 3.5l.75 2.25 2.25.75-2.25.75-.75 2.25-.75-2.25-2.25-.75 2.25-.75z"/><path d="M18 13.5l.75 2.25 2.25.75-2.25.75-.75 2.25-.75-2.25-2.25-.75 2.25-.75z"/>
+spell	<path d="M6.5 3.5h11v17h-11z"/><path d="M8.5 3.5v17"/><path d="M12.5 8l.75 2.25 2.25.75-2.25.75-.75 2.25-.75-2.25-2.25-.75 2.25-.75z"/>
+curse	<path d="M6 17.5c-1.5-1.5-2.5-3.5-2.5-6a8.5 8.5 0 0 1 17 0c0 2.5-1 4.5-2.5 6z"/><path d="M8 10l2.5 2.5M10.5 10l-2.5 2.5M13.5 10l2.5 2.5M16 10l-2.5 2.5"/><path d="M6 17.5h12v3h-12z"/>
+witch	<path d="M4.5 12.5h15"/><path d="M7 12.5l5-9 5 9"/><path d="M7 14.5c0 3 2.5 6 5 6s5-3 5-6"/><circle cx="10" cy="16.5" r=".75" fill="currentColor" stroke="none"/><circle cx="14" cy="16.5" r=".75" fill="currentColor" stroke="none"/>
+wizard	<path d="M12 2.5l4.5 10h-9z"/><path d="M6.5 12.5h11"/><path d="M9 14.5c0 4 1.5 7 3 7s3-3 3-7"/><circle cx="10" cy="15.5" r=".75" fill="currentColor" stroke="none"/><circle cx="14" cy="15.5" r=".75" fill="currentColor" stroke="none"/>
+ghost	<path d="M5.5 20.5v-9a6.5 6.5 0 0 1 13 0v9l-2.5-2-2 2-2-2-2 2-2.5-2z"/><circle cx="9.5" cy="11" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="11" r="1" fill="currentColor" stroke="none"/>
+dragon	<path d="M2.5 18.5c3 0 4-4 8-4s4 3 8 3"/><path d="M18.5 17.5c2 0 3-1.5 3-3.5l-3 1"/><path d="M9 14.5c0-3 2-5 5-5"/><path d="M14 9.5l2-4 2 3 3-2-1 4"/>
+giant	<circle cx="10" cy="5" r="3"/><path d="M10 8v7M4.5 11.5h11M10 15l-2.5 6M10 15l2.5 6"/><circle cx="19.5" cy="15" r="1.25"/><path d="M19.5 16.5v3M18 18h3M19.5 19.5l-1 2M19.5 19.5l1 2"/>
+mermaid	<circle cx="12" cy="5" r="2.5"/><path d="M12 7.5c2 0 3 1.5 3 3.5l-1 4c-.5 2-1 3-2 4-1-1-1.5-2-2-4l-1-4c0-2 1-3.5 3-3.5z"/><path d="M12 18.5c-2 1-3 2-4 3.5 2 .5 3 0 4-1 1 1 2 1.5 4 1-1-1.5-2-2.5-4-3.5z"/>
+unicorn	<path d="M8.5 20.5v-6c0-3 1.5-5 4-6.5l4-2 1.5 3-2.5 3v8.5z"/><path d="M16 5.5l1.5-4 1.5 3"/><circle cx="15" cy="9" r=".75" fill="currentColor" stroke="none"/>
+phoenix	<path d="M12 20.5c-3 0-5-2-5-4.5 0-2 1-3.5 2-5-2 0-3.5-1-4-3 2 .5 3.5 0 4.5-1.5-1.5-1-2-2.5-2-4.5 2 1.5 3.5 2 4.5 3.5 1-1.5 2.5-2 4.5-3.5 0 2-.5 3.5-2 4.5 1 1.5 2.5 2 4.5 1.5-.5 2-2 3-4 3 1 1.5 2 3 2 5 0 2.5-2 4.5-5 4.5z"/>
+luck	<path d="M12 12c-3.5-1-5-3.5-3.5-5.5s4 0 3.5 5.5zM12 12c1-3.5 3.5-5 5.5-3.5s0 4-5.5 3.5zM12 12c3.5 1 5 3.5 3.5 5.5s-4 0-3.5-5.5zM12 12c-1 3.5-3.5 5-5.5 3.5s0-4 5.5-3.5z"/><path d="M13.5 13.5c2 2 2.5 4 2 7"/>
+love	<path d="M12 20.5c-5-3.5-8-6.5-8-10a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3c0 3.5-3 6.5-8 10z"/>
+heart	<path d="M12 20c-4.5-3-7.5-6-7.5-9.5a4 4 0 0 1 7.5-2 4 4 0 0 1 7.5 2c0 3.5-3 6.5-7.5 9.5z"/><path d="M5.5 12h3l1.5-3 2 5 1.5-2h5"/>
+child	<circle cx="12" cy="7" r="3.5"/><path d="M8 20.5v-4c0-2.5 1.5-4 4-4s4 1.5 4 4v4"/><path d="M8 16.5h8"/>
+family	<path d="M2.5 10.5l9.5-7 9.5 7"/><circle cx="8" cy="13.5" r="2"/><circle cx="16" cy="13.5" r="2"/><circle cx="12" cy="16" r="1.5"/><path d="M4.5 20.5c0-2 1.5-3.5 3.5-3.5M20 20.5c0-2-1.5-3.5-3.5-3.5"/>
+friend	<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2.5 19.5c0-3.5 2.5-6 5.5-6M21.5 19.5c0-3.5-2.5-6-5.5-6"/><path d="M9.5 17.5c1.5-1 3.5-1 5 0"/>
+play	<circle cx="7" cy="7" r="3"/><path d="M7 10v5l-3 5M7 15l3 5"/><path d="M7 11.5l-3.5 1.5M7 11.5l4-2"/><circle cx="17.5" cy="14" r="4"/><path d="M13.5 14h8M17.5 10v8"/>
+toy	<circle cx="12" cy="10" r="4"/><circle cx="7.5" cy="6" r="2.25"/><circle cx="16.5" cy="6" r="2.25"/><path d="M7.5 20.5c0-3.5 2-6 4.5-6s4.5 2.5 4.5 6z"/><circle cx="10.5" cy="9.5" r=".75" fill="currentColor" stroke="none"/><circle cx="13.5" cy="9.5" r=".75" fill="currentColor" stroke="none"/>
+sport	<path d="M8 3.5h8v6a4 4 0 0 1-8 0z"/><path d="M8 5.5h-3v2a3 3 0 0 0 3 3M16 5.5h3v2a3 3 0 0 1-3 3"/><path d="M12 13.5v4M8.5 17.5h7v3h-7z"/>
+ball	<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5l-5 4 2 6h6l2-6z"/><path d="M7 7.5l-3.5 2M17 7.5l3.5 2M9 13.5l-2 6M15 13.5l2 6"/>
+football	<path d="M2.5 6.5h19v11h-19z"/><circle cx="12" cy="12" r="3"/><path d="M12 6.5v11"/><path d="M2.5 9.5h3v5h-3M21.5 9.5h-3v5h3"/>
+cricket	<path d="M5.5 20.5v-9M8.5 20.5v-9M11.5 20.5v-9"/><path d="M4.5 11.5h8"/><path d="M16 20.5l1.5-6"/><path d="M15.5 14.5h5l-1-9h-3z"/>
+season	<path d="M12 20.5v-8"/><path d="M12 12.5c-4 0-6-2.5-6-6 4 0 6 2.5 6 6z"/><path d="M12 12.5l-3-3M12 9.5l3-3M15 6.5l3-2M15 6.5v-3"/>
+summer	<circle cx="16.5" cy="7.5" r="3.5"/><path d="M16.5 2.5v1.5M21.5 7.5h-1.5M13 4l1 1M20 4l-1 1"/><path d="M2.5 19.5c3-1 4-4 7-4s4 3 7 4"/><path d="M2.5 21.5h19"/>
+winter	<path d="M12 20.5v-9"/><path d="M12 14.5l-3-3M12 12l3-3M12 16.5l-4-2M12 11.5l4-2"/><path d="M2.5 20.5h19"/><circle cx="6" cy="6" r=".75" fill="currentColor" stroke="none"/><circle cx="17" cy="5" r=".75" fill="currentColor" stroke="none"/><circle cx="19" cy="10" r=".75" fill="currentColor" stroke="none"/>
+autumn	<path d="M8 4.5c3 0 4.5 1.5 4.5 4.5-3 0-4.5-1.5-4.5-4.5z"/><path d="M16.5 9.5c0 3-1.5 4.5-4.5 4.5 0-3 1.5-4.5 4.5-4.5z"/><path d="M6 14.5c3 0 4.5 1.5 4.5 4.5-3 0-4.5-1.5-4.5-4.5z"/><path d="M12.5 9l-2.5 2M13 14l-2 2"/>
+blossom	<circle cx="12" cy="8" r="1.75"/><circle cx="12" cy="4.5" r="1.75"/><circle cx="9" cy="6.5" r="1.75"/><circle cx="15" cy="6.5" r="1.75"/><circle cx="10" cy="10" r="1.75"/><circle cx="14" cy="10" r="1.75"/><path d="M12 12v8"/><path d="M5 20.5h14"/>
+calendar	<path d="M3.5 5.5h17v15h-17z"/><path d="M3.5 10.5h17"/><path d="M7.5 3.5v4M16.5 3.5v4"/><circle cx="8" cy="14" r=".75" fill="currentColor" stroke="none"/><circle cx="12" cy="14" r=".75" fill="currentColor" stroke="none"/><circle cx="16" cy="14" r=".75" fill="currentColor" stroke="none"/>
+clock	<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5v5.5l4 2.5"/>
+rest	<path d="M5.5 20.5v-4M18.5 20.5v-4"/><path d="M4.5 16.5h15v-3h-15z"/><path d="M6.5 13.5v-5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v5"/><path d="M4.5 13.5c0-2 1-3 2-3M19.5 13.5c0-2-1-3-2-3"/>
+holiday	<path d="M2.5 20.5h19"/><path d="M12 20.5v-9"/><path d="M12 11.5c-4 0-6-2-6-5 4 0 6 2 6 5zM12 11.5c4 0 6-2 6-5-4 0-6 2-6 5z"/><circle cx="19" cy="5.5" r="2.5"/>
+patience	<path d="M9.5 20.5h5l1-7h-7z"/><path d="M12 13.5v-4"/><path d="M12 11.5c-3 0-4.5-1.5-4.5-4.5 3 0 4.5 1.5 4.5 4.5z"/><circle cx="16" cy="6" r="1"/><circle cx="17" cy="9" r=".75"/>
+queue	<circle cx="5" cy="7.5" r="2"/><path d="M3 20.5v-7a2 2 0 0 1 4 0v7"/><circle cx="12" cy="7.5" r="2"/><path d="M10 20.5v-7a2 2 0 0 1 4 0v7"/><circle cx="19" cy="7.5" r="2"/><path d="M17 20.5v-7a2 2 0 0 1 4 0v7"/>
+umbrella	<path d="M2.5 12.5a9.5 9.5 0 0 1 19 0z"/><path d="M12 12.5v6a2.5 2.5 0 0 0 5 0"/><path d="M5.5 12.5c2-3 4.5-3 6.5 0"/>
+shoe	<path d="M2.5 17.5h14c3 0 5-1 5-2.5s-2-2-4-2.5l-4-2-2 2h-9z"/><path d="M2.5 17.5v-5h4"/><path d="M11.5 12.5l1 2"/>
+boot	<path d="M6.5 3.5h5v10h5c2 0 3.5 1.5 3.5 3.5v3h-13.5z"/><path d="M6.5 17.5h13.5"/><path d="M11.5 8.5h-5"/>
+wellington	<path d="M3.5 4.5h4v9h3c1.5 0 2.5 1.5 2.5 3.5v3h-9.5z"/><path d="M14 4.5h4v9h1.5c1.5 0 2.5 1.5 2.5 3.5v3h-8z"/>
+coat	<path d="M8.5 3.5h7l4.5 3-1.5 4-1.5-1v11h-10v-11l-1.5 1-1.5-4z"/><path d="M12 6.5v14"/>
+hat	<path d="M3.5 16.5h17"/><path d="M6.5 16.5v-6a5.5 5.5 0 0 1 11 0v6"/><path d="M6.5 13.5h11"/>
+pocket	<path d="M3.5 3.5h17v17h-17z"/><path d="M8 7.5h8v6h-8z"/><path d="M8 10.5h8"/><circle cx="12" cy="16.5" r="1"/>
+bag	<path d="M5.5 8.5h13l1 12h-15z"/><path d="M9 8.5v-2a3 3 0 0 1 6 0v2"/>
+treasure	<path d="M4.5 13.5h15v7h-15z"/><path d="M4.5 13.5l2-5h11l2 5"/><circle cx="9" cy="16.5" r="1.5"/><circle cx="13" cy="17.5" r="1.5"/><circle cx="16" cy="15.5" r="1.5"/>
+pirate	<path d="M6 16.5c-1.5-1.5-2.5-3.5-2.5-6a8.5 8.5 0 0 1 17 0c0 2.5-1 4.5-2.5 6z"/><circle cx="9" cy="11" r="1.75"/><path d="M13.5 9.5l3 3M16.5 9.5l-3 3"/><path d="M2.5 8h19"/><path d="M6 16.5h12v3h-12z"/>
+hearth	<path d="M3.5 20.5v-13h17v13z"/><path d="M7.5 20.5v-6h9v6"/><path d="M12 18.5c-1.5-1-2-2-2-3 0-1.5 1-2 2-3.5 1 1.5 2 2 2 3.5 0 1-.5 2-2 3z"/><path d="M2.5 7.5h19"/>
+space	<path d="M3.5 3.5h17v17h-17z"/><circle cx="8" cy="8" r=".75" fill="currentColor" stroke="none"/><circle cx="15" cy="6.5" r=".75" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r=".75" fill="currentColor" stroke="none"/><circle cx="11" cy="13" r=".75" fill="currentColor" stroke="none"/><circle cx="7" cy="17" r=".75" fill="currentColor" stroke="none"/><circle cx="16" cy="17.5" r=".75" fill="currentColor" stroke="none"/>
+planet	<circle cx="12" cy="12" r="7.5"/><path d="M4.5 12c3 2 12 2 15 0"/><path d="M5.5 8c4 1.5 9 1.5 13 0"/><circle cx="9" cy="9" r="1.25"/>
+gravity	<circle cx="12" cy="6" r="2.5"/><path d="M12 9.5v6M9.5 13l2.5 3 2.5-3"/><path d="M2.5 19.5c3-2 6-3 9.5-3s6.5 1 9.5 3"/>
+orbit	<circle cx="11" cy="13" r="4"/><circle cx="11" cy="13" r="8"/><circle cx="19" cy="13" r="1.75"/>
+meteor	<circle cx="16" cy="8" r="3.5"/><path d="M12.5 11.5l-9 9M14 5l-8-1M9 12l-6 2"/>
+crater	<path d="M2.5 15.5c0-3 4-5.5 9.5-5.5s9.5 2.5 9.5 5.5-4 5.5-9.5 5.5-9.5-2.5-9.5-5.5z"/><path d="M7 15.5c0-1.5 2-3 5-3s5 1.5 5 3-2 3-5 3-5-1.5-5-3z"/><path d="M4.5 11l-2-3M18.5 10l2-3"/>
+asteroid	<path d="M4.5 11.5l4-5 7-1 5 5-2 7-8 2-6-3z"/><circle cx="10" cy="12" r="1.5"/><circle cx="15" cy="15" r="1"/><circle cx="15.5" cy="9.5" r=".75"/>
+comet	<circle cx="16.5" cy="7.5" r="3"/><path d="M2.5 20.5l11-11M6 13.5l4 1M10 18l1-4"/>
+galaxy	<path d="M12 5.5a6.5 6.5 0 1 1-6.5 6.5 4.5 4.5 0 0 1 4.5-4.5 3 3 0 0 1 3 3"/><circle cx="4" cy="6" r=".75" fill="currentColor" stroke="none"/><circle cx="20" cy="18" r=".75" fill="currentColor" stroke="none"/>
+nebula	<path d="M6 17.5c-2.5 0-4-2-3.5-4.5s2.5-3 4-2.5c0-3 2.5-5 5-4.5s4 2.5 4 4.5c2.5-1 5 .5 5 3s-2 4-4.5 4z"/><circle cx="9" cy="13" r=".75" fill="currentColor" stroke="none"/><circle cx="14" cy="11" r=".75" fill="currentColor" stroke="none"/><circle cx="12" cy="15.5" r=".75" fill="currentColor" stroke="none"/>
+black-hole	<circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12c3 2 14 2 17 0"/>
+supernova	<circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.5 5.5l3 3M15.5 15.5l3 3M18.5 5.5l-3 3M8.5 15.5l-3 3"/><circle cx="12" cy="12" r="6.5"/>
+eclipse	<circle cx="12" cy="12" r="6"/><circle cx="8" cy="12" r="6"/><path d="M2.5 4.5l2 1M2.5 19.5l2-1M21.5 4.5l-2 1M21.5 19.5l-2-1"/>
+vacuum	<path d="M6.5 20.5v-9a5.5 5.5 0 0 1 11 0v9z"/><path d="M4.5 20.5h15"/><path d="M12 6v-2.5M9.5 3.5h5"/>
+tundra	<path d="M2.5 14.5c4-2 6 2 10 0s5-2 9-1"/><path d="M2.5 20.5h19"/><path d="M6 17.5v-2M11 17.5v-2M16 17.5v-2"/>
+oasis	<path d="M2.5 19.5c4 0 5-3 9-3s6 3 10 3"/><path d="M9 16.5c0-3 1-5 3-8"/><path d="M12 8.5c-2-1.5-4-1-5 1 2 1 4 .5 5-1zM12 8.5c2-1.5 4-1 5 1-2 1-4 .5-5-1z"/><path d="M2.5 21.5h19"/>
+mirage	<path d="M2.5 18.5c4-2 6 2 9 0s6-2 10 0"/><path d="M6 14.5h12M8 11.5h8M9.5 8.5h5"/><circle cx="12" cy="5" r="1.5"/>
+sandstorm	<path d="M2.5 6.5c4-2 8 2 12 0s5-1 7 0"/><path d="M2.5 11.5c5-2 9 2 13 0s4-1 6 0"/><path d="M2.5 16.5c4-2 8 2 12 0s5-1 7 0"/><circle cx="8" cy="9" r=".75" fill="currentColor" stroke="none"/><circle cx="15" cy="14" r=".75" fill="currentColor" stroke="none"/><circle cx="18" cy="8.5" r=".75" fill="currentColor" stroke="none"/>
+flood	<path d="M2.5 13.5c3 0 3 2 6 2s3-2 6-2 3 2 5 2"/><path d="M2.5 17.5c3 0 3 2 6 2s3-2 6-2 3 2 5 2"/><path d="M6.5 13.5v-4l5-4 5 4v4"/><path d="M9.5 13.5v-3h4v3"/>
+drought	<circle cx="17" cy="6" r="3"/><path d="M2.5 14.5h19"/><path d="M6 14.5v6M6 17.5l-3 1.5M13 14.5v6M13 17l3 1.5M19 14.5v6"/>
+famine	<path d="M3.5 13.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M8 9.5c1-2 2-3 4-3M14 4.5l-2 5"/><path d="M9.5 20.5h5"/>
+harvest	<path d="M12 20.5v-8"/><path d="M6.5 20.5c1-5 3-8 5.5-8s4.5 3 5.5 8z"/><path d="M9 10.5c-1-2-1-4 0-6 1 2 1 4 0 6zM15 10.5c-1-2-1-4 0-6 1 2 1 4 0 6z"/>
+granary	<path d="M6.5 20.5v-11a5.5 5.5 0 0 1 11 0v11z"/><path d="M6.5 12.5h11M6.5 16.5h11"/><path d="M10 20.5v-4h4v4"/><path d="M4.5 20.5h15"/>
+scarecrow	<circle cx="12" cy="6.5" r="3"/><path d="M12 9.5v11"/><path d="M4.5 12.5h15"/><path d="M8.5 4h7l-1-2h-5z"/><path d="M4.5 12.5l-1 3M19.5 12.5l1 3"/>
+plague	<path d="M12 3.5c4 0 6.5 2.5 6.5 5.5 0 2-1 3.5-2.5 4.5l-4 7-4-7c-1.5-1-2.5-2.5-2.5-4.5 0-3 2.5-5.5 6.5-5.5z"/><circle cx="9.5" cy="8.5" r="1.5"/><circle cx="14.5" cy="8.5" r="1.5"/>
+wheelbarrow	<path d="M3.5 5.5h2.5l3.5 8h9l-2.5 4h-8z"/><circle cx="9" cy="19" r="2"/><path d="M16.5 17.5l3 3"/>
+ladder	<path d="M7.5 3.5v17M16.5 3.5v17"/><path d="M7.5 7h9M7.5 10.5h9M7.5 14h9M7.5 17.5h9"/>
+basket	<path d="M4.5 10.5h15l-2 10h-11z"/><path d="M7 10.5a5 5 0 0 1 10 0"/><path d="M7.5 14.5h9M9 10.5l1 10M15 10.5l-1 10"/>
+broom	<path d="M12 3.5v9"/><path d="M8.5 12.5h7l1.5 8h-10z"/><path d="M10.5 12.5l-.5 8M13.5 12.5l.5 8"/>
+cup	<path d="M6.5 9.5h9v6a4 4 0 0 1-4 4h-1a4 4 0 0 1-4-4z"/><path d="M15.5 11.5a2 2 0 0 1 0 4"/><path d="M6.5 6.5h9"/>
+plate	<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5.5"/>
+spoon	<path d="M12 12.5v8"/><path d="M12 12.5c-2.5 0-4-2-4-4.5s1.5-4.5 4-4.5 4 2 4 4.5-1.5 4.5-4 4.5z"/>
+fork	<path d="M12 11.5v9"/><path d="M8.5 3.5v5a3.5 3.5 0 0 0 7 0v-5"/><path d="M10.5 3.5v4M13.5 3.5v4"/>
+bell	<path d="M6.5 17.5v-6a5.5 5.5 0 0 1 11 0v6z"/><path d="M4.5 17.5h15"/><path d="M12 6v-2.5"/><circle cx="12" cy="19.5" r="1.5"/>
+kite	<path d="M12 3.5l6 6-6 8-6-8z"/><path d="M12 3.5v14M6 9.5h12"/><path d="M12 17.5c0 2-2 2-2 4"/>
+balloon	<path d="M12 3.5c3.5 0 6 2.5 6 6 0 3.5-3 6.5-6 9-3-2.5-6-5.5-6-9 0-3.5 2.5-6 6-6z"/><path d="M8.5 12.5h7"/><path d="M10.5 18.5h3v3h-3z"/>
+airship	<path d="M2.5 12c0-2.5 4-4.5 9.5-4.5s9.5 2 9.5 4.5-4 4.5-9.5 4.5-9.5-2-9.5-4.5z"/><path d="M9.5 16.5h5v3h-5z"/><path d="M19 8.5v7"/>
+parachute	<path d="M3.5 11.5a8.5 8.5 0 0 1 17 0z"/><path d="M9 11.5c0-5 1-8 3-8s3 3 3 8"/><path d="M3.5 11.5l7 5M20.5 11.5l-7 5M12 11.5v5"/><path d="M10.5 16.5h3v4h-3z"/>
+submarine	<path d="M2.5 14.5c0-2.5 3-4.5 7-4.5h6c3 0 5.5 2 5.5 4.5s-2.5 4.5-5.5 4.5h-6c-4 0-7-2-7-4.5z"/><path d="M11 10v-3h3v3"/><path d="M12.5 7v-2.5"/><circle cx="7" cy="14.5" r="1"/><circle cx="11" cy="14.5" r="1"/><circle cx="15" cy="14.5" r="1"/>
+diver	<circle cx="12" cy="8" r="4.5"/><path d="M9 5.5h6"/><path d="M7.5 8h-2M18.5 8h-2"/><path d="M8.5 13c1 4 2 6 3.5 7.5 1.5-1.5 2.5-3.5 3.5-7.5"/>
+pearl	<path d="M3.5 13.5c0-4 4-7 8.5-7s8.5 3 8.5 7z"/><path d="M3.5 13.5c0 2 4 4 8.5 4s8.5-2 8.5-4"/><circle cx="12" cy="12.5" r="2.5"/>
+fishing-rod	<path d="M3.5 20.5l13-13"/><path d="M16.5 7.5l3-3"/><path d="M18 6v6"/><path d="M18 12c-1.5 0-2.5 1.5-2.5 3s1 2 2 2 1.5-.5 1.5-1.5"/>
+fisherman	<circle cx="6.5" cy="6" r="2.5"/><path d="M6.5 8.5v6l-2 6M6.5 14.5l2.5 6"/><path d="M6.5 10.5l10-4"/><path d="M16.5 6.5v6"/><path d="M13.5 16.5c1.5-2 4-2 5.5 0-1.5 2-4 2-5.5 0z"/>
+smith	<path d="M3.5 15.5h13l-3 3h-6z"/><path d="M6.5 18.5v2h6v-2"/><path d="M3.5 20.5h13"/><path d="M14 8.5l4-4 3 3-4 4z"/><path d="M13 11l3 3"/>
+carpenter	<circle cx="7" cy="6" r="2.5"/><path d="M7 8.5v6M7 11l4 2"/><path d="M4.5 20.5h15"/><path d="M11 17.5h9v-3h-9z"/><path d="M14 14.5l1-3"/>
+potter	<path d="M3.5 20.5h17"/><path d="M6.5 17.5h11v3h-11z"/><path d="M9 17.5c0-4 1-6 3-6s3 2 3 6"/><path d="M7 13.5c1-2 2-3 3-3M17 13.5c-1-2-2-3-3-3"/>
+miner	<path d="M6 13.5v-1a6 6 0 0 1 12 0v1z"/><path d="M4.5 13.5h15"/><circle cx="12" cy="8.5" r="1.5"/><path d="M6 17.5c3-2 9-2 12 0M8 20.5h8"/>
+farmer	<circle cx="12" cy="9.5" r="3"/><path d="M4.5 8.5h15"/><path d="M8 8.5a4 4 0 0 1 8 0"/><path d="M6.5 20.5c0-3.5 2.5-6 5.5-6s5.5 2.5 5.5 6z"/>
+baker	<path d="M7 8.5h10v3h-10z"/><path d="M7 8.5a2.5 2.5 0 0 1 1-4.5 3 3 0 0 1 4-1.5 3 3 0 0 1 4 1.5 2.5 2.5 0 0 1 1 4.5"/><path d="M8 11.5c0 5 1.5 9 4 9s4-4 4-9"/>
+watch	<circle cx="12" cy="12" r="6"/><path d="M12 8.5v3.5l2.5 1.5"/><path d="M9.5 6.5l.5-3h4l.5 3M9.5 17.5l.5 3h4l.5-3"/>
+beacon	<path d="M8.5 20.5l1.5-9h4l1.5 9z"/><path d="M6.5 20.5h11"/><path d="M12 11.5c-2-1.5-2.5-3.5-1.5-6 1 2 2 2.5 2.5 1.5 1 1.5 1 3-1 4.5z"/><path d="M4.5 9.5l-2-2M19.5 9.5l2-2"/>
+glue	<path d="M9 8.5h6v9a3 3 0 0 1-3 3 3 3 0 0 1-3-3z"/><path d="M10.5 8.5v-3h3v3"/><path d="M12 5.5v-2"/><path d="M12 12.5c-1 1.5-1.5 2.5-1.5 3.5a1.5 1.5 0 0 0 3 0c0-1-.5-2-1.5-3.5z"/>
+cement	<path d="M6.5 8.5h11v12h-11z"/><path d="M6.5 8.5l1.5-3h7l1.5 3"/><path d="M9 5.5h6"/><path d="M9.5 13.5h5M9.5 16.5h3"/>
+concrete	<path d="M3.5 12.5h17v8h-17z"/><circle cx="7" cy="16" r="1.25"/><circle cx="12" cy="15" r="1.5"/><circle cx="16.5" cy="17" r="1.25"/><path d="M6.5 12.5l2-6h7l2 6"/>
+skyscraper	<path d="M6.5 20.5v-15h11v15z"/><path d="M9 8.5h2v2h-2zM13 8.5h2v2h-2zM9 12.5h2v2h-2zM13 12.5h2v2h-2z"/><path d="M12 5.5v-3"/><path d="M4.5 20.5h15"/>
+lift	<path d="M5.5 3.5h13v17h-13z"/><path d="M12 3.5v17"/><path d="M8.5 9l1.5-2 1.5 2M13 15l1.5 2 1.5-2"/>
+sewer	<circle cx="12" cy="12" r="7.5"/><path d="M5 9.5h14M4.5 12h15M5 14.5h14"/><path d="M9 5.5v13M15 5.5v13"/>
+fountain	<path d="M4.5 20.5h15"/><path d="M6.5 20.5c0-3 2.5-4 5.5-4s5.5 1 5.5 4z"/><path d="M12 16.5v-6"/><path d="M12 10.5c-2 0-3 1.5-3 3.5M12 10.5c2 0 3 1.5 3 3.5"/><circle cx="12" cy="8" r="1.5"/>
+circus	<path d="M3.5 20.5h17"/><path d="M4.5 20.5l7.5-13 7.5 13z"/><path d="M12 7.5v-4"/><path d="M9 3.5h6"/><path d="M8 20.5c1-4 2-6 4-9M16 20.5c-1-4-2-6-4-9"/>
+puppet	<circle cx="12" cy="12" r="3"/><path d="M12 15v4M9 17h6M12 19l-2 2M12 19l2 2"/><path d="M9.5 9.5v-7M14.5 9.5v-7"/>
+snowman	<circle cx="12" cy="7.5" r="3.5"/><circle cx="12" cy="15.5" r="5"/><path d="M8 6.5h8"/><path d="M9 5.5h6v-2h-6z"/><circle cx="10.75" cy="7" r=".75" fill="currentColor" stroke="none"/><circle cx="13.25" cy="7" r=".75" fill="currentColor" stroke="none"/>
+sledge	<path d="M4.5 13.5h13l2 4h-15z"/><path d="M3.5 20.5h17"/><path d="M6 17.5v3M18 17.5v3"/><path d="M4.5 13.5v-2h3"/>
+ski	<path d="M3.5 19.5l10-12M7.5 20.5l10-12"/><path d="M13.5 7.5c1-1.5 2.5-1.5 3.5 0M17.5 8.5c1-1.5 2.5-1.5 3.5 0"/><path d="M20.5 3.5v6"/>
+skate	<path d="M8.5 3.5h5v10h4v3h-9z"/><path d="M6.5 19.5h14"/><path d="M8.5 16.5v3M17.5 16.5v3"/>
+fireworks	<circle cx="12" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M12 4.5v3M12 12.5v3M6.5 10h3M14.5 10h3M8 6l2 2M16 6l-2 2M8 14l2-2M16 14l-2-2"/><path d="M4.5 20.5c2-3 3.5-4.5 5.5-6M19.5 20.5c-2-3-3.5-4.5-5.5-6"/>
+motorbike	<circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16h4l3-5h4"/><path d="M12.5 11l2 5h4"/><path d="M14.5 9.5h4"/>
+bus	<path d="M3.5 5.5h17v11h-17z"/><path d="M3.5 9.5h17"/><path d="M8 5.5v4M14 5.5v4"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>
+taxi	<path d="M3.5 14.5h17v-2.5l-2.5-4.5h-12l-2.5 4.5z"/><circle cx="7.5" cy="17" r="2.5"/><circle cx="16.5" cy="17" r="2.5"/><path d="M9 7.5v-2.5h6v2.5"/><path d="M3.5 12h17"/>
+lorry	<path d="M2.5 6.5h11v10h-11z"/><path d="M13.5 10.5h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>
+tractor	<circle cx="7" cy="16.5" r="4"/><circle cx="17.5" cy="17.5" r="3"/><path d="M5 12.5h6v-4h4l2 4h3"/><path d="M11 12.5h6"/>
+combine	<path d="M3.5 6.5v9h4l1-4h5v9h-13"/><circle cx="7" cy="19" r="1.75"/><circle cx="17" cy="17" r="3.5"/><path d="M13.5 11.5h4l2 3"/><path d="M3.5 8.5h3M3.5 11.5h3M3.5 14.5h3"/>
+tank	<path d="M3.5 14.5h13v4h-13z"/><path d="M7 14.5v-3h6v3"/><path d="M12 12.5h9"/><circle cx="6" cy="16.5" r="1"/><circle cx="10" cy="16.5" r="1"/><circle cx="14" cy="16.5" r="1"/>
+telegraph	<path d="M3.5 17.5h13v3h-13z"/><path d="M6.5 17.5v-2l7-3"/><circle cx="14.5" cy="11.5" r="1.5"/><path d="M18 4.5h3M18 7.5h1M18 10.5h3"/>
+whistle	<path d="M3.5 9.5h10a5 5 0 0 1 0 10h-6a4 4 0 0 1-4-4z"/><path d="M13.5 9.5h5"/><circle cx="11" cy="14.5" r="1.25"/><path d="M18.5 8.5v2"/>

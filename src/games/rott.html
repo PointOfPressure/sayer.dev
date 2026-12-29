@@ -1,0 +1,69 @@
+<!--
+title: Rise of the Triad · sayer
+desc: Rise of the Triad (1995), shareware episode The HUNT Begins, in DOSBox.
+keys: arrows
+scripts: <link rel="stylesheet" href="/assets/css/dos.css"><script src="/assets/js/game.js"></script><script src="/assets/js/dos.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Rise of the Triad: The HUNT Begins</h1>
+      </div>
+    </header>
+
+    <div class="dz-stage" id="stage">
+      <div class="dz-host" id="host" aria-label="Rise of the Triad: The HUNT Begins running in DOSBox"></div>
+      <div class="dz-veil" id="veil">
+        <div>
+          <h2 id="veilTitle">Rise of the Triad: The HUNT Begins</h2>
+          <p id="veilText">About 4&nbsp;MB, cached after the first load.</p>
+          <div class="dz-choice">
+            <button class="btn btn-primary" id="play" type="button">Play</button>
+          </div>
+          <div class="dz-bar" id="bar" hidden><i></i></div>
+          <p class="dz-note" id="note">Click the picture to capture the mouse.</p>
+        </div>
+      </div>
+      <div class="dz-aim" id="aim" hidden></div>
+    </div>
+
+    <dl class="dz-keys">
+      <dt><kbd>W</kbd> <kbd>S</kbd> or <kbd>&uarr;</kbd> <kbd>&darr;</kbd></dt><dd>forward and back</dd>
+      <dt><kbd>A</kbd> <kbd>D</kbd> or <kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd>turn</dd>
+      <dt>Mouse</dt><dd>turns you, left button fires</dd>
+      <dt><kbd>Ctrl</kbd></dt><dd>fire</dd>
+      <dt><kbd>Space</kbd></dt><dd>open and use</dd>
+      <dt><kbd>Shift</kbd></dt><dd>run</dd>
+      <dt><kbd>Alt</kbd> with a turn</dt><dd>strafe</dd>
+      <dt><kbd>1</kbd> to <kbd>5</kbd></dt><dd>weapons</dd>
+      <dt><kbd>Esc</kbd></dt><dd>menu; releases the mouse first</dd>
+      <dt><kbd>F</kbd></dt><dd>fullscreen</dd>
+    </dl>
+
+    <p class="dz-src">
+      Rise of the Triad is Apogee Software's, copyright 1994 and 1995. This
+      is the shareware episode from Apogee's own ftp site, whose vendor.doc says
+      everyone can and is encouraged to copy, upload and pass the program
+      around without charging for it; the files are in the bundle unchanged.
+      The full game, Dark War, is sold by Apogee's successors today. Where every game in the arcade comes from, with its terms, is on
+      <a href="/arcade/#terms">the arcade page</a>.
+    </p>
+
+<script>
+(function () {
+  "use strict";
+  Arcade.boot({
+    stage: document.getElementById("stage"),
+    host: document.getElementById("host"),
+    veil: document.getElementById("veil"),
+    veilTitle: document.getElementById("veilTitle"),
+    veilText: document.getElementById("veilText"),
+    play: document.getElementById("play"),
+    bar: document.getElementById("bar"),
+    note: document.getElementById("note"),
+    aim: document.getElementById("aim"),
+    bundle: "/dos/rott.jsdos",
+    aspect: "4/3",
+    mouse: true
+  });
+})();
+</script>

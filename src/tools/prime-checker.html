@@ -1,0 +1,181 @@
+<!--
+title: Prime Checker · sayer
+desc: Primality test, factorisation and nearby primes.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Prime Checker</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label" for="n">Number</label>
+        <input id="n" class="t-field t-mono" value="997" autocomplete="off" spellcheck="false" />
+        <p class="t-err" id="err" style="display:none; margin-top:8px"></p>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-grid2">
+          <div>
+            <div class="t-label">Primality</div>
+            <div id="primeOut"></div>
+          </div>
+          <div>
+            <div class="t-label">Prime factorization</div>
+            <div id="factorOut"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-grid2">
+          <div>
+            <div class="t-label">Previous prime</div>
+            <div id="prevOut"></div>
+          </div>
+          <div>
+            <div class="t-label">Next prime</div>
+            <div id="nextOut"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  function modPow(base, exp, mod) {
+    base %= mod; if (base < 0n) { base += mod; }
+    var result = 1n;
+    while (exp > 0n) {
+      if (exp & 1n) { result = (result * base) % mod; }
+      exp >>= 1n;
+      base = (base * base) % mod;
+    }
+    return result;
+  }
+  var SMALL = [2n, 3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n];
+  function isPrime(n) {
+    if (n < 2n) { return false; }
+    for (var i = 0; i < SMALL.length; i++) {
+      if (n === SMALL[i]) { return true; }
+      if (n % SMALL[i] === 0n) { return false; }
+    }
+    var d = n - 1n, r = 0n;
+    while (d % 2n === 0n) { d /= 2n; r++; }
+    for (var j = 0; j < SMALL.length; j++) {
+      var a = SMALL[j];
+      if (a >= n) { continue; }
+      var x = modPow(a, d, n);
+      if (x === 1n || x === n - 1n) { continue; }
+      var composite = true;
+      for (var k = 0n; k < r - 1n; k++) {
+        x = (x * x) % n;
+        if (x === n - 1n) { composite = false; break; }
+      }
+      if (composite) { return false; }
+    }
+    return true;
+  }
+  function gcd(a, b) { if (a < 0n) { a = -a; } if (b < 0n) { b = -b; } while (b) { var t = b; b = a % b; a = t; } return a; }
+  function pollardRho(n) {
+    if (n % 2n === 0n) { return 2n; }
+    var x = BigInt(2 + Math.floor(Math.random() * 1000)) % n;
+    var y = x, c = BigInt(1 + Math.floor(Math.random() * 1000)) % n, d = 1n, tries = 0;
+    function f(v) { return (v * v + c) % n; }
+    while (d === 1n) {
+      x = f(x); y = f(f(y));
+      d = gcd(x > y ? x - y : y - x, n);
+      tries++;
+      if (tries > 500000) { return null; }
+    }
+    return d === n ? null : d;
+  }
+  function factorize(n, limitMs) {
+    var factors = [];
+    for (var p = 2n; p * p <= n && p < 100000n; p++) {
+      while (n % p === 0n) { factors.push(p); n /= p; }
+    }
+    var stack = n > 1n ? [n] : [];
+    var start = Date.now(), gaveUp = false;
+    while (stack.length) {
+      var m = stack.pop();
+      if (m === 1n) { continue; }
+      if (isPrime(m)) { factors.push(m); continue; }
+      if (Date.now() - start > limitMs) { factors.push(m); gaveUp = true; continue; }
+      var d = null, attempts = 0;
+      while (!d && attempts < 12) {
+        d = pollardRho(m);
+        attempts++;
+        if (Date.now() - start > limitMs) { break; }
+      }
+      if (!d) { factors.push(m); gaveUp = true; continue; }
+      stack.push(d, m / d);
+    }
+    factors.sort(function (a, b) { return a < b ? -1 : a > b ? 1 : 0; });
+    return { factors: factors, gaveUp: gaveUp };
+  }
+  function nextPrime(n) {
+    var c = n + 1n;
+    if (c <= 2n) { return 2n; }
+    if (c % 2n === 0n) { c++; }
+    while (!isPrime(c)) { c += 2n; }
+    return c;
+  }
+  function prevPrime(n) {
+    var c = n - 1n;
+    if (c < 2n) { return null; }
+    if (c === 2n) { return 2n; }
+    if (c % 2n === 0n) { c--; }
+    while (c >= 2n && !isPrime(c)) { c -= 2n; }
+    return c >= 2n ? c : null;
+  }
+
+  var nEl = document.getElementById("n");
+  var err = document.getElementById("err");
+  var setPrime = Tool.out(document.getElementById("primeOut"), "prime");
+  var setFactor = Tool.out(document.getElementById("factorOut"), "factors");
+  var setPrev = Tool.out(document.getElementById("prevOut"), "prev");
+  var setNext = Tool.out(document.getElementById("nextOut"), "next");
+
+  function groupFactors(factors) {
+    if (!factors.length) { return "1 (unit)"; }
+    var counts = [];
+    factors.forEach(function (f) {
+      var last = counts[counts.length - 1];
+      if (last && last[0] === f) { last[1]++; } else { counts.push([f, 1]); }
+    });
+    return counts.map(function (c) { return c[1] > 1 ? c[0] + "^" + c[1] : c[0].toString(); }).join(" × ");
+  }
+
+  function run() {
+    var raw = nEl.value.trim();
+    if (!/^-?\d+$/.test(raw)) {
+      err.style.display = "block"; err.textContent = "Enter a whole number.";
+      [setPrime, setFactor, setPrev, setNext].forEach(function (s) { s("-"); });
+      return;
+    }
+    err.style.display = "none";
+    var n = BigInt(raw);
+    if (n < 0n) { n = -n; }
+
+    setPrime(n < 2n ? "no (" + n + " is not > 1)" : isPrime(n) ? "yes, " + n + " is prime" : "no, " + n + " is composite");
+
+    if (n < 2n) { setFactor("-"); }
+    else if (isPrime(n)) { setFactor(n.toString() + " (prime)"); }
+    else {
+      var r = factorize(n, 1500);
+      setFactor(groupFactors(r.factors) + (r.gaveUp ? " (one large factor left unresolved, ran out of time)" : ""));
+    }
+
+    var pv = prevPrime(n);
+    setPrev(pv === null ? "none below " + n : pv.toString());
+    setNext(nextPrime(n).toString());
+  }
+
+  nEl.addEventListener("input", Tool.debounce(run, 150));
+  run();
+})();
+</script>

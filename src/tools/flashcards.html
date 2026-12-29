@@ -1,0 +1,641 @@
+<!--
+title: Flashcards · sayer
+desc: Spaced-repetition flashcards, scheduled by FSRS, the algorithm Anki uses now.
+scripts: <script src="/assets/js/tool.js"></script><script src="/assets/js/vendor/ts-fsrs/ts-fsrs.min.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Flashcards</h1>
+        <p>Import takes one card per line as <span class="t-mono">front | back</span>, or a JSON array of cards. Cards exported from here keep their progress.</p>
+        <p>Scheduler: <a href="https://github.com/open-spaced-repetition/ts-fsrs" target="_blank" rel="noopener">ts-fsrs</a> by Open Spaced Repetition, MIT licence.</p>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+
+      <!-- ===== DECKS VIEW ===== -->
+      <div class="fc-view" id="viewDecks">
+        <div class="t-panel">
+          <label class="t-label" for="newDeckName">New deck</label>
+          <div class="t-row">
+            <input id="newDeckName" class="t-field" type="text" placeholder="e.g. Spanish verbs" style="flex:1; min-width:180px" maxlength="80">
+            <button class="btn btn-primary" id="addDeckBtn" type="button">Create deck</button>
+          </div>
+        </div>
+
+        <div class="t-panel">
+          <div id="deckList"></div>
+          <p class="t-note" id="deckEmpty">No decks yet. Name one above.</p>
+        </div>
+      </div>
+
+      <!-- ===== MANAGE VIEW ===== -->
+      <div class="fc-view" id="viewManage">
+        <div class="t-panel">
+          <div class="t-row" style="justify-content:space-between">
+            <button class="btn back-btn" id="backFromManage" type="button" data-icon="chevron-left">All decks</button>
+            <button class="btn" id="deleteDeckBtn" type="button">Delete deck</button>
+          </div>
+          <label class="t-label" for="deckNameEdit" style="margin-top:16px">Deck name</label>
+          <input id="deckNameEdit" class="t-field" type="text" maxlength="80">
+        </div>
+
+        <div class="t-grid2">
+          <div class="t-panel">
+            <span class="t-label" id="cardFormLabel">Add a card</span>
+            <label class="t-label" for="cardFront">Front</label>
+            <textarea id="cardFront" class="t-field" style="min-height:76px"></textarea>
+            <label class="t-label" for="cardBack" style="margin-top:10px">Back</label>
+            <textarea id="cardBack" class="t-field" style="min-height:76px"></textarea>
+            <div class="t-row" style="margin-top:10px">
+              <button class="btn btn-primary" id="saveCardBtn" type="button">Add card</button>
+              <button class="btn" id="cancelEditCardBtn" type="button" style="display:none">Cancel edit</button>
+            </div>
+            <p class="t-err" id="cardErr" style="display:none"></p>
+          </div>
+
+          <div class="t-panel">
+            <span class="t-label">Import / export</span>
+            <textarea id="importText" class="t-field t-mono" style="min-height:76px" placeholder="capital of France | Paris&#10;2 + 2 | 4"></textarea>
+            <div class="t-row" style="margin-top:10px">
+              <button class="btn" id="importBtn" type="button">Import</button>
+              <button class="btn" id="copyJsonBtn" type="button">Copy JSON</button>
+              <button class="btn" id="downloadJsonBtn" type="button">Download .json</button>
+            </div>
+            <p class="t-note" id="importResult" style="display:none"></p>
+            <p class="t-err" id="importErr" style="display:none"></p>
+          </div>
+        </div>
+
+        <div class="t-panel">
+          <div class="t-row" style="justify-content:space-between; margin-bottom:10px">
+            <span class="t-label" style="margin:0">Cards (<span id="cardCount">0</span>)</span>
+            <button class="btn btn-primary" id="studyBtn" type="button">Study this deck</button>
+          </div>
+          <div id="cardList"></div>
+          <p class="t-note" id="cardListEmpty" style="display:none">No cards yet. Add one on the left, or import a list.</p>
+        </div>
+      </div>
+
+      <!-- ===== STUDY VIEW ===== -->
+      <div class="fc-view" id="viewStudy">
+        <div class="t-panel">
+          <div class="t-row" style="justify-content:space-between">
+            <button class="btn back-btn" id="backFromStudy" type="button" data-icon="chevron-left">Exit</button>
+            <span class="t-label" style="margin:0" id="studyProgress"></span>
+          </div>
+
+          <div id="studyActive">
+            <div class="fc-card">
+              <div class="fc-card-label t-label">Front</div>
+              <div class="fc-face" id="fcFront"></div>
+              <div id="fcBackWrap" style="display:none">
+                <hr class="fc-hr">
+                <div class="fc-card-label t-label">Back</div>
+                <div class="fc-face" id="fcBack"></div>
+              </div>
+            </div>
+
+            <div class="t-row" id="revealRow" style="justify-content:center; margin-top:20px">
+              <button class="btn btn-primary" id="revealBtn" type="button">Show answer</button>
+            </div>
+
+            <div class="fc-rate-row" id="rateRow" style="display:none">
+              <button class="btn fc-rate fc-rate-again" id="rateAgain" type="button">Again<span id="ivAgain"></span></button>
+              <button class="btn fc-rate fc-rate-hard" id="rateHard" type="button">Hard<span id="ivHard"></span></button>
+              <button class="btn fc-rate fc-rate-good" id="rateGood" type="button">Good<span id="ivGood"></span></button>
+              <button class="btn btn-primary fc-rate fc-rate-easy" id="rateEasy" type="button">Easy<span id="ivEasy"></span></button>
+            </div>
+          </div>
+
+          <div id="studyDone" style="display:none">
+            <p class="t-note" id="studyDoneMsg">All due cards reviewed for now.</p>
+            <div class="t-row" style="margin-top:10px">
+              <button class="btn btn-primary" id="doneBackBtn" type="button">Back to decks</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+<style>
+  /* one prefix, kept off the shared site vocabulary */
+  .fc-view { display: none; }
+  .fc-view.fc-active { display: grid; gap: 14px; }
+
+  .fc-deck-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 14px 4px; flex-wrap: wrap;
+  }
+  .fc-deck-row + .fc-deck-row { margin-top: 2px; }
+  .fc-deck-name { font-weight: 560; font-size: 15.5px; letter-spacing: -0.01em; word-break: break-word; }
+  .fc-deck-meta { color: var(--text-3); font-size: 13px; margin-top: 3px; }
+  .fc-deck-meta .fc-due-hot { color: var(--text); }
+  .fc-deck-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .fc-card-row {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;
+    padding: 12px 12px; flex-wrap: wrap;
+  }
+  .fc-card-row:nth-child(odd) { background-color: rgba(255,255,255,0.035); border-radius: 10px; }
+  .fc-card-text { min-width: 0; flex: 1 1 240px; }
+  .fc-card-front { font-size: 14.5px; word-break: break-word; }
+  .fc-card-back { font-size: 13px; color: var(--text-3); margin-top: 3px; word-break: break-word; }
+  .fc-card-due { font-size: 12px; color: var(--text-3); display: block; margin-bottom: 6px; text-align: right; }
+  .fc-card-actions { display: flex; gap: 8px; flex: none; }
+
+  .fc-card {
+    border-radius: var(--r-md); padding: 26px 24px; margin-top: 14px;
+    background-color: rgba(255,255,255,0.04); border: 0;
+    min-height: 140px;
+  }
+  .fc-card-label { margin-bottom: 8px; }
+  .fc-face { font-size: 17px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+  .fc-hr { border: none; margin: 14px 0; }
+
+  .fc-rate-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+  .fc-rate {
+    flex: 1 1 130px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 12px 10px;
+  }
+  .fc-rate span { font-size: 11.5px; color: var(--text-3); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .fc-rate-again { font-weight: 400; opacity: 0.72; }
+  .fc-rate-hard { font-weight: 500; }
+  .fc-rate-good { font-weight: 600; }
+  .fc-rate-easy span { color: rgba(0,0,0,0.55); }
+
+  @media (max-width: 560px) {
+    .fc-deck-row, .fc-card-row { flex-direction: column; align-items: stretch; }
+    .fc-card-due { text-align: left; }
+    .fc-deck-actions, .fc-card-actions { width: 100%; }
+    .fc-deck-actions .btn, .fc-card-actions .btn { flex: 1; justify-content: center; }
+  }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- storage ---------- */
+  var STORE_KEY = "sayer-flashcards-v1";
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) { return { decks: [] }; }
+      var data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.decks)) { return { decks: [] }; }
+      return data;
+    } catch (e) { return { decks: [] }; }
+  }
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(db)); } catch (e) {}
+  }
+  var db = load();
+
+  function uid(prefix) {
+    return prefix + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 9);
+  }
+  function findDeck(id) {
+    for (var i = 0; i < db.decks.length; i++) { if (db.decks[i].id === id) { return db.decks[i]; } }
+    return null;
+  }
+  function findCard(deck, id) {
+    for (var i = 0; i < deck.cards.length; i++) { if (deck.cards[i].id === id) { return deck.cards[i]; } }
+    return null;
+  }
+
+  /* ---------- date helpers (calendar-day granularity, no epoch-ms drift) ----------
+     Everything is a "YYYY-MM-DD" local-calendar string. Comparisons are plain
+     string comparisons (ISO order sorts correctly), and day arithmetic goes
+     through the Date(y, m-1, d) local-midnight constructor + setDate so month
+     and DST rollovers are handled by the platform instead of by hand. */
+  function pad2(n) { return n < 10 ? "0" + n : String(n); }
+  function dateToStr(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+  function todayStr() { return dateToStr(new Date()); }
+  function strToDate(s) {
+    var p = s.split("-");
+    return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  }
+  function addDays(dateStr, days) {
+    var d = strToDate(dateStr);
+    d.setDate(d.getDate() + days);
+    return dateToStr(d);
+  }
+  function isDue(dateStr) { return dateStr <= todayStr(); }
+  function daysUntil(dateStr) {
+    return Math.round((strToDate(dateStr) - strToDate(todayStr())) / 86400000);
+  }
+  function dueLabel(dateStr) {
+    var n = daysUntil(dateStr);
+    if (n <= 0) { return "Due now"; }
+    if (n === 1) { return "Due tomorrow"; }
+    return "Due in " + n + " days";
+  }
+
+  /* ---------- FSRS, from ts-fsrs ----------
+     Each card keeps its FSRS state in card.fsrs (stability, difficulty and the
+     rest, dates as ISO strings) and its due day in card.due, the calendar-day
+     string everything else here reads. Cards saved under the old SM-2
+     scheduler carry ef, reps and interval instead; the first review turns one
+     into an FSRS review card that holds for its old interval, so nobody's
+     progress resets. Learning steps in minutes are off: this tool works in
+     whole days. The four buttons keep their old SM-2 grades as keys. */
+  var scheduler = FSRS.fsrs({ enable_fuzz: true, enable_short_term: false });
+  var RATING = { 0: FSRS.Rating.Again, 3: FSRS.Rating.Hard, 4: FSRS.Rating.Good, 5: FSRS.Rating.Easy };
+
+  function fsrsOf(card) {
+    var f = card.fsrs;
+    if (f) {
+      return { due: new Date(f.due), stability: f.stability, difficulty: f.difficulty, elapsed_days: f.elapsed_days || 0,
+               scheduled_days: f.scheduled_days, learning_steps: f.learning_steps || 0, reps: f.reps, lapses: f.lapses,
+               state: f.state, last_review: f.last_review ? new Date(f.last_review) : undefined };
+    }
+    if (!card.lastReviewed && !card.reps) { return FSRS.createEmptyCard(strToDate(card.due)); }
+    /* an SM-2 card: its interval is how long it holds, its ease how hard it is */
+    var interval = Math.max(1, card.interval || 1), ef = typeof card.ef === "number" ? card.ef : 2.5;
+    return { due: strToDate(card.due), stability: interval, difficulty: Math.min(10, Math.max(1, 5 + (2.5 - ef) * 4)),
+             elapsed_days: 0, scheduled_days: interval, learning_steps: 0, reps: card.reps || 0, lapses: 0,
+             state: FSRS.State.Review,
+             last_review: strToDate(card.lastReviewed || addDays(card.due, -interval)) };
+  }
+  function outcomes(card) { return scheduler.repeat(fsrsOf(card), new Date()); }
+  function applyReview(card, q) {
+    var next = outcomes(card)[RATING[q]].card;
+    card.fsrs = { due: next.due.toISOString(), stability: next.stability, difficulty: next.difficulty,
+                  elapsed_days: next.elapsed_days, scheduled_days: next.scheduled_days, learning_steps: next.learning_steps,
+                  reps: next.reps, lapses: next.lapses, state: next.state,
+                  last_review: next.last_review ? new Date(next.last_review).toISOString() : null };
+    card.reps = next.reps;
+    card.interval = next.scheduled_days;
+    card.due = dateToStr(next.due);
+    card.lastReviewed = todayStr();
+  }
+
+  function newCard(front, back) {
+    return {
+      id: uid("c"), front: front, back: back,
+      reps: 0, interval: 0,
+      due: todayStr(), lastReviewed: null, created: todayStr()
+    };
+  }
+  function dueCards(deck) {
+    return deck.cards.filter(function (c) { return isDue(c.due); });
+  }
+
+  /* ---------- tiny DOM helpers ---------- */
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function $(id) { return document.getElementById(id); }
+
+  /* ---------- view switching ----------
+     Deliberately NOT using the `hidden` attribute anywhere near a class that
+     also sets `display` - .fc-active sets display:grid, so pairing it with
+     `hidden` would lose to it every time regardless of specificity. Each
+     view is toggled purely by adding/removing the class. */
+  var views = { decks: $("viewDecks"), manage: $("viewManage"), study: $("viewStudy") };
+  function showView(name) {
+    Object.keys(views).forEach(function (k) {
+      views[k].classList.toggle("fc-active", k === name);
+    });
+  }
+
+  /* ---------- state ---------- */
+  var state = { deckId: null, editingCardId: null, studyDeckId: null, studyQueue: [], studyIndex: 0, revealed: false };
+
+  /* ================= DECKS VIEW ================= */
+  function renderDecks() {
+    var host = $("deckList");
+    var empty = $("deckEmpty");
+    if (!db.decks.length) {
+      host.innerHTML = "";
+      empty.style.display = "block";
+      return;
+    }
+    empty.style.display = "none";
+    host.innerHTML = db.decks.map(function (deck) {
+      var due = dueCards(deck).length;
+      var meta = deck.cards.length + " card" + (deck.cards.length === 1 ? "" : "s") +
+        " &middot; <span class=\"" + (due ? "fc-due-hot" : "") + "\">" + due + " due</span>";
+      return '<div class="fc-deck-row" data-id="' + deck.id + '">' +
+        '<div><div class="fc-deck-name">' + esc(deck.name) + '</div><div class="fc-deck-meta">' + meta + '</div></div>' +
+        '<div class="fc-deck-actions">' +
+        '<button class="btn btn-primary fc-study" type="button" data-id="' + deck.id + '">Study</button>' +
+        '<button class="btn fc-open" type="button" data-id="' + deck.id + '">Manage</button>' +
+        '</div></div>';
+    }).join("");
+  }
+
+  $("addDeckBtn").addEventListener("click", function () {
+    var name = $("newDeckName").value.trim();
+    if (!name) { return; }
+    var deck = { id: uid("d"), name: name, cards: [] };
+    db.decks.push(deck);
+    save();
+    $("newDeckName").value = "";
+    renderDecks();
+    openManage(deck.id);
+  });
+  $("newDeckName").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { $("addDeckBtn").click(); }
+  });
+
+  $("deckList").addEventListener("click", function (e) {
+    var studyBtn = e.target.closest(".fc-study");
+    var openBtn = e.target.closest(".fc-open");
+    if (studyBtn) { startStudy(studyBtn.getAttribute("data-id")); }
+    else if (openBtn) { openManage(openBtn.getAttribute("data-id")); }
+  });
+
+  /* ================= MANAGE VIEW ================= */
+  function openManage(deckId) {
+    state.deckId = deckId;
+    state.editingCardId = null;
+    var deck = findDeck(deckId);
+    if (!deck) { showView("decks"); return; }
+    $("deckNameEdit").value = deck.name;
+    resetCardForm();
+    renderCardList();
+    showView("manage");
+  }
+  function resetCardForm() {
+    state.editingCardId = null;
+    $("cardFormLabel").textContent = "Add a card";
+    $("cardFront").value = "";
+    $("cardBack").value = "";
+    $("saveCardBtn").textContent = "Add card";
+    $("cancelEditCardBtn").style.display = "none";
+    $("cardErr").style.display = "none";
+  }
+  function renderCardList() {
+    var deck = findDeck(state.deckId);
+    if (!deck) { return; }
+    $("cardCount").textContent = String(deck.cards.length);
+    var host = $("cardList");
+    var empty = $("cardListEmpty");
+    if (!deck.cards.length) {
+      host.innerHTML = "";
+      empty.style.display = "block";
+      return;
+    }
+    empty.style.display = "none";
+    host.innerHTML = deck.cards.map(function (c) {
+      return '<div class="fc-card-row" data-id="' + c.id + '">' +
+        '<div class="fc-card-text"><div class="fc-card-front">' + esc(c.front) + '</div>' +
+        '<div class="fc-card-back">' + esc(c.back) + '</div></div>' +
+        '<div><span class="fc-card-due">' + dueLabel(c.due) + '</span>' +
+        '<div class="fc-card-actions">' +
+        '<button class="btn fc-edit-card" type="button" data-id="' + c.id + '">Edit</button>' +
+        '<button class="btn fc-del-card" type="button" data-id="' + c.id + '">Delete</button>' +
+        '</div></div></div>';
+    }).join("");
+  }
+
+  $("backFromManage").addEventListener("click", function () { renderDecks(); showView("decks"); });
+
+  $("deckNameEdit").addEventListener("input", Tool.debounce(function () {
+    var deck = findDeck(state.deckId);
+    if (!deck) { return; }
+    var v = $("deckNameEdit").value.trim();
+    deck.name = v || deck.name;
+    save();
+  }, 250));
+
+  $("deleteDeckBtn").addEventListener("click", function () {
+    var deck = findDeck(state.deckId);
+    if (!deck) { return; }
+    if (!window.confirm('Delete "' + deck.name + '" and all ' + deck.cards.length + ' card(s)? This cannot be undone.')) { return; }
+    db.decks = db.decks.filter(function (d) { return d.id !== deck.id; });
+    save();
+    renderDecks();
+    showView("decks");
+  });
+
+  $("saveCardBtn").addEventListener("click", function () {
+    var deck = findDeck(state.deckId);
+    if (!deck) { return; }
+    var front = $("cardFront").value.trim();
+    var back = $("cardBack").value.trim();
+    $("cardErr").style.display = "none";
+    if (!front || !back) {
+      $("cardErr").textContent = "A card needs both a front and a back.";
+      $("cardErr").style.display = "block";
+      return;
+    }
+    if (state.editingCardId) {
+      var c = findCard(deck, state.editingCardId);
+      if (c) { c.front = front; c.back = back; }
+    } else {
+      deck.cards.push(newCard(front, back));
+    }
+    save();
+    resetCardForm();
+    renderCardList();
+    renderDecks();
+  });
+  $("cancelEditCardBtn").addEventListener("click", resetCardForm);
+
+  $("cardList").addEventListener("click", function (e) {
+    var editBtn = e.target.closest(".fc-edit-card");
+    var delBtn = e.target.closest(".fc-del-card");
+    var deck = findDeck(state.deckId);
+    if (!deck) { return; }
+    if (editBtn) {
+      var c = findCard(deck, editBtn.getAttribute("data-id"));
+      if (!c) { return; }
+      state.editingCardId = c.id;
+      $("cardFormLabel").textContent = "Edit card";
+      $("cardFront").value = c.front;
+      $("cardBack").value = c.back;
+      $("saveCardBtn").textContent = "Save changes";
+      $("cancelEditCardBtn").style.display = "";
+      $("cardFront").focus();
+    } else if (delBtn) {
+      var id = delBtn.getAttribute("data-id");
+      deck.cards = deck.cards.filter(function (x) { return x.id !== id; });
+      if (state.editingCardId === id) { resetCardForm(); }
+      save();
+      renderCardList();
+      renderDecks();
+    }
+  });
+
+  $("studyBtn").addEventListener("click", function () { startStudy(state.deckId); });
+
+  /* ---------- import / export ---------- */
+  function parseImportLine(line) {
+    var sep = line.indexOf("\t") !== -1 ? "\t" : (line.indexOf(" | ") !== -1 ? " | " : (line.indexOf("|") !== -1 ? "|" : null));
+    if (!sep) { return null; }
+    var idx = line.indexOf(sep);
+    var front = line.slice(0, idx).trim();
+    var back = line.slice(idx + sep.length).trim();
+    if (!front || !back) { return null; }
+    return { front: front, back: back };
+  }
+
+  $("importBtn").addEventListener("click", function () {
+    var deck = findDeck(state.deckId);
+    if (!deck) { return; }
+    var raw = $("importText").value;
+    $("importErr").style.display = "none";
+    $("importResult").style.display = "none";
+    if (!raw.trim()) { return; }
+
+    var items = null;
+    var trimmed = raw.trim();
+    if (trimmed[0] === "[") {
+      try { items = JSON.parse(trimmed); }
+      catch (e) {
+        $("importErr").textContent = "That looked like JSON but didn't parse: " + e.message;
+        $("importErr").style.display = "block";
+        return;
+      }
+      if (!Array.isArray(items)) {
+        $("importErr").textContent = "JSON import expects an array of cards.";
+        $("importErr").style.display = "block";
+        return;
+      }
+    }
+
+    var added = 0, skipped = 0, restored = 0;
+    if (items) {
+      items.forEach(function (it) {
+        var front = String((it.front != null ? it.front : it.f) || "").trim();
+        var back = String((it.back != null ? it.back : it.b) || "").trim();
+        if (!front || !back) { skipped++; return; }
+        var card = newCard(front, back);
+        /* a card exported from this tool carries its own scheduling state -
+           restore it verbatim instead of resetting progress on re-import */
+        if (typeof it.interval === "number" && typeof it.reps === "number" && typeof it.due === "string") {
+          if (typeof it.ef === "number") { card.ef = it.ef; }
+          if (it.fsrs && typeof it.fsrs === "object") { card.fsrs = it.fsrs; }
+          card.interval = it.interval; card.reps = it.reps; card.due = it.due;
+          card.lastReviewed = it.lastReviewed || null;
+          restored++;
+        }
+        deck.cards.push(card);
+        added++;
+      });
+    } else {
+      raw.split("\n").forEach(function (line) {
+        if (!line.trim()) { return; }
+        var pair = parseImportLine(line);
+        if (!pair) { skipped++; return; }
+        deck.cards.push(newCard(pair.front, pair.back));
+        added++;
+      });
+    }
+
+    save();
+    renderCardList();
+    renderDecks();
+    $("importText").value = "";
+    var msg = "Imported " + added + " card" + (added === 1 ? "" : "s") + (restored ? " (" + restored + " with prior progress)" : "") + (skipped ? ", skipped " + skipped + " line(s) with no clear front/back" : ".");
+    $("importResult").textContent = msg;
+    $("importResult").style.display = "block";
+  });
+
+  function deckExportJson(deck) {
+    return JSON.stringify(deck.cards.map(function (c) {
+      return { front: c.front, back: c.back, ef: c.ef, fsrs: c.fsrs, reps: c.reps, interval: c.interval, due: c.due, lastReviewed: c.lastReviewed };
+    }), null, 2);
+  }
+  Tool.copy($("copyJsonBtn"), function () {
+    var deck = findDeck(state.deckId);
+    return deck ? deckExportJson(deck) : "[]";
+  });
+  $("downloadJsonBtn").addEventListener("click", function () {
+    var deck = findDeck(state.deckId);
+    if (!deck) { return; }
+    var blob = new Blob([deckExportJson(deck)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.download = deck.name.replace(/[^a-z0-9-]+/gi, "-").toLowerCase() + "-flashcards.json";
+    a.href = URL.createObjectURL(blob);
+    a.click();
+  });
+
+  /* ================= STUDY VIEW ================= */
+  function startStudy(deckId) {
+    var deck = findDeck(deckId);
+    if (!deck) { return; }
+    state.studyDeckId = deckId;
+    state.studyQueue = dueCards(deck).map(function (c) { return c.id; });
+    state.studyIndex = 0;
+    state.revealed = false;
+    showView("study");
+    renderStudyStep();
+  }
+
+  function currentStudyCard() {
+    var deck = findDeck(state.studyDeckId);
+    if (!deck) { return null; }
+    var id = state.studyQueue[state.studyIndex];
+    return id ? findCard(deck, id) : null;
+  }
+
+  function renderStudyStep() {
+    var card = currentStudyCard();
+    if (!card) {
+      $("studyActive").style.display = "none";
+      $("studyDone").style.display = "block";
+      $("studyProgress").textContent = "";
+      var deck = findDeck(state.studyDeckId);
+      $("studyDoneMsg").textContent = state.studyQueue.length
+        ? (state.studyQueue.length === 1 ? "The due card is reviewed." : "All " + state.studyQueue.length + " due cards reviewed.")
+        : "No cards due in “" + (deck ? deck.name : "this deck") + "” right now.";
+      return;
+    }
+    $("studyActive").style.display = "block";
+    $("studyDone").style.display = "none";
+    $("studyProgress").textContent = (state.studyIndex + 1) + " of " + state.studyQueue.length + " due";
+    $("fcFront").textContent = card.front;
+    $("fcBack").textContent = card.back;
+    state.revealed = false;
+    $("fcBackWrap").style.display = "none";
+    $("revealRow").style.display = "flex";
+    $("rateRow").style.display = "none";
+  }
+
+  $("revealBtn").addEventListener("click", function () {
+    var card = currentStudyCard();
+    if (!card) { return; }
+    state.revealed = true;
+    $("fcBackWrap").style.display = "block";
+    $("revealRow").style.display = "none";
+    $("rateRow").style.display = "flex";
+    var next = outcomes(card), today = strToDate(todayStr());
+    var fmt = function (q) {
+      var n = Math.max(0, Math.round((strToDate(dateToStr(next[RATING[q]].card.due)) - today) / 86400000));
+      return n === 0 ? "today" : n < 60 ? n + "d" : n < 730 ? Math.round(n / 30.4) + "mo" : (n / 365).toFixed(1) + "y";
+    };
+    $("ivAgain").textContent = fmt(0);
+    $("ivHard").textContent = fmt(3);
+    $("ivGood").textContent = fmt(4);
+    $("ivEasy").textContent = fmt(5);
+  });
+
+  function rate(q) {
+    if (!state.revealed) { return; }
+    var card = currentStudyCard();
+    if (!card) { return; }
+    applyReview(card, q);
+    save();
+    state.studyIndex++;
+    renderStudyStep();
+  }
+  $("rateAgain").addEventListener("click", function () { rate(0); });
+  $("rateHard").addEventListener("click", function () { rate(3); });
+  $("rateGood").addEventListener("click", function () { rate(4); });
+  $("rateEasy").addEventListener("click", function () { rate(5); });
+
+  function backToDecks() { renderDecks(); showView("decks"); }
+  $("backFromStudy").addEventListener("click", backToDecks);
+  $("doneBackBtn").addEventListener("click", backToDecks);
+
+  /* ---------- boot ---------- */
+  renderDecks();
+  showView("decks");
+})();
+</script>

@@ -1,0 +1,80 @@
+<!--
+title: Jukebox · sayer
+desc: The music behind the board games, by genre, with every track credited.
+ogtitle: Jukebox
+scripts: <script src="/assets/js/jukebox.js" defer></script>
+-->
+    <header class="page-head">
+      <h1>Jukebox</h1>
+    </header>
+
+    <div class="jukebox" data-jukebox="chill"></div>
+
+    <section class="jb-credits">
+      <div id="jbList" aria-live="polite"></div>
+    </section>
+
+
+<script>
+  /* The list is drawn from the same array the player loads, so it cannot
+     drift from what plays. jukebox.js calls this once the array is in. */
+  window.JukeboxCredits = function (genres, jump) {
+    "use strict";
+    var root = document.getElementById("jbList");
+    if (!root) { return; }
+    root.textContent = "";
+    function mmss(s) { s = Math.round(s || 0); return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60); }
+    function play() {
+      return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" ' +
+             'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>';
+    }
+    function text(tag, cls, s) {
+      var e = document.createElement(tag);
+      if (cls) { e.className = cls; }
+      e.textContent = s;
+      return e;
+    }
+    function link(href, s, out) {
+      var a = document.createElement("a");
+      a.href = href; a.textContent = s;
+      if (out) { a.target = "_blank"; a.rel = "noopener"; }
+      return a;
+    }
+    genres.forEach(function (g) {
+      var h = text("h2", "", g.name);
+      h.appendChild(text("span", "jb-count", " " + g.tracks.length));
+      root.appendChild(h);
+      var ol = document.createElement("ol");
+      g.tracks.forEach(function (t) {
+        var li = document.createElement("li");
+        li.className = "jb-item";
+        li.id = t.id;
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "jb-btn"; b.innerHTML = play();
+        b.setAttribute("aria-label", "Play " + t.title);
+        b.addEventListener("click", function () { jump(t.id); });
+        li.appendChild(b);
+        li.appendChild(text("span", "jb-item-title", t.title));
+        var meta = document.createElement("span");
+        meta.className = "jb-item-meta";
+        meta.appendChild(document.createTextNode(t.artist + ", "));
+        meta.appendChild(link(t.licenceUrl, t.licence, true));
+        meta.appendChild(document.createTextNode(", "));
+        meta.appendChild(link(t.source, "source", true));
+        li.appendChild(meta);
+        li.appendChild(text("span", "jb-item-len", mmss(t.seconds)));
+        /* title, artist, licence and source are the whole attribution;
+           the full sentence each licence suggests is not repeated here */
+        ol.appendChild(li);
+      });
+      root.appendChild(ol);
+    });
+    /* a link from a player's credit line lands on its track */
+    var id = (location.hash || "").slice(1);
+    var here = id && document.getElementById(id);
+    if (here && here.classList.contains("jb-item")) {
+      here.classList.add("jb-here");
+      here.scrollIntoView({ block: "center" });
+    }
+  };
+</script>

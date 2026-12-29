@@ -1,0 +1,124 @@
+<!--
+title: JSON Tool · sayer
+desc: Pretty-print, validate, minify and traverse JSON.
+scripts: <script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>JSON Tool</h1>
+      </div>
+    </header>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <label class="t-label" for="in">Input</label>
+        <textarea id="in" class="t-field t-mono" style="min-height:220px" spellcheck="false"
+          placeholder='{"name":"sayer","tools":[1,2,3]}'></textarea>
+        <div class="t-row" style="margin-top:12px">
+          <button class="btn btn-primary" id="fmt" type="button">Format</button>
+          <button class="btn" id="min" type="button">Minify</button>
+          <button class="btn" id="val" type="button">Validate</button>
+          <span class="t-note" id="stats"></span>
+        </div>
+      </div>
+
+      <div class="t-panel">
+        <div class="t-row" style="justify-content:space-between; margin-bottom:10px">
+          <span class="t-label" style="margin:0">Result</span>
+          <button class="t-copy" id="copyBtn" type="button">Copy</button>
+        </div>
+        <pre id="out" class="t-mono" style="white-space:pre-wrap; word-break:break-word; margin:0; max-height:440px; overflow:auto;"></pre>
+        <p class="t-err" id="err" style="display:none; margin-top:12px"></p>
+        <p class="t-note" id="ok" style="display:none; margin-top:12px">Valid JSON.</p>
+      </div>
+    </div>
+
+<script>
+(function () {
+  "use strict";
+  var input = document.getElementById("in");
+  var out = document.getElementById("out");
+  var err = document.getElementById("err");
+  var ok = document.getElementById("ok");
+  var stats = document.getElementById("stats");
+
+  function locate(text, pos) {
+    var line = 1, col = 1;
+    for (var i = 0; i < pos && i < text.length; i++) {
+      if (text[i] === "\n") { line++; col = 1; } else { col++; }
+    }
+    return { line: line, col: col };
+  }
+
+  function snippet(text, pos) {
+    var start = Math.max(0, pos - 24), end = Math.min(text.length, pos + 24);
+    var pre = text.slice(start, pos).replace(/\n/g, "⏎");
+    var post = text.slice(pos, end).replace(/\n/g, "⏎");
+    return pre + post + "\n" + " ".repeat(pre.length) + "^";
+  }
+
+  function parseOrThrow() {
+    var text = input.value;
+    try {
+      return { value: JSON.parse(text), text: text };
+    } catch (e) {
+      var m = /position (\d+)/.exec(e.message);
+      var extra = "";
+      if (m) {
+        var pos = parseInt(m[1], 10);
+        var loc = locate(text, pos);
+        extra = " (line " + loc.line + ", column " + loc.col + ")\n\n" + snippet(text, pos);
+      }
+      var err2 = new Error(e.message + extra);
+      err2.raw = e.message;
+      throw err2;
+    }
+  }
+
+  function showError(e) {
+    out.textContent = "";
+    ok.style.display = "none";
+    err.style.display = "block";
+    err.textContent = e.message;
+    stats.textContent = "";
+  }
+
+  function showResult(text, count) {
+    err.style.display = "none";
+    ok.style.display = "none";
+    out.textContent = text;
+    stats.textContent = count != null ? (count + " chars") : "";
+  }
+
+  document.getElementById("fmt").addEventListener("click", function () {
+    try {
+      var r = parseOrThrow();
+      var pretty = JSON.stringify(r.value, null, 2);
+      showResult(pretty, pretty.length);
+    } catch (e) { showError(e); }
+  });
+
+  document.getElementById("min").addEventListener("click", function () {
+    try {
+      var r = parseOrThrow();
+      var flat = JSON.stringify(r.value);
+      showResult(flat, flat.length);
+    } catch (e) { showError(e); }
+  });
+
+  document.getElementById("val").addEventListener("click", function () {
+    try {
+      parseOrThrow();
+      out.textContent = "";
+      err.style.display = "none";
+      ok.style.display = "block";
+      ok.textContent = "Valid JSON, " + input.value.length + " characters.";
+      stats.textContent = "";
+    } catch (e) { showError(e); }
+  });
+
+  Tool.copy(document.getElementById("copyBtn"), function () { return out.textContent; });
+
+  input.value = '{\n  "name": "sayer",\n  "tools": [1, 2, 3],\n  "ok": true\n}';
+})();
+</script>

@@ -1,0 +1,309 @@
+<!--
+title: Photo Filters · sayer
+desc: Photo looks and adjustments: brightness, contrast, colour, sharpen, blur and vignette, compared with the original and saved full size.
+scripts: <script src="/assets/js/os-fs.js"></script><script src="/assets/js/tool.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Photo Filters</h1>
+        <p>Open, drop or paste a photo, pick a look, then adjust it. Press and hold the picture, or Compare, to see the original. The save is made from the full-size photo.</p>
+        <p>Engine: <a href="https://github.com/silvia-odwyer/photon" target="_blank" rel="noopener">photon</a> by Silvia O&rsquo;Dwyer, in WebAssembly, Apache licence 2.0. Example photo: a scarlet macaw by <a href="https://commons.wikimedia.org/wiki/File:Parrot.red.macaw.1.arp.750pix.jpg" target="_blank" rel="noopener">Adrian Pingstone</a>, public domain.</p>
+      </div>
+    </header>
+
+    <style>
+      .pf-drop { border-radius: 16px; padding: 44px 20px; text-align: center; cursor: pointer;
+                 background-color: rgba(255,255,255,.05); transition: background-color .2s var(--ease); }
+      .pf-drop:hover, .pf-drop.over { background-color: rgba(255,255,255,.09); }
+      .pf-drop b { display: block; font-size: 17px; font-weight: 600; margin-bottom: 14px; }
+      .pf-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .pf-drop .pf-acts { justify-content: center; }
+      .pf-stage { position: relative; display: flex; justify-content: center; border-radius: 14px; overflow: hidden;
+                  background: #000; }
+      .pf-stage.over { outline: 2px solid #f5f5f7; outline-offset: -2px; }
+      .pf-stage canvas { display: block; max-width: 100%; max-height: min(72vh, 760px); width: auto; height: auto;
+                         touch-action: pan-y pinch-zoom; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
+      .pf-tag { position: absolute; top: 10px; left: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.72);
+                color: #fff; font-size: 12px; pointer-events: none; }
+      .pf-meta { font-size: 13.5px; margin: 12px 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .pf-strip { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 10px; scroll-snap-type: x proximity;
+                  -webkit-overflow-scrolling: touch; }
+      .pf-look { flex: 0 0 auto; display: grid; gap: 6px; justify-items: center; width: 84px; padding: 0; border: 0;
+                 background: none; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; scroll-snap-align: start; }
+      .pf-look canvas, .pf-look .pf-none { display: block; width: 76px; height: 76px; border-radius: 14px; background: rgba(255,255,255,.06);
+                                          box-shadow: 0 0 0 2px transparent; transition: box-shadow .15s var(--ease); }
+      .pf-look[aria-pressed="true"] canvas { box-shadow: 0 0 0 2px #000, 0 0 0 4px #f5f5f7; }
+      .pf-look[aria-pressed="true"] span { font-weight: 600; }
+      .pf-sliders { display: grid; gap: 6px 22px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+      .pf-sl { min-width: 0; }
+      .pf-sl label { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+      .pf-sl output { font-variant-numeric: tabular-nums; font-size: 13px; }
+      .pf-sl input { display: block; width: 100%; height: 34px; margin: 0; }
+      .pf-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+                border-radius: 999px; background-color: rgba(255,255,255,.07); }
+      .pf-seg > button { height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+                         font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+      .pf-seg > button[aria-pressed="true"] { background-color: #f5f5f7; color: #000; }
+      .pf-save { display: grid; gap: 16px 22px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: start; }
+      .pf-save > div { min-width: 0; }
+      .pf-status { font-size: 13.5px; margin: 0; }
+      .btn[aria-pressed="true"] { color: #000; background-color: #f5f5f7; }
+      .t-wrap [hidden] { display: none !important; }
+    </style>
+
+    <div class="t-wrap">
+      <div class="t-panel">
+        <div class="pf-drop" id="drop" tabindex="0" role="button" aria-label="Open a photo">
+          <b>Drop, paste or open a photo</b>
+          <div class="pf-acts">
+            <button class="btn btn-primary" type="button" id="open">Open a photo</button>
+            <button class="btn" type="button" id="example">Try the example</button>
+          </div>
+        </div>
+        <div id="loaded" hidden>
+          <div class="pf-stage" id="stage">
+            <canvas id="view" aria-label="The photo; press and hold to see the original"></canvas>
+            <span class="pf-tag" id="tag" hidden>Original</span>
+          </div>
+          <p class="pf-meta" id="meta"></p>
+          <div class="pf-acts">
+            <button class="btn" type="button" id="hold">Compare</button>
+            <button class="btn" type="button" id="open2">Open another</button>
+          </div>
+        </div>
+        <input type="file" id="file" accept="image/*" hidden>
+        <p class="t-err" id="err" hidden style="margin:12px 0 0"></p>
+      </div>
+
+      <div class="t-panel" id="looksPanel" hidden>
+        <span class="t-label">Look</span>
+        <div class="pf-strip" id="looks" role="group" aria-label="Look"></div>
+      </div>
+
+      <div class="t-panel" id="adjPanel" hidden>
+        <span class="t-label">Adjust</span>
+        <div class="pf-sliders" id="sliders"></div>
+        <div class="pf-acts" style="margin-top:14px">
+          <button class="btn" type="button" id="reset">Reset</button>
+        </div>
+      </div>
+
+      <div class="t-panel" id="savePanel" hidden>
+        <div class="pf-save">
+          <div>
+            <span class="t-label">Format</span>
+            <div class="pf-seg" role="group" aria-label="Format">
+              <button type="button" data-fmt="png" aria-pressed="false">PNG</button>
+              <button type="button" data-fmt="jpeg" aria-pressed="true">JPEG</button>
+            </div>
+          </div>
+          <div class="pf-sl" id="qWrap">
+            <label for="q"><span class="t-label" style="margin:0">Quality</span><output id="qOut">90</output></label>
+            <input type="range" id="q" min="40" max="100" step="1" value="90">
+          </div>
+        </div>
+        <div class="pf-acts" style="margin-top:16px">
+          <button class="btn btn-primary" type="button" id="save">Save</button>
+          <p class="pf-status" id="status" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const LOOKS = [["none", "None"], ["golden", "Golden"], ["cali", "Cali"], ["dramatic", "Dramatic"], ["lofi", "Lo-fi"],
+  ["firenze", "Firenze"], ["pastel", "Pastel"], ["vintage", "Vintage"], ["twenties", "Twenties"], ["radio", "Radio"],
+  ["sepia", "Sepia"], ["mono", "Mono"], ["obsidian", "Obsidian"], ["neue", "Neue"], ["lix", "Lix"], ["ryo", "Ryo"],
+  ["oceanic", "Oceanic"], ["islands", "Islands"], ["marine", "Marine"], ["seagreen", "Seagreen"], ["flagblue", "Flag blue"],
+  ["liquid", "Liquid"], ["diamante", "Diamante"], ["rosetint", "Rose tint"], ["mauve", "Mauve"], ["bluechrome", "Blue chrome"],
+  ["perfume", "Perfume"], ["serenity", "Serenity"], ["horizon", "Horizon"], ["lilac", "Lilac"], ["ochre", "Ochre"], ["violette", "Violette"]];
+const SLIDERS = [["brightness", "Brightness", -100, 100], ["contrast", "Contrast", -100, 100], ["saturation", "Saturation", -100, 100],
+  ["warmth", "Warmth", -100, 100], ["hue", "Hue", -180, 180], ["sharpen", "Sharpen", 0, 100], ["blur", "Blur", 0, 100],
+  ["vignette", "Vignette", 0, 100]];
+const PREVIEW = 1400, THUMB = 152, MAX_PX = 16777216;
+
+let photo = null;            /* { bmp, name, w, h } */
+let s = fresh(), fmt = "jpeg", showingOrig = false, gen = 0;
+const orig = document.createElement("canvas"), result = document.createElement("canvas");
+function fresh() { const o = { look: "none" }; SLIDERS.forEach(([k]) => { o[k] = 0; }); return o; }
+
+/* ---------- the worker ---------- */
+let worker = null, seq = 0;
+const waiting = new Map();
+function call(msg, transfer) {
+  if (!worker) {
+    worker = new Worker("/assets/js/photo-filters-worker.js", { type: "module" });
+    worker.onmessage = (e) => { const w = waiting.get(e.data.id); if (w) { waiting.delete(e.data.id); e.data.ok ? w.ok(e.data) : w.no(new Error(e.data.error)); } };
+    worker.onerror = (e) => { waiting.forEach((w) => w.no(new Error(e.message || "The filter engine did not start."))); waiting.clear(); worker = null; };
+  }
+  return new Promise((ok, no) => { const id = ++seq; waiting.set(id, { ok, no }); worker.postMessage(Object.assign({ id }, msg), transfer || []); });
+}
+function pixels(src, w, h, sx = 0, sy = 0, sw = src.width, sh = src.height) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d", { willReadFrequently: true });
+  x.drawImage(src, sx, sy, sw, sh, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h);
+  c.width = c.height = 0;
+  return d;
+}
+function paint(canvas, buf, w, h) {
+  canvas.width = w; canvas.height = h;
+  canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(buf), w, h), 0, 0);
+}
+
+/* ---------- loading ---------- */
+function say(msg) { $("err").textContent = msg || ""; $("err").hidden = !msg; }
+async function load(blob, name) {
+  let bmp;
+  try { bmp = await createImageBitmap(blob); } catch (e) { say("That file is not a picture this browser can open."); return; }
+  say("");
+  if (photo) { photo.bmp.close(); }
+  photo = { bmp, name: (name || "photo").replace(/\.[^.]+$/, ""), w: bmp.width, h: bmp.height };
+  const my = ++gen;
+  const k = Math.min(1, PREVIEW / Math.max(photo.w, photo.h));
+  const pw = Math.max(1, Math.round(photo.w * k)), ph = Math.max(1, Math.round(photo.h * k));
+  const pv = pixels(bmp, pw, ph);
+  paint(orig, pv.data.buffer.slice(0), pw, ph);
+  paint($("view"), pv.data.buffer.slice(0), pw, ph);
+  $("drop").hidden = true; $("loaded").hidden = false;
+  ["looksPanel", "adjPanel", "savePanel"].forEach((id) => { $(id).hidden = false; });
+  $("meta").textContent = `${name || "Pasted photo"}, ${photo.w} × ${photo.h}`;
+  await call({ op: "source", key: "preview", w: pw, h: ph, buf: pv.data.buffer }, [pv.data.buffer]);
+  if (my !== gen) { return; }
+  render();
+  /* the thumbnails: a centred square of the photo, each look on it */
+  const side = Math.min(photo.w, photo.h);
+  const tv = pixels(bmp, THUMB, THUMB, (photo.w - side) / 2, (photo.h - side) / 2, side, side);
+  await call({ op: "source", key: "thumb", w: THUMB, h: THUMB, buf: tv.data.buffer }, [tv.data.buffer]);
+  const r = await call({ op: "thumbs", key: "thumb", looks: LOOKS.map(([k]) => k) });
+  if (my !== gen) { return; }
+  r.bufs.forEach((buf, i) => paint($("looks").children[i].querySelector("canvas"), buf, r.w, r.h));
+}
+$("file").addEventListener("change", () => { const f = $("file").files[0]; if (f) { load(f, f.name); } $("file").value = ""; });
+const pick = () => $("file").click();
+$("open").addEventListener("click", (e) => { e.stopPropagation(); pick(); });
+$("open2").addEventListener("click", pick);
+$("drop").addEventListener("click", pick);
+$("drop").addEventListener("keydown", (e) => { if (e.target === $("drop") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(); } });
+$("example").addEventListener("click", async (e) => {
+  e.stopPropagation();
+  const r = await fetch("/assets/img/samples/macaw.jpg");
+  load(await r.blob(), "macaw.jpg");
+});
+for (const el of [$("drop"), $("stage")]) {
+  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("over"); });
+  el.addEventListener("dragleave", () => el.classList.remove("over"));
+  el.addEventListener("drop", (e) => {
+    e.preventDefault(); el.classList.remove("over");
+    const f = [...e.dataTransfer.files].find((x) => x.type.startsWith("image/"));
+    if (f) { load(f, f.name); }
+  });
+}
+document.addEventListener("paste", (e) => {
+  if (e.target.closest && e.target.closest("input, textarea, [contenteditable]")) { return; }
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((x) => x.type.startsWith("image/"));
+  if (item) { e.preventDefault(); load(item.getAsFile(), "Pasted photo"); }
+});
+
+/* ---------- rendering: the newest settings win, one job at a time ---------- */
+let busy = false, again = false;
+async function render() {
+  if (!photo) { return; }
+  if (busy) { again = true; return; }
+  busy = true; again = false;
+  try {
+    const r = await call({ op: "render", key: "preview", s: Object.assign({}, s) });
+    paint(result, r.buf, r.w, r.h);
+    if (!showingOrig) { show(); }
+  } catch (err) { say(err.message); }
+  busy = false;
+  if (again) { render(); }
+}
+function show() {
+  const v = $("view"), src = showingOrig ? orig : result;
+  if (!src.width) { return; }
+  if (v.width !== src.width || v.height !== src.height) { v.width = src.width; v.height = src.height; }
+  v.getContext("2d").drawImage(src, 0, 0);
+  $("tag").hidden = !showingOrig;
+}
+function compare(on) { if (showingOrig === on) { return; } showingOrig = on; show(); $("hold").setAttribute("aria-pressed", String(on)); }
+for (const el of [$("view"), $("hold")]) {
+  el.addEventListener("pointerdown", (e) => { if (e.button === 0) { compare(true); } });
+  ["pointerup", "pointercancel", "pointerleave"].forEach((t) => el.addEventListener(t, () => compare(false)));
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
+}
+$("hold").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); compare(true); } });
+$("hold").addEventListener("keyup", () => compare(false));
+$("hold").addEventListener("blur", () => compare(false));
+
+/* ---------- looks and sliders ---------- */
+$("looks").innerHTML = LOOKS.map(([k, label]) =>
+  `<button class="pf-look" type="button" data-look="${k}" aria-pressed="${k === "none"}"><canvas width="${THUMB}" height="${THUMB}"></canvas><span>${label}</span></button>`).join("");
+$("looks").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-look]");
+  if (!b) { return; }
+  s.look = b.dataset.look;
+  $("looks").querySelectorAll("[data-look]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  render();
+});
+$("sliders").innerHTML = SLIDERS.map(([k, label, lo, hi]) =>
+  `<div class="pf-sl"><label for="s-${k}"><span>${label}</span><output id="o-${k}"></output></label>` +
+  `<input type="range" id="s-${k}" data-k="${k}" min="${lo}" max="${hi}" step="1" value="0"></div>`).join("");
+const fmtVal = (k, v) => (v > 0 && k !== "sharpen" && k !== "blur" && k !== "vignette" ? "+" : "") + String(v).replace("-", "−") + (k === "hue" ? "°" : "");
+function syncSliders() { SLIDERS.forEach(([k]) => { $("s-" + k).value = s[k]; $("o-" + k).textContent = fmtVal(k, s[k]); }); }
+$("sliders").addEventListener("input", (e) => {
+  const k = e.target.dataset.k;
+  if (!k) { return; }
+  s[k] = Number(e.target.value);
+  $("o-" + k).textContent = fmtVal(k, s[k]);
+  render();
+});
+/* a double click on a slider puts it back to nothing */
+$("sliders").addEventListener("dblclick", (e) => {
+  const k = e.target.dataset && e.target.dataset.k;
+  if (k) { s[k] = 0; syncSliders(); render(); }
+});
+$("reset").addEventListener("click", () => {
+  s = fresh(); syncSliders();
+  $("looks").querySelectorAll("[data-look]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.look === "none")));
+  render();
+});
+syncSliders();
+
+/* ---------- saving, from the full-size photo ---------- */
+document.querySelectorAll("[data-fmt]").forEach((b) => b.addEventListener("click", () => {
+  fmt = b.dataset.fmt;
+  document.querySelectorAll("[data-fmt]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  $("qWrap").hidden = fmt !== "jpeg";
+}));
+$("q").addEventListener("input", () => { $("qOut").textContent = $("q").value; });
+$("save").addEventListener("click", async () => {
+  if (!photo) { return; }
+  $("save").disabled = true;
+  $("status").textContent = "Working on the full-size photo…";
+  try {
+    const k = Math.min(1, Math.sqrt(MAX_PX / (photo.w * photo.h)));
+    const w = Math.round(photo.w * k), h = Math.round(photo.h * k);
+    const full = pixels(photo.bmp, w, h);
+    await call({ op: "source", key: "full", w, h, buf: full.data.buffer }, [full.data.buffer]);
+    const r = await call({ op: "render", key: "full", s: Object.assign({}, s), drop: true });
+    const c = document.createElement("canvas");
+    paint(c, r.buf, w, h);
+    let out = c;
+    if (fmt === "jpeg") {
+      out = document.createElement("canvas"); out.width = w; out.height = h;
+      const x = out.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.drawImage(c, 0, 0);
+      c.width = c.height = 0;
+    }
+    const blob = await new Promise((ok) => out.toBlob(ok, fmt === "jpeg" ? "image/jpeg" : "image/png", Number($("q").value) / 100));
+    out.width = out.height = 0;
+    if (!blob) { throw new Error("The browser could not encode it."); }
+    const name = `${photo.name}-${s.look === "none" ? "edited" : s.look}.${fmt === "jpeg" ? "jpg" : "png"}`;
+    await OSFS.saveFile(blob, name, "/Pictures");
+    $("status").textContent = `${w} × ${h}, ${(blob.size / 1048576).toFixed(2)} MB` + (k < 1 ? ", scaled to fit the browser's canvas limit" : "");
+  } catch (err) {
+    $("status").textContent = "Could not save it: " + err.message;
+  }
+  $("save").disabled = false;
+});
+</script>

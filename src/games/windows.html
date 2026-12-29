@@ -1,0 +1,44 @@
+<!--
+title: Windows · sayer
+desc: Windows XP and Windows 11, recreated.
+keys: none
+scripts: <link rel="stylesheet" href="/assets/css/windows.css"><script src="/assets/js/game.js"></script><script src="/assets/js/windows.js"></script>
+-->
+    <header class="g-head">
+      <div>
+        <h1>Windows</h1>
+      </div>
+      <div class="g-stats" id="stats"></div>
+    </header>
+
+    <div class="wn-pick" role="tablist" aria-label="Which Windows">
+      <button class="wn-tab" type="button" role="tab" data-build="11">
+        <b>Windows 11</b><span>React</span>
+      </button>
+      <button class="wn-tab" type="button" role="tab" data-build="xp">
+        <b>Windows XP</b><span>React</span>
+      </button>
+    </div>
+
+    <div class="wn-stage" id="stage" data-fullscreen-only>
+      <iframe class="wn-frame" id="frame" aria-label="The desktop"
+              allow="fullscreen; camera; microphone"></iframe>
+      <div class="wn-veil" id="veil" data-off="false">
+        <div class="wn-veil-in" id="gate">
+          <h2>Windows runs fullscreen</h2>
+          <button class="btn btn-primary wn-go" id="go" type="button">Fullscreen</button>
+          <p class="wn-gate-note" id="gateNote">Escape exits.</p>
+        </div>
+        <div class="wn-veil-in" id="boot" hidden>
+          <h2 id="veilName">Windows 11</h2>
+          <p id="veilNote">Starting</p>
+          <div class="wn-bar"><i></i></div>
+        </div>
+      </div>
+    </div>
+
+    <p class="wn-credit">
+      Windows 11: <b>win11React</b> by blueedgetechno and contributors, CC0 1.0.
+      Windows XP: <b>winXP</b> by ShizukuIchi, MIT.
+    </p>
+
