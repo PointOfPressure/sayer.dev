@@ -7464,6 +7464,12 @@
 "sha256": "626391b329eb83148be750ead52a3696b0110a7ed0eeb652f63f66246124ed45"
 },
 {
+"path": "src/standalone/home/a/links/app-wh.svg",
+"url": "/home/a/links/app-wh.svg",
+"size": 1029,
+"sha256": "a391621a3b08d4f737bbdd375345cc425f41dd638b71ba0b37ce4c3b06a69926"
+},
+{
 "path": "src/standalone/home/a/links/app-wstudio.svg",
 "url": "/home/a/links/app-wstudio.svg",
 "size": 421,
@@ -7668,6 +7674,12 @@
 "sha256": "7296d37ebdb42ea12c61a1ebc0e6754eee6558d11759056f0b0d41b53ecb786c"
 },
 {
+"path": "src/standalone/home/f3/li-maths.webp",
+"url": "/home/f3/li-maths.webp",
+"size": 29676,
+"sha256": "f9c6c4f0d4a5a0cd964630f06966179a2b22ac592963fe31ab840f368b2a8e12"
+},
+{
 "path": "src/standalone/home/f3/li-metal.webp",
 "url": "/home/f3/li-metal.webp",
 "size": 35486,
@@ -7716,6 +7728,12 @@
 "sha256": "d72d10a293977b8e270f55dd6a80618a089660f8be52ef29b82d67cac506ff85"
 },
 {
+"path": "src/standalone/home/f3/li-wh.webp",
+"url": "/home/f3/li-wh.webp",
+"size": 51030,
+"sha256": "ba6d707997e5b766c08f513f6e41a796211d303ed92d8b9ec669a45ec9200602"
+},
+{
 "path": "src/standalone/home/f3/li-ws.webp",
 "url": "/home/f3/li-ws.webp",
 "size": 36336,
@@ -7762,6 +7780,12 @@
 "url": "/home/f3/tint-wordmark.svg",
 "size": 3153,
 "sha256": "b1c9f3896e55b2cb93bccf7fda1bb1065b172ac8df171a71e0ee901e915d6366"
+},
+{
+"path": "src/standalone/home/f3/wh.webp",
+"url": "/home/f3/wh.webp",
+"size": 128692,
+"sha256": "98ec1af9ac4f0cd6c7b331d9f1620593927fa368392a024b486215f855864c6f"
 },
 {
 "path": "src/standalone/home/f3/wsatlas.webp",

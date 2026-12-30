@@ -37,6 +37,7 @@ const coarse = matchMedia('(hover: none)').matches, isTall = () => VW < 760 || V
 const TALL = {
   casio: { m: [.2, -.9, 2, [-.12, -.22, .05], .6], o: [.1, 3.35, 0, [-.1, -.3, .04], .435, 0] },
   tint: { m: [-3.3, 3.9, 1, [.8, .5, 0], .56], o: [0, 3.15, 0, [.56, .42, 0], 1.02, .7] },
+  wh: { m: [2.9, 7.6, -5, [.1, -.26, .04], .4], o: [0, 3.7, 0, [.05, -.2, .02], .55, 1] },
   ws: { m: [-1.1, 5.3, -4, [.04, .3, -.04], .44], o: [0, 3.5, 0, [.04, -.16, .015], .56, 1] },
   rooq: { m: [2.3, -6.6, 1, [-.72, -.3, .2], .5], o: [0, 3.6, 0, [-.62, -.14, .12], .69, 1] },
   sunset: { m: [2.4, 3.6, -6, [.16, -.34, .03], .42], o: [0, 3.2, 0, [.1, -.2, .02], .425, 0] },
@@ -126,6 +127,20 @@ void main() {
 }` })); m.frustumCulled = false; tint.inner.add(still(m));
 }));
 { let T = 0; tint.tick = dt => { T += dt; if (tint.day) tint.day.value = .5 - .5 * Math.cos(T * .22); }; }
+
+/* ---------- Web Horizon: a browser window with the real game in it, and its mark cut out of solid blocks in front ---------- */
+const wh = thing({ id: 'wh', big: .62, x: .31, y: 1.5, z: -1, rot: [.08, -.26, .04], gain: [.2, .32], box: [17.6, 12, 4], from: [22, 28, 4, -1.2], on: { x: .335, y: .5, z: 7, rot: [.04, -.28, .02], s: 1.02 } });
+{
+  const slab = new THREE.Mesh(new RoundedBoxGeometry(17.6, 10.7, .34, 2, .14), std(wh, { color: 0x15161c, roughness: .4 }, 'std')); slab.position.z = -.18; wh.inner.add(still(slab));
+  wh.inner.add(still(new THREE.Mesh(new THREE.PlaneGeometry(17.4, 17.4 * 769 / 1280), flat(wh, { map: tex('wh.webp') }, 'whwin', s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', SHARP); }))));
+  const half = s => { s.vertexShader = 'varying float vY;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vY = position.y;'); s.fragmentShader = 'varying float vY;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vY > 0. ? 1. : .17;'); };
+  const mark = new THREE.Group(), solid = pts => { const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x - 10.6, 7.5 - y))), { depth: 2, bevelEnabled: true, bevelSize: .07, bevelThickness: .07, bevelSegments: 1 }); g.translate(.07, 0, 0); return g; }, box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  const F = 10.4 * .27, m = 5.2, W = [[0, 3], [2, 3], [F + .32, 9.6], [m - 1, 3], [m + 1, 3], [10.4 - F - .32, 9.6], [8.4, 3], [10.4, 3], [10.4 - F + 1.04, 12], [10.4 - F - 1.04, 12], [m, 6.6], [F + 1.04, 12], [F - 1.04, 12]];
+  mark.add(new THREE.Mesh(mergeGeometries([W, box(12.1, 3, 2, 9), box(18.1, 3, 2, 9)].map(solid)), std(wh, { color: 0xecedf3, roughness: .34 }, 'whmark', half)));
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(10.2, 1, 2.7), flat(wh, { color: 0x9a86ff }, 'whbar', s => { s.vertexShader = 'varying vec3 vN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vN = normal;'); s.fragmentShader = 'varying vec3 vN;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vN.z > .5 ? 1. : vN.y > .5 ? 1.18 : .5;'); })); bar.position.set(5.5, 0, 1); mark.add(bar);
+  mark.scale.setScalar(.4); mark.position.set(4.9, -4.2, 1.5); wh.inner.add(mark);
+  wh.tick = () => { mark.position.z = 1.5 + wh.open * 1.3; };
+}
 
 /* ---------- WStudio: a real window, taken apart ---------- */
 const ws = thing({ id: 'ws', x: -.55, y: 1.35, z: -6, rot: [.04, .36, -.03], gain: [.18, .28], box: [17.5, 11, 3], from: [-34, 6, 6, 1.2], on: { x: .35, y: 0, z: 7, rot: [.03, -.26, .02], s: 1.1 } });
@@ -388,14 +403,16 @@ addEventListener('click', e => visit(e)); addEventListener('auxclick', e => { if
 
 /* ---------- where a link goes: a small card over the cursor instead of the browser's strip in the corner. The address is only set aside while a mouse is on the link ---------- */
 if (!coarse) {
-  const card = $('#where'); let link = null, w = 0;
+  const card = $('#where'); let link = null, lang = null, w = 0;     // lang: a language icon, which gets its name in the same card
   const back = () => { if (link) { link.setAttribute('href', link.dataset.h); link = null; card.classList.remove('on'); } };
-  const move = e => { if (!link) return; const h = card.offsetHeight, y = e.clientY - h - 14; card.style.transform = 'translate(' + clamp(e.clientX - w / 2, 10, innerWidth - w - 10).toFixed(1) + 'px,' + (y < 8 ? e.clientY + 30 : y).toFixed(1) + 'px)'; };
+  const move = e => { if (!link && !lang) return; const h = card.offsetHeight, y = e.clientY - h - 14; card.style.transform = 'translate(' + clamp(e.clientX - w / 2, 10, innerWidth - w - 10).toFixed(1) + 'px,' + (y < 8 ? e.clientY + 30 : y).toFixed(1) + 'px)'; };
   addEventListener('pointerover', e => {
-    if (e.pointerType !== 'mouse') return; const a = e.target.closest && e.target.closest('a'); if (a === link) return; back(); if (!a || !a.hasAttribute('href') || a.getAttribute('href')[0] === '#') return;
+    if (e.pointerType !== 'mouse') return; const l = e.target.closest && e.target.closest('img[src*="/lang-"]');
+    if (l !== lang) { if (lang) card.classList.remove('on'); lang = l; if (l) { back(); card.textContent = l.alt; w = card.offsetWidth; card.classList.add('on'); move(e); return; } }
+    const a = e.target.closest && e.target.closest('a'); if (a === link) return; back(); if (!a || !a.hasAttribute('href') || a.getAttribute('href')[0] === '#') return;
     link = a; a.dataset.h = a.getAttribute('href'); card.textContent = a.href.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''); a.removeAttribute('href'); w = card.offsetWidth; card.classList.add('on'); move(e);
   });
-  addEventListener('pointermove', move, { passive: true }); document.addEventListener('pointerleave', back); addEventListener('blur', back); addEventListener('pagehide', back); addEventListener('scroll', () => card.classList.remove('on'), { passive: true }); addEventListener('pointermove', () => { if (link) card.classList.add('on'); }, { passive: true });
+  addEventListener('pointermove', move, { passive: true }); document.addEventListener('pointerleave', () => { back(); lang = null; card.classList.remove('on'); }); addEventListener('blur', back); addEventListener('pagehide', back); addEventListener('scroll', () => card.classList.remove('on'), { passive: true }); addEventListener('pointermove', () => { if (link || lang) card.classList.add('on'); }, { passive: true });
   // the right button gets the real link back, so its menu is the usual one
   addEventListener('mousedown', e => { if (e.button === 2) back(); else if (e.button === 1 && link) e.preventDefault(); }, true);
   const visitLink = (e, blank) => { const a = e.target.closest('a'); if (!a || a !== link) return; e.preventDefault(); const u = new URL(a.dataset.h, location.href).href; if (blank || e.ctrlKey || e.metaKey || e.shiftKey) window.open(u, '_blank', 'noopener'); else { back(); location.href = u; } };
@@ -417,6 +434,7 @@ function opening(s) {
 }
 
 /* ---------- each frame ---------- */
+for (const t of things.slice()) if (!tour.includes(t)) { scene.remove(t.g); things.splice(things.indexOf(t), 1); }   // an older copy of the page may not know the newest one
 const order = things.slice(); for (const t of things) t.show = true;
 const ez = u => 1 - Math.pow(1 - u, 4); let last = 0, T = 0, n = 0, shown = null;
 let s0 = 0;                        // by where things rest, not by what happens to be raised right now
