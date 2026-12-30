@@ -131,32 +131,68 @@ void main() {
 /* ---------- Web Horizon: a browser window with the real game in it, and its mark cut out of solid blocks in front ---------- */
 const wh = thing({ id: 'wh', big: .62, x: .31, y: 1.5, z: -1, rot: [.08, -.26, .04], gain: [.2, .32], box: [17.6, 12, 4], from: [22, 28, 4, -1.2], on: { x: .335, y: .5, z: 7, rot: [.04, -.28, .02], s: 1.02 } });
 {
+  const two = { value: tex('wh2.webp') }, turn = { value: 0 }; let T = 0;      // a shader pack, then the Create mod: real Horizon screenshots, credited in the page
   const slab = new THREE.Mesh(new RoundedBoxGeometry(17.6, 10.7, .34, 2, .14), std(wh, { color: 0x15161c, roughness: .4 }, 'std')); slab.position.z = -.18; wh.inner.add(still(slab));
-  wh.inner.add(still(new THREE.Mesh(new THREE.PlaneGeometry(17.4, 17.4 * 769 / 1280), flat(wh, { map: tex('wh.webp') }, 'whwin', s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', SHARP); }))));
+  wh.inner.add(still(new THREE.Mesh(new THREE.PlaneGeometry(17.4, 17.4 * 769 / 1280), flat(wh, { map: tex('wh.webp') }, 'whwin', s => { s.uniforms.uMap2 = two; s.uniforms.uTo = turn; s.fragmentShader = 'uniform sampler2D uMap2; uniform float uTo;\n' + s.fragmentShader.replace('#include <map_fragment>', SHARP.replace('diffuseColor *= sharp;', 'diffuseColor *= mix(sharp, texture2D(uMap2, vMapUv, -.8), uTo);')); }))));
   const half = s => { s.vertexShader = 'varying float vY;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vY = position.y;'); s.fragmentShader = 'varying float vY;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vY > 0. ? 1. : .17;'); };
   const mark = new THREE.Group(), solid = pts => { const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x - 10.6, 7.5 - y))), { depth: 2, bevelEnabled: true, bevelSize: .07, bevelThickness: .07, bevelSegments: 1 }); g.translate(.07, 0, 0); return g; }, box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
   const F = 10.4 * .27, m = 5.2, W = [[0, 3], [2, 3], [F + .32, 9.6], [m - 1, 3], [m + 1, 3], [10.4 - F - .32, 9.6], [8.4, 3], [10.4, 3], [10.4 - F + 1.04, 12], [10.4 - F - 1.04, 12], [m, 6.6], [F + 1.04, 12], [F - 1.04, 12]];
   mark.add(new THREE.Mesh(mergeGeometries([W, box(12.1, 3, 2, 9), box(18.1, 3, 2, 9)].map(solid)), std(wh, { color: 0xecedf3, roughness: .34 }, 'whmark', half)));
   const bar = new THREE.Mesh(new THREE.BoxGeometry(10.2, 1, 2.7), flat(wh, { color: 0x9a86ff }, 'whbar', s => { s.vertexShader = 'varying vec3 vN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vN = normal;'); s.fragmentShader = 'varying vec3 vN;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vN.z > .5 ? 1. : vN.y > .5 ? 1.18 : .5;'); })); bar.position.set(5.5, 0, 1); mark.add(bar);
   mark.scale.setScalar(.4); mark.position.set(4.9, -4.2, 1.5); wh.inner.add(mark);
-  wh.tick = () => { mark.position.z = 1.5 + wh.open * 1.3; };
+  wh.tick = dt => { mark.position.z = 1.5 + wh.open * 1.3; T = (T + dt) % 13; turn.value = smooth(clamp((T - 5.5) / 1.1)) - smooth(clamp((T - 11.9) / 1.1)); };
 }
 
-/* ---------- WStudio: a real window, taken apart ---------- */
+/* ---------- WStudio: a real window, taken apart and at work: it types the program, builds it, and the console opens and prints ---------- */
 const ws = thing({ id: 'ws', x: -.55, y: 1.35, z: -6, rot: [.04, .36, -.03], gain: [.18, .28], box: [17.5, 11, 3], from: [-34, 6, 6, 1.2], on: { x: .35, y: 0, z: 7, rot: [.03, -.26, .02], s: 1.1 } });
 {
-  const W = 17.4, u = W / 1440, parts = [], spread = { value: .7 }; ws.spread = spread;
+  const W = 17.4, u = W / 1440, parts = [], spread = { value: .7 }, go = { uSpread: spread, uT: { value: 0 }, uType: { value: new THREE.Vector2(20, 111) }, uRows: { value: new THREE.Vector2(5, 10) }, uPop: { value: 1 }, uCaret: { value: 0 } }; ws.spread = spread; let id = 5;
   const layer = (x, y, w, h, z, ax, ay, k) => {           // ax ay k: its corner and scale in the 2048 sheet
-    const g = new THREE.BoxGeometry(w * u, h * u, .07), uv = g.attributes.uv, nn = g.attributes.normal, a = new Float32Array(uv.count * 2);
-    for (let i = 0; i < uv.count; i++) { const f = nn.getZ(i) > .5; a[i * 2] = z; a[i * 2 + 1] = f ? 0 : 1; uv.setXY(i, (ax + uv.getX(i) * w * k) / 2048, 1 - (ay + (1 - uv.getY(i)) * h * k) / 2048); }
-    g.setAttribute('aL', new THREE.BufferAttribute(a, 2)); g.translate((x + w / 2 - 720) * u, (450 - y - h / 2) * u, 0); parts.push(g);
+    const g = new THREE.BoxGeometry(w * u, h * u, .07), uv = g.attributes.uv, nn = g.attributes.normal, a = new Float32Array(uv.count * 3);
+    for (let i = 0; i < uv.count; i++) { const f = nn.getZ(i) > .5; a[i * 3] = z; a[i * 3 + 1] = f ? 0 : 1; a[i * 3 + 2] = id; uv.setXY(i, (ax + uv.getX(i) * w * k) / 2048, 1 - (ay + (1 - uv.getY(i)) * h * k) / 2048); }
+    g.setAttribute('aL', new THREE.BufferAttribute(a, 3)); g.translate((x + w / 2 - 720) * u, (450 - y - h / 2) * u, 0); parts.push(g); id--;
   };
   const K = 2048 / 1440, part = (x, y, w, h, z) => layer(x, y, w, h, z, x * K, y * K, K);
   layer(470, 330, 796, 446, 2.3, 0, 1300, 1132 / 796); part(1104, 70, 334, 402, 1.15); part(4, 676, 1092, 196, 1); part(1104, 478, 334, 394, .8); part(4, 70, 1092, 602, .55); part(0, 0, 1440, 900, 0);
-  ws.inner.add(still(new THREE.Mesh(mergeGeometries(parts), flat(ws, { map: tex('wsatlas.webp') }, 'ws', s => { s.uniforms.uSpread = spread; s.vertexShader = 'attribute vec2 aL; uniform float uSpread; varying float vSide;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.z += aL.x * uSpread; vSide = aL.y;'); s.fragmentShader = 'varying float vSide;\n' + s.fragmentShader.replace('#include <map_fragment>', SHARP + '\n if (vSide > .5) diffuseColor.rgb = vec3(.09, .07, .2);'); }))));
-  ws.tick = () => { spread.value = .7 + ws.open * .9; };
+  // ids: 5 console, 4 solution, 3 output, 2 properties, 1 editor, 0 the window they came out of. Numbers below are pixels of the sheet, measured off it
+  const CX = ((470 + 398) - 720) * u, CY = (450 - (330 + 223)) * u, hole = (x, y, w, h) => `p.x > ${(x * K).toFixed(1)} && p.x < ${((x + w) * K).toFixed(1)} && p.y > ${(y * K).toFixed(1)} && p.y < ${((y + h) * K).toFixed(1)}`;
+  const mesh = new THREE.Mesh(mergeGeometries(parts), flat(ws, { map: tex('wsatlas.webp') }, 'ws', s => {
+    Object.assign(s.uniforms, go);
+    s.vertexShader = 'attribute vec3 aL; uniform float uSpread, uT, uPop; varying float vSide, vId;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+ vSide = aL.y; vId = aL.z; float lift = aL.x * uSpread;
+ if (vId > 4.5) { transformed.xy = mix(vec2(${CX.toFixed(3)}, ${CY.toFixed(3)}), transformed.xy, .55 + .45 * uPop); lift *= uPop; }
+ if (vId > .5) lift += sin(uT * .9 + vId * 1.9) * .09;
+ transformed.z += lift;`);
+    s.fragmentShader = 'uniform vec2 uType, uRows; uniform float uPop, uCaret; varying float vSide, vId;\n' + s.fragmentShader.replace('#include <map_fragment>', SHARP + `
+ if (vId > 4.5 && uPop < .02) discard;
+ vec2 p = vec2(vMapUv.x, 1. - vMapUv.y) * 2048.;
+ if (vId < .5) { if (${[[4, 70, 1092, 602], [4, 676, 1092, 196], [1104, 70, 334, 402], [1104, 478, 334, 394]].map(r => '(' + hole(...r) + ')').join(' || ')}) diffuseColor.rgb = vec3(.0024, .0022, .004); }      // each part leaves an empty bay, not a copy of itself
+ else if (vId < 1.5) {
+  vec3 blank = vec3(.0130); if (uType.x < 19.5 && p.y > 618. && p.y < 652. && ((p.x > 7.5 && p.x < 40.) || (p.x > 1528. && p.x < 1552.))) diffuseColor.rgb = blank;
+  if (p.x > 40. && p.x < 1530. && p.y > 163.3 && p.y < 648.) { float row = floor((p.y - 163.3) / 24.17) + 1., mid = 163.3 + (row - .5) * 24.17; bool here = abs(row - uType.x) < .5;
+   if (row > uType.x || (here && p.x > uType.y) || (row > 19.5 && uType.x < 19.5)) diffuseColor.rgb = blank;
+   if (here && uCaret > .5 && p.x > uType.y && p.x < uType.y + 2.6 && abs(p.y - mid) < 10.5) diffuseColor.rgb = vec3(.86); }
+  if (uType.x < 19.5 && p.x > 1220. && p.x < 1318. && p.y > 915. && p.y < 946.) diffuseColor.rgb = vec3(.0168);
+ }
+ else if (vId > 2.5 && vId < 3.5) { if (p.x > 12. && p.x < 1540. && p.y > 1036. && p.y < 1200. && floor((p.y - 1036.) / 21.25) >= uRows.x) diffuseColor.rgb = vec3(.0137); }
+ else if (vId > 4.5) { if (p.x > 3. && p.x < 1128. && p.y > 1337. && p.y < 1920. && floor((p.y - 1336.6) / 22.65) >= uRows.y) diffuseColor.rgb = vec3(.0037); }
+ if (vSide > .5) diffuseColor.rgb = vec3(.09, .07, .2);`);
+  }));
+  ws.inner.add(still(mesh));
+  // where each line of the program starts and ends, one letter being 11.35 wide
+  const LINES = [[111, 393], [111, 111], [111, 291], [111, 485], [111, 553], [111, 439], [111, 111], [111, 475], [111, 123], [156, 462], [156, 314], [156, 600], [201, 428], [111, 123], [111, 111], [111, 769], [111, 555], [156, 1042], [111, 769], [111, 111]], LETTER = 11.35;
+  const at = []; let sum = 0; for (const [a, b] of LINES) { at.push(sum); sum += Math.round((b - a) / LETTER) + 3; }
+  const TYPE = 6.4, BUILD = TYPE + .7, OPEN = BUILD + 1.5, SHUT = OPEN + 6.2, LOOP = SHUT + 1.3, spring = x => x <= 0 ? 0 : 1 - Math.exp(-7 * x) * Math.cos(9 * x);
+  let T = OPEN + 2.2;                // it is first seen with the program already running
+  ws.tick = dt => {
+    spread.value = .7 + ws.open * .9; go.uT.value += dt; T = (T + dt) % LOOP;
+    // typed in bursts, the way hands do it; afterwards it is deleted from the bottom up
+    const x = clamp(T / TYPE), burst = x < 1 ? clamp(x + .012 * Math.sin(x * 41) + .006 * Math.sin(x * 97)) : 1, done = T > SHUT + .45 ? 1 - smooth(clamp((T - SHUT - .45) / .7)) : burst, n = done * sum; let i = LINES.length - 1; while (i && at[i] > n) i--;
+    go.uType.value.set(i + 1, done >= 1 ? 111 : Math.min(LINES[i][1], LINES[i][0] + Math.floor(n - at[i]) * LETTER) + 2); go.uCaret.value = T < TYPE || T > SHUT || (T * 1.9) % 1 < .55 ? 1 : 0;
+    go.uRows.value.set(T < BUILD ? 0 : T > SHUT + .45 ? 0 : Math.floor((T - BUILD) / .24) + 1, T < OPEN + .45 ? 0 : Math.floor((T - OPEN - .45) / .13) + 1);
+    go.uPop.value = T < SHUT ? spring(T - OPEN) : 1 - smooth(clamp((T - SHUT) / .35));
+  };
 }
-
 /* ---------- Rooq: Morphy's opera game, played over and over ---------- */
 const rooq = thing({ id: 'rooq', x: .575, y: -4.35, z: 1, rot: [-.72, -.34, .2], gain: [.24, .4], box: [11, 11, 2], from: [30, -20, 10, -1.4], on: { x: .37, y: .1, z: 11, rot: [-.62, -.18, .14], s: 1.14 } });
 {
@@ -266,9 +302,9 @@ void main() {
 }`;
   const bits = [[.02, 1], [.2, 0]].map(([z, g], i) => { const m = new THREE.Mesh(bg, new THREE.ShaderMaterial({ uniforms: lay(z, g, 1, 0), ...max, vertexShader: BV, fragmentShader: BF })); m.renderOrder = 1 + i * .5; m.frustumCulled = false; return m; });
   live.inner.add(still(slab), still(floor), ...bits.map(still), ...caps.map(still));
-  let snap = null, got = 0, n = 0, m = 0, T = 0;
+  let snap = null, got = 0, n = 0, m = 0, T = 0; const flying = [], FLY = .24;     // bits on their way into a head, as in the game: slowly at first, then fast, shrinking as they go
   const cap = (x0, y0, x1, y1, hw, glow, hot, alpha, r, g, b, gs, r2 = r, g2 = g, b2 = b, fl = 0) => { if (fl >= 4 || n >= N) return; const o = n++ * 4; I[0].array.set([x0, y0, x1, y1], o); I[1].array.set([hw, glow, hot, alpha], o); I[2].array.set([r, g, b, gs], o); I[3].array.set([r2, g2, b2, fl], o); };
-  const wk = new Worker('/f3/lwworker.js'); wk.onerror = e => console.error('livewire', e.message); wk.onmessage = e => { snap = e.data; got = performance.now(); }; wk.postMessage({ start: 1 });
+  const wk = new Worker('/f3/lwworker.js'); wk.onerror = e => console.error('livewire', e.message); wk.onmessage = e => { snap = e.data; got = performance.now(); const E = snap.E; for (let i = 0; i < E.length; i += 5) flying.push({ id: E[i], x: E[i + 1], y: E[i + 2], hue: E[i + 3], by: E[i + 4], t: 0 }); }; wk.postMessage({ start: 1 });
   const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1], born = new Map(); let busy = true;
   live.rest = on => { if (on !== busy) { busy = on; wk.postMessage({ on }); } };
   live.tick = dt => {
@@ -279,7 +315,13 @@ void main() {
       drawSkin(A, w, T, true, cap); if (s.E > 5) { const q = rgb(s.hue, 55); cap(h.x, h.y, h.x, h.y, 0, (5 + 9 * Math.min(1, (s.E - 5) / 50)) * Kk * .5, 0, .9, q[0], q[1], q[2], 1); }
       const q = rgb(s.hue, 62); cap(h.x, h.y, h.x, h.y, 0, w * 2.4 + 5, 0, .85, q[0], q[1], q[2], 1); drawHeadShape('droplet', cap, A, w, Kk, T, true);
     }
-    const O = snap.O; for (let i = 0; i < O.length && m < N; i += 4, m++) { const id = O[i + 3], q = rgb(O[i + 2], 62), o = m * 4; b0.array.set([O[i], O[i + 1], id * 2.4 + T * (id % 2 ? .5 : -.5), 1 - Math.sin(T * 3 + id) * .1], o); b1.array.set([q[0], q[1], q[2], 1], o); }
+    const bit = (x, y, hue, id, k, l) => { if (m >= N) return; const q = rgb(hue, 62), o = m++ * 4; b0.array.set([x, y, id * 2.4 + T * (id % 2 ? .5 : -.5), (1 - Math.sin(T * 3 + id) * .1) * k], o); b1.array.set([q[0] * l, q[1] * l, q[2] * l, 1], o); };
+    const O = snap.O; for (let i = 0; i < O.length; i += 4) bit(O[i], O[i + 1], O[i + 2], O[i + 3], 1, 1);
+    for (let i = flying.length - 1; i >= 0; i--) {
+      const o = flying[i], s = o.by && snap.L.find(s => s.id === o.by); o.t += dt; const g = o.t / FLY; if (g >= 1 || (o.by && !s)) { flying.splice(i, 1); continue; }
+      const e = g * g; if (!s) { bit(o.x, o.y, o.hue, o.id, 1 - .5 * e, 1 - g); continue; }      // its time was up: it fades where it is
+      const hx = s.h.x + DX[s.dir] * s.sp * age, hy = s.h.y + DY[s.dir] * s.sp * age; bit(o.x + (hx - o.x) * e, o.y + (hy - o.y) * e, o.hue, o.id, 1 - .8 * e, 1);
+    }
     cg.instanceCount = n; bg.instanceCount = m; for (const a of [...I, b0, b1]) { a.clearUpdateRanges(); a.addUpdateRange(0, (a === b0 || a === b1 ? m : n) * 4); a.needsUpdate = true; }
   };
 }

@@ -7470,6 +7470,12 @@
 "sha256": "a391621a3b08d4f737bbdd375345cc425f41dd638b71ba0b37ce4c3b06a69926"
 },
 {
+"path": "src/standalone/home/a/links/app-workings.svg",
+"url": "/home/a/links/app-workings.svg",
+"size": 334,
+"sha256": "82ef30ff16d7ccb1537e6e6746b1b84467ad56813925312bf83cd8ab4edcd7b9"
+},
+{
 "path": "src/standalone/home/a/links/app-wstudio.svg",
 "url": "/home/a/links/app-wstudio.svg",
 "size": 421,
@@ -7730,8 +7736,8 @@
 {
 "path": "src/standalone/home/f3/li-wh.webp",
 "url": "/home/f3/li-wh.webp",
-"size": 51030,
-"sha256": "ba6d707997e5b766c08f513f6e41a796211d303ed92d8b9ec669a45ec9200602"
+"size": 32990,
+"sha256": "29238732e2108e6d0ccf136201c408244484949a9597a10e4fc7e098e2e1cb25"
 },
 {
 "path": "src/standalone/home/f3/li-ws.webp",
@@ -7784,8 +7790,14 @@
 {
 "path": "src/standalone/home/f3/wh.webp",
 "url": "/home/f3/wh.webp",
-"size": 128692,
-"sha256": "98ec1af9ac4f0cd6c7b331d9f1620593927fa368392a024b486215f855864c6f"
+"size": 92954,
+"sha256": "660ad4910e30df682f679a75a43ffe9918b35a0479ff21f722567a81fa323eae"
+},
+{
+"path": "src/standalone/home/f3/wh2.webp",
+"url": "/home/f3/wh2.webp",
+"size": 138122,
+"sha256": "16f231955d9f557658c73809f9a17da17cc1187844f7037a2f6a318cd08265f3"
 },
 {
 "path": "src/standalone/home/f3/wsatlas.webp",

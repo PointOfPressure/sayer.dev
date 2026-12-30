@@ -1,6 +1,7 @@
 import { Room, C, ARENA, widthOf } from './livewire/sim.js';
 C.ORB_DENSITY *= 2.2;
 const NICE = { solid: 1, stripes: 1, dashed: 1, twin: 1, pulse: 1, fade: 1, comet: 1 };
+let gone = [];      // bits that left since the last message: [id, x, y, hue, who ate it, or 0 when its time was up]
 let room, odd = false, last = 0, on = true, star = null, cx = 2500, cy = 2500, since = 0; const HW = 275, HH = 172;
 function tick() {
   const t = performance.now(), dt = Math.min(.1, (t - last) / 1000); last = t; if (!on) return;
@@ -16,6 +17,12 @@ function tick() {
     if (hit) L.push({ id: s.id, hue: s.hue, hue2: s.hue2, skin: NICE[s.skin] ? s.skin : 'solid', len: s.len, w: widthOf(s.len), dir: s.dir, sp: s.speed, h: { x: s.head.x, y: s.head.y }, pts: s.pts.map(p => ({ x: p.x, y: p.y })), E: Math.max(0, Math.min(100, (s.speed - C.BASE) / (C.MAX_SPEED - C.BASE) * 100)) });
   }
   const O = []; for (const o of room.orbs.values()) if (Math.abs(o.x - cx) < HW && Math.abs(o.y - cy) < HH) O.push(o.x, o.y, o.hue, o.id);
-  postMessage({ cx, cy, lo: ARENA.lo, hi: ARENA.hi, L, O });
+  const E = gone; gone = [];
+  postMessage({ cx, cy, lo: ARENA.lo, hi: ARENA.hi, L, O, E });
 }
-onmessage = e => { if (e.data.start) { room = new Room({ bots: 14, size: 950, warm: 25 }); last = performance.now(); setInterval(tick, 1000 / 60); } else on = e.data.on; };
+onmessage = e => { if (e.data.start) { room = new Room({ bots: 14, size: 950, warm: 25 }); const take = room.removeOrb;
+    room.removeOrb = o => {
+      if (room.orbs.has(o.id) && Math.abs(o.x - cx) < HW && Math.abs(o.y - cy) < HH) { let by = 0, d = (C.MAGNET_R + 14) ** 2; for (const s of room.snakes) if (s.alive) { const q = (s.head.x - o.x) ** 2 + (s.head.y - o.y) ** 2; if (q < d) { d = q; by = s.id; } } gone.push(o.id, o.x, o.y, o.hue, by); }
+      return take.call(room, o);
+    };
+    last = performance.now(); setInterval(tick, 1000 / 60); } else on = e.data.on; };

@@ -1069,6 +1069,7 @@ uniform vec3 uCoreC;     /* centre, in view space */
 uniform float uCoreR;
 uniform mat3 uCoreRot;   /* view space to object space */
 uniform float uTw;
+uniform float uTurn;     /* how far round the letter is */
 uniform vec2 uDepth;     /* the projection's z row, for gl_FragDepth */
 uniform float uAbs;
 uniform float uGain;
@@ -1090,7 +1091,48 @@ float band(vec3 p, vec3 n, float R, float w, float t, float r){
   return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
-/* Three hoops about one bead, which is what an armillary is and what the word
+/* The letter at the middle: the site's glass S, the one its old icon showed.
+   Same skeleton as tools/mark/outline.mjs (two bowls and the line tangent to
+   both) in thousandths of the cap height, thin across the top and bottom and
+   thick down the sides. An S is the same letter upside down, so half of it is
+   measured and the other half is that half turned round. x is the distance to
+   its edge, y half the stroke's width there. */
+vec2 halfS(vec2 p){
+  const vec2 U = vec2(36.0, 222.0), J = vec2(-90.1, 79.9);
+  vec2 v = p - U;
+  float t = mod(atan(v.y, v.x) + 0.384, 6.2831853);
+  vec2 best;
+  if (t <= 4.371) {
+    float w = mix(88.0, 122.0, pow(abs(v.x) / max(length(v), 1.0), 1.35));
+    best = vec2(abs(length(v) - 190.0) - w, w);
+  } else {                                       /* past the end of the stroke, which is cut square */
+    vec2 r = vec2(0.9272, -0.3746), q = v - r * 190.0;
+    vec2 e = vec2(dot(q, vec2(-0.3746, -0.9272)), abs(dot(q, r)) - 116.0);
+    best = vec2(length(max(e, vec2(0.0))) + min(max(e.x, e.y), 0.0), 116.0);
+  }
+  vec2 pj = p - J; float h = clamp(dot(pj, -J) / dot(J, J), 0.0, 1.0), ws = mix(108.0, 118.0, h);
+  float ds = length(pj + J * h) - ws;
+  return ds < best.x ? vec2(ds, ws) : best;
+}
+/* it stands upright and turns on the spot, once in nine seconds, and goes
+   round with the field when that is dragged. A flat face
+   with a wide bevel and deep sides, as it was cut for the icon. */
+float sdS(vec3 r){
+  r.y -= 0.205;                                  /* it sits in the opening above the hoop that passes in front */
+  float away = length(r) - 0.46;
+  if (away > 0.08) { return away; }
+  float a = -uTurn, b = 0.10 * sin(uTw * 0.63 + 1.0);
+  r.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * r.xz;
+  r.yz = mat2(cos(b), -sin(b), sin(b), cos(b)) * r.yz;
+  const float K = 0.00066;
+  vec2 p = vec2(r.x / 1.05, r.y) / K;
+  vec2 A = halfS(p), B = halfS(-p), s = A.x < B.x ? A : B;
+  float in01 = clamp(-s.x / s.y, 0.0, 1.0), dome = 0.070 + 0.030 * smoothstep(0.0, 0.42, in01);
+  vec2 e = vec2(s.x * K, abs(r.z) - dome) + 0.006;
+  return (length(max(e, vec2(0.0))) + min(max(e.x, e.y), 0.0) - 0.006) * 0.72;
+}
+
+/* Three hoops about the letter, which is what an armillary is and what the word
    orrery is doing on this page at all.
 
    It is hoops rather than a ball because a solid ball of glass is a lens: every
@@ -1111,12 +1153,11 @@ float sdCore(vec3 q){
   float d = band(q, vec3(0.0, 1.0, 0.0), 0.875, we, 0.052, 0.030);
   d = smin(d, band(q, nb, 0.900, 0.104, 0.040, 0.022), 0.05);
   d = smin(d, band(q, nc, 0.900, 0.104, 0.040, 0.022), 0.05);
-  d = smin(d, length(q) - 0.272, 0.085);
   return d;
 }
 
 /* view space, so one call answers both the march and the normal */
-float mapV(vec3 v){ return sdCore(uCoreRot * ((v - uCoreC) / uCoreR)) * uCoreR; }
+float mapV(vec3 v){ vec3 r = (v - uCoreC) / uCoreR; return min(sdCore(uCoreRot * r), sdS(r)) * uCoreR; }
 
 vec3 nrm(vec3 p){
   vec2 k = vec2(1.0, -1.0);
@@ -1196,6 +1237,13 @@ void main(){
   vec3 col = mix(tr, vec3(env(reflect(rd, n))), f);
   col += vec3(pow(max(dot(reflect(-LKEY, n), -rd), 0.0), 190.0)) * 1.35;
   col += vec3(smoothstep(0.55, 0.99, n.y)) * 0.07;
+
+  /* the letter is lit for itself as well: a lamp from the front left and a
+     bright rim, or it is a dark thing in a bright cage */
+  vec3 ro = (p - uCoreC) / uCoreR;
+  float isS = step(sdS(ro), sdCore(uCoreRot * ro));
+  float lamp = max(dot(n, normalize(vec3(-0.50, 0.62, 0.60))), 0.0);
+  col += isS * (vec3(0.20, 0.215, 0.24) * lamp + 0.9 * pow(lamp, 18.0) + vec3(0.56, 0.59, 0.65) * smoothstep(0.12, 0.75, 1.0 - max(dot(n, -rd), 0.0)));
 
   float zc = uDepth.x * p.z + uDepth.y;
   gl_FragDepth = (zc / -p.z) * 0.5 + 0.5;
@@ -1414,7 +1462,7 @@ function finishPrograms() {
   uGlass = uniforms(pGlass, ["uProj", "uCamZ", "uThick", "uDisp", "uAbs",
                              "uKind", "uNP", "uPl[0]", "uGeo", "uBounce"]);
   uCore = uniforms(pCore, ["uRes", "uFocal", "uAspect", "uCoreC", "uCoreR",
-                           "uCoreRot", "uTw", "uDepth", "uAbs", "uGain", "uMarch"]);
+                           "uCoreRot", "uTw", "uTurn", "uDepth", "uAbs", "uGain", "uMarch"]);
   uTrace = uniforms(pTrace, ["uProj", "uCamZ", "uU", "uV", "uO", "uA",
                              "uSegs", "uPx", "uW", "uCol"]);
   uDown = uniforms(pDown, ["uSrc", "uTexel", "uCut"]);
@@ -2359,6 +2407,7 @@ function frame() {
   gl.uniform1f(uCore.uCoreR, CORE_R * fit);
   gl.uniformMatrix3fv(uCore.uCoreRot, false, coreRot);
   gl.uniform1f(uCore.uTw, clock * 0.052);
+  gl.uniform1f(uCore.uTurn, (yaw - 0.42 + clock * 0.70) % (Math.PI * 2));
   gl.uniform2f(uCore.uDepth, proj[10], proj[14]);
   gl.uniform1f(uCore.uAbs, 0.95);
   /* The centre is not a match either, so it recedes with everything else. The
