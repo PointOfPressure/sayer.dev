@@ -1105,6 +1105,8 @@ vec2 halfS(vec2 p){
   if (t <= 4.371) {
     float w = mix(88.0, 122.0, pow(abs(v.x) / max(length(v), 1.0), 1.35));
     best = vec2(abs(length(v) - 190.0) - w, w);
+    /* near the cut, the cut is the nearest edge */
+    if (t < 1.2) { best.x = max(best.x, dot(v - vec2(0.9272, -0.3746) * 190.0, vec2(-0.3746, -0.9272))); }
   } else {                                       /* past the end of the stroke, which is cut square */
     vec2 r = vec2(0.9272, -0.3746), q = v - r * 190.0;
     vec2 e = vec2(dot(q, vec2(-0.3746, -0.9272)), abs(dot(q, r)) - 116.0);
@@ -1118,18 +1120,19 @@ vec2 halfS(vec2 p){
    round with the field when that is dragged. A flat face
    with a wide bevel and deep sides, as it was cut for the icon. */
 float sdS(vec3 r){
-  r.y -= 0.205;                                  /* it sits in the opening above the hoop that passes in front */
-  float away = length(r) - 0.46;
+  /* as big as the hoops allow: its corners sweep a ball of 0.745 and the
+     tightest hoop is 0.793 inside, so it is caged and never touches */
+  float away = length(r) - 0.76;
   if (away > 0.08) { return away; }
   float a = -uTurn, b = 0.10 * sin(uTw * 0.63 + 1.0);
   r.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * r.xz;
   r.yz = mat2(cos(b), -sin(b), sin(b), cos(b)) * r.yz;
-  const float K = 0.00066;
+  const float K = 0.00142;
   vec2 p = vec2(r.x / 1.05, r.y) / K;
   vec2 A = halfS(p), B = halfS(-p), s = A.x < B.x ? A : B;
-  float in01 = clamp(-s.x / s.y, 0.0, 1.0), dome = 0.070 + 0.030 * smoothstep(0.0, 0.42, in01);
-  vec2 e = vec2(s.x * K, abs(r.z) - dome) + 0.006;
-  return (length(max(e, vec2(0.0))) + min(max(e.x, e.y), 0.0) - 0.006) * 0.72;
+  float in01 = clamp(-s.x / s.y, 0.0, 1.0), dome = 0.115 + 0.045 * smoothstep(0.0, 0.42, in01);
+  vec2 e = vec2(s.x * K, abs(r.z) - dome) + 0.012;
+  return (length(max(e, vec2(0.0))) + min(max(e.x, e.y), 0.0) - 0.012) * 0.72;
 }
 
 /* Three hoops about the letter, which is what an armillary is and what the word
@@ -1164,6 +1167,12 @@ vec3 nrm(vec3 p){
   float e = 0.0014 * uCoreR;
   return normalize(k.xyy * mapV(p + k.xyy * e) + k.yyx * mapV(p + k.yyx * e) +
                    k.yxy * mapV(p + k.yxy * e) + k.xxx * mapV(p + k.xxx * e));
+}
+
+/* the letter's own light, so it stands out from the hoops */
+vec3 litS(vec3 n, vec3 rd){
+  float lamp = max(dot(n, normalize(vec3(-0.50, 0.62, 0.60))), 0.0);
+  return vec3(0.20, 0.215, 0.24) * lamp + 0.9 * pow(lamp, 18.0) + vec3(0.56, 0.59, 0.65) * smoothstep(0.12, 0.75, 1.0 - max(dot(n, -rd), 0.0));
 }
 
 /* inside the solid the field is negative, so the sign flips to find the exit */
@@ -1242,8 +1251,21 @@ void main(){
      bright rim, or it is a dark thing in a bright cage */
   vec3 ro = (p - uCoreC) / uCoreR;
   float isS = step(sdS(ro), sdCore(uCoreRot * ro));
-  float lamp = max(dot(n, normalize(vec3(-0.50, 0.62, 0.60))), 0.0);
-  col += isS * (vec3(0.20, 0.215, 0.24) * lamp + 0.9 * pow(lamp, 18.0) + vec3(0.56, 0.59, 0.65) * smoothstep(0.12, 0.75, 1.0 - max(dot(n, -rd), 0.0)));
+  col += isS * litS(n, rd);
+  /* the hoops are glass, so the letter carries on behind them */
+  if (isS < 0.5) {
+    float ts = 0.0, ds = 1.0;
+    for (int i = 0; i < 48; i++) {
+      ds = sdS(ro + rd * ts);
+      if (ds < 0.003 || ts > 2.2) { break; }
+      ts += max(ds, 0.004);
+    }
+    if (ds < 0.003) {
+      vec3 q = ro + rd * ts; vec2 k = vec2(1.0, -1.0); const float e = 0.003;
+      vec3 ns = normalize(k.xyy * sdS(q + k.xyy * e) + k.yyx * sdS(q + k.yyx * e) + k.yxy * sdS(q + k.yxy * e) + k.xxx * sdS(q + k.xxx * e));
+      col = col * 0.85 + (1.0 - f) * 0.40 * (litS(ns, rd) + env(reflect(rd, ns)) * 0.12 + vec3(0.07, 0.075, 0.085));
+    }
+  }
 
   float zc = uDepth.x * p.z + uDepth.y;
   gl_FragDepth = (zc / -p.z) * 0.5 + 0.5;
