@@ -193,7 +193,7 @@ Fetched by `tools/get-assets.mjs` into `assets/js/vendor`, each in its own folde
 
 # Pictures, fonts and data
 
-- **The front page:** chess pieces from the Staunty set by sadsnake1, CC BY-NC-SA 4.0. The Tint island uses block textures from Pixel Perfection Legacy by Nova_Wostra, continuing XSSheep's Pixel Perfection, some changed for Tint, CC BY-SA 4.0. The font is Inter, OFL-1.1, and Sora in the Sunset panel, OFL-1.1. The Web Horizon screenshots are MIT: the Pixel Dusk shader pack, from horizon-rust/horizon-mods, and Create for Horizon by Javadef, with textures from Create by the Create Team.
+- **The front page:** chess pieces from the Staunty set by sadsnake1, CC BY-NC-SA 4.0. The Tint island uses block textures from Pixel Perfection Legacy by Nova_Wostra, continuing XSSheep's Pixel Perfection, some changed for Tint, CC BY-SA 4.0. The font is Inter, OFL-1.1, and Sora in the Sunset panel, OFL-1.1. The handwriting on the Workings sheet is set in Caveat, OFL-1.1. The Web Horizon screenshots are MIT: the Pixel Dusk shader pack, from horizon-rust/horizon-mods, and Create for Horizon by Javadef, with textures from Create by the Create Team.
 - **The night sky:** from Stellarium, see `assets/js/vendor/stellarium` and `assets/sky`.
 - **Star list:** the HYG database, see `assets/data/hyg-LICENSE.md`.
 - **Fonts in Type Lab:** see `assets/fonts/type-lab/LICENCES.txt`.

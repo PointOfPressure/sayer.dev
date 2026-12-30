@@ -7764,6 +7764,12 @@
 "sha256": "ad82f9a4ee26153548039f7e2691e5d2d2b1ace669a3bdc5053f311ef97def25"
 },
 {
+"path": "src/standalone/home/f3/sheet.webp",
+"url": "/home/f3/sheet.webp",
+"size": 50416,
+"sha256": "be71f4bde78867fea06c06f160df2b0e6f6b415ed25e46bdb0b8f720e576c9b6"
+},
+{
 "path": "src/standalone/home/f3/sora-bold.woff2",
 "url": "/home/f3/sora-bold.woff2",
 "size": 8184,

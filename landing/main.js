@@ -42,6 +42,7 @@ const TALL = {
   rooq: { m: [2.3, -6.6, 1, [-.72, -.3, .2], .5], o: [0, 3.6, 0, [-.62, -.14, .12], .69, 1] },
   sunset: { m: [2.4, 3.6, -6, [.16, -.34, .03], .42], o: [0, 3.2, 0, [.1, -.2, .02], .425, 0] },
   livewire: { m: [-2.2, -8.0, 0, [-.9, .28, -.12], .46], o: [0, 3.6, 0, [-.52, -.14, .07], .62, 1] },
+  work: { m: [3.7, -1.3, -6, [-.1, -.3, -.1], .36], o: [0, 3.3, 0, [-.16, -.17, .04], .93, .5] },
   site: { m: [-2.7, -3.9, 4, [.16, 0, .12], .78], o: [0, 3.5, 0, [.12, 0, .1], 1.28, .5] },
   metal: { m: [3.6, 8.5, -3, [-.95, 0, .78], .46], o: [-1.75, 3.5, 0, [-1.0, 0, .78], 1.04, .5] },
 };
@@ -352,6 +353,35 @@ const globe = thing({ id: 'site', big: 1.42, x: -.325, y: -6.35, z: 5, rot: [.16
   };
 }
 
+/* ---------- Workings: a question sheet out of the app, worked through in pencil and then marked ---------- */
+const work = thing({ id: 'work', big: .61, x: .812, y: 2.3, z: -4, rot: [-.1, -.34, -.09], gain: [.24, .36], box: [9, 10.3, 1.6], from: [30, 12, 6, -1.4], on: { x: .345, y: .1, z: 7, rot: [-.2, -.27, .05], s: 1.62 } });
+{
+  const PW = 9, PH = 9 * 1182 / 1035, bend = (x, y) => .012 * x * x + 1.15 * smooth(clamp((x - y - 4.6) / 5.2)) ** 1.5;      // a slight bow, and the bottom corner lifts
+  const leaf = curl => { const g = new THREE.PlaneGeometry(PW, PH, 24, 28), p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = bend(x, y) * curl, k = .95 - clamp((bend(x + .3, y - .3) - bend(x, y)) * curl * 1.5, 0, .42); p.setZ(i, z); c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = k; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
+  for (const [x, y, z, r, k] of [[.32, -.2, -.3, -.055, .5], [-.16, -.1, -.15, .035, .66]]) { const m = new THREE.Mesh(leaf(.5), flat(work, { color: new THREE.Color(k, k, k * 1.03), vertexColors: true, side: THREE.DoubleSide }, 'under')); m.position.set(x, y, z); m.rotation.z = r; work.inner.add(still(m)); }
+  const now = { uAt: { value: new THREE.Vector2(9, 0) }, uMk: { value: 9 }, uAll: { value: 1 } };
+  // the picture holds the sheet twice, blank on the left and finished on the right. Numbers are its pixels
+  work.inner.add(still(new THREE.Mesh(leaf(1), flat(work, { map: tex('sheet.webp'), vertexColors: true, side: THREE.DoubleSide }, 'sheet', s => {
+    Object.assign(s.uniforms, now);
+    s.fragmentShader = 'uniform vec2 uAt; uniform float uMk, uAll;\n' + s.fragmentShader.replace('#include <map_fragment>', `vec2 half0 = vec2(vMapUv.x * .5, vMapUv.y), p = vec2(vMapUv.x * 1035., (1. - vMapUv.y) * 1182.);
+ float row = p.y < 160. ? 9. : p.y < 378. ? 0. : p.y < 443. ? 1. : p.y < 508. ? 2. : p.y < 640. ? 3. : 4., mark = row > 8. ? 4. : row > 2.5 ? row - 1. : row;
+ float on = p.x > 845. ? step(mark + .5, uMk) * step(.5, abs(row - 2.)) : row > 8. ? 0. : row < uAt.x - .5 ? 1. : row < uAt.x + .5 ? 1. - smoothstep(uAt.y - 5., uAt.y + 3., p.x) : 0.;
+ vec4 a = texture2D(map, half0, -.9), b = texture2D(map, half0 + vec2(.5, 0.), -.9); diffuseColor *= mix(a, b, on * uAll);`);
+  }))));
+  const pen = new THREE.Group(), part = (r0, r1, h, y, o) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 6), std(work, { roughness: .42, flatShading: true, ...o }, 'pen')); m.position.y = y + h / 2; pen.add(m); };
+  part(.008, .05, .16, 0, { color: 0x17171c }); part(.05, .17, .42, .16, { color: 0xd9b382, roughness: .8 }); part(.17, .17, 3.5, .58, { color: 0x6a35d8 }); part(.18, .18, .32, 4.08, { color: 0xb9b9c2, metalness: 1, roughness: .3 }); part(.165, .15, .3, 4.4, { color: 0xe58aa0, roughness: .8 });
+  pen.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(.5, .5, .7).normalize()); work.inner.add(pen);
+  const ROWS = [[130, 486, 350], [130, 641, 415], [130, 628, 480], [130, 476, 545], [130, 548, 922]], SPEED = 330, HOP = .3, begin = []; let t0 = .7; for (const [a, b] of ROWS) { begin.push(t0); t0 += (b - a) / SPEED + HOP; }
+  const DONE = t0 + .35, MARK = .32, HOLD = DONE + 6 * MARK + 5.2, LOOP = HOLD + .9, at = new THREE.Vector3(), to = new THREE.Vector3(); let T = DONE + 2.4, first = true;
+  work.tick = dt => {
+    T = (T + dt) % LOOP; let r = ROWS.length - 1; while (r > 0 && T < begin[r]) r--; const [a, b, y] = ROWS[r], x = Math.min(b, a + Math.max(0, T - begin[r]) * SPEED), busy = T > .4 && T < DONE - .35;
+    now.uAt.value.set(T < begin[0] ? 0 : r, T < begin[0] ? 0 : x); now.uMk.value = T < DONE ? 0 : (T - DONE) / MARK; now.uAll.value = T > HOLD ? 1 - smooth(clamp((T - HOLD) / .7)) : 1;
+    if (busy) { const k = x < b && T >= begin[r] ? 1 : 0, next = !k && r < ROWS.length - 1 && T > begin[r] ? ROWS[r + 1] : null, X = next ? next[0] : x, Y = (next ? next[2] : y) + k * Math.sin(T * 27) * 13; to.set((X / 1035 - .5) * PW, (.5 - Y / 1182) * PH, 0); to.z = bend(to.x, to.y) + .02 + (k ? 0 : .3); }
+    else to.set(3.95, -2.05, 1.5 + Math.sin(T * 1.3) * .1);
+    if (first) { at.copy(to); first = false; } else at.lerp(to, 1 - Math.exp(-dt * (busy ? 24 : 5))); pen.position.copy(at);
+  };
+}
+
 /* ---------- The metal limit: its layers ---------- */
 const metal = thing({ id: 'metal', x: .285, y: -8.6, z: -3, rot: [-.95, 0, .78], gain: [.4, .5], box: [4.4, 4.4, 4], from: [-8, 24, 0, 2], on: { x: .33, y: -.4, z: 4, rot: [-.98, 0, .78], s: 2.4 } });
 {
@@ -506,7 +536,7 @@ function frame(now) {
     const show = I > 0 && (away < .985 || w > .015); t.g.visible = t.show = show; if (t.rest) t.rest(show); if (!show) { t.focus = 0; continue; }
     const f = t.focus += (over - t.focus) * kf; t.open += (Math.max(over, w) - t.open) * kf;
     t.dim.value += ((hot && hot !== calc && !over && s < .3 ? .42 : 1) * Math.max(w, 1 - away * 1.15) - t.dim.value) * (s > 0 ? 1 : kf);
-    const u = 1 - Math.pow(1 - clamp(I * 1.36 - i * .06), 2.4), v = 1 - u, TM = tall ? TALL[t.id].m : null, TO = tall ? TALL[t.id].o : null, bz = tall ? TM[2] : t.z, br = tall ? TM[3] : t.rot, c = 1 - bz / CZ, X = tall ? TM[0] : t.x * half * c, Y = tall ? TM[1] : t.y * c, o = tall ? { x: TO[0], y: TO[1] + lift, z: TO[2], rot: TO[3], s: TO[4] * (1 + (clamp(half / 5.1, 1, 1.3) - 1) * TO[5]) } : t.on, oc = 1 - o.z / CZ, fs = tall ? .55 : 1, out = away * 1.1, e = w;
+    const u = 1 - Math.pow(1 - clamp(I * 1.46 - i * .06), 2.4), v = 1 - u, TM = tall ? TALL[t.id].m : null, TO = tall ? TALL[t.id].o : null, bz = tall ? TM[2] : t.z, br = tall ? TM[3] : t.rot, c = 1 - bz / CZ, X = tall ? TM[0] : t.x * half * c, Y = tall ? TM[1] : t.y * c, o = tall ? { x: TO[0], y: TO[1] + lift, z: TO[2], rot: TO[3], s: TO[4] * (1 + (clamp(half / 5.1, 1, 1.3) - 1) * TO[5]) } : t.on, oc = 1 - o.z / CZ, fs = tall ? .55 : 1, out = away * 1.1, e = w;
     const zf = mix(bz, 15, f), fr = (CZ - zf) / (CZ - bz), px = mix(X * fr * (1 - f * .08) + (X + Math.sign(t.x) * 9) * out, tall ? o.x : o.x * half * oc, e), py = mix(Y * fr * (1 - f * (t.pull || .08)) + Y * out, o.y, e), pz = mix(zf - 16 * out, o.z, e);
     t.g.position.set(px + t.from[0] * v * fs, py + Math.sin(T * .7 + t.seed) * .16 * fs + t.from[1] * v * (tall ? .8 : 1), pz + t.from[2] * v); t.g.scale.setScalar(tall ? mix(TM[4], o.s, e) : fit * mix(fr * (1 + .1 * f) * (t.big || 1), o.s, e));
     const gx = t.gain[0] * (1 + f * .5), gy = t.gain[1] * (1 + f * .5), h = 1 - f * .45;
